@@ -90,6 +90,9 @@ def main():
     ap.add_argument('--side-elevation', type=float, default=12.0,
                     help="the cycle's sun-side horizon colour (sunColorHorizon) shows as the drawn sun falls under this")
     ap.add_argument('--lamp-fade', type=float, default=0.5, help="hours a city lamp takes to light or go out")
+    ap.add_argument('--night-exposure', type=float, default=0.0,
+                    help="the cycle's eye adaptation top (EV) at full night (r_sceneExposureWindow's second value; 1 by "
+                         "day). 0 matches the game's night references; 2.5 was the earlier lift")
     ap.add_argument('--light-side', default='60,10',
                     help="the cycle's key light by night: where m_globalLight.sunColorCenterArea (the angle round the "
                          "light that sees sunColor) falls from the first value to the second, the light blends to "
@@ -301,10 +304,11 @@ def cycle_lines(a, world, curve_at, sky_given):
         lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]  # noqa: E731
         sky_lum = max(lum(hor), side_w * lum(side))
         k = (sky_lum / max(sky_lum0, 1e-6)) / max(s / max(sun0, 1e-3), 0.25)   # (0.25: the moon's; twilight's ~0)
-        # eye adaptation's reach by night (the game's: luminanceLimitMin 0): the window's top raised with the shade's
-        # fall from --hour's, up to +1.5 EV
-        ev_up = 1.0 + min(1.5, max(0.0, math.log2(max(amb0, 1e-4) / max(scalar('m_globalLight.envProbeAmbientScaleShadow',
-                                                                                1.0, h), 1e-4)) / 3.0))
+        # eye adaptation's top by night: from 1 EV (--hour's) to --night-exposure as the shade's light falls from
+        # --hour's by 3 EV or more (the game's references at 23:30 sit ~0.85 EV under a +0.86 EV lift)
+        night = min(1.0, max(0.0, math.log2(max(amb0, 1e-4) / max(scalar('m_globalLight.envProbeAmbientScaleShadow',
+                                                                         1.0, h), 1e-4)) / 3.0))
+        ev_up = 1.0 + (a.night_exposure - 1.0) * night
         cloud_light = 1.5 * max(0.05, min(1.0, k))
         out += ['hour %.2f' % h,
                 'sun %.3f %.3f %.3f 100 %.2f %.2f' % (sc[0], sc[1], sc[2], yaw, elev),
