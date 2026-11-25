@@ -44,6 +44,11 @@ def srgb_to_linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
+def linear_to_srgb(c):
+    c = max(0.0, min(1.0, c))
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1.0 / 2.4) - 0.055
+
+
 def hue(rgb255):
     """A colour's channels over its brightest (0..1, gamma as stored), linearised."""
     m = max(max(rgb255[:3]), 1e-6)
@@ -85,6 +90,11 @@ def main():
     ap.add_argument('--side-elevation', type=float, default=12.0,
                     help="the cycle's sun-side horizon colour (sunColorHorizon) shows as the drawn sun falls under this")
     ap.add_argument('--lamp-fade', type=float, default=0.5, help="hours a city lamp takes to light or go out")
+    ap.add_argument('--light-side', default='60,10',
+                    help="the cycle's key light by night: where m_globalLight.sunColorCenterArea (the angle round the "
+                         "light that sees sunColor) falls from the first value to the second, the light blends to "
+                         "sunColorLightSide, which the rest of the view sees (teal moonlight; sunColor's violet blue "
+                         "lights only the moon's own direction then). '' keeps sunColor")
     a = ap.parse_args(argv)
 
     mat = importlib.import_module(PKG + '.repo_paths.materialize')
@@ -190,17 +200,43 @@ def cycle_lines(a, world, curve_at, sky_given):
     so --hour's keyframe is the calibrated environment above.
     - the sun: the trajectory's light (the moon's by night: the game swaps them in its light direction), its colour's
       hue; strength r_sceneSun x the colour's brightest channel over --hour's (moonlight ~0.26 of noon's sun)
+      By night (--light-side) the colour blends to sunColorLightSide by its scale: teal, ~0.15 of noon's
     - ambient: x m_globalLight.envProbeAmbientScaleShadow over --hour's (the probes' light in shade: 0.12 at
       midnight, 3.5 at 14:00)
     - the sky: its colours at the hour x the sky's scale with m_sky.globalSkyBrightness at the hour
     - the haze: its colour and density at the hour; the lights: r_sceneLightScale (0.03) x m_colorGroups.lightsDefault
       over --hour's
     - lamps: the city lamps (maps/<map>.xlt) lit while the drawn sun stands under --lamp-elevation, over --lamp-fade"""
+    side_area = [float(x) for x in a.light_side.split(',')] if a.light_side else None
+    night_peak = [0.0]
     def sun_at(h):
         c = curve_at('m_globalLight.sunColor', (255, 255, 255, 1), h)
-        return c, max(max(c[:3]), 0.0)
+        s = max(max(c[:3]), 0.0)
+        if not side_area:
+            return c, s
+        area = curve_at('m_globalLight.sunColorCenterArea', (0, 0, 0, 360), h)[3]
+        w = max(0.0, min(1.0, (side_area[0] - area) / max(side_area[0] - side_area[1], 1e-3)))
+        if w <= 0.0:
+            return c, s
+        ls = curve_at('m_globalLight.sunColorLightSide', (0, 0, 0, 0), h)
+        # each colour's hue x its brightest channel x its scale (the light side's relative to sunColor's)
+        k = max(ls[3], 0.0) / max(c[3], 1e-3)
+        lsm = max(max(ls[:3]), 0.0)
+        # (by sunColor's fade at the moon/sun swap, relative to its full night: the light side holds on there)
+        lsm *= min(1.0, s / max(night_peak[0], 1e-3))
+        v = [(1.0 - w) * x * s + w * y * lsm * k
+             for x, y in zip(hue(c) if s > 1e-3 else [0.0] * 3, hue(ls) if lsm > 1e-3 else [0.0] * 3)]
+        m = max(max(v), 0.0)
+        return ([255.0 * linear_to_srgb(x / m) for x in v] + [c[3]]) if m > 1e-6 else c, m
     def scalar(name, default, h):
         return curve_at(name, (0, 0, 0, default), h)[3]
+    if side_area:
+        # sunColor's brightest where the light side has the whole light (its night)
+        for i in range(48):
+            h = i * 0.5
+            area = curve_at('m_globalLight.sunColorCenterArea', (0, 0, 0, 360), h)[3]
+            if area <= side_area[1]:
+                night_peak[0] = max(night_peak[0], max(curve_at('m_globalLight.sunColor', (255, 255, 255, 1), h)[:3]))
     _c, sun0 = sun_at(a.hour)
     amb0 = scalar('m_globalLight.envProbeAmbientScaleShadow', 1.0, a.hour)
     gsb0 = scalar('m_sky.globalSkyBrightness', 7.6, a.hour)
