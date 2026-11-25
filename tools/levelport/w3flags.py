@@ -160,6 +160,57 @@ def material_record(m, source_mesh):
     return rec
 
 
+def resolve_external_cloth_materials():
+    """A .redcloth's `materials` handles are either inline CMaterialInstance chunks or imports of external .w2mi files
+    (poor_trader_cloth_hanging_px, bob_line_hanging_short_a). The add-on's cloth reader (1.1.0,
+    cloth/materials._read_redcloth_material_payload) resolves only the inline ones and leaves None for an import, so
+    those slots stay empty ("Skipping unresolved material"). Resolve an import the way the add-on's mesh reader does
+    (import_mesh: materials.reader._load_material_root_chunk on the handle's DepotPath, local False) and keep slot
+    alignment (None only when the .w2mi itself is missing). Returns the depot paths it resolved, for the summary."""
+    cm = importlib.import_module(PKG + '.cloth.materials')
+    reader = importlib.import_module(PKG + '.materials.reader')
+    orig = cm._read_redcloth_material_payload
+    if getattr(orig, '_w3flags_external', False):
+        return cm._w3flags_resolved
+    resolved = []
+
+    def payload(redcloth_resource, mat_filename):
+        rm, materials, names, secs = orig(redcloth_resource, mat_filename)
+        if not rm or not materials or all(m is not None for m in materials):
+            return rm, materials, names, secs
+        handles = []
+        for chunk in rm:
+            if chunk.name in {'CApexClothResource', 'CApexDestructionResource'}:
+                h = chunk.GetVariableByName('materials')
+                handles = list(getattr(h, 'Handles', None) or [])
+                break
+        try:
+            version = int(rm[0].get_CR2W_version())
+        except Exception:
+            version = 999
+        out = list(materials)
+        for i, m in enumerate(out):
+            if m is not None or i >= len(handles):
+                continue
+            dp = getattr(handles[i], 'DepotPath', None)
+            if not dp:
+                continue
+            loaded = reader._load_material_root_chunk(dp, version=version)
+            if loaded is None:
+                print(f'W3FLAGS external cloth material missing: {dp}', flush=True)
+                continue
+            loaded.local = False
+            loaded.DepotPath = dp
+            out[i] = loaded
+            resolved.append(w3gltf.depot(dp))
+        return rm, out, names, secs
+
+    payload._w3flags_external = True
+    cm._read_redcloth_material_payload = payload
+    cm._w3flags_resolved = resolved
+    return resolved
+
+
 def dump(a):
     import bpy
     out = a.out
@@ -175,6 +226,7 @@ def dump(a):
         os.makedirs(a.uncook, exist_ok=True)
         bpy.context.preferences.addons[PKG].preferences.uncook_path = a.uncook
     apx_used = w3patches.use_w3apb(force=a.apb_python)
+    ext_resolved = resolve_external_cloth_materials()
 
     lay = a.layer.replace(w3gltf.BS, '/')
     full = lay if lay.lower().startswith('dlc/') else CITY + lay
@@ -252,10 +304,13 @@ def dump(a):
                'meshes': {k: v['lods'][0] for k, v in index.items()}, 'materials': len(materials),
                'material_classes': {k: v['cloth']['class'] for k, v in materials.items()},
                'bind_pose_max_error_m': bind_err, 'skipped': dict(skipped),
+               'external_materials': sorted(set(ext_resolved)),
+               'empty_slots': {p['mesh']: sum(1 for x in p['slots'] if x is None) for p in placements
+                               if None in p['slots']},
                'layer_w2mesh': dict(collections.Counter(p['mesh'] for p in poles))}
     write('summary.json', summary)
     print('W3FLAGS_DONE', json.dumps({k: summary[k] for k in ('placements', 'by_resource', 'bind_pose_max_error_m',
-                                                              'skipped')}), 'apx', json.dumps(apx_used), flush=True)
+                                                              'skipped', 'external_materials', 'empty_slots')}), 'apx', json.dumps(apx_used), flush=True)
 
 
 def render(a):
