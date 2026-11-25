@@ -477,6 +477,19 @@ def zone_kind(e, clips, rule):
     return 'dense' if any(w in e.lower() for w in DENSE_WORDS) else 'grains'
 
 
+def band_site(bands, band, q3):
+    """(index, site) of the band's site nearest q3, or None"""
+    sites = (bands.get(band) or {}).get('sites') or []
+    best = None
+    for i, st in enumerate(sites):
+        p = st.get('q3_pos')
+        if p:
+            d = math.dist(p[:2], q3[:2])
+            if best is None or d < best[0]:
+                best = (d, i, st)
+    return (best[1], best[2]) if best else None
+
+
 def db_gain(db):
     return 10.0 ** (db / 20.0)
 
@@ -497,6 +510,8 @@ def zones_main(a, rows):
         ev = rj.get('events', rj)
         rules = {k.lower(): v for k, v in ev.items() if isinstance(v, dict)}
         bands = rj.get('bands', {}) or {}
+    else:
+        print('w3ambience: no --rules: gaps from EVENTS, hours from the names, the default falloff')
     # the exterior city rows by event; a walla area keeps its four events together
     inst = collections.defaultdict(list)      # set key -> [('zone'|'point', data)]
     reach_m = {}
@@ -523,7 +538,12 @@ def zones_main(a, rows):
         else:
             key = ('one', evs[0])
         if r.get('music_band'):
-            key = key + (r['music_band'],)
+            site = band_site(bands, r['music_band'], r['q3_pos'])
+            if site is not None and site[1].get('exterior') is False:
+                continue                                   # an indoor band (its event is the interior one)
+            key = key + (r['music_band'], site[0] if site else 0)
+        elif evs[0].lower().startswith('mus_em_'):
+            continue                                       # a bard emitter without its band's activator
         inst[key].append(data)
         reach_m[key] = max(reach_m.get(key, 0.0), m)
     vgm = tool('vgmstream-cli', 'vgmstream.vgmstream_*/vgmstream-cli.exe')
@@ -588,20 +608,28 @@ def zones_main(a, rows):
                     kind = 'loop'
             band = key[2] if len(key) > 2 else None
             hours = tuple(rule['hours']) if rule.get('hours') else name_hours(evs[0])
-            if band and (bands.get(band) or {}).get('hours'):
-                hours = tuple(bands[band]['hours'])
+            if band:
+                b = bands.get(band) or {}
+                sites = b.get('sites') or []
+                sh = sites[key[3]].get('hours') if key[3] < len(sites) else None
+                hours = tuple(sh or b.get('hours') or (0.0, 0.0))
             gap = rule.get('gap_ms') or [int(g * 1000) for g in (event_spec(evs[0])[4] or DEFAULT_GAPS)]
             vol = rule.get('volume_db')
             if isinstance(vol, dict):
-                vol = [vol.get('base', 0.0), vol.get('rand_min', 0.0), vol.get('rand_max', 0.0)]
+                vol = vol.get('chain') or [vol.get('base', 0.0), vol.get('rand_min', 0.0), vol.get('rand_max', 0.0)]
             vol = vol if isinstance(vol, (list, tuple)) and vol and not isinstance(vol[0], (list, dict)) else [0.0]
             gain = db_gain(float(vol[0]))
             vol_rand = min(1.0, max(0.0, 1.0 - db_gain(float(vol[1])))) if len(vol) > 1 and vol[1] else 0.15
             att = rule.get('attenuation') or {}
             reach = float(att.get('max_m') or reach_m[key]) * UPM
+            flags = 0
+            if rule.get('transition') == 'trigger_rate':
+                flags |= 2                                 # the gap runs start to start
+            if (rule.get('positioning') or {}).get('type') == 'listener_with_automation':
+                flags |= 4                                 # one-shots round the listener
             si = sum(1 for x in sets if x.startswith('set '))
-            sets.append('set %d %s %.3f %.0f %.2f %.2f %d %d %.2f 0 %d %s' % (
-                si, kind, gain, reach, hours[0], hours[1], int(gap[0]), int(gap[1]), vol_rand, len(idx),
+            sets.append('set %d %s %.3f %.0f %.2f %.2f %d %d %.2f %d %d %s' % (
+                si, kind, gain, reach, hours[0], hours[1], int(gap[0]), int(gap[1]), vol_rand, flags, len(idx),
                 ' '.join(map(str, idx))))
             curve = att.get('curve')
             if curve and len(curve) >= 2:
@@ -617,7 +645,7 @@ def zones_main(a, rows):
                     lines_inst.append('point %d %.0f %.0f %.0f' % ((si,) + tuple(data)))
             report[' '.join(evs) + ((' @' + band) if band else '')] = {
                 'kind': kind, 'sounds': len(idx), 'places': len(inst[key]), 'reach_m': round(reach / UPM, 1),
-                'hours': hours, 'gain': round(gain, 3), 'gap_ms': list(gap), 'rules': bool(rule)}
+                'hours': hours, 'gain': round(gain, 3), 'gap_ms': list(gap), 'flags': flags, 'rules': bool(rule)}
             print('  %-52s %-6s %2d sounds %3d places, %3.0f m, hours %s' % (
                 evs[0][:52], kind, len(idx), len(inst[key]), reach / UPM, hours))
     text = ['amb 1', "# tools/levelport/w3ambience.py --zones: The Witcher 3's city ambience"]
