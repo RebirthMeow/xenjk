@@ -69,6 +69,12 @@ def main():
                     help='with --hours: the hour whose exposure multiplier every LUT uses')
     ap.add_argument('--balance-map1', action='store_true',
                     help='mix balanceMap1 in by the balanceMapLerp curve (unchecked against the game)')
+    ap.add_argument('--balance', type=float, default=1.0,
+                    help="times the balance map's amount (0: the tone curve alone, Toussaint without its olive filter as "
+                         "the Filterless Toussaint mod shows it)")
+    ap.add_argument('--parametric', action='store_true',
+                    help="apply m_finalColorBalance's levels and parametric balance (shadow/mid/highlight tint and "
+                         "saturation) after the balance map: an approximation, the bands' split guessed (see parametric())")
     a = ap.parse_args(argv)
 
     mat = importlib.import_module(PKG + '.repo_paths.materialize')
@@ -85,6 +91,12 @@ def main():
         if c is None or env.curve_is_placeholder(c):
             return default
         return float(c.evaluate(t)[3])
+
+    def cv4(name, default, hour):
+        c = d.curves.get(name)
+        if c is None or env.curve_is_placeholder(c):
+            return list(default)
+        return [float(x) for x in c.evaluate(hour * 3600.0 / 86400.0)]
 
     def has_curve(name):
         c = d.curves.get(name)
@@ -146,7 +158,9 @@ def main():
     luts, recs = [], []
     for hour in hours:
         mult = fixed if fixed is not None else exposure_mult(hour)
-        out, rec = bake(hour, mult, R, G, B, lin, n, cv, cube0, cube1, lerp_curve)
+        out, rec = bake(hour, mult, R, G, B, lin, n, cv, cube0, cube1, lerp_curve, a.balance)
+        if a.parametric:
+            out, rec['parametric'] = parametric(out, hour, cv, cv4)
         luts.append(out)
         recs.append(rec)
     os.makedirs(os.path.join(a.out, 'maps'), exist_ok=True)
@@ -177,13 +191,13 @@ def main():
     print('W3GRADE', pk3, json.dumps(rec, default=str)[:900])
 
 
-def bake(hour, mult, R, G, B, lin, n, cv, cube0, cube1, lerp_curve):
+def bake(hour, mult, R, G, B, lin, n, cv, cube0, cube1, lerp_curve, balance=1.0):
     """one hour's LUT [r, g, b, 3] of display light and its record"""
     curve = tuple(cv('m_toneMapping.newToneMapCurveParameters.' + nm, dflt, hour) for nm, dflt in (
         ('shoulderStrength', 0.22), ('linearStrength', 0.30), ('linearAngle', 0.10), ('toeStrength', 0.20),
         ('toeNumerator', 0.01), ('toeDenominator', 0.30)))
     post = cv('m_toneMapping.postScale', 1.0, hour)
-    amount = cv('m_finalColorBalance.balanceMapAmount', 1.0, hour)
+    amount = cv('m_finalColorBalance.balanceMapAmount', 1.0, hour) * balance
     bright = cv('m_finalColorBalance.balancePostBrightness', 1.0, hour)
     lerp = min(max(cv('m_finalColorBalance.balanceMapLerp', 0.0, hour), 0.0), 1.0) if cube1 is not None else 0.0
     x = np.stack([R, G, B], -1) * mult
@@ -228,6 +242,37 @@ def bake(hour, mult, R, G, B, lin, n, cv, cube0, cube1, lerp_curve):
            'mid_grey_out': float(np.interp(0.18, lin, np.array([out[i, i, i, 0] for i in range(n)]))),
            'mid_grey_rgb': [float(np.interp(0.18, lin, np.array([out[i, i, i, k] for i in range(n)]))) for k in range(3)]}
     return out, rec
+
+
+def parametric(out, hour, cv, cv4):
+    """m_finalColorBalance's levels and parametric balance over display light, in gamma 2.2 codes -- an approximation:
+    nothing here is checked against the game's shader. Levels: black point levelsShadows, white point levelsHighlights,
+    gamma levelsMidtones. Then each of three bands by the code's luminance (shadows under ~0.3, highlights over ~0.7,
+    smooth between; the game's midtoneRange/Margin curves are not used) takes its parametricBalance colour (rgb / 255
+    times its scale) and saturation (about the band's luminance)."""
+    lo, hi = cv('m_finalColorBalance.levelsShadows', 0.0, hour), cv('m_finalColorBalance.levelsHighlights', 1.0, hour)
+    mid = max(cv('m_finalColorBalance.levelsMidtones', 1.0, hour), 1e-3)
+    c = np.abs(out) ** (1.0 / 2.2)
+    c = np.clip((c - lo) / max(hi - lo, 1e-3), 0.0, None) ** (1.0 / mid)
+    w = np.array([0.2126, 0.7152, 0.0722])
+    lum = (c * w).sum(-1, keepdims=True)
+
+    def smooth(e0, e1, x):
+        t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    wl = 1.0 - smooth(0.15, 0.45, lum)
+    wh = smooth(0.55, 0.85, lum)
+    wm = np.clip(1.0 - wl - wh, 0.0, 1.0)
+    rec = {}
+    res = np.zeros_like(c)
+    for band, wt in (('Low', wl), ('Mid', wm), ('High', wh)):
+        col = cv4('m_finalColorBalance.parametricBalance%s.color' % band, (255.0, 255.0, 255.0, 1.0), hour)
+        sat = cv('m_finalColorBalance.parametricBalance%s.saturation' % band, 1.0, hour)
+        tint = np.array([max(x, 0.0) / 255.0 * col[3] for x in col[:3]])
+        rec[band] = {'tint': tint.tolist(), 'saturation': sat}
+        res += wt * (lum + (c - lum) * sat) * tint
+    rec['levels'] = [lo, mid, hi]
+    return np.maximum(res, 0.0) ** 2.2, rec
 
 
 if __name__ == '__main__':
