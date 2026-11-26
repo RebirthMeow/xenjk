@@ -209,6 +209,7 @@ def cycle_lines(a, world, curve_at, sky_given):
     - the sky: its colours at the hour x the sky's scale with m_sky.globalSkyBrightness at the hour
     - the haze: its colour and density at the hour; the lights: r_sceneLightScale (0.03) x m_colorGroups.lightsDefault
       over --hour's
+    - the trees' leaves: r_sceneTreeTint, m_speedTree.randomColorsTrees' colour over --hour's (saturation kept)
     - lamps: the city lamps (maps/<map>.xlt) lit while the drawn sun stands under --lamp-elevation, over --lamp-fade"""
     side_area = [float(x) for x in a.light_side.split(',')] if a.light_side else None
     night_peak = [0.0]
@@ -233,6 +234,14 @@ def cycle_lines(a, world, curve_at, sky_given):
         return ([255.0 * linear_to_srgb(x / m) for x in v] + [c[3]]) if m > 1e-6 else c, m
     def scalar(name, default, h):
         return curve_at(name, (0, 0, 0, default), h)[3]
+    def tree_rgb(h):
+        # m_speedTree.randomColorsTrees: the mean of its three colours (sRGB, linearised) x each one's strength
+        cs = [curve_at('m_speedTree.randomColorsTrees.randomColor%d' % k, (255, 255, 255, 1), h) for k in range(3)]
+        return [sum(srgb_to_linear(max(c[i], 0.0) / 255.0) * c[3] for c in cs) / 3.0 for i in range(3)]
+    tree0 = tree_rgb(a.hour)
+    def tree_tint(h):
+        # the leaves' tint relative to --hour's (its look is the calibrated one): darker and blue-grey by night
+        return [x / max(y, 1e-4) for x, y in zip(tree_rgb(h), tree0)]
     if side_area:
         # sunColor's brightest where the light side has the whole light (its night)
         for i in range(48):
@@ -322,7 +331,8 @@ def cycle_lines(a, world, curve_at, sky_given):
                 'r_sceneCloudLight %.4f' % cloud_light,
                 'r_sceneExposureWindow -1.2 %.3f' % ev_up,
                 'r_sceneSkySunSide %.5f %.5f %.5f %.4f' % (side[0], side[1], side[2], side_w),
-                'r_sceneSkyGlow %.6f %.6f %.6f %.2f' % (glow[0], glow[1], glow[2], glow_pow)]
+                'r_sceneSkyGlow %.6f %.6f %.6f %.2f' % (glow[0], glow[1], glow[2], glow_pow),
+                'r_sceneTreeTint %.4f %.4f %.4f 1' % tuple(tree_tint(h))]
     return out
 
 
