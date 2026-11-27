@@ -120,8 +120,32 @@ def in_shapes(shapes, X, Y):
 
 
 def shape_level(s, X, Y):
-    """A shape's water level at points (its triangulation, linear in each triangle; a point outside every triangle
-    takes the nearest point's level)"""
+    """A shape's water level at points: the level of the nearest point on its outline (linear along each edge, as the
+    outline's levels are given). Our own triangulation of the outline (ear clipping, linear in each triangle) laid
+    planes across a shape between parts at different levels: the moat's (80.58 m, the gorge river's 67.07 below the
+    falls, and an east arm's -106.97 under the ground) sloped through the gorge and stood above it as stepped plates
+    (report 20261126-141054_jaggedtriangleswater). A river's banks share a level across it; the nearest bank keeps it."""
+    P = s['P']
+    X, Y = np.ravel(X), np.ravel(Y)
+    if s.get('flat'):
+        return np.full(len(X), P[0, 2])
+    A, B = P, np.roll(P, -1, axis=0)
+    best = np.full(len(X), np.inf)
+    L = np.full(len(X), P[0, 2])
+    for a, b in zip(A, B):
+        d = b[:2] - a[:2]
+        dd = float(d @ d)
+        t = np.zeros(len(X)) if dd < 1e-12 else np.clip(((X - a[0]) * d[0] + (Y - a[1]) * d[1]) / dd, 0.0, 1.0)
+        e = (X - a[0] - t * d[0]) ** 2 + (Y - a[1] - t * d[1]) ** 2
+        m = e < best
+        best[m] = e[m]
+        L[m] = a[2] + t[m] * (b[2] - a[2])
+    return L
+
+
+def shape_level_tris(s, X, Y):
+    """(The earlier rule, for comparison: the shape's ear-clip triangulation, linear in each triangle; a point outside
+    every triangle takes the nearest point's level)"""
     P, T = s['P'], s['tris']
     X, Y = np.ravel(X), np.ravel(Y)
     L = np.full(len(X), np.nan)
