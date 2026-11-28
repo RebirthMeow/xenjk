@@ -5,7 +5,7 @@ meshes/index.json (depot path -> record with 'file'), materials.json and placeme
 This copies the glbs into <work>/meshes/, adds the index records and materials, and appends the placements (their kind
 set to 'w2mesh', the kind w3scene.py draws; the original kind kept as 'source_kind'). Placements whose mesh's file name
 matches a --drop pattern are removed from the work folder (the castle's flag layer placed eight blockout boxes,
-box_cloth.w2mesh, that the game hides).
+box_cloth.w2mesh, that the game hides); --drop-layers limits that to placements of the layers named.
 
 The work folder's three JSON files are copied once to <name>.pre-<tag>.json before the first merge with that tag, and a
 re-run starts from those copies, so merging twice does not add twice. A re-run whose copies are older than another
@@ -32,6 +32,8 @@ def main():
     ap.add_argument('--stage', required=True)
     ap.add_argument('--tag', required=True)
     ap.add_argument('--drop', nargs='*', default=[], help='mesh file-name patterns removed from the work placements')
+    ap.add_argument('--drop-layers', nargs='*', default=None,
+                    help="--drop only in these layers (placements' layer); default: every layer")
     ap.add_argument('--rebase', action='store_true', help="start from the current files when this tag's copies are "
                                                           "stale (w3work.py)")
     a = ap.parse_args()
@@ -63,7 +65,8 @@ def main():
     keep = []
     for p in pl['placements']:
         base = os.path.basename(p['mesh'].replace('\\', '/'))
-        if any(fnmatch.fnmatch(base.lower(), d.lower()) for d in a.drop):
+        if any(fnmatch.fnmatch(base.lower(), d.lower()) for d in a.drop) and (
+                a.drop_layers is None or p.get('layer') in a.drop_layers):
             stats['dropped'] += 1
             continue
         keep.append(p)

@@ -15,6 +15,11 @@ add-on's layer importer does this when called with do_import_Redcloth / do_impor
 off, and skips the armatures, so the dump had only the poles). The 8 flag_racing_pole.w2mesh poles share each pennant
 entity's transform; the 8 box_cloth.w2mesh in the same layer are blockout_base boxes the add-on hides from render.
 
+Some entity cloth the layer import leaves out (the add-on's cached plan dispatches none for Beauclair's tournament
+tents, though their CClothComponent is in the entity's streamingDataBuffer like the flags'): --entity-cloth missing
+(the default) reads the layer's CClothComponents and imports those with no cloth object directly (entity_cloth());
+--entity-cloth all imports every one again beside the layer import's, the control that the two place alike.
+
 This script imports that layer with cloth on, takes each cloth resource's graphical mesh in its bind pose (the mesh
 data as authored: the armature's one bone sits at rest and the cloth solver stays off, so this is the pose the APEX
 asset was built in; the script measures the armature-evaluated mesh against it), and writes the work-folder shape:
@@ -77,6 +82,102 @@ def cloth_entity(o):
         if p.get('witcher_type') == 'CEntity':
             return p
     return None
+
+
+def layer_cloth(layer_depot):
+    """Every CClothComponent the layer's entities hold in their streamingDataBuffer: [{entity (chunk index),
+    transform (the entity's EngineTransform), resource, component (its name), component_transform (or None)}]"""
+    cf = importlib.import_module(PKG + '.CR2W.CR2W_file')
+    ct = importlib.import_module(PKG + '.CR2W.CR2W_types')
+    bs = importlib.import_module(PKG + '.CR2W.bStream')
+    mat = importlib.import_module(PKG + '.repo_paths.materialize')
+    f = cf.read_CR2W(mat.materialize_repo_path(layer_depot, source_game='w3'))
+
+    def chunks_of(x):
+        c = x.CHUNKS
+        return c.CHUNKS if hasattr(c, 'CHUNKS') else c
+
+    out = []
+    for i, c in enumerate(chunks_of(f)):
+        if c.Type != 'CEntity' or not hasattr(c, 'GetVariableByName'):
+            continue
+        sd = c.GetVariableByName('streamingDataBuffer')
+        data = cf._extract_streaming_buffer_bytes(f, sd) if sd is not None else None
+        if not data:
+            continue
+        tv = c.GetVariableByName('transform')
+        for comp in chunks_of(ct.getCR2W(bs.bReadStream(data, name='DATA_BUFFER'))):
+            if comp.Type != 'CClothComponent':
+                continue
+            res = cf._first_handle_depot_path(comp.GetVariableByName('resource'))
+            if not res:
+                continue
+            nv = comp.GetVariableByName('name')
+            ctv = comp.GetVariableByName('transform')
+            out.append({'entity': i, 'transform': getattr(tv, 'EngineTransform', None), 'resource': res,
+                        'component': str(getattr(nv, 'String', None) or 'CClothComponent'),
+                        'component_transform': getattr(ctv, 'EngineTransform', None) if ctv is not None else None})
+    return out
+
+
+def entity_cloth(layer_depot, layer_rel, every=False):
+    """The layer's entity cloth the add-on's layer import leaves out (its cached plan dispatches no cloth for some
+    entities: Beauclair's tournament tents), imported directly: a CEntity empty at the entity's transform, the
+    component's transform under it, the .redcloth through the add-on's import_or_reuse_redcloth, as its cached plan
+    does for the cloth it dispatches. An entity counts as imported when a cloth object of the same resource hangs
+    under a CEntity empty at its position (1 cm). every: import all of them again (the placement control)."""
+    import bpy
+    ibf = importlib.import_module(PKG + '.importers.import_blender_fun')
+    ient = importlib.import_module(PKG + '.importers.import_entity')
+    cb = importlib.import_module(PKG + '.CR2W.common_blender')
+
+    def key(res, xyz):
+        return (w3gltf.depot(res).lower(), tuple(int(round(v * 100)) for v in xyz))
+
+    have = set()
+    for o in bpy.data.objects:
+        arm_mod = next((m for m in o.modifiers if m.type == 'ARMATURE' and m.object), None) if o.type == 'MESH' else None
+        res = arm_mod.object.get('witcher_redcloth_resource') if arm_mod else None
+        ent = cloth_entity(o) if res else None
+        if ent is not None:
+            have.add(key(res, ent.matrix_world.translation))
+    done, skipped = [], 0
+    coll = bpy.context.scene.collection
+    for c in layer_cloth(layer_depot):
+        t = c['transform']
+        if t is None:
+            continue
+        k = key(c['resource'], (t.X, t.Y, t.Z))
+        if k in have and not every:
+            skipped += 1
+            continue
+        ent = bpy.data.objects.new('CEntity_direct', None)
+        coll.objects.link(ent)
+        ibf._apply_engine_transform_local(ent, t)
+        ent['witcher_type'] = 'CEntity'
+        ent['witcher_entity_path'] = layer_depot
+        ent['w3flags_direct'] = True
+        arma, grp, _meshes = ient.import_or_reuse_redcloth(ent, c['resource'], cb.repo_file(c['resource']),
+                                                           import_name='CClothComponent',
+                                                           entity_name=c['component'], target_collection=coll,
+                                                           hide_collision_proxies=False)
+        if arma is None or arma.get('witcher_import_error'):
+            print('W3FLAGS_ENTITY_CLOTH failed', c['resource'], flush=True)
+            continue
+        root = grp if grp is not None else arma
+        root.parent = ent
+        if c['component_transform'] is not None:
+            ibf._apply_engine_transform_local(root, c['component_transform'])
+        else:
+            root.matrix_parent_inverse.identity()
+            root.matrix_basis.identity()
+        done.append({'resource': w3gltf.depot(c['resource']), 'entity_chunk': c['entity'], 'component': c['component'],
+                     'position': [float(t.X), float(t.Y), float(t.Z)],
+                     'component_transform': c['component_transform'] is not None})
+    bpy.context.view_layer.update()
+    print('W3FLAGS_ENTITY_CLOTH', json.dumps({'imported': len(done), 'already': skipped, 'layer': layer_rel}),
+          flush=True)
+    return done
 
 
 def mesh_arrays(o, uv_name=None):
@@ -236,6 +337,8 @@ def dump(a):
     bpy.ops.witcher.import_w2l('EXEC_DEFAULT', filepath=p, do_import_Mesh=True, do_import_Collision=False,
                                do_import_RigidBody=False, do_import_Redcloth=True, do_import_Redapex=True,
                                keep_lod_meshes=False)
+    direct = entity_cloth(full.replace('/', w3gltf.BS), rel, every=a.entity_cloth == 'all') \
+        if a.entity_cloth != 'off' else []
 
     placements, poles, materials, index = [], [], {}, {}
     skipped = collections.Counter()
@@ -268,7 +371,7 @@ def dump(a):
                            'entity': w3gltf.depot(ent.get('witcher_entity_path')), 'entity_name': ent.name,
                            'component': 'CClothComponent', 'expected_materials': len(o.material_slots),
                            'slots': [s.material.name if s.material else None for s in o.material_slots],
-                           'leaf_cards': False, 'cast_shadows': True})
+                           'leaf_cards': False, 'cast_shadows': True, 'direct': bool(ent.get('w3flags_direct'))})
 
     for res, objs in sorted(meshes_by_res.items()):
         datas = {o.data.name for o in objs}
@@ -307,7 +410,7 @@ def dump(a):
                'external_materials': sorted(set(ext_resolved)),
                'empty_slots': {p['mesh']: sum(1 for x in p['slots'] if x is None) for p in placements
                                if None in p['slots']},
-               'layer_w2mesh': dict(collections.Counter(p['mesh'] for p in poles))}
+               'layer_w2mesh': dict(collections.Counter(p['mesh'] for p in poles)), 'entity_cloth': direct}
     write('summary.json', summary)
     print('W3FLAGS_DONE', json.dumps({k: summary[k] for k in ('placements', 'by_resource', 'bind_pose_max_error_m',
                                                               'skipped', 'external_materials', 'empty_slots')}), 'apx', json.dumps(apx_used), flush=True)
@@ -488,6 +591,9 @@ def main():
                     'ParamTool w3apb.py is used anyway)')
     ap.add_argument('--uncook', help="set the add-on's uncook folder for this session (a folder of its own, so "
                     'parallel imports do not race on the files they materialize)')
+    ap.add_argument('--entity-cloth', choices=('missing', 'off', 'all'), default='missing',
+                    help="import the layer's entity cloth the layer import leaves out directly (default); all: every "
+                    'entity cloth again, beside the layer import (the placement control: same matrices)')
     ap.add_argument('--render', action='store_true', help='verification render from the staged files')
     ap.add_argument('--work', help='work folder whose meshes/index.json has the pole glbs (--render)')
     a = ap.parse_args(argv)
