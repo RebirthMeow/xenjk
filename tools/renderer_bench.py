@@ -115,6 +115,40 @@ def hide_client_windows(pid, restore_fg=None):
     return len(moved)
 
 
+def focus_client_window(pid):
+    """Give the client's largest visible window the foreground (an exclusive fullscreen window minimises without it).
+    Windows lets a background process take the foreground only after input it saw, so an Alt press goes first.
+    Returns True once the window is in front."""
+    if os.name != 'nt':
+        return True
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    best = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        u.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and u.IsWindowVisible(hwnd):
+            r = wintypes.RECT()
+            u.GetWindowRect(hwnd, ctypes.byref(r))
+            best.append(((r.right - r.left) * (r.bottom - r.top), hwnd))
+        return True
+
+    u.EnumWindows(each, 0)
+    if not best:
+        return False
+    hwnd = max(best)[1]
+    if u.GetForegroundWindow() == hwnd:
+        return True
+    u.keybd_event(0x12, 0, 0, 0)        # VK_MENU down
+    u.keybd_event(0x12, 0, 2, 0)        # up (KEYEVENTF_KEYUP)
+    u.ShowWindow(hwnd, 9)               # SW_RESTORE
+    u.SetForegroundWindow(hwnd)
+    return u.GetForegroundWindow() == hwnd
+
+
 def client_env():
     return dict(os.environ, **CLIENT_ENV)
 

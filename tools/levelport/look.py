@@ -100,6 +100,7 @@ def main(argv=None):
     ap.add_argument('--bin64', action='store_true', help="the 64-bit client (GameData/bin64, the Play_*.bat one): a "
                     "scene whose file is larger than the 32-bit client can allocate")
     ap.add_argument('--png', action='store_true', help='lossless screenshots (a debug view read per pixel)')
+    ap.add_argument('--show', action='store_true', help='leave the game window where it opens, on screen (timing as played: an on-screen window presents through the desktop compositor; the default parks it below the desktop)')
     ap.add_argument('--exe', help='a client to run in place of the installed one, from its own folder (SDL2.dll and '
                     'the renderer beside it); the installed GameData stays the base')
     ap.add_argument('--game-dll', action='append', default=[],
@@ -164,8 +165,12 @@ def main(argv=None):
     fg = rb.foreground_window()
     proc = rb.client_popen(args, str(cwd))
     t0, status = time.time(), 'timeout'
+    focused = False
     while time.time() - t0 < a.timeout:
-        rb.hide_client_windows(proc.pid, fg)
+        if not a.show:
+            rb.hide_client_windows(proc.pid, fg)
+        elif time.time() - t0 > 3 and not focused:
+            focused = rb.focus_client_window(proc.pid)   # (an exclusive fullscreen window minimises without the focus)
         if proc.poll() is not None:
             status = 'exited %d' % proc.returncode
             break
