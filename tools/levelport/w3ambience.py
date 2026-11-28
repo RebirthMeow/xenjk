@@ -68,6 +68,7 @@ import collections
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -378,10 +379,19 @@ def spread(pts, k):
     return [pts[i] for i in order]
 
 
+# a quest's own layers (quests/..., and the city's q704/qq704_*/mq7001_*/sq701_* folders under locations/): their
+# state is not the free-roam city (q704's massacre: big fires and corpse flies heard all over a peaceful town)
+QUEST_LAYER = re.compile(r'(?:^|/)(?:quests|sounds/quest)/|(?:^|/)(?:q|qq|mq|sq)\d{3,4}(?:[_/]|$)')
+
+
+def quest_layer(layer):
+    return bool(QUEST_LAYER.search(layer))
+
+
 def place(rows, max_speakers):
     cands = collections.defaultdict(list)
     for r in rows:
-        if r['interior_guess'] or 'beauclair' not in r['layer'] or r['layer'].startswith(('quests/', 'sounds/quest')):
+        if r['interior_guess'] or 'beauclair' not in r['layer'] or quest_layer(r['layer']):
             continue
         evs = [CANON[e.lower()] for e in r['events'] if e.lower() in CANON]
         if not evs:
@@ -494,6 +504,9 @@ def db_gain(db):
     return 10.0 ** (db / 20.0)
 
 
+HEADROOM_DB = 18.0                              # the most a set's clips are raised (zones)
+
+
 def normalised(c):
     peak = float(np.abs(c).max()) if len(c) else 0.0
     return c * (0.99 / peak) if peak > 0.99 else c
@@ -516,7 +529,7 @@ def zones_main(a, rows):
     inst = collections.defaultdict(list)      # set key -> [('zone'|'point', data)]
     reach_m = {}
     for r in rows:
-        if r['interior_guess'] or 'beauclair' not in r['layer'] or r['layer'].startswith(('quests/', 'sounds/quest')):
+        if r['interior_guess'] or 'beauclair' not in r['layer'] or quest_layer(r['layer']):
             continue
         evs = [e for e in r['events'] if not e.lower().endswith('.bnk')]
         if r.get('music_band') and not evs:
@@ -554,10 +567,12 @@ def zones_main(a, rows):
     sets, lines_inst, report = [], [], {}
     loaded = 0.0
 
+    audio = {}                                 # wav name -> samples, written once each set's headroom is known
+
     def add_sound(name, x):
         nonlocal loaded
         if name not in snd_index:
-            write_wav(stage / 'sound' / a.map / ('%s.wav' % name), x)
+            audio[name] = x
             loaded += len(x) * 2                 # held at its own rate (the 64-bit client's soundlist)
             snd_index[name] = len(sounds)
             sounds.append(('sound/%s/%s.wav' % (a.map, name), int(len(x) * 1000 / RATE)))
@@ -627,10 +642,10 @@ def zones_main(a, rows):
                 flags |= 2                                 # the gap runs start to start
             if (rule.get('positioning') or {}).get('type') == 'listener_with_automation':
                 flags |= 4                                 # one-shots round the listener
-            si = sum(1 for x in sets if x.startswith('set '))
-            sets.append('set %d %s %.3f %.0f %.2f %.2f %d %d %.2f %d %d %s' % (
-                si, kind, gain, reach, hours[0], hours[1], int(gap[0]), int(gap[1]), vol_rand, flags, len(idx),
-                ' '.join(map(str, idx))))
+            si = sum(1 for x in sets if isinstance(x, list))
+            sets.append([si, kind, gain, ' %.0f %.2f %.2f %d %d %.2f %d %d %s' % (
+                reach, hours[0], hours[1], int(gap[0]), int(gap[1]), vol_rand, flags, len(idx),
+                ' '.join(map(str, idx))), idx])
             curve = att.get('curve')
             if curve and len(curve) >= 2:
                 mx = float(att.get('max_m') or curve[-1][0]) or 1.0
@@ -645,12 +660,35 @@ def zones_main(a, rows):
                     lines_inst.append('point %d %.0f %.0f %.0f' % ((si,) + tuple(data)))
             report[' '.join(evs) + ((' @' + band) if band else '')] = {
                 'kind': kind, 'sounds': len(idx), 'places': len(inst[key]), 'reach_m': round(reach / UPM, 1),
-                'hours': hours, 'gain': round(gain, 3), 'gap_ms': list(gap), 'flags': flags, 'rules': bool(rule)}
+                'hours': hours, 'gain': round(gain, 3), 'gap_ms': list(gap), 'flags': flags, 'rules': bool(rule),
+                'set': si}
             print('  %-52s %-6s %2d sounds %3d places, %3.0f m, hours %s' % (
                 evs[0][:52], kind, len(idx), len(inst[key]), reach / UPM, hours))
+    # headroom: The Witcher 3's clips sit far below full scale (median RMS about -31 dBFS), and the client's volume
+    # stops at full scale (a loop's byte, cg_ambienceVolume's clamp), so the mix could not be raised. Each set's
+    # sounds are raised together to their shared headroom (the loudest peak to -1 dBFS, at most +HEADROOM_DB) and
+    # the set's gain lowered by as much: the same mix at cg_ambienceVolume 1, louder above it
+    names = {i: pth.rsplit('/', 1)[1][:-4] for i, (pth, _ms) in enumerate(sounds)}
+    peak = {n: float(np.abs(x).max()) if len(x) else 0.0 for n, x in audio.items()}
+    boost = {n: min(10 ** (HEADROOM_DB / 20), 0.89 / p) if p > 0 else 1.0 for n, p in peak.items()}
+    for _ in range(4):                         # a sound two sets share takes the smaller set's boost
+        for row in sets:
+            if isinstance(row, list):
+                b = max(1.0, min(boost[names[i]] for i in row[4]))
+                for i in row[4]:
+                    boost[names[i]] = b
+    for n, x in audio.items():
+        write_wav(stage / 'sound' / a.map / ('%s.wav' % n), x * boost[n])
+    for row in sets:
+        if isinstance(row, list):
+            b = boost[names[row[4][0]]]
+            report_key = next((k for k, v in report.items() if v.get('set') == row[0]), None)
+            if report_key:
+                report[report_key]['headroom_db'] = round(20 * math.log10(b), 1)
+            row[2] /= b
     text = ['amb 1', "# tools/levelport/w3ambience.py --zones: The Witcher 3's city ambience"]
     text += ['snd %d %s %d' % (i, pth, ms) for i, (pth, ms) in enumerate(sounds)]
-    text += sets + lines_inst
+    text += [('set %d %s %.4f' % tuple(x[:3])) + x[3] if isinstance(x, list) else x for x in sets] + lines_inst
     (stage / 'maps').mkdir(parents=True, exist_ok=True)
     (stage / 'maps' / ('%s.amb' % a.map)).write_text('\n'.join(text) + '\n', encoding='latin-1')
     pk3 = out / ('zz_%s_sound.pk3' % a.map)
