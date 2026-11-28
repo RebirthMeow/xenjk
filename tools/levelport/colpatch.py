@@ -15,7 +15,9 @@ rasterised on a 16 u grid (a cell is wet when its centre is inside); sloped ones
 counted. Per wet cell the player-solid intervals over the cell centre (levelcheck.solid_intervals) decide: a solid
 spanning the level (quay, wall, hull) keeps the cell dry; else the bed is the highest top under the level, and the
 water runs from the level down to WATER_UNDER u under the bed. Cells merge into boxes of one level whose bottom stays
-inside every column's bed solid (above any free space under it: a cellar under the bed never gets water). Each box is
+inside every column's bed solid (above any free space under it: a cellar under the bed never gets water). A body of one
+level (cells connected on the grid) with no cell OPEN_SKY u clear above it lies under floors and roofs all over (the
+scene's water planes under buildings) and stays dry. Each box is
 an axial brush (sides -X +X -Y +Y -Z +Z, CM_BoundBrush's order) with a water shader (JKA CONTENTS_WATER 0x4 |
 TRANSLUCENT), appended after every existing brush (brush numbers the fogs and the sky use keep), and listed in every
 leaf the node walk of its box (+-1 u, colmerge's pad) reaches. Stock pmove then swims (waterlevel, sounds, the view
@@ -56,6 +58,7 @@ WATER_UNDER = 8.0                   # u the water reaches under the bed (into th
 FLAT = 0.5                          # u: a water triangle whose corners are within this is flat
 MIN_BODY_M2 = 2.0                   # flat water bodies (one level) smaller than this are left out (cups, buckets)
 NO_BED_DEPTH = 512.0                # a wet cell with nothing under it: water this deep
+OPEN_SKY = 1600.0                   # u clear over a cell that counts as open sky (a body with none stays dry)
 STEEP = (0.1, 0.7)
 STEEP_TO = 0.75                     # the clip plane's normal z (MIN_WALK_NORMAL 0.7)
 STEEP_FACING = 0.5                  # a steep face is clipped when it faces the hull's downhill this much (cos)
@@ -307,12 +310,33 @@ def water_boxes(p, T, box, report, debug=None):
     hi_b[span | (has & (bed >= Lw - 1))] = np.nan      # a solid through the surface, or the bed at it: dry
     nobed = int((~has & ~span).sum())
     ok = ~np.isnan(hi_b)
-    report['water_cells_wet'] = int(ok.sum())
-    report['water_cells_no_bed'] = nobed
-    report['water_cells_roofed_160'] = int((roofed & ok).sum())
     roof = np.full(len(wc), np.inf)
     above = zb > L + 0.5
     np.minimum.at(roof, pos[above], zb[above])
+    # a body of one level with no cell open to the sky (nothing solid OPEN_SKY over it) is under a building or a
+    # deck all over: a flooded interior or a cellar, not water anyone reaches from outside; left dry
+    from scipy import ndimage
+    flat_ok = np.zeros(nx * ny, np.int8)
+    enclosed = np.zeros(len(wc), bool)
+    n_enc = 0
+    for lv in np.unique(Lw[ok]):
+        sel = ok & (Lw == lv)
+        flat_ok[:] = 0
+        flat_ok[wc[sel]] = 1
+        lab, n = ndimage.label(flat_ok.reshape(ny, nx))
+        ids = lab.ravel()[wc[sel]]
+        opened = np.zeros(n + 1, bool)
+        opened[ids[roof[sel] - lv >= OPEN_SKY]] = True
+        e = ~opened[ids]
+        enclosed[np.nonzero(sel)[0][e]] = True
+        n_enc += int((~opened[1:]).sum())
+    report['water_enclosed_bodies'] = n_enc
+    report['water_enclosed_m2'] = round(float(enclosed.sum()) * CELL * CELL / UPM ** 2)
+    hi_b[enclosed] = np.nan
+    ok = ~np.isnan(hi_b)
+    report['water_cells_wet'] = int(ok.sum())
+    report['water_cells_no_bed'] = nobed
+    report['water_cells_roofed_160'] = int((roofed & ok).sum())
     if debug is not None:       # every wet cell: centre, level, bed (NaN: none), water bottom, the solid over it
         cj, ci = np.divmod(wc[ok], nx)
         Path(debug).parent.mkdir(parents=True, exist_ok=True)

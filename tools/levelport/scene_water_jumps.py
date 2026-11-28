@@ -34,6 +34,9 @@ def main(argv=None):
     ap.add_argument('out', type=Path)
     ap.add_argument('--map', default=None)
     ap.add_argument('--min-nz', type=float, default=0.7)
+    ap.add_argument('--flatten', action='store_true',
+                    help="raise each steep triangle's cell (its quad's four vertices) to the cell's highest corner "
+                         "instead of dropping it: the upper water runs on to the lip (vertices change, not indices)")
     ap.add_argument('--report', type=Path)
     a = ap.parse_args(argv)
     packs = levelcheck.PackSet([p for p in levelcheck.scene_packs(a.scene) if p.resolve() != a.out.resolve()])
@@ -45,7 +48,7 @@ def main(argv=None):
     src_sha = hashlib.sha256(blob).hexdigest()
     count, ofs = levelcheck.xscn_head(packs, name)
     dt = levelcheck.XSCN_DT
-    V = np.frombuffer(blob, SCENE_VERT, count[0], ofs[0])
+    V = np.frombuffer(blob, SCENE_VERT, count[0], ofs[0])     # a view: edits land in blob
     I = np.frombuffer(blob, '<u4', count[1], ofs[1])          # a view: edits land in blob
     meshes = np.frombuffer(blob, dt[2], count[2], ofs[2])
     lods = np.frombuffer(blob, dt[3], count[3], ofs[3])
@@ -64,7 +67,15 @@ def main(argv=None):
         bad = (ln > 0) & (nz < a.min_nz)
         total += len(tri)
         if bad.any():
-            tri[bad] = tri[bad][:, :1]
+            if a.flatten:
+                # (w3scene writes a cell as its own 4 vertices, triangles (0 1 2) (0 2 3): a quad is local index // 4)
+                for q in np.unique(tri[bad].astype(np.int64) // 4):
+                    vi = p['vo'] + 4 * q + np.arange(4)
+                    pos = V['pos'][vi]
+                    pos[:, 2] = pos[:, 2].max()
+                    V['pos'][vi] = pos
+            else:
+                tri[bad] = tri[bad][:, :1]
             dropped += int(bad.sum())
     out_sha = hashlib.sha256(blob).hexdigest()
     a.out.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +92,7 @@ def main(argv=None):
         for b in iter(lambda: f.read(1 << 24), b''):
             h.update(b)
     rep = {'scene': str(a.scene), 'member': name, 'water_parts': int(len(wp)), 'water_triangles': total,
-           'dropped_triangles': dropped, 'min_nz': a.min_nz, 'xscn_sha256_in': src_sha, 'xscn_sha256_out': out_sha,
+           'dropped_triangles' if not a.flatten else 'flattened_triangles': dropped, 'min_nz': a.min_nz, 'xscn_sha256_in': src_sha, 'xscn_sha256_out': out_sha,
            'overlay': str(a.out), 'overlay_sha256': h.hexdigest()}
     if a.report:
         a.report.write_text(json.dumps(rep, indent=1), encoding='utf-8')
