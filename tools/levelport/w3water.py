@@ -50,6 +50,7 @@ def runs(wet, xs, ys):
 
 
 SHAPE_STEP = 2.0     # m: the shapes' water cells
+MAX_CELL_RISE = 1.0  # a shape cell whose corner levels differ by more than this times its size is a jump, not a slope
 
 
 def load_shapes(work):
@@ -235,6 +236,12 @@ def shape_quads(tiles, shapes, step=SHAPE_STEP):
             continue
         i, j = np.nonzero(wet)
         z = np.stack([Lc[i, j], Lc[i, j + 1], Lc[i + 1, j + 1], Lc[i + 1, j]], 1)
+        # a cell across a level jump (the moat's lip over the gorge falls: 80.6 m on one corner, 67.1 m on the next)
+        # would stand up as a wall of water: left out, the falls' own mesh draws the drop
+        jump = np.ptp(z, axis=1) > MAX_CELL_RISE * step
+        i, j, z = i[~jump], j[~jump], z[~jump]
+        if not len(i):
+            continue
         Q = np.c_[xs[j], ys[i], xs[j + 1], ys[i + 1], z]
         # merge row runs of cells whose four corners share one level (most of a river is flat between its points)
         flat = np.ptp(z, axis=1) < 1e-4
