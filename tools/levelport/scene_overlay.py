@@ -66,9 +66,11 @@ def main():
     with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_STORED, allowZip64=False) as zo:
         for k, p, name, crc, size, _ in diff:
             with zipfile.ZipFile(p) as zi:
-                info = zi.getinfo(name)
+                src = zi.getinfo(name)
+                info = zipfile.ZipInfo(name, date_time=src.date_time)      # (a copy: the source's info stays deflated)
                 info.compress_type = zipfile.ZIP_STORED
-                with zi.open(name) as f, zo.open(info, 'w') as g:
+                info.file_size = src.file_size
+                with zi.open(src) as f, zo.open(info, 'w') as g:
                     while True:
                         b = f.read(1 << 24)
                         if not b:
