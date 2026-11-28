@@ -27,7 +27,8 @@ Steep faces. Witcher 3's stair collision is authored convex hulls, one per run o
 45-60 degrees (normal z 0.55-0.65 here) up to the first tread line. JKA walks normals >= 0.7 and steps only vertical
 risers: on a steep face no step lands (PM_StepSlideMove lands on the steep plane and refuses it), so the stairs stop the
 player at any step height (g_moveStyle 0's 18 u and CPM's 22 u alike). Each up-facing side with 0.1 < nz < 0.7 of a
-matched hull is cut by a plane hinged on the face's lowest edge, turned up to normal z STEEP_TO: material is only
+matched hull is cut by a plane hinged on the face's horizontal line through its lowest corner, turned up to normal z
+STEEP_TO: material is only
 removed (a vertical lip under the hinge is a step). The brush's bevels are rebuilt (q3map2 AddBrushBevels: axial
 first, then edge bevels), its sides appended and pointed to; its bounds only shrink, so its leaves stay right.
 
@@ -456,7 +457,7 @@ def steep_brushes(p, shapes_json, names, origin, report):
 
 
 def clip_steep(p, i, report):
-    """Clip brush i's steep up-facing sides by planes hinged on their lowest edge at normal z STEEP_TO; rewrite its
+    """Clip brush i's steep up-facing sides by planes hinged on the horizontal line through their lowest corner at normal z STEEP_TO; rewrite its
     sides (bevels rebuilt). -> the number of faces clipped"""
     N, D, S = p.brush_planes(i)
     real = S != p.bevel
@@ -484,17 +485,10 @@ def clip_steep(p, i, report):
         h = N[k][:2] / np.linalg.norm(N[k][:2])
         if h @ down < STEEP_FACING:        # the hull's sides and back: not walked onto from below
             continue
-        m = len(pk)
-        ez = [(pk[j, 2] + pk[(j + 1) % m, 2]) / 2 for j in range(m)]
-        for j in np.argsort(ez):
-            a, b = pk[j], pk[(j + 1) % m]
-            if np.linalg.norm(b - a) >= 2.0:
-                break
-        else:
-            continue
-        e = (b - a) / np.linalg.norm(b - a)
-        if abs(e[2]) > 0.3:
-            continue
+        # the hinge: the face's horizontal line through its lowest corner (a twisted or trapezoid front whose bottom
+        # edge slopes or is a point hinges there too)
+        a = pk[np.argmin(pk[:, 2])]
+        e = np.array([-h[1], h[0], 0.0])
         nF = N[k]
         w = np.cross(e, nF)
         A, Bz = nF[2], w[2]
