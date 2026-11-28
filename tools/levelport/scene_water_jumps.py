@@ -11,7 +11,8 @@ those cells out (MAX_CELL_RISE); this drops them from a scene already built: eve
 the index section changes (same size); vertices, instances and the other sections stay byte for byte.
 
 The overlay holds maps/<map>.xscn alone and is named so the engine loads it after the scene's shards (an underscore
-sorts after the shards' digits: zz_<map>_scene_zwater.pk3 serves over zz_<map>_scene3.pk3). Single-file scenes only."""
+sorts after the shards' digits: zz_<map>_scene_zwater.pk3 serves over zz_<map>_scene3.pk3), stored (the renderer streams
+only stored scene files). Single-file scenes only."""
 import argparse
 import hashlib
 import json
@@ -79,9 +80,10 @@ def main(argv=None):
             dropped += int(bad.sum())
     out_sha = hashlib.sha256(blob).hexdigest()
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    with pk3write.writing(a.out, compression=zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+    # stored, not deflated: rd-vulkan streams a scene's geometry only when every scene file is stored in its pack
+    with pk3write.writing(a.out, compression=zipfile.ZIP_STORED) as z:
         info = zipfile.ZipInfo(name, date_time=(2026, 11, 28, 0, 0, 0))
-        info.compress_type = zipfile.ZIP_DEFLATED
+        info.compress_type = zipfile.ZIP_STORED
         info.file_size = len(blob)
         with z.open(info, 'w') as f:
             mv = memoryview(blob)
