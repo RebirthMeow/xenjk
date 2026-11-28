@@ -1141,7 +1141,10 @@ def main():
             tint = mats.tex.get(tint_png) if os.path.isfile(tint_png) else None
             # the add-on's tint image runs top-down (+y first at the bottom): flipped so its first row is the tile's
             # -y edge, as the lattice and the tile UV
-            tpath = images.add(np.ascontiguousarray(tint[::-1, :, :3]), 'a') if tint is not None else ''
+            # (BC7: BC1's 5:6:5 endpoints tilted the near-grey tint green or magenta a few levels a block, a 2-3 % colour
+            # step under the overlay along every tile border, where the two edge texels no longer agreed; w3tint_patch.py
+            # re-encodes a built scene's)
+            tpath = images.add(np.ascontiguousarray(tint[::-1, :, :3]), 'a', alpha=True) if tint is not None else ''
             m = lattice.shape[0]
             body.append(struct.pack('<2I2f', tm, m, float(origin[0]), float(origin[1])) +
                         name64(tpath) + lattice.astype('<u2').tobytes())
