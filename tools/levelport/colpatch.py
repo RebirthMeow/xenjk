@@ -7,6 +7,10 @@ members are copied as they are.
         [--steep-shapes collision.json --steep-names stairs --origin X Y Z]
                                          clip the steep faces of the convex shapes whose names match
         [--box x0 y0 x1 y1]              (game units) only water inside (default: the playerclip brushes' extent)
+        [--add-shapes collision.json --add-layers RE --origin X Y Z]
+                                         brushes for these shapes (a layer brought in after the compile)
+        [--remove-shapes collision.json --remove-layers RE --origin X Y Z]
+                                         switch off the brushes the map was built with for these shapes
         [--report out.json]
 
 Water. The render scene draws the water (w3scene.py: the water material, kind 'water' in materials.json); the
@@ -31,6 +35,18 @@ matched hull is cut by a plane hinged on the face's horizontal line through its 
 STEEP_TO: material is only
 removed (a vertical lip under the hinge is a step). The brush's bevels are rebuilt (q3map2 AddBrushBevels: axial
 first, then edge bevels), its sides appended and pointed to; its bounds only shrink, so its leaves stay right.
+
+Shapes added (--add-shapes): each convex shape (box, convex; spheres and capsules by their 26 extreme points, as
+w3build.py hulls them) becomes a brush from its hull's planes (coplanar facets one side, near-axial faces snapped
+axial), q3map2's bevels rebuilt (rebevel), shader the city's collision twin for the shape's material (the pack's
+shaders/levelport_<map>_col.shader: solid, detail), appended and listed in every leaf its box reaches as the water is.
+An exact duplicate of a brush added before (W3 places some boxes two or three times) is left out. Trimeshes are not
+added (counted).
+Shapes removed (--remove-shapes): the brushes the compile made for them point at a shader with no contents
+(patch_chunks.py's levelport/collision_off; the engine takes a brush's contents from its shader); a convex shape's
+brush is found by its bounds (1 u) and its material's shader, each brush once; a trimesh's slabs (gltf2map: 8 u under
+each merged polygon) by a side in one of its triangles' planes, inside its box grown 10 u. Water brushes are never
+matched. Brush numbers and the tree do not change.
 
 Writes the pack with the patched BSP (the other members copied), its sha256 into the report."""
 import argparse
@@ -79,6 +95,17 @@ class Patch:
         self.sides = b.lump(L_BRUSHSIDES, SIDE)
         self.new_planes, self.new_sides, self.new_brushes, self.new_shaders = [], [], [], []
         self.bevel = int(np.nonzero([s.split(b'\0')[0].lower() == b'noshader' for s in self.shaders['name']])[0][0])
+        self.leaf_add = {}          # leaf -> appended brush numbers it lists
+
+    def append_brush(self, first_side, num_sides, shader, lo, hi, nodes):
+        """A new brush after every existing one (their numbers kept), listed in every leaf its box (+-1 u) reaches.
+        -> the leaves"""
+        k = len(self.brushes) + len(self.new_brushes)
+        self.new_brushes.append((first_side, num_sides, shader))
+        leaves = leaves_for(nodes, self.planes, lo, hi)
+        for leaf in leaves:
+            self.leaf_add.setdefault(leaf, []).append(k)
+        return set(leaves)
 
     def shader(self, name, surface_flags, content_flags):
         content_flags = content_flags - (1 << 32) if content_flags >= 1 << 31 else content_flags     # (int32 lump)
@@ -529,6 +556,183 @@ def clip_steep(p, i, report):
     return clipped
 
 
+# ------------------------------------------------------------------------------------------------ shapes
+
+OFF_SHADER = 'levelport/collision_off'     # contents 0: collides with nothing (patch_chunks.py's)
+MATCH_TOL = 1.0                             # u: a brush's bounds against its shape's
+SLAB_TOL = 10.0                             # u: a trimesh's slab brushes lie in its box this much grown (8 u slabs)
+
+
+def col_shaders(p, text):
+    """{q3map_material or None: shader number} of the pack's collision twins (gltf2map's col shader file)"""
+    names = {bytes(s).split(b'\0')[0].decode('latin-1').lower(): i for i, s in enumerate(p.shaders['name'])}
+    out = {}
+    for m in re.finditer(r'^(textures/\S+)\s*\{(.*?)^\}', text, re.S | re.M):
+        mat = re.search(r'q3map_material\s+(\S+)', m.group(2))
+        i = names.get(m.group(1).lower())
+        if i is not None:
+            out.setdefault(mat.group(1).lower() if mat else None, i)
+    return out
+
+
+def shape_points(s, origin):
+    """A shape's points as the city build hulls them (w3build.py: spheres and capsules by their 26 extreme points), in
+    map units"""
+    import w3build
+    V = np.array(s['verts'], dtype=np.float64)
+    if s['kind'] in ('sphere', 'capsule'):
+        c = V.mean(0)
+        V = V[np.unique(np.argmax((V - c) @ w3build.DIRS.T, axis=0))]
+    return (V - origin) * UPM
+
+
+def shape_shader(s, shaders, report):
+    import w3build
+    missing = set()
+    jm = w3build.jka_material(s.get('mat'), missing)
+    if missing:
+        report.setdefault('shape_materials_unknown', {})
+        for m in missing:
+            report['shape_materials_unknown'][m] = report['shape_materials_unknown'].get(m, 0) + 1
+    return shaders.get(jm, shaders.get(None))
+
+
+def hull_sides(P, sh):
+    """A convex shape's planes [(n, d, shader)] (outward, n.x <= d inside), coplanar hull facets as one; None when flat"""
+    from scipy.spatial import ConvexHull
+    try:
+        h = ConvexHull(P)
+    except Exception:  # noqa: BLE001 - flat or degenerate (w3build.py leaves these out too)
+        return None
+    N, D = [], []
+    for eq in h.equations:
+        n, d = eq[:3] / np.linalg.norm(eq[:3]), -eq[3] / np.linalg.norm(eq[:3])
+        ax = int(np.argmax(np.abs(n)))
+        if abs(n[ax]) > 1 - 1e-5:       # (an axial face as q3map2 snaps it: the bevel slot is the side)
+            n = np.zeros(3)
+            n[ax] = np.sign(eq[ax])
+            d = float((P @ n).max())
+        if any(n @ m > 1 - 1e-6 and abs(d - e) < 0.01 for m, e in zip(N, D)):
+            continue
+        N.append(n)
+        D.append(d)
+    return [(n, d, sh) for n, d in zip(N, D)]
+
+
+def load_shapes(path, layers):
+    rx = re.compile(layers, re.I)
+    d = json.loads(Path(path).read_text(encoding='utf-8'))
+    return [s for s in d['shapes'] if rx.search(s.get('layer') or '') and s.get('verts')]
+
+
+def add_shapes(p, path, layers, origin, col_text, nodes, report):
+    """Brushes for the shapes of these layers, made as the city build made its hulls (solid, detail: the shape's
+    material's collision twin), bevels as q3map2 adds them; an exact duplicate of a brush added before is left out"""
+    shapes = load_shapes(path, layers)
+    shaders = col_shaders(p, col_text)
+    seen = set()
+    n = {'shapes': len(shapes), 'added': 0, 'degenerate': 0, 'duplicate': 0, 'trimesh_skipped': 0}
+    for s in shapes:
+        if s['kind'] == 'trimesh':
+            n['trimesh_skipped'] += 1
+            continue
+        sh = shape_shader(s, shaders, report)
+        real = hull_sides(shape_points(s, origin), sh)
+        if real is None or len(real) < 4:
+            n['degenerate'] += 1
+            continue
+        try:
+            sides = rebevel([r[0] for r in real], [r[1] for r in real], [r[2] for r in real], p.bevel)
+        except ValueError:          # (no polygon survives: a sliver)
+            n['degenerate'] += 1
+            continue
+        key = (sh, tuple(sorted((tuple(np.round(nn, 4)), round(float(d), 2)) for nn, d, _ in sides)))
+        if key in seen:
+            n['duplicate'] += 1
+            continue
+        seen.add(key)
+        d = [float(sides[k][1]) for k in range(6)]
+        lo, hi = np.array([-d[0], -d[2], -d[4]]), np.array([d[1], d[3], d[5]])
+        f, c = p.add_sides(sides)
+        p.append_brush(f, c, sh, lo, hi, nodes)
+        n['added'] += 1
+    report['add_shapes'] = n
+    print('add shapes:', n, flush=True)
+
+
+def remove_shapes(p, path, layers, origin, col_text, report):
+    """Switch off the brushes the map was built with for these layers' shapes: a convex shape's brush by its bounds
+    (MATCH_TOL) and its material's shader, each brush once (identical shapes take one brush each); a trimesh's slabs
+    by a side in one of its triangles' planes, inside its box grown SLAB_TOL. Water brushes are never matched."""
+    shapes = load_shapes(path, layers)
+    shaders = col_shaders(p, col_text)
+    mn, mx, fs, ns, solid = brush_bounds(p)
+    old = len(mn)
+    water = np.array([b'water_volume' in bytes(s) for s in p.shaders['name']])
+    ok = solid & ~water[p.brushes['shader']]
+    order = np.nonzero(ok)[0]
+    order = order[np.argsort(mn[order, 0], kind='stable')]
+    xs = mn[order, 0]
+    used = np.zeros(old, bool)
+    off = p.shader('textures/' + OFF_SHADER, 0, 0)
+    n = {'shapes': len(shapes), 'convex_matched': 0, 'convex_unmatched': 0, 'convex_shader_differs': 0,
+         'degenerate': 0, 'trimesh': 0, 'trimesh_slabs_off': 0, 'trimesh_unmatched': 0}
+    unmatched = []
+    for s in shapes:
+        sh = shape_shader(s, shaders, report)
+        if s['kind'] == 'trimesh':
+            n['trimesh'] += 1
+            V = (np.array(s['verts'], dtype=np.float64) - origin) * UPM
+            F = np.array([f[:3] for f in s['faces'] if len(f) >= 3], dtype=np.int64)
+            T = V[F]
+            tn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+            ln = np.linalg.norm(tn, axis=1)
+            T, tn = T[ln > 1e-9], tn[ln > 1e-9] / ln[ln > 1e-9, None]
+            td = np.einsum('ij,ij->i', tn, T[:, 0])
+            lo, hi = V.min(0) - SLAB_TOL, V.max(0) + SLAB_TOL
+            c = order[np.searchsorted(xs, lo[0]):np.searchsorted(xs, hi[0])]
+            c = c[(mn[c] >= lo).all(1) & (mx[c] <= hi).all(1) & ~used[c] & (p.brushes['shader'][c] == sh)]
+            k = 0
+            for i in c:
+                N_, D_, _ = p.brush_planes(int(i))
+                dots = N_ @ tn.T
+                if (((dots > 0.9999) & (np.abs(D_[:, None] - td[None]) < 0.5)) |
+                        ((dots < -0.9999) & (np.abs(D_[:, None] + td[None]) < 0.5))).any():
+                    used[i] = True
+                    p.brushes[i]['shader'] = off
+                    k += 1
+            n['trimesh_slabs_off'] += k
+            if not k:
+                n['trimesh_unmatched'] += 1
+                unmatched.append([s['name'], s['kind'], [round(float(v)) for v in V.mean(0)]])
+            continue
+        P = shape_points(s, origin)
+        if hull_sides(P, 0) is None:
+            n['degenerate'] += 1
+            continue
+        want = np.r_[P.min(0), P.max(0)]
+        c = order[np.searchsorted(xs, want[0] - MATCH_TOL):np.searchsorted(xs, want[0] + MATCH_TOL)]
+        c = c[~used[c]]
+        err = np.abs(np.c_[mn[c], mx[c]] - want).max(1) if len(c) else np.zeros(0)
+        good = err <= MATCH_TOL
+        same = good & (p.brushes['shader'][c] == sh)
+        pick = same if same.any() else good
+        if not pick.any():
+            n['convex_unmatched'] += 1
+            unmatched.append([s['name'], s['kind'], [round(float(v)) for v in (want[:3] + want[3:]) / 2]])
+            continue
+        if not same.any():
+            n['convex_shader_differs'] += 1
+        i = int(c[pick][np.argmin(err[pick])])
+        used[i] = True
+        p.brushes[i]['shader'] = off
+        n['convex_matched'] += 1
+    report['remove_shapes'] = n
+    report['remove_unmatched'] = unmatched
+    report['remove_brushes_off'] = int(used.sum())
+    print('remove shapes:', n, flush=True)
+
+
 # ------------------------------------------------------------------------------------------------ main
 
 def main(argv=None):
@@ -541,6 +745,13 @@ def main(argv=None):
     ap.add_argument('--steep-names', default='stair')
     ap.add_argument('--origin', type=float, nargs=3, default=(0.0, 0.0, 0.0), help="the build's origin, game metres")
     ap.add_argument('--water-shader', default='textures/levelport/water_volume')
+    ap.add_argument('--map', help="the map's name (its collision shader file shaders/levelport_<map>_col.shader; "
+                                  "default the BSP's name)")
+    ap.add_argument('--add-shapes', type=Path, help="a collision.json whose shapes (--add-layers) become brushes")
+    ap.add_argument('--add-layers', default='.', help='layer regex of the shapes added')
+    ap.add_argument('--remove-shapes', type=Path, help="a collision.json whose shapes (--remove-layers) the map was "
+                                                       "built with: their brushes switched off")
+    ap.add_argument('--remove-layers', default='^$', help='layer regex of the shapes switched off')
     ap.add_argument('--report', type=Path)
     ap.add_argument('--debug', type=Path, help='an npz of the wet cells (centre, level, bed, bottom, roof)')
     a = ap.parse_args(argv)
@@ -554,6 +765,12 @@ def main(argv=None):
     del data
     p = Patch(b)
     replace = {}
+    nodes = b.lump(L_NODES, NODE)
+    col_text = None
+    if a.add_shapes or a.remove_shapes:
+        with zipfile.ZipFile(a.src) as z:
+            sn = 'shaders/levelport_%s_col.shader' % (a.map or Path(name).stem)
+            col_text = z.read(sn).decode('utf-8', 'replace')
     # (water first: its beds and the steep hulls' matching read the brushes as built)
     if a.water:
         box = a.box
@@ -565,27 +782,30 @@ def main(argv=None):
         T = scene_water(a.water)
         boxes = water_boxes(p, T, box, report, a.debug)
         sh = p.shader(a.water_shader, MATERIAL_WATER, CONTENTS_WATER | CONTENTS_TRANSLUCENT)
-        nodes, leafs = b.lump(L_NODES, NODE), b.lump(L_LEAFS, LEAF).copy()
-        lb = b.lump(L_LEAFBRUSHES, np.dtype('<i4'))
-        add = {}
-        first_new = len(p.brushes)
-        for k, (lo, hi) in enumerate(boxes):
+        touched = set()
+        for lo, hi in boxes:
             f, c = p.add_sides(axial_box_sides(lo, hi, sh))
-            p.new_brushes.append((f, c, sh))
-            for leaf in leaves_for(nodes, p.planes, lo, hi):
-                add.setdefault(leaf, []).append(first_new + k)
+            touched |= p.append_brush(f, c, sh, lo, hi, nodes)
+        report['water_leaves_touched'] = len(touched)
+        report['water_volume_m3'] = round(sum(float(np.prod(hi - lo)) for lo, hi in boxes) / UPM ** 3)
+        print('water: %d boxes in %d leaves' % (len(boxes), len(touched)), flush=True)
+    if a.remove_shapes:
+        remove_shapes(p, a.remove_shapes, a.remove_layers, np.array(a.origin), col_text, report)
+    if a.add_shapes:
+        add_shapes(p, a.add_shapes, a.add_layers, np.array(a.origin), col_text, nodes, report)
+    if p.leaf_add:
+        leafs = b.lump(L_LEAFS, LEAF).copy()
+        lb = b.lump(L_LEAFBRUSHES, np.dtype('<i4'))
         extra = [lb]
         at = len(lb)
-        for leaf, ids in sorted(add.items()):
+        for leaf, ids in sorted(p.leaf_add.items()):
             old = lb[leafs[leaf]['first_brush']:leafs[leaf]['first_brush'] + leafs[leaf]['num_brushes']]
             extra.append(np.r_[old, ids].astype(np.int32))
             leafs[leaf]['first_brush'], leafs[leaf]['num_brushes'] = at, len(old) + len(ids)
             at += len(old) + len(ids)
         replace[L_LEAFBRUSHES] = np.concatenate(extra)
         replace[L_LEAFS] = leafs
-        report['water_leaves_touched'] = len(add)
-        report['water_volume_m3'] = round(sum(float(np.prod(hi - lo)) for lo, hi in boxes) / UPM ** 3)
-        print('water: %d boxes in %d leaves' % (len(boxes), len(add)), flush=True)
+        report['leaves_touched'] = len(p.leaf_add)
     if a.steep_shapes:
         found = steep_brushes(p, a.steep_shapes, a.steep_names, np.array(a.origin), report)
         n_faces = n_brushes = 0
