@@ -174,6 +174,7 @@ class Compiler:
         self.cook_ws = None        # run() with cook: the worldspawn's keys
         self.package = False       # --package: the mesh slabs' inputs kept with their records (colpack.py)
         self.cook_parts = None     # run() with package: the world's records in pieces, as colpack.write takes them
+        self.no_render = False     # --no-render: render nodes left out (a gameplay BSP beside a render scene)
 
     def extent(self, pts):
         if len(pts):
@@ -327,6 +328,17 @@ class Compiler:
 
     def q3(self, g):
         return lp.gltf_to_q3(g, self.upm)
+
+    def mesh_box(self, mesh_idx, m):
+        """the corners of a mesh's POSITION bounds (accessor min/max) in Quake space under world matrix m"""
+        pts = []
+        for p in self.doc.doc['meshes'][mesh_idx]['primitives']:
+            acc = self.doc.doc['accessors'][p['attributes']['POSITION']]
+            if 'min' in acc and 'max' in acc:
+                lo, hi = np.array(acc['min'], float), np.array(acc['max'], float)
+                c = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)])
+                pts.append(c @ m[:3, :3].T + m[:3, 3])
+        return self.q3(np.concatenate(pts)) if pts else np.zeros((0, 3))
 
     def world_tris(self, mesh_idx, m):
         """[(q3 positions, q3 normals or None, uv or None, triangles (Quake winding), material name, material idx)]"""
@@ -682,6 +694,10 @@ class Compiler:
             role = ex.get('lp')
             if role is None and 'mesh' in nd:
                 role = lp.ROLE_RENDER
+            if role == lp.ROLE_RENDER and self.no_render:
+                if 'mesh' in nd:        # (the sky shell still wraps the scenery the render scene draws)
+                    self.extent(self.mesh_box(nd['mesh'], m))
+                continue                # --no-render: gltf2scene.py draws these (the render scene)
             owner = next((c for c in reversed(chain) if (self.doc.nodes[c].get('extras') or {}).get('lp') ==
                           lp.ROLE_ENTITY), None)
             if any((self.doc.nodes[c].get('extras') or {}).get('lp') == lp.ROLE_IGNORE for c in chain):
@@ -1294,6 +1310,8 @@ def main(argv=None):
                     help='vertex-light the render models: dense meshes then merge into few large surfaces')
     ap.add_argument('--scale', type=float, default=1.0, help='uniform map scale (1.2 = 20%% larger in Quake units)')
     ap.add_argument('--no-compile', action='store_true')
+    ap.add_argument('--no-render', action='store_true',
+                    help='leave the render nodes out: the gameplay BSP of a render-scene level (gltf2scene.py draws them)')
     ap.add_argument('--jobs', type=int, default=max(1, min(16, (os.cpu_count() or 2) - 2)),
                     help='processes for the mesh-collision nodes (1: in this process)')
     ap.add_argument('--merge-verts', type=int, default=12,
@@ -1384,6 +1402,7 @@ def main(argv=None):
     comp.lightmapscale, comp.vertexlit = a.lightmapscale, a.vertexlit
     comp.worldspawn_extra = dict(kv.split('=', 1) for kv in a.worldspawn)
     comp.merge_verts = a.merge_verts
+    comp.no_render = a.no_render
     comp.cook = a.cook
     comp.package = bool(a.package)
     if a.col_chunk and a.scratch:

@@ -294,6 +294,7 @@ colour target, and the DDS/BC7 loader. The pipeline alone needs none of it.
 | `tools/levelport/retain.py`, `seed_work.py`, `jobguard.py`, `memgate.py` | disk retention, cache seeding, child-process cleanup, memory-gated starts |
 | `tools/levelport/pk3write.py` | pack writes under a temporary name then renamed, and the scene shard roll-over (`zz_<map>_scene2.pk3`, ...) |
 | `tools/levelport/bsp2gltf.py`, `nier2gltf.py` | the simple front ends |
+| `tools/levelport/gltf2scene.py` | a levelport glTF's render nodes to a render scene (section C) |
 
 ### Files: the render scene
 
@@ -448,7 +449,15 @@ small for JKA's player; the scale carries over to the light transfer.
    `--sun` becomes the scene's sun or moon through `q3gl2_sun`. The light stage only fills the light grid.
    gltf2map tiles collision past 500,000 brushes on its own (`--tile-brushes`) and merges the tiles with
    `colmerge.py`.
-3. **Scene pack.** Write `maps/<map>.xscn` with `xscn.xscn_blob(V, I, meshes, lods, parts, mrecs, inst, lrecs)`
+   From a levelport glTF that carries both layers, `--no-render` leaves its render nodes out of this BSP.
+3. **Scene pack.** From the same glTF:
+   ```
+   python tools/levelport/gltf2scene.py <level>.glb <map> --out <scene build> [--env <map>.xenv]
+   ```
+   Each glTF mesh is stored once and drawn per node (instances); a mesh's extras `lp_lods` (its coarser LODs'
+   glTF meshes) and `lp_lod_screen` make its LOD chain, and `KHR_lights_punctual` lights become scene lights.
+   It writes `zz_<map>_scene.pk3` (the `.xscn`, the DDS images, `.xwat` for `lp_water` materials, the `.xenv`).
+   A front end of your own instead writes `maps/<map>.xscn` with `xscn.xscn_blob(V, I, meshes, lods, parts, mrecs, inst, lrecs)`
    (`tools/levelport/xscn.py`; `cp2gltf` re-exports the same names):
    - `V`: an array of dtype `xscn.SCENE_VERT`, with tangents from `xscn.vertex_frame`.
    - `meshes`: tuples of (centre, radius, first LOD, LOD count), centre and radius in mesh-local game units.
@@ -502,8 +511,9 @@ The general part of [levelport-collision.md](../levelport-collision.md) comes do
 
 ## Limits and open issues
 
-- No glTF-to-`.xscn` stage. The writer itself is game-independent (`xscn.py`), but only the CP2077 and Witcher 3
-  converters drive it. A plain "glTF render nodes to `.xscn`" stage would make section C one command.
+- `gltf2scene.py` is the plain glTF stage: it takes LOD chains, metal/rough materials, water and punctual lights,
+  but none of the game ports' extras (decals, emitters, terrain layers, foliage, interiors). A level that needs
+  them adds a sidecar of its own.
 - Python still has three readers of the `.xscn` header and dtypes besides `xscn.py` (`levelcheck.py`,
   `scene_relight`, `scene_vcache_blob`), and the scene instance record is declared again in four patch tools. The
   C++ side shares one header but not one side-file reader: `.xfog`, `.xwat`, `.xrot` and `.xscr` each check their
