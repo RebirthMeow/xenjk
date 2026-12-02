@@ -2,6 +2,7 @@
 range-read and stream like the converted packs instead of decoding on the main thread when a hero first appears.
 
     python -I tools/characters/pack_dds_convert.py <in.pk3> <out.pk3> [--report r.json] [--dry-run]
+        [--prefix textures/] [--drop-source]
 
 The renderer looks every texture name up as <name>.dds first (vk_image.cpp R_LoadDDSImage), so each image gets
 <base>.dds beside it and the PNG/TGA/JPG stays (the fallback; other tools read it). For each image under
@@ -16,6 +17,9 @@ models/players/ with no DDS beside it:
 Proof (per image): the written top level decodes within 30 dB of the source in every channel, alpha included (BC1: R,
 G, B, and the source opaque). An image that fails keeps only its PNG/TGA/JPG (reported). New entries are stored; every
 other entry is copied byte for byte with its compression, order and time.
+--prefix (repeatable) converts images under other folders instead of models/players/ (a level's textures/).
+--drop-source leaves out each image whose DDS passed the proof, so the pack ships the DDS alone (a release made from
+licensed content that must not hand out its source images); images that were skipped or failed keep their file.
 """
 import argparse
 import io
@@ -45,7 +49,7 @@ def pot(n):
     return n >= 4 and not (n & (n - 1))
 
 
-def convert(inp, out, dry):
+def convert(inp, out, dry, prefixes=('models/players/',), drop=False):
     z = zipfile.ZipFile(inp)
     names = {i.filename.lower() for i in z.infolist()}
     roles = b1.roles_of(z)
@@ -56,10 +60,10 @@ def convert(inp, out, dry):
             for a, n in LAYER.findall(text):
                 layer_imgs.update({b1.base(a), b1.base(n)})
             spec_imgs.update(b1.base(s) for s in SPEC.findall(text))
-    new, recs, skipped = {}, [], []
+    new, recs, skipped, dropped = {}, [], [], set()
     for i in z.infolist():
         low = i.filename.lower()
-        if not low.startswith('models/players/') or not low.endswith(IMG_EXT):
+        if not low.startswith(tuple(p.lower() for p in prefixes)) or not low.endswith(IMG_EXT):
             continue
         b = b1.base(i.filename)
         dname = os.path.splitext(i.filename)[0] + '.dds'
@@ -92,10 +96,13 @@ def convert(inp, out, dry):
                      'image_bytes': i.file_size, 'dds_bytes': len(data)})
         if ok:
             new[dname] = data
+            if drop:
+                dropped.add(i.filename)
     if not dry:   # always written: a batch's OUT is this run's copy even when nothing changed
-        rewrite(z, out, add=new.items())
+        rewrite(z, out, add=new.items(), skip=(lambda n: n in dropped) if drop else None)
     fails = [r['image'] for r in recs if not r['ok']]
-    rep = {'in': inp, 'out': out if not dry else None, 'dds_written': len(new), 'skipped': skipped,
+    rep = {'in': inp, 'out': out if not dry else None, 'dds_written': len(new), 'dropped': sorted(dropped),
+           'skipped': skipped,
            'proof_failures': fails, 'images': recs}
     print('%s: %d images to DDS (%d BC1, %d BC7), %d skipped, %d proof failures (left as they are), min %.1f dB' % (
         os.path.basename(inp), len(new), sum(1 for r in recs if r['ok'] and r['format'] == 'bc1'),
@@ -110,8 +117,10 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--report')
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--prefix', action='append', help='convert images under this folder (default models/players/)')
+    ap.add_argument('--drop-source', action='store_true', help='leave out each image whose DDS passed the proof')
     a = ap.parse_args()
-    rep = convert(a.inp, a.out, a.dry_run)
+    rep = convert(a.inp, a.out, a.dry_run, tuple(a.prefix or ['models/players/']), a.drop_source)
     if a.report:
         with open(a.report, 'w', encoding='utf-8') as f:
             json.dump(rep, f, indent=1)
