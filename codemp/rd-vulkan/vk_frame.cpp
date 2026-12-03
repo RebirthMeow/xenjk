@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_dlss.h"
 #include "vk_cloth.h"
 
 void vk_create_sync_primitives( void )
@@ -226,6 +227,17 @@ void vk_create_framebuffers()
 #endif
 
 
+    if ( vk.fsr_image )
+    {
+        attachments[0] = vk.fsr_image_view;
+        desc.renderPass = vk.render_pass.fsr.handle;
+        desc.attachmentCount = 1;
+        desc.width = vk.fsrWidth;
+        desc.height = vk.fsrHeight;
+        VK_CHECK( qvkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.fsr ) );
+        VK_SET_OBJECT_NAME( vk.framebuffers.fsr, "framebuffer - FSR EASU", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
+    }
+
     if ( vk.capture.image != VK_NULL_HANDLE )
     {
         attachments[0] = vk.capture.image_view;
@@ -233,8 +245,8 @@ void vk_create_framebuffers()
         desc.renderPass = vk.render_pass.capture.handle;
         desc.pAttachments = attachments;
         desc.attachmentCount = 1;
-        desc.width = gls.captureWidth;
-        desc.height = gls.captureHeight;
+        desc.width = vk_capture_width();
+        desc.height = vk_capture_height();
 
         VK_CHECK(qvkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.capture));
         VK_SET_OBJECT_NAME(vk.framebuffers.capture, "framebuffer - capture", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
@@ -382,6 +394,7 @@ void vk_destroy_framebuffers( void )
 
     vk_destroy_framebuffer( &vk.framebuffers.screenmap );
     vk_destroy_framebuffer( &vk.framebuffers.post1x );
+    vk_destroy_framebuffer( &vk.framebuffers.fsr );
     vk_destroy_framebuffer( &vk.framebuffers.capture );
     vk_destroy_framebuffer( &vk.framebuffers.bloom.extract );
     vk_destroy_framebuffer( &vk.framebuffers.dglow.extract );
@@ -497,6 +510,7 @@ void vk_begin_frame( void )
 	if ( vk.frame_count++ ) // might happen during stereo rendering
 		return;
 
+	vk.dlssFrameReady = qfalse;
 	vk_material_push_invalidate();	// a new frame's command buffer may reuse a handle
 
 #ifdef USE_UPLOAD_QUEUE
@@ -703,6 +717,7 @@ void vk_release_resources( void ) {
     uint32_t i, j;
 
     vk_wait_idle();
+    vk_dlss_reset_inputs();
 
     for (i = 0; i < vk_world.num_image_chunks; i++)
         VK_FREE_MEMORY(vk.device, vk_world.image_chunks[i].memory);
@@ -775,6 +790,94 @@ void vk_release_resources( void ) {
     Com_Memset( &vk.stats, 0, sizeof( vk.stats ) );
 }
 
+// Called with the world complete and its pass ended, before drawing HUD or menus.
+void vk_dlss_finish_world( void ) {
+    vk.dlssFrameReady = qfalse;
+    if ( !vk.dlss_image )
+        return;
+
+    const VkCommandBuffer cmd = vk.cmd->command_buffer;
+    // A whole-image dependency is needed: the consuming compute shader reads
+    // neighbours, whereas the scene render pass only synchronizes by region.
+    const qboolean timed = vk_gputime_section_begin( "DLSS world snapshot" );
+    VkImageMemoryBarrier barrier[3]{};
+    const uint32_t barrierCount = vk.dlss_ldr_image ? 3 : 2;
+    barrier[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier[0].srcQueueFamilyIndex = barrier[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier[0].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    barrier[0].image = vk.color_image;
+    barrier[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    barrier[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+    barrier[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    barrier[1] = barrier[0];
+    barrier[1].image = vk.dlss_world_image;
+    barrier[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier[1].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    barrier[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    if ( vk.dlss_ldr_image ) {
+        barrier[2] = barrier[1];
+        barrier[2].image = vk.dlss_ldr_image;
+        barrier[2].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    }
+    qvkCmdPipelineBarrier( cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0, 0, NULL, 0, NULL, barrierCount, barrier );
+
+    VkImageCopy region{};
+    region.srcSubresource = region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    region.extent = { (uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, 1 };
+    qvkCmdCopyImage( cmd, vk.color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        vk.dlss_world_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region );
+    if ( vk.dlss_ldr_image ) {
+        // A format-converting blit bounds the NGX LDR input without touching
+        // the original FP16 scene or its exact pre-HUD comparison snapshot.
+        VkImageBlit blit{};
+        blit.srcSubresource = blit.dstSubresource = region.srcSubresource;
+        blit.srcOffsets[1] = blit.dstOffsets[1] = { glConfig.vidWidth, glConfig.vidHeight, 1 };
+        qvkCmdBlitImage( cmd, vk.color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            vk.dlss_ldr_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST );
+    }
+
+    barrier[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    barrier[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    barrier[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+    barrier[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier[1].newLayout = vk.dlss_ldr_image ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
+    barrier[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    if ( vk.dlss_ldr_image ) {
+        barrier[2] = barrier[1];
+        barrier[2].image = vk.dlss_ldr_image;
+        barrier[2].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    }
+    qvkCmdPipelineBarrier( cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+        0, 0, NULL, 0, NULL, barrierCount, barrier );
+    vk_record_image_layout_transition( cmd, vk.dlss_image, VK_IMAGE_ASPECT_COLOR_BIT,
+        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, 0, 0 );
+    vk_gputime_section_end( timed );
+
+    vk.dlssFrameReady = vk_dlss_evaluate();
+    if ( !vk.dlss_ldr_image ) {
+        vk_record_image_layout_transition( cmd, vk.dlss_world_image, VK_IMAGE_ASPECT_COLOR_BIT,
+            VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+    }
+    vk_record_image_layout_transition( cmd, vk.dlss_image, VK_IMAGE_ASPECT_COLOR_BIT,
+        VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+}
+
+// Bloom and other scene passes retain the render dimensions. Screenshots and
+// movies in upscaling modes use the reconstructed image, excluding letterbox bars.
+uint32_t vk_capture_width( void ) {
+    if ( vk.dlssWidth ) return vk.dlssWidth;
+    return vk.fsrWidth ? vk.fsrWidth : gls.captureWidth;
+}
+
+uint32_t vk_capture_height( void ) {
+    if ( vk.dlssHeight ) return vk.dlssHeight;
+    return vk.fsrHeight ? vk.fsrHeight : gls.captureHeight;
+}
+
 void vk_end_frame( void )
 {
  #ifdef USE_UPLOAD_QUEUE
@@ -808,19 +911,42 @@ void vk_end_frame( void )
         if ( vk.bloomActive )
             vk_bloom();
 
-        if ( backEnd.screenshotMask && vk.capture.image )
+        const bool present = !ri.VK_IsMinimized() && backEnd.viewParms.targetCube == NULL;
+        const bool capture = backEnd.screenshotMask && vk.capture.image;
+        VkDescriptorSet outputSource = vk.color_descriptor;
+        if ( vk.fsrWidth && (present || capture) ) {
+            vk_end_render_pass();
+            vk_begin_render_pass( vk.render_pass.fsr.handle, vk.framebuffers.fsr, qfalse, vk.fsrWidth, vk.fsrHeight );
+            qvkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.fsr_easu_pipeline );
+            qvkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+            qvkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+            outputSource = vk.fsr_descriptor;
+        }
+
+        const bool composite = vk.dlss_image != VK_NULL_HANDLE;
+        VkDescriptorSet outputSets[3] = { outputSource, outputSource, outputSource };
+        if ( vk.dlssFrameReady ) {
+            outputSets[1] = vk.dlss_world_descriptor;
+            outputSets[2] = vk.dlss_descriptor;
+        }
+        // Without an evaluated world all three inputs are identical. Menus and
+        // failed/unsupported views therefore present the ordinary bilinear frame.
+        const VkPipelineLayout outputLayout = composite ? vk.pipeline_layout_blend : vk.pipeline_layout_post_process;
+        const uint32_t outputSetCount = composite ? 3 : 1;
+
+        if ( capture )
         {
             vk_end_render_pass();
 
             // render to capture FBO
-            vk_begin_render_pass(vk.render_pass.capture.handle, vk.framebuffers.capture, qfalse, gls.captureWidth, gls.captureHeight);
+            vk_begin_render_pass(vk.render_pass.capture.handle, vk.framebuffers.capture, qfalse, vk_capture_width(), vk_capture_height());
             qvkCmdBindPipeline(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.capture_pipeline);
-            qvkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL);
+            qvkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, outputLayout, 0, outputSetCount, outputSets, 0, NULL);
 
             qvkCmdDraw(vk.cmd->command_buffer, 4, 1, 0, 0);
         }
 
-        if ( !ri.VK_IsMinimized() && backEnd.viewParms.targetCube == NULL ) {
+        if ( present ) {
             vk_end_render_pass();
 
             vk.renderWidth = gls.windowWidth;
@@ -829,7 +955,7 @@ void vk_end_frame( void )
 
             vk_begin_render_pass( vk.render_pass.gamma.handle, vk.framebuffers.gamma[vk.cmd->swapchain_image_index], qfalse, vk.renderWidth, vk.renderHeight );
             qvkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline );
-            qvkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+            qvkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, outputLayout, 0, outputSetCount, outputSets, 0, NULL );
 
             qvkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
             
@@ -1138,7 +1264,10 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     VK_CHECK(qvkWaitForFences(vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e12));
 
     {
-        if (vk.capture.image) {
+        // Clients without GetCaptureSize size their movie for the renderer input.
+        // Read that complete image instead of the top-left region of the reconstructed output.
+        const bool legacyMovieSize = (vk.fsrWidth || vk.dlssWidth) && width == (uint32_t)glConfig.vidWidth && height == (uint32_t)glConfig.vidHeight;
+        if (vk.capture.image && !legacyMovieSize) {
             // dedicated capture buffer
             srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
             srcImage = vk.capture.image;

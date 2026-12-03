@@ -38,7 +38,7 @@ typedef struct vk_attach_desc_s {
     VkFormat                image_format;
 } vk_attach_desc_t;
 
-static vk_attach_desc_t attachments[MAX_ATTACHMENTS_IN_POOL + 1]; // +1 for SSAA
+static vk_attach_desc_t attachments[MAX_ATTACHMENTS_IN_POOL];
 static uint32_t num_attachments = 0;
 
 static void vk_clear_attachment_pool( void )
@@ -414,17 +414,36 @@ void vk_create_attachments( void )
                 &vk.msaa_image, &vk.msaa_image_view, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, qtrue, 0 );
         }
 
-    // SSAA
-    if ( r_ext_supersample->integer ) {
+    if ( vk.fsrWidth > 0 && vk.fsrHeight > 0 ) {
+        create_color_attachment( vk.fsrWidth, vk.fsrHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &vk.fsr_image, &vk.fsr_image_view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+    }
+
+    if ( vk.dlssWidth && vk.dlssHeight ) {
+        create_color_attachment( vk.dlssWidth, vk.dlssHeight, VK_SAMPLE_COUNT_1_BIT, vk.dlss_format,
+            VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &vk.dlss_image, &vk.dlss_image_view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+        create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &vk.dlss_world_image, &vk.dlss_world_view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+        if ( vk.color_format == VK_FORMAT_R16G16B16A16_SFLOAT ) {
+            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.dlss_ldr_format,
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &vk.dlss_ldr_image, &vk.dlss_ldr_view,
+                VK_IMAGE_LAYOUT_GENERAL, qfalse, 0 );
+        }
+    }
+
+    if ( r_ext_supersample->integer || vk.fsr_image || vk.dlssWidth ) {
         // capture buffer
         usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        create_color_attachment( gls.captureWidth, gls.captureHeight, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
+        create_color_attachment( vk_capture_width(), vk_capture_height(), VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
             usage, &vk.capture.image, &vk.capture.image_view , VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, qfalse, 0 );
     }
 
     // depth
     {
-	    const qboolean allowSampled = (vk.ssaoActive) ? qtrue : qfalse;
+	    const qboolean allowSampled = (vk.ssaoActive || vk.dlssWidth) ? qtrue : qfalse;
 	    const qboolean allowTransient = (vk.fboActive && ( vk.bloomActive || vk.dglowActive || vk.ssaoActive)) ? qfalse : qtrue;
 
         create_depth_attachment( glConfig.vidWidth, glConfig.vidHeight, (VkSampleCountFlagBits)vkSamples,
@@ -492,7 +511,7 @@ void vk_create_attachments( void )
     VK_SET_OBJECT_NAME( vk.depth.image, "depth attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
     VK_SET_OBJECT_NAME( vk.depth.image_view, "depth attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
 #ifdef USE_VK_PBR
-    if ( vk.depth.image && vk.depth.extract.enabled ) {
+    if ( vk.depth.image && (vk.depth.extract.enabled || vk.dlssWidth) ) {
         vk_create_attachment_image_view(vk.depth.image, &vk.depth.sampler_view, VK_IMAGE_VIEW_TYPE_2D, vk.depth_format, VK_IMAGE_ASPECT_DEPTH_BIT, 0);
         VK_SET_OBJECT_NAME( vk.depth.sampler_view, "depth sampler view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
         if ( vk.ssaoCharMask ) {
@@ -506,6 +525,16 @@ void vk_create_attachments( void )
 
     VK_SET_OBJECT_NAME( vk.color_image, "color image", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
     VK_SET_OBJECT_NAME( vk.color_image_view, "color image view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    if ( vk.dlss_image ) {
+        VK_SET_OBJECT_NAME( vk.dlss_image, "DLSS reconstructed color", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.dlss_world_image, "DLSS HUD-less world", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        if ( vk.dlss_ldr_image )
+            VK_SET_OBJECT_NAME( vk.dlss_ldr_image, "DLSS bounded LDR input", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+    }
+    if ( vk.fsr_image ) {
+        VK_SET_OBJECT_NAME( vk.fsr_image, "FSR EASU output", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.fsr_image_view, "FSR EASU output view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
 
     VK_SET_OBJECT_NAME( vk.msaa_image, "color msaa image view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
     VK_SET_OBJECT_NAME( vk.msaa_image_view, "color msaa view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
@@ -631,6 +660,11 @@ void vk_destroy_attachments( void )
     vk_destroy_image( &vk.msaa_image, &vk.msaa_image_view );
     vk_destroy_image( &vk.post1x_depth_image, &vk.post1x_depth_image_view );
     vk_destroy_image( &vk.color_image, &vk.color_image_view );
+    vk_destroy_image( &vk.fsr_image, &vk.fsr_image_view );
+    vk_destroy_image( &vk.dlss_image, &vk.dlss_image_view );
+    vk_destroy_image( &vk.dlss_world_image, &vk.dlss_world_view );
+    vk_destroy_image( &vk.dlss_ldr_image, &vk.dlss_ldr_view );
+    vk.dlssFrameReady = qfalse;
     vk_destroy_image( &vk.refraction_extract_image, &vk.refraction_extract_image_view );
     vk_destroy_image( &vk.capture.image, &vk.capture.image_view );
 

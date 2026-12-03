@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <stdlib.h>
 
 #include "tr_local.h"
+#include "vk_dlss_ngx.h"
 #include "rd-common/tr_public.h"
 
 unsigned char s_intensitytable[256];
@@ -307,13 +308,15 @@ static void vk_create_instance( void )
 		ri.Printf(PRINT_DEVELOPER, "instance extension: %s\n", ext);
     }
 
+    std::vector<const char *> enabledExtensions(extension_names, extension_names + extension_count);
+    vk_dlss_ngx_extensions(VK_NULL_HANDLE, extension_properties, count, enabledExtensions);
     // create instance
     desc.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     desc.pNext = NULL;
     desc.flags = flags;
     desc.pApplicationInfo = &appInfo;
-    desc.enabledExtensionCount = extension_count;
-    desc.ppEnabledExtensionNames = extension_names;
+    desc.enabledExtensionCount = (uint32_t)enabledExtensions.size();
+    desc.ppEnabledExtensionNames = enabledExtensions.data();
 
 #ifdef USE_VK_VALIDATION
     desc.enabledLayerCount = 1;
@@ -620,7 +623,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		uint32_t device_extension_count;
 		const char *ext, *end;
 		const float priority = 1.0;
-		VkExtensionProperties *extension_properties;
+		std::vector<VkExtensionProperties> extension_properties;
 		VkDeviceQueueCreateInfo queue_desc, queue_descs[2];
 		VkPhysicalDeviceFeatures device_features;
 		VkPhysicalDeviceFeatures features;
@@ -652,8 +655,8 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		uint32_t i, len, count = 0;
 
 		VK_CHECK(qvkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, NULL));
-		extension_properties = (VkExtensionProperties*)malloc(count * sizeof(VkExtensionProperties));
-		VK_CHECK(qvkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, extension_properties));
+		extension_properties.resize(count);
+		VK_CHECK(qvkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, extension_properties.data()));
 
 		// fill glConfig.extensions_string
 		str = vk.device_extensions_string; *str = '\0';
@@ -713,8 +716,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 				continue;
 			str = Q_stradd(str, ext);
 		}
-
-		free(extension_properties);
 
 		device_extension_count = 0;
 
@@ -1057,6 +1058,10 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 			*tail = &present_id_features;
 		}
 
+		std::vector<const char *> enabledExtensions(device_extension_list, device_extension_list + device_extension_count);
+		vk_dlss_ngx_extensions(physical_device, extension_properties.data(), count, enabledExtensions);
+		device_desc.enabledExtensionCount = (uint32_t)enabledExtensions.size();
+		device_desc.ppEnabledExtensionNames = enabledExtensions.data();
 		result = qvkCreateDevice(physical_device, &device_desc, NULL, &vk.device);
 		if (result < 0) {
 			ri.Printf(PRINT_ERROR, "vkCreateDevice returned %s\n", vk_result_string(result));

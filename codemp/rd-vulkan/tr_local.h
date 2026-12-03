@@ -1791,7 +1791,8 @@ enum {
 	SCREENSHOT_TGA = 1 << 0,
 	SCREENSHOT_JPG = 1 << 1,
 	SCREENSHOT_PNG = 1 << 2,
-	SCREENSHOT_AVI = 1 << 3 // take video frame
+	SCREENSHOT_AVI = 1 << 3, // take video frame
+	SCREENSHOT_LEVEL = 1 << 4
 };
 
 // all state modified by the back end is seperated
@@ -1830,6 +1831,7 @@ typedef struct backEndState_s {
 	qboolean hasGlowSurfaces;					// renderdoc shows empty dglow pass, or passes with 2 or 3 surfaces. maybe use a min surf count instead?
 	qboolean isGlowPass;
 	qboolean isCharOccluderPass;				// r_charOccHair: drawing alpha-tested character stages' depth (RB_CharOcclusion)
+	qboolean isHairFringePass;
 	qboolean isHairMapPass;						// r_charSelfShadowHairMap: drawing the first self-shadow tile's hair into its map
 	qboolean charOcclusion;						// r_charAO / r_charContactShadows: this view computes them after its depth prepass
 	qboolean charOccMark;						// r_charOccMask: the depth prepass marks model pixels (VK_STENCIL_AO_MASK) for it
@@ -2292,6 +2294,7 @@ extern cvar_t	*r_parallaxFast;
 extern cvar_t	*r_renderWidth;
 extern cvar_t	*r_renderHeight;
 extern cvar_t	*r_renderScale;
+extern cvar_t	*r_fsrSharpness;
 #ifdef HDR_DELUXE_LIGHTMAP
 extern cvar_t	*r_deluxeMapping;
 extern cvar_t	*r_deluxeSpecular;
@@ -2352,6 +2355,7 @@ extern cvar_t	*r_ssaoReuseExtract;
 #endif
 extern cvar_t	*r_g2SampleShading;
 extern cvar_t	*r_g2SampleCoverage;
+extern cvar_t	*r_charHairCoverage;
 extern cvar_t	*r_g2SampleReport;
 extern cvar_t	*r_portraitRig;
 extern cvar_t	*r_portraitRigDist;
@@ -3306,6 +3310,7 @@ void		WIN_Shutdown( void );
 void		R_TakeScreenshot( int x, int y, int width, int height, char *fileName );
 void		R_TakeScreenshotJPEG( int x, int y, int width, int height, char *fileName );
 void		R_TakeScreenshotPNG( int x, int y, int width, int height, char *fileName );
+void		R_TakeLevelShot( void );
 
 // lights
 #ifdef USE_PMLIGHT

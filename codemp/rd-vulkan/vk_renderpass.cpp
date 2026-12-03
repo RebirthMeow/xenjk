@@ -170,7 +170,7 @@ static void vk_create_main_renderpass( void )
     def->attachments[1].samples              = (VkSampleCountFlagBits)vkSamples;
     def->attachments[1].loadOp               = VK_ATTACHMENT_LOAD_OP_CLEAR;
     def->attachments[1].stencilLoadOp        = glConfig.stencilBits ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    if ( vk.bloomActive || vk.dglowActive || vk.refractionActive || vk.ssaoActive ) {
+    if ( vk.bloomActive || vk.dglowActive || vk.refractionActive || vk.ssaoActive || vk.dlssWidth ) {
         def->attachments[1].storeOp          = VK_ATTACHMENT_STORE_OP_STORE; // keep it for post-bloom/dynamic-glow pass and SSAO's depth extract
         def->attachments[1].stencilStoreOp   = glConfig.stencilBits ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     }
@@ -647,10 +647,53 @@ static void vk_create_capture_renderpass(void)
 
     def->dependencyCount = 2;
     def->dependencies[0] = vk.render_pass.subpass_deps.shader_to_color;
+    // The shared capture image can still be serving a readback from the previous frame.
+    def->dependencies[0].srcStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    def->dependencies[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    def->dependencies[0].dependencyFlags = 0;
     def->dependencies[1] = vk.render_pass.subpass_deps.color_to_shader;
+    def->dependencies[1].dstStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    def->dependencies[1].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    def->dependencies[1].dependencyFlags = 0;
     def->attachmentCount = 1;
     def->subpass_count   = 1;
 
+    vk_create_render_pass( rp );
+}
+
+static void vk_create_fsr_renderpass( void )
+{
+    vkRenderPass_t *rp = &vk.render_pass.fsr;
+    Com_Memset( rp, 0, sizeof(*rp) );
+    rp->name = "FSR EASU";
+    vkRenderPassDef_t *def = &rp->def;
+    def->attachmentCount = 1;
+    def->attachments[0].format = vk.color_format;
+    def->attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    def->attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    def->attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    def->attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    def->attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    def->attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    def->attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    def->attachment_ref.color.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    def->subpass_count = 1;
+    def->subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    def->subpass.colorAttachmentCount = 1;
+    def->subpass.pColorAttachments = &def->attachment_ref.color;
+
+    // Both filters read neighbouring pixels, and the input and output have different extents.
+    // Synchronize the whole image across draw calls, including its reuse by the following frame.
+    const VkPipelineStageFlags stages = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    const VkAccessFlags accesses = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    def->dependencyCount = 2;
+    def->dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+    def->dependencies[0].dstSubpass = 0;
+    def->dependencies[0].srcStageMask = def->dependencies[0].dstStageMask = stages;
+    def->dependencies[0].srcAccessMask = def->dependencies[0].dstAccessMask = accesses;
+    def->dependencies[1] = def->dependencies[0];
+    def->dependencies[1].srcSubpass = 0;
+    def->dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
     vk_create_render_pass( rp );
 }
 
@@ -676,7 +719,7 @@ static void vk_create_gamma_renderpass(void)
     def->attachments[0].flags            = 0;
     def->attachments[0].format           = vk.present_format.format;
     def->attachments[0].samples          = VK_SAMPLE_COUNT_1_BIT;
-    def->attachments[0].loadOp           = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    def->attachments[0].loadOp           = (vk.fsrWidth || vk.dlssWidth) && (vk.blitX0 || vk.blitY0) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     def->attachments[0].storeOp          = VK_ATTACHMENT_STORE_OP_STORE; // needed for presentation
     def->attachments[0].stencilLoadOp    = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     def->attachments[0].stencilStoreOp   = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -952,11 +995,13 @@ void vk_create_render_passes()
 #endif
 
     vk_create_gamma_renderpass();
+    if ( vk.fsr_image )
+        vk_create_fsr_renderpass();
     if ( vk.msaaActive )
         vk_create_post1x_renderpass();
     vk_create_screenmap_renderpass();    
     vk_create_refraction_extract_renderpass();
-    if ( vk.ssaoActive )
+    if ( vk.ssaoActive || vk.dlssWidth )
         vk_create_main_reload_renderpass();
 
     if ( vk.bloomActive )
@@ -1009,6 +1054,7 @@ void vk_destroy_render_passes( void )
     vk_destroy_render_pass( &vk.render_pass.bloom.blend );
     vk_destroy_render_pass( &vk.render_pass.screenmap );
     vk_destroy_render_pass( &vk.render_pass.gamma );
+    vk_destroy_render_pass( &vk.render_pass.fsr );
     vk_destroy_render_pass( &vk.render_pass.refraction.extract );
     vk_destroy_render_pass( &vk.render_pass.capture );
     vk_destroy_render_pass( &vk.render_pass.dglow.extract );
@@ -1059,7 +1105,13 @@ void vk_begin_render_pass( VkRenderPass renderPass, VkFramebuffer frameBuffer,
     render_pass_begin_info.renderArea.extent.width = width;
     render_pass_begin_info.renderArea.extent.height = height;
 
-    if ( clearValues ) {
+    if ( renderPass == vk.render_pass.gamma.handle && vk.render_pass.gamma.def.attachments[0].loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ) {
+        // The upscaler's content viewport leaves letterbox or pillarbox bars around the image.
+        clear_values[0].color = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+        render_pass_begin_info.clearValueCount = 1;
+        render_pass_begin_info.pClearValues = clear_values;
+    }
+    else if ( clearValues ) {
         /// attachments layout:
         // [0] - resolve/color/presentation
         // [1] - depth/stencil

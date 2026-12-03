@@ -34,6 +34,10 @@ set(MPVulkanRendererIncludeDirectories
 	)
 
 set(MPVulkanRendererFiles
+	"${MPDir}/rd-vulkan/vk_dlss.cpp"
+	"${MPDir}/rd-vulkan/vk_dlss_motion.cpp"
+	"${MPDir}/rd-vulkan/vk_dlss_ngx.cpp"
+	"${MPDir}/rd-vulkan/vk_dlss_ngx.h"
 	"${MPDir}/rd-vulkan/G2_API.cpp"
 	"${MPDir}/rd-vulkan/G2_bolts.cpp"
 	"${MPDir}/rd-vulkan/G2_bones.cpp"
@@ -293,3 +297,25 @@ set_property(TARGET ${MPVulkanRenderer} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK
 set_target_properties(${MPVulkanRenderer} PROPERTIES INCLUDE_DIRECTORIES "${MPVulkanRendererIncludeDirectories}")
 set_target_properties(${MPVulkanRenderer} PROPERTIES PROJECT_LABEL "MP Vulkan Renderer")
 target_link_libraries(${MPVulkanRenderer} ${MPVulkanRendererLibraries})
+
+# Optional NVIDIA DLSS SDK (tested with NVIDIA/DLSS at 9981c6350dc5).
+# The SDK and its redistributable remain external to the source tree.
+set(XENJK_DLSS_SDK "" CACHE PATH "Path to the NVIDIA DLSS SDK for Windows x64")
+if(XENJK_DLSS_SDK)
+	if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+		message(FATAL_ERROR "XENJK_DLSS_SDK requires the Windows x64 MSVC build")
+	endif()
+	set(ngx_lib "${XENJK_DLSS_SDK}/lib/Windows_x86_64/x64")
+	set(ngx_dll "${XENJK_DLSS_SDK}/lib/Windows_x86_64/rel/nvngx_dlss.dll")
+	foreach(ngx_file "${XENJK_DLSS_SDK}/include/nvsdk_ngx_helpers_vk.h" "${ngx_lib}/nvsdk_ngx_d.lib" "${ngx_lib}/nvsdk_ngx_d_dbg.lib" "${ngx_dll}")
+		if(NOT EXISTS "${ngx_file}")
+			message(FATAL_ERROR "Missing NVIDIA DLSS SDK file: ${ngx_file}")
+		endif()
+	endforeach()
+	target_include_directories(${MPVulkanRenderer} PRIVATE "${XENJK_DLSS_SDK}/include")
+	target_compile_definitions(${MPVulkanRenderer} PRIVATE XENJK_HAS_DLSS=1)
+	target_link_libraries(${MPVulkanRenderer} optimized "${ngx_lib}/nvsdk_ngx_d.lib" debug "${ngx_lib}/nvsdk_ngx_d_dbg.lib")
+	add_custom_command(TARGET ${MPVulkanRenderer} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+		"${ngx_dll}" "$<TARGET_FILE_DIR:${MPVulkanRenderer}>/nvngx_dlss.dll" VERBATIM)
+	install(FILES "${ngx_dll}" DESTINATION ${JKAInstallDir} COMPONENT ${JKAMPClientComponent})
+endif()

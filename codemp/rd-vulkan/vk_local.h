@@ -32,7 +32,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 -	optimizations for surfacesprites
 -	glow & distortion?
 -	using USE_REVERSED_DEPTH results in missing decals
--	attachments[MAX_ATTACHMENTS_IN_POOL + 1]; // +1 for SSAA? Need to disable MSAA when SSAA enabled?
 -	SSAA enabled: console font scaling. need to change clientgame files. which is not an option rn
 -	look into empty descriptorset bindings: descriptorBindingPartiallyBound / VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT
 -	default tr.projectionShadowShader->sort results in artifacts with saber & shadow sort.
@@ -100,8 +99,9 @@ typedef unsigned int uvec4_t[4];
 #ifndef _DEBUG
 #define USE_DEDICATED_ALLOCATION
 #endif
-// depth + msaa + msaa-resolve + screenmap.msaa + screenmap.resolve + screenmap.depth + (bloom_extract + blur pairs + dglow_extract + blur pairs) + dglow-msaa
-#define MAX_ATTACHMENTS_IN_POOL			( 9 + ( ( 1 + VK_NUM_BLUR_PASSES * 2 ) * 2 ) + 1 ) + 1 + (3) + 1 // + post1x depth // (6+3=9: cubemap.msaa + cubemap.resolve + cubemap.depth) + refraction_extract + (depth_extract + ssao_extract + ssao_blur)
+// 4 main (including post1x depth), 3 screenmap, 2 cubemap, dglow MSAA, refraction, upscaler output and DLSS world snapshot,
+// capture, 2 depth extracts, BRDF LUT and 2 SSAO images, plus the bloom and dglow chains.
+#define MAX_ATTACHMENTS_IN_POOL			( 20 + 2 * ( 1 + 2 * VK_NUM_BLUR_PASSES ) )
 
 #define GLOBAL_SHADER_C
 #include "shaders/glsl/global.h"
@@ -587,6 +587,7 @@ typedef struct {
 	int						roughness_encoding;	// roughnessEncoding: PBR_ROUGHNESS_* (gen_frag spec constant 30)
 #endif
 	int						stage_sample_shading;	// r_stageSampleShading: a stage's Ghoul2 surface, shaded at every sample
+	int						hair_fringe;			// composite only the samples below the solid hair cutoff
 	int						clamp_white;		// the stage's geometry again, colour MIN white: clips a float target's blend past white
 } Vk_Pipeline_Def;
 
@@ -847,6 +848,17 @@ typedef struct {
 #endif
 
 	VkDescriptorSet	color_descriptor;
+	VkDescriptorSet fsr_descriptor;
+	VkImage         fsr_image;
+	VkImageView     fsr_image_view;
+	int             fsrWidth, fsrHeight;
+	int             dlssWidth, dlssHeight;
+	VkImage         dlss_image, dlss_world_image, dlss_ldr_image;
+	VkImageView     dlss_image_view, dlss_world_view, dlss_ldr_view;
+	VkDescriptorSet dlss_descriptor, dlss_world_descriptor;
+	VkFormat        dlss_format;
+	VkFormat        dlss_ldr_format;	// NGX's bounded input for an FP16 scene: A2B10G10R10 where blits support it, else RGBA8
+	qboolean        dlssFrameReady;
 	VkDescriptorSet bloom_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
 	VkDescriptorSet dglow_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
 	
@@ -979,6 +991,7 @@ typedef struct {
 		vkRenderPass_t main_keep;	// the main pass storing its MSAA colour for main_reload
 		vkRenderPass_t post1x;		// MSAA only: color_image (load) + 1x depth (clear)
 		vkRenderPass_t gamma;
+		vkRenderPass_t fsr;
 		vkRenderPass_t screenmap;
 		vkRenderPass_t capture;
 #ifdef VK_PBR_BRDFLUT
@@ -1026,6 +1039,7 @@ typedef struct {
 		VkFramebuffer main[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer post1x;
 		VkFramebuffer gamma[MAX_SWAPCHAIN_IMAGES];
+		VkFramebuffer fsr;
 		VkFramebuffer screenmap;
 		VkFramebuffer capture;
 #ifdef VK_PBR_BRDFLUT
@@ -1147,6 +1161,7 @@ typedef struct {
 #endif
 
 	VkPipeline gamma_pipeline;
+	VkPipeline fsr_easu_pipeline;
 	VkPipeline bloom_extract_pipeline;
 	VkPipeline bloom_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
 	VkPipeline bloom_blend_pipeline;
@@ -1237,6 +1252,9 @@ typedef struct {
 		VkShaderModule dot_vs;
 
 		VkShaderModule gamma_fs;
+		VkShaderModule fsr_easu_fs;
+		VkShaderModule fsr_rcas_fs;
+		VkShaderModule dlss_composite_fs;
 		VkShaderModule gamma_vs;
 
 		VkShaderModule color_vs;
@@ -1446,6 +1464,8 @@ void		vk_wait_idle( void );
 void		vk_queue_wait_idle( void );
 void		vk_release_resources( void );
 void		vk_read_pixels( byte *buffer, uint32_t width, uint32_t height );
+uint32_t	vk_capture_width( void );
+uint32_t	vk_capture_height( void );
 void		vk_convert_capture_pixels( const byte *data, uint32_t rowPitch, uint32_t width, uint32_t height, byte *buffer );
 
 // deferred video capture (vk_video.cpp); only with a client that flushes before it frees its buffers
@@ -1511,6 +1531,8 @@ uint32_t	vk_find_memory_type( uint32_t memory_type_bits, VkMemoryPropertyFlags p
 uint32_t	vk_find_memory_type_lazy( uint32_t memory_type_bits, VkMemoryPropertyFlags properties, VkMemoryPropertyFlags *outprops );
 
 // attachment
+void		vk_dlss_finish_world( void );
+qboolean	vk_dlss_evaluate( void );
 void		vk_create_attachments( void );
 void		vk_destroy_attachments( void );
 void		vk_update_attachment_descriptors( void );

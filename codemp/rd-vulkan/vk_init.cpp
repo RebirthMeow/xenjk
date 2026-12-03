@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <stdio.h>
 #include "tr_local.h"
+#include "vk_dlss.h"
 #include <algorithm>
 #include <vector>
 #include "../rd-common/tr_common.h"
@@ -35,11 +36,15 @@ int vkMaxSamples = VK_SAMPLE_COUNT_1_BIT;
 
 static void vk_set_render_scale( void )
 {
+	vk.fsrWidth = vk.fsrHeight = 0;
+	vk.dlssWidth = vk.dlssHeight = 0;
 	if (gls.windowWidth != glConfig.vidWidth || gls.windowHeight != glConfig.vidHeight)
 	{
 		if (r_renderScale->integer > 0)
 		{
-			int scaleMode = r_renderScale->integer - 1;
+			const bool fsr = r_renderScale->integer == 5;
+			const bool dlss = r_renderScale->integer == 6;
+			int scaleMode = (fsr || dlss) ? 3 : r_renderScale->integer - 1;
 			if (scaleMode & 1)
 			{
 				// preserve aspect ratio (black bars on sides)
@@ -63,6 +68,21 @@ static void vk_set_render_scale( void )
 				vk.blitFilter = GL_LINEAR;
 			else
 				vk.blitFilter = GL_NEAREST;
+
+			const int width = gls.windowWidth - 2 * vk.blitX0;
+			const int height = gls.windowHeight - 2 * vk.blitY0;
+			if ( dlss && width >= glConfig.vidWidth && height >= glConfig.vidHeight &&
+				(width > glConfig.vidWidth || height > glConfig.vidHeight) ) {
+				vk.dlssWidth = width;
+				vk.dlssHeight = height;
+			}
+			if ( fsr && width >= glConfig.vidWidth && height >= glConfig.vidHeight &&
+				(width > glConfig.vidWidth || height > glConfig.vidHeight) ) {
+				vk.fsrWidth = width;
+				vk.fsrHeight = height;
+				ri.Printf( PRINT_ALL, "FSR 1: %dx%d -> %dx%d (EASU + RCAS, %.2f stops)\n",
+					glConfig.vidWidth, glConfig.vidHeight, width, height, r_fsrSharpness->value );
+			}
 		}
 
 		vk.windowAdjusted = qtrue;
@@ -401,7 +421,7 @@ void vk_create_window( void ) {
 		
 			//ri.CL_SetScaling(1.0, gls.captureWidth, gls.captureHeight);	// consolefont and avi capture
 
-			if (r_ext_supersample->integer){
+			if (r_ext_supersample->integer && r_renderScale->integer != 6){
 				glConfig.vidWidth *= 2;
 				glConfig.vidHeight *= 2;
 
@@ -660,6 +680,11 @@ void vk_initialize( void )
 	vk.blitX0 = vk.blitY0 = 0;
 
 	vk_set_render_scale();
+	vk_create_command_pool();
+	if ( vk.dlssWidth && !vk_dlss_start() ) {
+		vk.dlssWidth = vk.dlssHeight = 0;
+		ri.Printf( PRINT_WARNING, "DLSS Super Resolution unavailable; using bilinear scaling.\n" );
+	}
 
 	vk.fboActive = qtrue;		
 	vk.refractionActive = qtrue;
@@ -683,7 +708,7 @@ void vk_initialize( void )
 #endif
 
 	//if (r_ext_multisample->integer && !r_ext_supersample->integer)
-	if ( r_ext_multisample->integer )
+	if ( r_ext_multisample->integer && !vk_dlss_active() )
 		vk.msaaActive = qtrue;
 
 	// MSAA
@@ -755,7 +780,6 @@ void vk_initialize( void )
 	r_textureMode->modified = qfalse;
 
 	vk_create_sync_primitives();
-	vk_create_command_pool();
 	vk_create_command_buffer();
 	vk_create_descriptor_layout();
 	vk_create_pipeline_layout();
@@ -819,6 +843,7 @@ void vk_shutdown( void )
 	}
 
 	vk_gputime_shutdown();
+	vk_dlss_shutdown();
 	vk_video_shutdown();
 	vk_destroy_framebuffers();
 	vk_destroy_pipelines( qtrue ); // reset counter

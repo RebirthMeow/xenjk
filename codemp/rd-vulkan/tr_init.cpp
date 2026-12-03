@@ -252,6 +252,7 @@ cvar_t	*r_parallaxFast;
 cvar_t	*r_renderWidth;
 cvar_t	*r_renderHeight;
 cvar_t	*r_renderScale;
+cvar_t	*r_fsrSharpness;
 cvar_t	*r_ignorehwgamma;
 
 #ifdef HDR_DELUXE_LIGHTMAP
@@ -305,6 +306,7 @@ cvar_t	*r_ssaoReuseExtract;
 #endif
 cvar_t	*r_g2SampleShading;
 cvar_t	*r_g2SampleCoverage;
+cvar_t	*r_charHairCoverage;
 cvar_t	*r_g2SampleReport;
 cvar_t	*r_portraitRig;
 cvar_t	*r_portraitRigDist;
@@ -684,14 +686,14 @@ void R_ScreenshotFilename( char *buf, int bufSize, const char *ext ) {
 
 /*
 ====================
-R_LevelShot
+R_TakeLevelShot
 
 levelshots are specialized 256*256 thumbnails for
 the menu system, sampled down from full screen distorted images
 ====================
 */
 #define LEVELSHOTSIZE 256
-static void R_LevelShot( void ) {
+void R_TakeLevelShot( void ) {
 	char		checkname[MAX_OSPATH];
 	byte		*buffer;
 	byte		*source, *allsource;
@@ -705,7 +707,7 @@ static void R_LevelShot( void ) {
 
 	Com_sprintf( checkname, sizeof(checkname), "levelshots/%s.tga", tr.world->baseName );
 
-	allsource = RB_ReadPixels(0, 0, gls.captureWidth, gls.captureHeight, &offset, &padlen, 0);
+	allsource = RB_ReadPixels(0, 0, vk_capture_width(), vk_capture_height(), &offset, &padlen, 0);
 	source = allsource + offset;
 
 	buffer = (byte *)ri.Hunk_AllocateTempMemory(LEVELSHOTSIZE * LEVELSHOTSIZE*3 + 18);
@@ -718,14 +720,14 @@ static void R_LevelShot( void ) {
 	buffer[16] = 24;	// pixel size
 
 	// resample from source
-	xScale = glConfig.vidWidth / (4.0*LEVELSHOTSIZE);
-	yScale = glConfig.vidHeight / (3.0*LEVELSHOTSIZE);
+	xScale = vk_capture_width() / (4.0*LEVELSHOTSIZE);
+	yScale = vk_capture_height() / (3.0*LEVELSHOTSIZE);
 	for ( y = 0 ; y < LEVELSHOTSIZE ; y++ ) {
 		for ( x = 0 ; x < LEVELSHOTSIZE ; x++ ) {
 			r = g = b = 0;
 			for ( yy = 0 ; yy < 3 ; yy++ ) {
 				for ( xx = 0 ; xx < 4 ; xx++ ) {
-					src = source + 3 * ( glConfig.vidWidth * (int)( (y*3+yy)*yScale ) + (int)( (x*4+xx)*xScale ) );
+					src = source + 3 * ( vk_capture_width() * (int)( (y*3+yy)*yScale ) + (int)( (x*4+xx)*xScale ) );
 					r += src[0];
 					g += src[1];
 					b += src[2];
@@ -763,7 +765,8 @@ void R_ScreenShot_f ( void ) {
 	}
 
 	if ( !strcmp( ri.Cmd_Argv(1), "levelshot" ) ) {
-		R_LevelShot();
+		if ( tr.world )
+			backEnd.screenshotMask |= SCREENSHOT_LEVEL;
 		return;
 	}
 
@@ -1294,6 +1297,8 @@ void R_Register( void )
 #endif
 	r_g2SampleShading					= ri.Cvar_Get("r_g2SampleShading",					"2",						CVAR_ARCHIVE_ND | CVAR_LATCH, "With MSAA: shade alpha-tested character (Ghoul2) surfaces once per sample, so hair strands thinner than a pixel get supersampled coverage instead of gaps and sparkle (costs those fragments' shading x samples; 0 = off); 2 (default) = the same per-sample alpha test as the sample mask, lit once per pixel (single-texture stages; the lighting is not supersampled); 1 = lit per sample too" );
 	r_g2SampleCoverage					= ri.Cvar_Get("r_g2SampleCoverage",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Alpha-tested character stages with no sample-mask variant (two-texture stages) use the coverage ramp with hardware alpha to coverage, lit once per pixel, instead of r_g2SampleShading's per-sample shading (4x the lit shader at MSAA 4); 0 = per sample (today). r_g2SampleReport 1 names those stages" );
+	r_charHairCoverage = ri.Cvar_Get( "r_charHairCoverage", "0", CVAR_ARCHIVE_ND,
+		"At 1x, blend the filtered edges of alpha-tested hair cards over the opaque scene" );
 	r_g2SampleReport					= ri.Cvar_Get("r_g2SampleReport",					"0",						CVAR_NONE, "Test: 1 = name, once, each character stage that r_g2SampleShading still shades per sample at MSAA" );
 	r_portraitRig						= ri.Cvar_Get("r_portraitRig",						"0",						CVAR_NONE, "Test lighting for character comparisons against the research Cycles renders: 1 = key, fill, rim and top dynamic lights placed around the point r_portraitRigDist ahead of the camera (the Cycles studio rig: positions, colours and power ratios), and characters lit by a flat r_portraitRigWorld ambient instead of the light grid");
 	r_portraitRigDist					= ri.Cvar_Get("r_portraitRigDist",					"34",						CVAR_NONE, "Portrait rig: distance from the camera to the subject, game units");
@@ -1380,8 +1385,13 @@ void R_Register( void )
 		" 1 - nearest filtering, stretch to full size\n"
 		" 2 - nearest filtering, preserve aspect ratio (black bars on sides)\n"
 		" 3 - linear filtering, stretch to full size\n"
-		" 4 - linear filtering, preserve aspect ratio (black bars on sides)\n");
-	ri.Cvar_CheckRange(r_renderScale, 0, 4, qtrue);
+		" 4 - linear filtering, preserve aspect ratio (black bars on sides)\n"
+		" 5 - AMD FSR 1 spatial upscaling, preserve aspect ratio\n"
+		" 6 - NVIDIA DLSS Super Resolution (single-sample input, requires RTX and NGX), preserve aspect ratio\n");
+	ri.Cvar_CheckRange(r_renderScale, 0, 6, qtrue);
+	r_fsrSharpness = ri.Cvar_Get("r_fsrSharpness", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
+		"FSR 1 RCAS attenuation in stops: 0 strongest, 1 moderate, 2 mild");
+	ri.Cvar_CheckRange(r_fsrSharpness, 0, 2, qfalse);
 	r_ignorehwgamma						= ri.Cvar_Get("r_ignorehwgamma",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Overrides hardware gamma capabilities");
 	ri.Cvar_CheckRange(r_ignorehwgamma, 0, 1, qtrue);
 

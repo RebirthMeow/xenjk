@@ -22,10 +22,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_dlss.h"
+#include "vk_dlss_motion.h"
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "vk_cloth.h"
 #include <algorithm>
+#include <vector>
 
 backEndData_t	*backEndData;
 backEndState_t	backEnd;
@@ -1721,6 +1724,61 @@ void RB_RenderWaterMirror( void )
 	vk_gputime_section_end( timed );
 }
 
+// The solid alpha-tested hair writes depth in the ordinary opaque draw. Once the
+// scene behind it has rendered, composite its partially covered texels with no
+// depth writes. Decals and later translucent draws retain their normal order.
+static void RB_DrawMainSurfaces( const drawSurfsCommand_t *cmd ) {
+	drawSurf_t *surfs = cmd->drawSurfs;
+	const int count = cmd->numDrawSurfs;
+	if ( !r_charHairCoverage->integer || vk.msaaActive || !vk.vboGhoul2Active || !count ||
+		vk.renderPassIndex != RENDER_PASS_MAIN || !vk_is_main_world_view() ) {
+		RB_RenderDrawSurfList( surfs, count );
+		return;
+	}
+
+	std::vector<drawSurf_t> fringe;
+	const drawSurf_t *split = std::lower_bound( surfs, surfs + count, SS_DECAL, []( const drawSurf_t &s, int sort ) {
+		return tr.sortedShaders[(s.sort >> QSORT_SHADERNUM_SHIFT) & QSORT_SHADERNUM_MASK]->sort < sort;
+	} );
+	for ( const drawSurf_t *s = surfs; s != split; ++s ) {
+		if ( *s->surface != SF_MDX )
+			continue;
+		int entityNum, cubemap;
+		shader_t *shader;
+		R_DecomposeSort( s->sort, &entityNum, &shader, &cubemap );
+		const shaderStage_t *stage = shader->stages[0];
+		if ( shader->remappedShader || shader->numUnfoggedPasses != 1 || !stage || !( stage->mat.mode & PBR_MATERIAL_HAIR ) ||
+			shader->useDistortion || stage->depthFragment || entityNum == REFENTITYNUM_WORLD )
+			continue;
+		const unsigned bits = stage->stateBits;
+		const unsigned test = bits & GLS_ATEST_BITS;
+		if ( ( test != GLS_ATEST_GE_80 && test != GLS_ATEST_GE_C0 ) || !(bits & GLS_DEPTHMASK_TRUE) ||
+			(bits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHTEST_DISABLE | GLS_DEPTHFUNC_EQUAL)) )
+			continue;
+		const int fx = backEnd.refdef.entities[entityNum].e.renderfx;
+		if ( fx & (RF_FORCE_ENT_ALPHA | RF_DISINTEGRATE1 | RF_DISINTEGRATE2 | RF_DISTORTION | RF_NODEPTH | RF_DEPTHHACK) )
+			continue;
+		// A separate depth-equal fog pass cannot shade fringe that doesn't write depth.
+		if ( s->fogIndex && shader->fogPass && r_drawfog->integer && !( shader->fogCollapse && r_drawfog->value >= 2 ) )
+			continue;
+		fringe.push_back( *s );
+	}
+
+	if ( fringe.empty() ) {
+		RB_RenderDrawSurfList( surfs, count );
+		return;
+	}
+	const int opaqueCount = split - surfs;
+	RB_RenderDrawSurfList( surfs, opaqueCount );
+	const qboolean timed = vk_gputime_section_begin( "hair fringe" );
+	backEnd.isHairFringePass = qtrue;
+	RB_RenderDrawSurfList( fringe.data(), (int)fringe.size() );
+	backEnd.isHairFringePass = qfalse;
+	vk_gputime_section_end( timed );
+	if ( count > opaqueCount )
+		RB_RenderDrawSurfList( surfs + opaqueCount, count - opaqueCount );
+}
+
 /*
 =============
 RB_DrawSurfs
@@ -1740,8 +1798,12 @@ const void	*RB_DrawSurfs( const void *data ) {
 
 	backEnd.refdef = cmd->refdef;
 	backEnd.viewParms = cmd->viewParms;
+	vk_dlss_motion_begin_view();
 
 	backEnd.hasGlowSurfaces = qfalse;
+	// vk.dlssFrameReady is cleared by vk_begin_frame and set by vk_dlss_finish_world (full-screen main view only).
+	// A smaller world view drawn later in the frame must not clear it: the composite already takes that view's
+	// pixels from the live image, where they differ from the pre-HUD snapshot.
 	backEnd.isGlowPass = qfalse;
 
 	backEnd.hasRefractionSurfaces = qfalse;
@@ -1818,7 +1880,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 	}
 
 	vk_scene_draw( SCENE_PASS_OPAQUE );		// render scene: before the BSP's surfaces (sky, blends)
-	RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
+	RB_DrawMainSurfaces( cmd );
 	vk_scene_draw( SCENE_PASS_BLEND );
 
 #ifdef USE_VBO
@@ -1879,6 +1941,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 		return (const void*)(cmd + 1);
 	}
 
+	vk_dlss_motion_capture_world( cmd->drawSurfs, cmd->numDrawSurfs );
 	vk_postfx_pass();
 #endif
 
@@ -1912,6 +1975,20 @@ const void	*RB_DrawSurfs( const void *data ) {
 	}
 	
 	//TODO Maybe check for rdf_noworld stuff but q3mme has full 3d ui
+	if ( vk.dlssWidth && vk_is_main_world_view() && !cmd->refdef.switchRenderPass &&
+		cmd->viewParms.viewportWidth == glConfig.vidWidth && cmd->viewParms.viewportHeight == glConfig.vidHeight ) {
+		vk_scene_grade();
+		if ( vk.bloomActive ) {
+			backEnd.doneSurfaces = qtrue;
+			vk_bloom();
+		}
+		if ( vk_dlss_active() ) {
+			vk_end_render_pass();
+			vk_dlss_finish_world();
+			vk_begin_main_reload_render_pass();
+		}
+		vk_restore_draw_state( qfalse );
+	}
 	backEnd.doneSurfaces = qtrue; // for bloom
 
 	return (const void*)(cmd + 1);
@@ -1975,20 +2052,23 @@ const void	*RB_SwapBuffers( const void *data ) {
 	}
 
 	if (backEnd.screenshotMask && vk.cmd->waitForFence) {
+		if ((backEnd.screenshotMask & SCREENSHOT_LEVEL) && tr.world) {
+			R_TakeLevelShot();
+		}
 		if (backEnd.screenshotMask & SCREENSHOT_TGA && backEnd.screenshotTGA[0]) {
-			R_TakeScreenshot(0, 0, gls.captureWidth, gls.captureHeight, backEnd.screenshotTGA);
+			R_TakeScreenshot(0, 0, vk_capture_width(), vk_capture_height(), backEnd.screenshotTGA);
 			if (!backEnd.screenShotTGAsilent) {
 				ri.Printf(PRINT_ALL, "Wrote %s\n", backEnd.screenshotTGA);
 			}
 		}
 		if (backEnd.screenshotMask & SCREENSHOT_JPG && backEnd.screenshotJPG[0]) {
-			R_TakeScreenshotJPEG(0, 0, gls.captureWidth, gls.captureHeight, backEnd.screenshotJPG);
+			R_TakeScreenshotJPEG(0, 0, vk_capture_width(), vk_capture_height(), backEnd.screenshotJPG);
 			if (!backEnd.screenShotJPGsilent) {
 				ri.Printf(PRINT_ALL, "Wrote %s\n", backEnd.screenshotJPG);
 			}
 		}
 		if (backEnd.screenshotMask & SCREENSHOT_PNG && backEnd.screenshotPNG[0]) {
-			R_TakeScreenshotPNG(0, 0, gls.captureWidth, gls.captureHeight, backEnd.screenshotPNG);
+			R_TakeScreenshotPNG(0, 0, vk_capture_width(), vk_capture_height(), backEnd.screenshotPNG);
 			if (!backEnd.screenShotPNGsilent) {
 				ri.Printf(PRINT_ALL, "Wrote %s\n", backEnd.screenshotPNG);
 			}

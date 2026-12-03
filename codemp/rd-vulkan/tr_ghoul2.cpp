@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "vk_cloth.h"
 #include "rd-common/tr_hair.h"
 #include "vk_hair.h"
+#include "vk_dlss_motion.h"
 #include "qcommon/matcomp.h"
 #include "rd-common/tr_g2blend.h"
 #include "rd-common/tr_g2joints.h"
@@ -647,6 +648,7 @@ void RemoveBoneCache(CBoneCache *boneCache)
 
 	R_ClothForgetBoneCache(boneCache);
 	R_HairForgetBoneCache(boneCache);
+	R_DlssForgetBoneCache(boneCache);
 	delete boneCache;
 }
 
@@ -4236,20 +4238,41 @@ void RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef )
 		}
 		bc->uboOffset = uboOffset;
 
+		// DLSS object motion: the palette is assembled in a CPU copy kept as the next frame's previous pose (never read
+		// back from the mapped buffer), then copied up; without DLSS it is written straight to the buffer as before
+		mat3x4_t *palette = dst;
+		if ( vk.dlssWidth )
+		{
+			float model[16];
+			for ( int k = 0; k < 3; k++ )
+			{
+				model[k] = ent->e.axis[0][k];
+				model[4 + k] = ent->e.axis[1][k];
+				model[8 + k] = ent->e.axis[2][k];
+				model[12 + k] = ent->e.origin[k];
+			}
+			model[3] = model[7] = model[11] = 0.0f;
+			model[15] = 1.0f;
+			if ( float *cpu = vk_dlss_motion_bone_palette( bc, numBones + hairBones, model ) )
+				palette = (mat3x4_t *)cpu;
+		}
+
 		// r_g2BindPose (test): every bone draws as the root alone, i.e. the mesh as stored (the source's bind pose), so
 		// reference renders of the unposed source line up with the game
 		for ( size_t bone = 0, count = bc->mBones.size(); bone < count; ++bone ) {
 			const mdxaBone_t &b = r_g2BindPose->integer ? *(const mdxaBone_t *)root : bc->EvalRender(bone);
-			Com_Memcpy( dst + bone, b.matrix, sizeof(mat3x4_t) );
+			Com_Memcpy( palette + bone, b.matrix, sizeof(mat3x4_t) );
 		}
 		if (hairBones > 0)
 		{
 			if (r_g2BindPose->integer)
 				for (int k = 0; k < hairBones; k++)
-					Com_Memcpy( dst + numBones + k, root->matrix, sizeof(mat3x4_t) );
+					Com_Memcpy( palette + numBones + k, root->matrix, sizeof(mat3x4_t) );
 			else
-				RB_HairVkPaletteWrite( bc, (float *)( dst + numBones ), hairBones );
+				RB_HairVkPaletteWrite( bc, (float *)( palette + numBones ), hairBones );
 		}
+		if ( palette != dst )
+			Com_Memcpy( dst, palette, sizeof(mat3x4_t) * ( numBones + hairBones ) );
 
 		// r_charOccRect: the posed joints' box in model space; each skinning matrix takes its bone's bind-pose joint
 		// (BasePoseMat's translation) to where the pose puts it; the hair chains' joints from their own bind
@@ -4269,7 +4292,7 @@ void RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef )
 				}
 			}
 			if ( hairBones > 0 )
-				RB_HairVkJointBox( bc, r_g2BindPose->integer ? (const float *)( dst + numBones ) : NULL, hairBones, bc->jointMins, bc->jointMaxs );
+				RB_HairVkJointBox( bc, r_g2BindPose->integer ? (const float *)( palette + numBones ) : NULL, hairBones, bc->jointMins, bc->jointMaxs );
 			bc->jointBoxValid = numBones > 0;
 		}
 

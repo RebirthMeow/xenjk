@@ -50,6 +50,16 @@ static VkShaderModule SHADER_MODULE( const uint8_t *bytes, const int count ) {
 }
 #define SHADER_MODULE( name ) SHADER_MODULE( name, sizeof( name ) )
 
+// DLSS camera motion (shaders/glsl/dlss_motion.comp); vk_dlss_motion.cpp owns and destroys the module
+VkShaderModule vk_create_dlss_motion_module( void ) {
+    return SHADER_MODULE( dlss_motion_comp_spv );
+}
+
+// DLSS object motion (shaders/glsl/dlss_objmotion.vert/.frag); owned and destroyed the same way
+VkShaderModule vk_create_dlss_objmotion_module( bool fragment ) {
+    return fragment ? SHADER_MODULE( dlss_objmotion_frag_spv ) : SHADER_MODULE( dlss_objmotion_vert_spv );
+}
+
 #include "shaders/spirv/shader_binding.c"
 
 void vk_create_shader_modules( void )
@@ -181,6 +191,13 @@ void vk_create_shader_modules( void )
     VK_SET_OBJECT_NAME(vk.shaders.blend_fs, "final bloom blend fragment module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
 
     vk.shaders.gamma_fs = SHADER_MODULE(gamma_frag_spv);
+    if ( vk.dlssWidth ) {
+        vk.shaders.dlss_composite_fs = SHADER_MODULE(dlss_composite_frag_spv);
+    }
+    if ( vk.fsrWidth ) {
+        vk.shaders.fsr_easu_fs = SHADER_MODULE(fsr_easu_frag_spv);
+        vk.shaders.fsr_rcas_fs = SHADER_MODULE(fsr_rcas_frag_spv);
+    }
     vk.shaders.gamma_vs = SHADER_MODULE(gamma_vert_spv);
     VK_SET_OBJECT_NAME(vk.shaders.gamma_fs, "gamma post-processing fragment module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
     VK_SET_OBJECT_NAME(vk.shaders.gamma_vs, "gamma post-processing vertex module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
@@ -313,6 +330,9 @@ void vk_destroy_shader_modules( void )
 
     qvkDestroyShaderModule(vk.device, vk.shaders.gamma_vs, NULL);
     qvkDestroyShaderModule(vk.device, vk.shaders.gamma_fs, NULL);
+    qvkDestroyShaderModule(vk.device, vk.shaders.dlss_composite_fs, NULL);
+    qvkDestroyShaderModule(vk.device, vk.shaders.fsr_easu_fs, NULL);
+    qvkDestroyShaderModule(vk.device, vk.shaders.fsr_rcas_fs, NULL);
 
     // depth extract
     qvkDestroyShaderModule(vk.device, vk.depth.extract.depth_extract_fs[0], NULL);

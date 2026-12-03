@@ -214,6 +214,11 @@ its `r_fixRigSide` switch was removed, the fix is always on).
 - `r_g2SampleShading 2` (latched): under MSAA, alpha-tested character stages run a per-sample alpha test as the
   sample mask, lit once per pixel, so sub-pixel hair strands get coverage instead of gaps. `r_g2SampleCoverage` is
   the alpha-to-coverage alternative (SH-8).
+- `r_charHairCoverage 1` enables a second draw for single-sample character hair in the main world view, including
+  native resolution and DLSS. Opaque strands write depth in the original pass. The second draw blends filtered
+  opacity below the material's cutoff over the scene while testing that depth. It applies to single-stage Ghoul2
+  hair materials authored with `hairAnisotropy`, depth writes and a GE128 or GE192 cutoff. MSAA uses its existing
+  sample mask. Switching this setting takes effect on the next draw. The default is 0.
 - `r_charTerms` (cheat) drops lighting terms to compare against reference renders.
 - The shading lane's accepted fixes (skin wrap, plain-stage dlight specular, back-face normals, the FMA stage fixes,
   linear inputs, rig side) are unconditional now; their `r_fix*` switches were removed. What is left are

@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_dlss.h"
 
 void vk_restart_swapchain( const char *funcname )
 {
@@ -30,6 +31,7 @@ void vk_restart_swapchain( const char *funcname )
     vk_debug( "Restarting swapchain \n" );
 
     vk_wait_idle();
+    vk_dlss_reset_inputs();
 
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
         qvkResetCommandBuffer( vk.tess[i].command_buffer, 0 );

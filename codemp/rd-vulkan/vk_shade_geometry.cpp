@@ -629,6 +629,20 @@ void vk_update_attachment_descriptors( void ) {
 
 		qvkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
 		
+		if ( vk.dlss_image_view ) {
+			info.imageView = vk.dlss_image_view;
+			desc.dstSet = vk.dlss_descriptor;
+			qvkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			info.imageView = vk.dlss_world_view;
+			desc.dstSet = vk.dlss_world_descriptor;
+			qvkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		}
+		if ( vk.fsr_image_view ) {
+			info.imageView = vk.fsr_image_view;
+			desc.dstSet = vk.fsr_descriptor;
+			qvkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		}
+
 		// refraction
 		if ( vk.refractionActive )
 		{
@@ -799,6 +813,12 @@ void vk_init_descriptors( void ) {
 		alloc.descriptorSetCount = 1;
 		alloc.pSetLayouts = &vk.set_layout_sampler;
 		VK_CHECK( qvkAllocateDescriptorSets( vk.device, &alloc, &vk.color_descriptor ) );
+		if ( vk.dlss_image_view ) {
+			VK_CHECK( qvkAllocateDescriptorSets( vk.device, &alloc, &vk.dlss_descriptor ) );
+			VK_CHECK( qvkAllocateDescriptorSets( vk.device, &alloc, &vk.dlss_world_descriptor ) );
+		}
+		if ( vk.fsr_image_view )
+			VK_CHECK( qvkAllocateDescriptorSets( vk.device, &alloc, &vk.fsr_descriptor ) );
 		
 		// refraction
 		if ( vk.refractionActive )
@@ -3112,6 +3132,12 @@ void RB_StageIteratorGeneric( void )
 
 			def.vbo_ghoul2 = is_ghoul2_vbo;
 			def.vbo_mdv = is_mdv_vbo;
+			if ( backEnd.isHairFringePass ) {
+				if ( !is_ghoul2_vbo || ( def.shader_type != TYPE_SINGLE_TEXTURE && def.shader_type != TYPE_SINGLE_TEXTURE_ENV ) )
+					continue;
+				def.hair_fringe = 1;
+				def.state_bits = ( def.state_bits & ~GLS_DEPTHMASK_TRUE ) | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+			}
 			// r_g2SampleReport 1: names, once, each character stage that r_g2SampleShading still shades per
 			// sample at MSAA (alpha-tested, no sample-mask variant: not a single-texture type)
 			if ( is_ghoul2_vbo && r_g2SampleReport->integer && vk.msaaActive && ( def.state_bits & ( GLS_ATEST_GT_0 | GLS_ATEST_LT_80 | GLS_ATEST_GE_80 | GLS_ATEST_GE_C0 ) )
@@ -3132,7 +3158,7 @@ void RB_StageIteratorGeneric( void )
 				&& vk.renderPassIndex == RENDER_PASS_MAIN && !backEnd.isDepthPrepass ) ? 1 : 0;
 
 			// r_ssao_character: characters mark the stencil in the main view's lit pass
-			def.ao_mask = ( vk.ssaoCharMask && is_ghoul2_vbo && vk.renderPassIndex == RENDER_PASS_MAIN
+			def.ao_mask = ( !backEnd.isHairFringePass && vk.ssaoCharMask && is_ghoul2_vbo && vk.renderPassIndex == RENDER_PASS_MAIN
 				&& backEnd.viewParms.portalView == PV_NONE && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) ) ? 1 : 0;
 			// r_charOccMask: models mark the same bit in the depth prepass for the occlusion pass (cleared after it)
 			if ( backEnd.charOccMark && backEnd.isDepthPrepass && backEnd.currentEntity != &tr.worldEntity
@@ -3429,7 +3455,7 @@ void RB_StageIteratorGeneric( void )
 
 	// now do fog
 	// a sliced model (RF_SLICE_PLANE) skips it: the fog-only shader would fog the whole uncut outline
-	if ( tr.world && r_drawfog->value && tess.fogNum && tess.shader->fogPass && !fogCollapse && !R_IS_SHADOW_VIEW( backEnd.viewParms ) && !backEnd.isDepthPrepass && !backEnd.isCharOccluderPass
+	if ( tr.world && r_drawfog->value && tess.fogNum && tess.shader->fogPass && !fogCollapse && !R_IS_SHADOW_VIEW( backEnd.viewParms ) && !backEnd.isDepthPrepass && !backEnd.isCharOccluderPass && !backEnd.isHairFringePass
 		&& !( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_SLICE_PLANE ) ) ) {
 		RB_FogPass();
 	}

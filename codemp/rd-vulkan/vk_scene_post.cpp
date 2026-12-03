@@ -173,7 +173,7 @@ static VkPipeline Scene_GradePipeline( VkShaderModule vs, VkShaderModule fs )
 	info.pColorBlendState = &blendState;
 	info.pDynamicState = &dynamic;
 	info.layout = sc.gradePipeLayout;
-	info.renderPass = vk.render_pass.post1x.handle;
+	info.renderPass = vk.dlssWidth ? vk.render_pass.main_reload.handle : vk.render_pass.post1x.handle;
 	info.subpass = 0;
 	info.basePipelineIndex = -1;
 	if ( qvkCreateGraphicsPipelines( vk.device, VK_NULL_HANDLE, 1, &info, NULL, &pipeline ) != VK_SUCCESS )
@@ -230,7 +230,7 @@ qboolean Scene_LoadGrade( const char *scnName )
 			return qfalse;
 		}
 	}
-	if ( !vk.msaaActive || !vk.render_pass.post1x.handle ) {
+	if ( !vk.dlssWidth && (!vk.msaaActive || !vk.render_pass.post1x.handle) ) {
 		ri.Printf( PRINT_ALL, "scene grade %s: needs MSAA (the post 1x pass), not used\n", name );
 		ri.FS_FreeFile( buf );
 		return qtrue;
@@ -1140,7 +1140,7 @@ void vk_scene_grade( void )
 	const int v = backEnd.viewParms.sceneView - 1;
 
 	if ( !sc.loaded || !sc.gradeReady || !r_scene->integer || Env( r_sceneGrade )->value <= 0.0f || r_sceneDebug->integer
-		|| v < 0 || v >= sc.culledViews || v != sc.fogEyeView || vk.renderPassIndex != RENDER_PASS_POST_1X )
+		|| v < 0 || v >= sc.culledViews || v != sc.fogEyeView || (!vk.dlssWidth && vk.renderPassIndex != RENDER_PASS_POST_1X) )
 		return;
 
 	VkCommandBuffer cb = vk.cmd->command_buffer;
@@ -1184,7 +1184,8 @@ void vk_scene_grade( void )
 			VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 			VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT );
 		vk_gputime_section_end( timed );
-		vk_begin_post1x_render_pass();
+		if ( vk.dlssWidth ) vk_begin_main_reload_render_pass();
+		else vk_begin_post1x_render_pass();
 		return;
 	}
 
@@ -1212,7 +1213,8 @@ void vk_scene_grade( void )
 	vk_gputime_section_end( timed );
 
 	vk_gputime_next_label( "grade" );
-	vk_begin_post1x_render_pass();
+	if ( vk.dlssWidth ) vk_begin_main_reload_render_pass();
+	else vk_begin_post1x_render_pass();
 	VkViewport vp = { 0.0f, 0.0f, (float)glConfig.vidWidth, (float)glConfig.vidHeight, 0.0f, 1.0f };
 	VkRect2D scissor = { { 0, 0 }, { (uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight } };
 	qvkCmdSetViewport( cb, 0, 1, &vp );
@@ -1221,7 +1223,7 @@ void vk_scene_grade( void )
 	qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.gradePipeLayout, 0, 1, &sc.gradeSet, 0, NULL );
 	qvkCmdPushConstants( cb, sc.gradePipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
 	qvkCmdDraw( cb, 3, 1, 0, 0 );
-	vk_gputime_split( "post 1x" );	// the HUD and the rest of the pass under the pass's own name
+	vk_gputime_split( vk.dlssWidth ? "main reload" : "post 1x" );
 }
 
 // R_SceneVkBeginFrame: the eye's exposure volumes, slot f's histogram read, then the exposure this frame draws with

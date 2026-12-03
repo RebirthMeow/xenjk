@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define VK_POSTFX_PIPELINE_DGLOW_BLEND_1X	11
 #define VK_POSTFX_PIPELINE_SSAO_BLEND_1X	12
 #define VK_POSTFX_PIPELINE_SMOKE_1X		13	// r_smoke (vk_smoke.cpp)
+#define VK_POSTFX_PIPELINE_FSR_EASU		14
 
 #define ALLOC_SPEC_ENTRY( arr, index, struct_type, struct_data, member ) \
     arr[index].constantID = (index); \
@@ -1154,6 +1155,9 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
             break;
     };
 
+    if ( def->hair_fringe )
+        frag_spec_data.alpha_test_func = 4; // complementary range (0, authored cutoff)
+
     // r_charOccHair's occluder pass: strands count down to r_charOccHairAlpha (their soft edges too)
     if ( renderPassIndex == RENDER_PASS_CHAR_OCCLUDER && frag_spec_data.alpha_test_func == 3 )
         frag_spec_data.alpha_test_value = S->charOccHairAlpha;
@@ -1638,6 +1642,9 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
         attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
 
+        if ( def->hair_fringe )
+            attachment_blend_state.colorWriteMask &= ~VK_COLOR_COMPONENT_A_BIT;
+
         if ( renderPassIndex == RENDER_PASS_WATER_MIRROR ) {
             // r_sceneWaterChars' target keeps coverage in alpha (scene.frag composites it premultiplied): an additive
             // surface (a saber's glow) adds light and covers nothing; a blended one covers by its alpha
@@ -1869,8 +1876,11 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         int depth_r;
         int depth_g;
         int depth_b;
+        int fsr_width;
+        int fsr_height;
+        float fsr_sharpness;
     } frag_spec_data;
-    VkSpecializationMapEntry frag_spec_entries[11];
+    VkSpecializationMapEntry frag_spec_entries[14];
     VkSpecializationInfo frag_spec_info;
 
     VkPipelineDynamicStateCreateInfo dynamic_state;
@@ -1914,9 +1924,18 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name       = "dglow blend 1x pipeline";
             blend               = qtrue;
             break;
+        case VK_POSTFX_PIPELINE_FSR_EASU:
+            pipeline            = &vk.fsr_easu_pipeline;
+            fs_module           = vk.shaders.fsr_easu_fs;
+            renderpass          = vk.render_pass.fsr.handle;
+            layout              = vk.pipeline_layout_post_process;
+            samples             = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name       = "FSR 1 EASU";
+            blend               = qfalse;
+            break;
         case VK_POSTFX_PIPELINE_CAPTURE:
             pipeline            = &vk.capture_pipeline;
-            fs_module           = vk.shaders.gamma_fs;
+            fs_module           = vk.fsrWidth ? vk.shaders.fsr_rcas_fs : vk.shaders.gamma_fs;
             renderpass          = vk.render_pass.capture.handle;
             layout              = vk.pipeline_layout_post_process;
             samples             = VK_SAMPLE_COUNT_1_BIT;
@@ -2006,13 +2025,18 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
 #endif
         default: // VK_POSTFX_PIPELINE_GAMMA
             pipeline            = &vk.gamma_pipeline;
-            fs_module           = vk.shaders.gamma_fs;
+            fs_module           = vk.fsrWidth ? vk.shaders.fsr_rcas_fs : vk.shaders.gamma_fs;
             renderpass          = vk.render_pass.gamma.handle;
             layout              = vk.pipeline_layout_post_process;
             samples             = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name       = "gamma-correction pipeline";
             blend               = qfalse;
             break;
+    }
+
+    if ( vk.dlss_image && (program_index == VK_POSTFX_PIPELINE_GAMMA || program_index == VK_POSTFX_PIPELINE_CAPTURE) ) {
+        fs_module = vk.shaders.dlss_composite_fs;
+        layout = vk.pipeline_layout_blend;
     }
 
     if ( *pipeline != VK_NULL_HANDLE ) {
@@ -2054,6 +2078,9 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     frag_spec_data.bloom_threshold_mode = r_bloom_threshold_mode->integer;
     frag_spec_data.bloom_modulate = r_bloom_modulate->integer;
     frag_spec_data.dither = r_dither->integer;
+    frag_spec_data.fsr_width = vk.fsrWidth;
+    frag_spec_data.fsr_height = vk.fsrHeight;
+    frag_spec_data.fsr_sharpness = r_fsrSharpness->value;
 
     if ( program_index == VK_POSTFX_PIPELINE_DGLOW_BLEND || program_index == VK_POSTFX_PIPELINE_DGLOW_BLEND_1X ) 
     {
@@ -2075,6 +2102,9 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     INIT_SPEC_ENTRY_FRAG( 8,    depth_r )
     INIT_SPEC_ENTRY_FRAG( 9,    depth_g )
     INIT_SPEC_ENTRY_FRAG( 10,   depth_b )
+    INIT_SPEC_ENTRY_FRAG( 11,   fsr_width )
+    INIT_SPEC_ENTRY_FRAG( 12,   fsr_height )
+    INIT_SPEC_ENTRY_FRAG( 13,   fsr_sharpness )
 
     frag_spec_info.mapEntryCount = ARRAY_LEN( frag_spec_entries );
     frag_spec_info.pMapEntries = frag_spec_entries;
@@ -2870,10 +2900,13 @@ void vk_update_post_process_pipelines( void )
 {
     // update gamma shader
     vk_create_post_process_pipeline( VK_POSTFX_PIPELINE_GAMMA, 0, 0 );
+    if ( vk.fsrWidth ) {
+        vk_create_post_process_pipeline( VK_POSTFX_PIPELINE_FSR_EASU, vk.fsrWidth, vk.fsrHeight );
+    }
 
     if ( vk.capture.image ) {
         // update capture pipeline
-        vk_create_post_process_pipeline( VK_POSTFX_PIPELINE_CAPTURE, gls.captureWidth, gls.captureHeight );
+        vk_create_post_process_pipeline( VK_POSTFX_PIPELINE_CAPTURE, vk_capture_width(), vk_capture_height() );
     }
 
     vk_create_bloom_pipelines();
@@ -2949,6 +2982,7 @@ void vk_destroy_pipelines( qboolean reset )
     }
 
     vk_destroy_pipeline( &vk.gamma_pipeline );
+    vk_destroy_pipeline( &vk.fsr_easu_pipeline );
     vk_destroy_pipeline( &vk.bloom_extract_pipeline );
     vk_destroy_pipeline( &vk.bloom_blend_pipeline );
     vk_destroy_pipeline( &vk.dglow_blend_pipeline );

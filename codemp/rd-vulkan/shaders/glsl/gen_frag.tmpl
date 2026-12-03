@@ -1507,6 +1507,11 @@ void main() {
 		if (color0.a >= alpha_test_value) discard;
 	} else if (alpha_test_func == 3) {
 		if (color0.a < alpha_test_value) discard;
+#if !defined(USE_TX1) && !defined(USE_TX2) && !defined(USE_SAMPLE_MASK) && !defined(USE_DF) && !defined(USE_CL0_IDENT)
+	} else if (alpha_test_func == 4) {
+		// The opaque hair draw already wrote the dense core and its depth.
+		if (color0.a <= 0.0 || color0.a >= alpha_test_value) discard;
+#endif
 	}
 #endif
 
@@ -2233,6 +2238,10 @@ void main() {
 			vec4 fog = texture(fog_texture, fog_tex_coord.xy);
 			out_color = mix( out_color, fog * fogColor, fog.a );
 		}
+		#if defined(USE_ATEST) && !defined(USE_TX1) && !defined(USE_TX2) && !defined(USE_SAMPLE_MASK) && !defined(USE_DF) && !defined(USE_CL0_IDENT)
+		// Fog attenuates the strand's lit color; its area on screen stays the same.
+		if (alpha_test_func == 4) out_color.a = color0.a;
+		#endif
 	#endif
 #endif
 }

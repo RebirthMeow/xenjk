@@ -228,7 +228,7 @@ qboolean vk_video_record( void )
 	}
 
 	// the client sizes its buffers from GetCaptureSize; anything else (an older client) reads at once as before
-	if ( cmd->width != (int)gls.captureWidth || cmd->height != (int)gls.captureHeight ) {
+	if ( cmd->width != (int)vk_capture_width() || cmd->height != (int)vk_capture_height() ) {
 		vk_video_flush();
 		return qfalse;
 	}
@@ -236,19 +236,19 @@ qboolean vk_video_record( void )
 	src = vk_video_source( &srcLayout, &srcFormat );
 	convert = ( srcFormat != vk.capture_format ) ? qtrue : qfalse;
 
-	if ( vv.width != gls.captureWidth || vv.height != gls.captureHeight || ( vv.image != VK_NULL_HANDLE ) != convert
+	if ( vv.width != vk_capture_width() || vv.height != vk_capture_height() || ( vv.image != VK_NULL_HANDLE ) != convert
 		|| vv.pixelWidth != vk_video_pixel_width() ) {
 		// a ring that could not be made is not tried (and warned about) again until the capture size or format changes
 		static uint32_t failedKey[4];
 		static qboolean failed;
-		const uint32_t key[4] = { (uint32_t)gls.captureWidth, (uint32_t)gls.captureHeight, (uint32_t)convert,
+		const uint32_t key[4] = { (uint32_t)vk_capture_width(), (uint32_t)vk_capture_height(), (uint32_t)convert,
 			vk_video_pixel_width() };
 		if ( failed && !memcmp( key, failedKey, sizeof( key ) ) )
 			return qfalse;
 		vk_video_flush();
 		vk_video_free();
 		failed = qfalse;
-		if ( !vk_video_alloc( gls.captureWidth, gls.captureHeight, convert ) ) {
+		if ( !vk_video_alloc( vk_capture_width(), vk_capture_height(), convert ) ) {
 			memcpy( failedKey, key, sizeof( key ) );
 			failed = qtrue;
 			return qfalse;
@@ -376,8 +376,8 @@ void vk_video_flush( void )
 
 void vk_video_capture_size( int *width, int *height )
 {
-	*width = gls.captureWidth;
-	*height = gls.captureHeight;
+	*width = vk_capture_width();
+	*height = vk_capture_height();
 }
 
 // vk_shutdown: captures still pending are dropped (the client flushes before it closes a file)
