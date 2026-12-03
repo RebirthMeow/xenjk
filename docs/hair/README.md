@@ -7,6 +7,8 @@ collision, containment shapes, and a mirror step for chains the source drives by
 
 Models without source dynamics data get their sidecar from a rig description, named presets and colliders fitted to
 their own mesh: [PRESETS.md](PRESETS.md) (`tools/hair/build_chains.py`, first used for Eve 2B on 2026-10-21).
+FF7 Rebirth characters get theirs from the game's own Bonamik asset: [BONAMIK.md](BONAMIK.md)
+(`tools/hair/build_bonamik_chains.py`, rewritten 2026-12-03 for Cloud and Yuffie).
 
 ## Where it runs
 

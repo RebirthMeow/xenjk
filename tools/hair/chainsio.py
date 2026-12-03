@@ -22,6 +22,7 @@ FLAG_BONE_HOSTS = 4   # a per-bone host table follows the render entries: root b
 FLAG_OWN_SKIN = 8     # a render entry's bone -1 share follows the vertex's own GLM skinning (else the host bone)
 FLAG_SPRINGS = 16     # a spring-bone block follows the bone hosts
 FLAG_GAME_REFS = 32   # a render entry bone <= -2 is game bone -2 - bone
+PARTICLE_BODY = 1 << 12   # particle group bit: body physics (r_hairSprings*), body group in bits 8..11
 SP_HEAD_FMT = '<if9f'     # spring block: count, dt, basis (row-major 3x3: source axes = basis x asset axes)
 SP_FMT = '<2i8f'          # spring: bone, flags (1/2/4 translate x/y/z, 8/16/32 rotate x/y/z, source axes; bits 8..11
                           # body group: 0 rest, 1 chest, 2 hips and upper legs), stiffness,
