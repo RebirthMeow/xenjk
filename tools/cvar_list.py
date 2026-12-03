@@ -1,11 +1,11 @@
 """List cvars xenjk added since the Vulkan renderer arrived, from source registrations.
 
-Three groups, each a diff of registered cvar names (Cvar_Get, Cvar_Register, XCVAR_DEF,
-vmCvar tables) in codemp/:
+Three groups of registered cvar names (Cvar_Get, Cvar_Register, XCVAR_DEF, vmCvar tables) in codemp/:
   1. JKSunny's rd-vulkan as of upstream d4225a303, new against pre-import xenjk;
   2. our perf/vulkan commits in the JKSunny checkout (d4225a303..d4090e931, imported as e4fe7581);
-  3. xenjk commits since the import (e4fe7581..HEAD).
-Default, flags and description are read from the working tree.
+  3. xenjk's own since the import: registered now, not at the import.
+Groups 1 and 2 and the names registered at the import are fixed history, kept in tools/cvar_list_baseline.txt, so
+the list regenerates from this checkout alone. Default, flags and description are read from the working tree.
 
     python tools/cvar_list.py > docs/xenjk-cvars.md
 """
@@ -13,8 +13,8 @@ import os, re, subprocess, sys
 from collections import defaultdict
 
 XENJK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-JKSUNNY = os.environ.get("JKSUNNY_REPO", os.path.join(os.path.dirname(XENJK), "JKSunny-EternalJK"))
-IMPORT, UPSTREAM, PERF_TIP = "e4fe7581", "d4225a303", "d4090e931"
+BASELINE = os.path.join(XENJK, "tools", "cvar_list_baseline.txt")
+UPSTREAM, PERF_TIP = "d4225a303", "d4090e931"
 
 CALL = re.compile(r'\b(?:Cvar_Get|Cvar_Register|XCVAR_DEF)\s*\(')
 TABLE = re.compile(r'\{\s*&\s*\w+\s*,\s*"([^"]+)"\s*,\s*("[^"]*"|\w+)\s*,\s*(?:\w+\s*,\s*)?([A-Z_|\s0-9]+)\s*[,}]')
@@ -135,18 +135,27 @@ def table(rows, H):
     return out
 
 
+def baseline():
+    """{section: set of lower-case names} from tools/cvar_list_baseline.txt"""
+    out, cur = defaultdict(set), None
+    with open(BASELINE, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("["):
+                cur = line.strip("[]")
+            else:
+                out[cur].add(line.lower())
+    return out
+
+
 def main():
-    for ref in (UPSTREAM, PERF_TIP):
-        if not git(JKSUNNY, "rev-parse", "--verify", "--quiet", ref + "^{commit}").strip():
-            raise SystemExit(f"{JKSUNNY} has no commit {ref}: set JKSUNNY_REPO to a JKSunny-EternalJK checkout")
+    B = baseline()
     H = scan(XENJK, None)
-    pre = scan(XENJK, IMPORT + "^")
-    up = scan(JKSUNNY, UPSTREAM, ("codemp/rd-vulkan",))
-    perf_tip = scan(JKSUNNY, PERF_TIP, ("codemp/rd-vulkan",))
-    at_import = scan(XENJK, IMPORT)
-    g1 = {k for k in up if k not in pre and k in H}
-    g2 = {k for k in perf_tip if k not in up and k in H}
-    g3 = {k for k in H if k not in at_import}
+    g1 = {k for k in B["jksunny"] if k in H}
+    g2 = {k for k in B["perf"] if k in H}
+    g3 = {k for k in H if k not in B["import"]}
     head = git(XENJK, "rev-parse", "--short=8", "HEAD").strip()
     if git(XENJK, "status", "--porcelain", "--", "codemp").strip():
         head += " plus uncommitted changes"
@@ -158,8 +167,8 @@ def main():
          "rd-vulkan brought that pre-Vulkan xenjk did not register.",
          f"- [perf/vulkan (ours, before the import)](#perfvulkan-ours-before-the-import): {len(g2)} cvars from our "
          f"commits in the JKSunny checkout ({UPSTREAM}..{PERF_TIP}); some reuse rend2 names.",
-         f"- [Since the import (ours, in xenjk)](#since-the-import-ours-in-xenjk): {len(g3)} cvars from "
-         f"{IMPORT}..{head}.", ""]
+         f"- [Since the import (ours, in xenjk)](#since-the-import-ours-in-xenjk): {len(g3)} cvars xenjk "
+         "registered after the import.", ""]
     L += ["## Vulkan renderer (JKSunny upstream)", ""] + table(g1, H) + [""]
     L += ["## perf/vulkan (ours, before the import)", ""] + table(g2, H) + [""]
     L += ["## Since the import (ours, in xenjk)", ""]
