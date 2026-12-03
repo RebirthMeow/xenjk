@@ -8,13 +8,15 @@ import pathlib
 import subprocess
 import tempfile
 import zipfile
+import sys as _sys
+_sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
-GAMEDATA = pathlib.Path(os.environ.get('XENJK_GAMEDATA') or REPO / 'game_directory' / 'Jedi Academy' / 'GameData')
+GAMEDATA = xenjk_paths.gamedata()
 ASSETS0 = GAMEDATA / 'base' / 'assets0.pk3'
 ASSETS1 = GAMEDATA / 'base' / 'assets1.pk3'
-OUT_PK3 = REPO / '.codex-research' / 'kaiju-test' / 'one-take' / 'home' / 'base' / 'zz_xenjk_chute_hq.pk3'
-SCRATCH = REPO / '.codex-research' / 'kaiju-test' / 'chute_hq_out'
+OUT_PK3 = xenjk_paths.research('kaiju-test', 'one-take', 'home', 'base', 'zz_xenjk_chute_hq.pk3')
+SCRATCH = xenjk_paths.research('kaiju-test', 'chute_hq_out')
 
 
 def run_ff(args: list[str]) -> None:

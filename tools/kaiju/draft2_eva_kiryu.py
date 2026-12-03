@@ -11,11 +11,13 @@ import pathlib
 import shutil
 import subprocess
 import sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import one_take_trailer as ot  # noqa: E402
 
-OUT_DIR = pathlib.Path(__file__).resolve().parents[2] / '.codex-research' / 'kaiju-test' / 'one-take'
+OUT_DIR = xenjk_paths.research('kaiju-test', 'one-take')
 SHIP = '32110 1940 8200 180'
 EVA_POS = '13000 -750 160 0'
 KIRYU_POS = '19100 -450 -110 180'

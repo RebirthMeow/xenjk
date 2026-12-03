@@ -26,6 +26,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "model"))
@@ -33,8 +35,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "skeleton"))
 import jka
 import jkagla
 
-# the EVA Battlefields extraction: $XENJK_EVA_EXTRACT, else exctractionD/eva/out beside the checkout
-EVA_OUT = Path(os.environ.get('XENJK_EVA_EXTRACT') or REPO_ROOT.parent / 'exctractionD' / 'eva' / 'out')
+EVA_OUT = xenjk_paths.eva_extract()   # the EVA Battlefields extraction
 EVA_SRC = EVA_OUT / 'exp' / 'PRJ' / 'Content' / 'Assets3D' / 'Character' / 'EVA' / 'EVA_001_001'
 ANM_SRC = EVA_OUT / 'exp' / 'PRJ' / 'Content' / 'Assets3D' / 'Character' / 'EVA' / 'Common' / 'ANM'
 SCN_SRC = EVA_OUT / 'exp' / 'PRJ' / 'Content' / 'Assets3D' / 'Props' / 'SCN' / 'SCN_001_001'
@@ -1211,8 +1212,8 @@ def pack_pk3(stage: Path, out_pk3: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", default=str(REPO_ROOT / ".codex-research" / "eva-pack" / "stage"))
-    ap.add_argument("--pk3", default=str(REPO_ROOT / ".codex-research" / "eva-pack" / "zz_eva_unit01.pk3"))
+    ap.add_argument("--stage", default=str(xenjk_paths.research("eva-pack", "stage")))
+    ap.add_argument("--pk3", default=str(xenjk_paths.research("eva-pack", "zz_eva_unit01.pk3")))
     args = ap.parse_args()
 
     stage = Path(args.stage)

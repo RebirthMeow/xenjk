@@ -12,6 +12,8 @@ import shutil
 import sys
 import time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -112,7 +114,7 @@ def main(argv=None):
     (base / 'drop.cfg').write_text('\n'.join(L) + '\n', encoding='utf-8')
 
     if not rb.ASSETS.exists():   # a worktree has no game_directory junction; the game lives on C: (2026-11-25)
-        rb.ASSETS = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
+        rb.ASSETS = xenjk_paths.gamedata()
     exe, cwd = rb.ASSETS / 'bin64' / 'xenjk.x86_64.exe', rb.ASSETS / 'bin64'
     args = [str(exe), '+set', 'fs_basepath', str(rb.ASSETS), '+set', 'fs_homepath', str(out / 'home'),
             '+set', 'fs_game', 'base', '+set', 'logfile', '2', '+set', 'sv_cheats', '1', '+set', 'cl_renderer',

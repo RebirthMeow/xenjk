@@ -22,13 +22,15 @@ import sys
 import time
 from pathlib import Path
 from PIL import Image, ImageDraw
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 sys.path.insert(0, str(TOOLS))
 import renderer_bench as rb  # noqa: E402
 
-GAME = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
+GAME = xenjk_paths.gamedata()
 BUILD = TOOLS.parent / 'build' / 'x64' / 'Release'
 EVA_PK3 = TOOLS.parent.parent / 'eva-pack' / 'zz_eva_unit01.pk3'
 GOJIRA_PK3 = TOOLS.parent.parent / 'kaiju-pack' / 'zz_kaiju_heisei.pk3'

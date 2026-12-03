@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "model"))
@@ -30,7 +32,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "skeleton"))
 import jka
 import jkagla
 
-GOJIRA_SRC = REPO_ROOT / "movie assets" / "PlayStation 3 - Godzilla - Playable Characters - Heisei Godzilla"
+GOJIRA_SRC = xenjk_paths.movie_assets("PlayStation 3 - Godzilla - Playable Characters - Heisei Godzilla")
 NS = {"c": "http://www.collada.org/2005/11/COLLADASchema"}
 
 # Normalize Heisei Godzilla (50.6 DAE units tall) to 64.0 JKA base units (at scale=8.0 -> 512 u tall!)

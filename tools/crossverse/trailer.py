@@ -16,11 +16,13 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import renderer_bench as rb  # noqa: E402
 
-GAME = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
+GAME = xenjk_paths.gamedata()
 TIFA = 'ff7r_tifa__full4/default'
 W, H, FPS = 1280, 720, 60
 

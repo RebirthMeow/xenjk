@@ -13,6 +13,8 @@ import shutil
 import sys
 import time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -73,7 +75,7 @@ def main(argv=None):
     require_free_gb('D:\\')
 
     build = Path(a.build_dir).resolve()
-    assets = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[1] / 'game_directory' / 'Jedi Academy' / 'GameData')
+    assets = xenjk_paths.gamedata()
     out = Path(a.out).resolve()
     bin_dir = out / 'bin64'
     home_dir = out / 'home'

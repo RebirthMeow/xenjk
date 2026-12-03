@@ -22,6 +22,8 @@ import sys
 import time
 from pathlib import Path
 from PIL import Image, ImageDraw
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
@@ -113,7 +115,7 @@ def main(argv=None):
     require_free_gb('D:\\')
 
     build = Path(a.build_dir).resolve()
-    assets = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
+    assets = xenjk_paths.gamedata()
     out = Path(a.out).resolve()
     bin_dir = out / 'bin64'
     home_dir = out / 'home'

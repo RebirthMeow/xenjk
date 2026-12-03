@@ -24,6 +24,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/
+import xenjk_paths  # noqa: E402  (the game and local folders from any worktree)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "model"))
@@ -31,7 +33,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "skeleton"))
 import jka
 import jkagla
 
-KIRYU_SRC = REPO_ROOT / "movie assets" / "PlayStation 3 - Godzilla - Kaiju - Millennium Mechagodzilla"
+KIRYU_SRC = xenjk_paths.movie_assets("PlayStation 3 - Godzilla - Kaiju - Millennium Mechagodzilla")
 NS = {"c": "http://www.collada.org/2005/11/COLLADASchema"}
 
 # Normalize Kiryu (62.37 DAE units tall) to 64.0 JKA base units -> at canon 35.0x = 2,240 u (~60.5 m!)
