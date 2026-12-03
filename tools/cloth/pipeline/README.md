@@ -119,7 +119,10 @@ The harness is built from `tools/cloth/CMakeLists.txt` (`skirt_replay.c`).
 `compare.py` (two metrics files), `diag_band.py`, `summarize.py`, `worst.py`,
 `render.py` produce tables and images; `make_cfg_npc.py`, `run_client_npc.py`,
 `sheet.py` run the in-game check. `skaio.py`, `skdio.py`, `glaio.py`,
-`common.py` are the file readers and the Eve/sim/glm matching. The zmin/zmax
+`common.py` are the file readers and the Eve/sim/glm matching.
+`build_garment_cloth.py` is the general builder for models without a cloth
+trace: it makes the sim sheet, pins, reach and colliders from the converted
+GLM's render mesh (recipe in `docs/guide/characters-converting.md`, section 7). The zmin/zmax
 values are the record's collider band for `eve2b_np`; the command above is
 reconstructed from the record, not from a saved shell line.
 

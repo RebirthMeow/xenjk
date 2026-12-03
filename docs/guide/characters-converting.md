@@ -118,7 +118,7 @@ New files (copy whole):
 | `tools/cloth/blender/jediacademy/` | Blender GLM/GLA import/export add-on (mrwonko + cagelight fork, GPL). Stock GLM round trips; verifying converts |
 | `tools/cloth/pipeline/model/` | Stage 1, model to GLM on the stock skeleton: `jka.py` (standalone GLM writer), `build_glm.py`, `extract.py` (stock assets from your `assets*.pk3`), `package.py` |
 | `tools/cloth/pipeline/skeleton/` | Stage 2, own skeleton: `build_np.py` (re-skin on own joints), `make_gla_np.py` (own GLA, all stock frames retargeted, grip IK), `jkagla.py` + `retarget_lib.py` (GLA maths), `proportions.py`, `contact_report.py`, `grip_check.py`, `package_np.py` |
-| `tools/cloth/pipeline/asset/` | Stage 3, SKA1 cloth asset: `build_cloth_asset.py`, `skaio.py` (SKA1 writer/reader), `make_reel.py`, `analyze.py` |
+| `tools/cloth/pipeline/asset/` | Stage 3, SKA1 cloth asset: `build_cloth_asset.py` (from a UE cloth trace), `build_garment_cloth.py` (from the render mesh alone), `skaio.py` (SKA1 writer/reader), `make_reel.py`, `analyze.py` |
 | `tools/cloth/skirt_replay.c`, `tools/cloth/CMakeLists.txt` | Offline cloth harness against the engine solver |
 | `tools/hair/build_chains.py`, `presets.json`, `chainsio.py` | Hair sidecar (HCH1) from a rig description, presets and fitted colliders |
 | `tools/hair/hc_eval.c`, `hc_eval.py`, `hc_replay.c`, `hcd_to_hcr.py`, `hc_frames.c`, `simcheck_run.py` | Hair solver as a library for fitting, dump replay, per-frame step check, in-game check |
@@ -373,15 +373,55 @@ python tools/hair/build_chains.py rig.json --out model.chains --glm model.glm --
 
 ### 7. Cloth
 
-- The repo pipeline (`tools/cloth/pipeline/asset/`) builds an SKA1 asset from a cooked UE cloth trace for one model;
-  its README lists what to change. Later garments (capes, coats, skirts) were built by research scripts that write the
-  same format with `skaio.write_ska(..., render_wrap=..., params=...)` (SKA1 v2: render vertices wrapped
-  barycentrically on sim triangles, per-asset solver parameters).
-- Keep sheets at or below about 3,700 particles. Build the sim sheet from the converted GLM. Pins and reach from the
-  source's max-distance paint where it exists (UE NvCloth, APEX `PhysXMaximumDistance`), otherwise synthetic (pinned
-  above a height or where not leg-skinned, reach = geodesic distance).
+- Two builders write the SKA1 format (`model.cloth`, SKA1 v2: render vertices wrapped barycentrically on sim
+  triangles, per-asset solver parameters):
+  - `tools/cloth/pipeline/asset/build_cloth_asset.py` builds from a cooked UE cloth trace, for one model; the pipeline
+    README lists what to change.
+  - `tools/cloth/pipeline/asset/build_garment_cloth.py` builds from the render mesh alone, for a source with no cloth
+    data. It handles capes, robes, skirts and flaps. Its docstring documents every option.
+- Keep sheets at or below about 3,700 particles. Build the sim sheet from the converted GLM. Take pins and reach from
+  the source's max-distance paint where it exists (UE NvCloth, APEX `PhysXMaximumDistance`). Otherwise make them
+  synthetic: pin above a height or where the cloth is not leg-skinned, and set reach from the geodesic distance.
 - Leg weight on cloth above the hip pivots swings belt flaps the wrong way; move it to the pelvis on cloth vertices.
   Settle offline only where the authored rest is wrong (a flared bell coat), never an authored A-line.
+
+#### A garment from the render mesh (`build_garment_cloth.py`)
+
+1. **Find the garment surfaces.** The converter splits a skirt over the hips, torso and leg surfaces
+   (`hips_skirt,torso_skirt,r_leg_skirt,l_leg_skirt`); pass them all to `--surface`, and the tool welds them by
+   position. Game garments are layered:
+   - **Closed slab:** an outer face and a lining 0.5-1 cm apart, joined at the rim (capes, most robes).
+   - **Stacked panels:** separate sheets 1-4 cm apart (leather tabards).
+
+   The tool pairs the UV charts and simulates one layer of each pair; the other is wrapped on it. Read the `charts`
+   roles in `<out>_report.json`. A chart plot (front and side views) settles unclear cases.
+2. **Pins.**
+   - Hanging panels: `--pin-band 4`, the top 4 cm of every piece.
+   - A cape: `--pin-z <shoulder height> --pin-dist 3.5`, plus `--pin-charts-above <z>` for the collar band.
+
+   Every piece needs a pin, and the tool stops if one has none.
+3. **Choose the drive for the garment:**
+
+   | Garment | Settings | Why |
+   |---|---|---|
+   | Cape from the shoulders | defaults (reach 1.2 x geodesic up to 80 cm, drive 10 e^(-geo/30)) | |
+   | Long robe panels that should swing | `--free-leg-keep 0.3 --reach-scale 1 --reach-max 40 --param animDriveStiffness=0.3` | Thigh-skinned panels jut out with the thigh in a crouch; on the pelvis they hang and the leg capsules push them. |
+   | Short skirt over the hips and thighs | `--pin-leg-to "" --reach-scale 0.6 --reach-max 25 --param animDriveStiffness=0.45` | It must follow the thighs (keep the leg weight), or the thighs and hips poke through. |
+4. **Never simulate two garments that lie a centimetre apart.** The solver has no cloth-to-cloth collision, so
+   both move freely and cross each other in jagged patches (flaps over a skirt, a waistband under a belt).
+   - Find the pieces in the report's `pieces` (largest first, with centroids). Pin all but the outermost garment with
+     `--freeze-pieces`; frozen pieces keep the source skinning exactly.
+   - If the frozen layers lie close under the simulated one, raise `--thickness` so it stays outside them (3.5 cm for
+     flaps over a skirt).
+   - `--ride` wraps a garment on another's sim sheet instead. It only holds while that sheet bends little.
+5. **Pack and check in game.** Add the `.cloth` to the player pack as `models/players/<model>/model.cloth`; the
+   log's `cloth: ... N particles ... K render surfaces` line confirms it bound. Shoot the same moves with `r_cloth 0`
+   and 1 (a circling run from five sides, swings, a back-pedal, a jump), then a crouch. Running alone hides the
+   crouch failures, where the leg pokes through or a panel juts out. Lower-body crops at high contrast show
+   crossings that a full frame hides.
+6. **Check the result:** the cape or skirt stays clear of the legs, nothing explodes, flips over the head or sinks
+   into the torso, and layers show no jagged patches. Read the report's bind-inside count: a few hundred pinned
+   particles inside a collider at bind are normal (`resetProject` handles the free ones).
 - Offline check: `skirt_replay` against a pose reel (`make_reel.py`), then `analyze.py`. Commands in
   [cloth/FORMAT.md](../cloth/FORMAT.md) "Harness" and the pipeline README.
 - Skirts can also be synthetic hair chains (columns from hip to hem with thigh/shin capsules) in the same
