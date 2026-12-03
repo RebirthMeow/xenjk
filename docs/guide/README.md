@@ -123,7 +123,7 @@ The following pieces are outside these chapters. Each has its own document:
 | Spear saber throw that pins a kill to the wall | `g_saberspear.c`, `bg_saberspear.h` | [SABER_SPEAR.md](../gameplay/SABER_SPEAR.md) |
 | Skydive and parachute drops from an airship | `bg_chute.c`, `g_chute.c`, `cg_chute.c` | [PARACHUTE.md](../gameplay/PARACHUTE.md) |
 | DLSS Super Resolution and FSR 1 upscaling, and single-sample hair coverage (all opt-in) | `codemp/rd-vulkan/vk_dlss*`, `shaders/glsl/fsr*` | [dlss-super-resolution.md](dlss-super-resolution.md) |
-| Movie mode for recorded demos: kill cams, per-player models, name cards (`cg_movie`) | `codemp/cgame/cg_movie.c` | [xenjk-cvars.md](../xenjk-cvars.md) |
+| Movie mode for recorded demos: kill cams, per-player models, name cards (`cg_movie`), and a recorder that turns demos into videos | `codemp/cgame/cg_movie.c`, `tools/movie/` | [tools/movie/README.md](../../tools/movie/README.md), [xenjk-cvars.md](../xenjk-cvars.md) |
 | Video capture through ffmpeg | `codemp/client/cl_video.cpp` (`cl_video*`) | [xenjk-cvars.md](../xenjk-cvars.md) |
 | Ports from base_enhanced and newjk, with their upstream snapshots | `docs/ports/*.json` | [base_enhanced.json](../ports/base_enhanced.json), [newjk.json](../ports/newjk.json) |
 | Library loading (stock OpenJK) | | [libraries.md](../libraries.md) |

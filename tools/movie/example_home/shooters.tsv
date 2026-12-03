@@ -1,0 +1,3 @@
+# demo name prefix	model of the demo's own player	name on the card	note
+# (tab separated; a demo whose name starts with the prefix uses the row)
+f0001	kyle	ExamplePlayer	an example row

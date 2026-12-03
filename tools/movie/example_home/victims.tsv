@@ -1,0 +1,4 @@
+# demo name prefix, or * for every demo	player name (colours stripped)	model
+# a demo's own rows win over the * rows
+f0001	Some Victim	luke
+*	Another Player	tavion

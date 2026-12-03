@@ -1,0 +1,8 @@
+// cg_movieModels: players on stock JKA models, or on models that are not installed, are drawn as one of these,
+// picked by player name (the same name keeps one model in every clip). One "model" or "model/skin" per line.
+// Replace these with player models you have installed; models pinned to people in shooters.tsv and victims.tsv
+// are best left out of the pool, so a pinned model always means that person.
+jan
+lando
+rosh_penin
+morgan
