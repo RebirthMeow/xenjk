@@ -496,7 +496,6 @@ The variables this chapter's tools read; each is optional.
 | `GODOT_EXE` | `renderer_spirv.py --compiler godot`, `cloth_spirv.py` | Godot 4 binary; else `godot` on `PATH`; required for the cloth shaders |
 | `PRESENTMON` | `renderer_bench.py` | PresentMon 2.x CLI, tried before the usual install folders |
 | `SCENE_CONTENT_SOURCE` | `renderer_scenes.py` | folder of scene packs the scene bench stages, over `scenes.json` |
-| `JKSUNNY_REPO` | `cvar_list.py` | a JKSunny checkout, to tell import-time cvars from later ones |
 
 ### Measure a change
 
