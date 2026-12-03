@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import one_take_trailer as ot  # noqa: E402
 
-OUT_DIR = pathlib.Path(r'<repo root>\.codex-research\kaiju-test\one-take')
+OUT_DIR = pathlib.Path(__file__).resolve().parents[2] / '.codex-research' / 'kaiju-test' / 'one-take'
 SHIP = '32110 1940 8200 180'
 EVA_POS = '12650 -800 160 15'
 TAIL_POS = '8930 3940 170 125'

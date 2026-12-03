@@ -7,6 +7,7 @@ Two isolated hidden client passes using our freshly built DLLs in wt-trailer:
        - Vertical 90 deg split
   2) Play back the recorded demo with xenjk's built-in ffmpeg video exporter (1280x720 60fps H.264 MP4).
 """
+import os
 import argparse
 import shutil
 import sys
@@ -72,7 +73,7 @@ def main(argv=None):
     require_free_gb('D:\\')
 
     build = Path(a.build_dir).resolve()
-    assets = Path('C:/xenjk-game/GameData')
+    assets = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[1] / 'game_directory' / 'Jedi Academy' / 'GameData')
     out = Path(a.out).resolve()
     bin_dir = out / 'bin64'
     home_dir = out / 'home'

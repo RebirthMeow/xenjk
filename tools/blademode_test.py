@@ -1,10 +1,11 @@
 """Isolated in-engine verification for MGR-style Blade Mode slicing.
 
 Stages a private bin64 + homepath with freshly built jampgamex86_64.dll,
-cgamex86_64.dll, and rd-vulkan_x86_64.dll (never modifies C:\\xenjk-game),
+cgamex86_64.dll, and rd-vulkan_x86_64.dll (never modifies the installed game),
 spawns NPCs in front of the player, aims Blade Mode at diagonal and horizontal
 angles, executes live cuts, captures screenshots, and builds a contact sheet.
 """
+import os
 import argparse
 import shutil
 import sys
@@ -44,7 +45,7 @@ def main(argv=None):
         if not p.exists():
             raise SystemExit(f"Missing build output: {p}")
 
-    assets = Path('C:/xenjk-game/GameData')
+    assets = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[1] / 'game_directory' / 'Jedi Academy' / 'GameData')
     out = Path(a.out or (HERE.parent.parent / 'blademode-test' / ('run-' + time.strftime('%H%M%S')))).resolve()
     bin_dir = out / 'bin64'
     base_dir = out / 'home' / 'base'

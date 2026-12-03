@@ -6,7 +6,7 @@ Model frame (glm units = game units): origin at the pole's foot, +Z up the pole,
 flies toward -X. Every vertex is skinned to `pelvis` (the skeleton's one moving bone, identity in its one frame), so the
 entity transform the cgame gives is the flag's whole pose and the cloth feels the carrier's run through it.
 
-  python -I tools/movie/make_flag.py --out <levelport root>/movie-clips-20261128/flag/pack [--pk3 zz_xen_flag.pk3]
+  python -I tools/movie/make_flag.py --out DIR [--pk3 zz_xen_flag.pk3]
 """
 import argparse
 import io

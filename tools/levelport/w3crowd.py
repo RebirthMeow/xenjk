@@ -4,7 +4,7 @@ hours. The cgame keeps all spots as data and puts a pooled character on the near
 action points, ~100 live NPCs within 60-80 m).
 
     python w3crowd.py --points life-20261125/townsfolk/action_points.json \
-        --packs C:/xenjk-game/GameData/base --out DIR [--map w3_city] [--pilot pilot.json]
+        --packs $XENJK_GAMEDATA/base --out DIR [--map w3_city] [--pilot pilot.json]
 
 Writes DIR/maps/<map>.crowd and DIR/zz_<map>_crowd.pk3 and prints what was kept and why the rest was left out.
 

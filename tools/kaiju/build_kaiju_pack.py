@@ -30,7 +30,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "skeleton"))
 import jka
 import jkagla
 
-GOJIRA_SRC = Path(r"<repo root>\movie assets\PlayStation 3 - Godzilla - Playable Characters - Heisei Godzilla")
+GOJIRA_SRC = REPO_ROOT / "movie assets" / "PlayStation 3 - Godzilla - Playable Characters - Heisei Godzilla"
 NS = {"c": "http://www.collada.org/2005/11/COLLADASchema"}
 
 # Normalize Heisei Godzilla (50.6 DAE units tall) to 64.0 JKA base units (at scale=8.0 -> 512 u tall!)

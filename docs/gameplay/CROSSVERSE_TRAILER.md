@@ -1,6 +1,6 @@
 # Cross-Verse Trailer Systems — Architecture, Pipeline & Engine Notes
 
-Working engineering notes for the real, playable, demo-recordable gameplay systems built on branch `feature/crossverse-trailer` (isolated worktree `<repo root>\.codex-research\wt-trailer`).
+Working engineering notes for the real, playable, demo-recordable gameplay systems built on branch `feature/crossverse-trailer`.
 
 Everything documented here is live gameplay code (not cutscene fakes), runs in `xenjk` under `rd-vulkan`, records cleanly to `.dm_26` demos, and exports to 60 fps H.264 MP4s via xenjk's built-in FFmpeg exporter.
 
@@ -10,30 +10,28 @@ Everything documented here is live gameplay code (not cutscene fakes), runs in `
 
 | Item | Path / Value |
 |---|---|
-| Active worktree | `<repo root>\.codex-research\wt-trailer` (`feature/crossverse-trailer`) |
-| Main checkout (do not touch) | `<repo root>` (holds unrelated `rd-vulkan` / `levelport` work) |
-| Installed game (read-only assets unless explicitly authorized) | `C:\xenjk-game\GameData` |
-| CMake build tree | `<repo root>\.codex-research\wt-trailer\build\x64` (`Release`) |
-| Built EVA asset pack | `<repo root>\.codex-research\eva-pack\zz_eva_unit01.pk3` |
-| Captured showcase outputs | `<repo root>\.codex-research\eva-test\video-showcase\` and `video-blademode\` |
-| Source EVA Battlefields assets | `<workspace>\exctractionD\eva\out\exp\PRJ\Content\Assets3D\...` and `...\exp2\PRJ\Content\Audio\SE` |
+| Installed game (read-only assets unless explicitly authorized) | `$XENJK_GAMEDATA` |
+| CMake build tree | `build\x64` (`Release`) |
+| Built EVA asset pack | `.codex-research\eva-pack\zz_eva_unit01.pk3` |
+| Captured showcase outputs | `.codex-research\eva-test\video-showcase\` and `video-blademode\` |
+| Source EVA Battlefields assets | `$XENJK_EVA_EXTRACT\exp\PRJ\Content\Assets3D\...` and `...\exp2\PRJ\Content\Audio\SE` |
 
 ### Quick Commands
 
 ```powershell
 # Rebuild EVA Unit-01 asset pack (.glm, .gla, .md3, textures, shaders, WAV SFX)
-python <repo root>\.codex-research\wt-trailer\tools\eva\build_eva_pack.py --pk3 <repo root>\.codex-research\eva-pack\zz_eva_unit01.pk3
+python tools\eva\build_eva_pack.py --pk3 .codex-research\eva-pack\zz_eva_unit01.pk3
 
 # Rebuild game + cgame DLLs (fast incremental, ~8s)
-cmake --build <repo root>\.codex-research\wt-trailer\build\x64 --config Release --target jampgamex86_64 cgamex86_64 -j 8
+cmake --build build\x64 --config Release --target jampgamex86_64 cgamex86_64 -j 8
 
 # Rebuild rd-vulkan DLL (needed only when renderer / SPIR-V shaders change)
-cmake --build <repo root>\.codex-research\wt-trailer\build\x64 --config Release --target rd-vulkan_x86_64 -j 8
+cmake --build build\x64 --config Release --target rd-vulkan_x86_64 -j 8
 
 # Isolated two-pass hidden captures (check >=20 GB free on C: and D:, muted via SDL_AUDIODRIVER=dummy)
-python <repo root>\.codex-research\wt-trailer\tools\blademode_video.py
-python <repo root>\.codex-research\wt-trailer\tools\eva\eva_video.py
-python <repo root>\.codex-research\wt-trailer\tools\eva\eva_blademode_video.py
+python tools\blademode_video.py
+python tools\eva\eva_video.py
+python tools\eva\eva_blademode_video.py
 ```
 
 ---
@@ -253,6 +251,6 @@ lays a music bed under it, limits the sum and ends on the title card. Beats are 
 needs the machine to itself: GPU work beside it stretches every beat.
 
 ### Upcoming Trailer Beats
-1. **Giant Kaiju ("Gojira")** (`bg_kaiju.h`, `g_kaiju.c`, `cg_kaiju.c` from `<repo root>\movie assets\PlayStation 3 - Godzilla - *`): Giant street-blocking tail collision, city destruction FX, and Blade Mode severable tail.
+1. **Giant Kaiju ("Gojira")** (`bg_kaiju.h`, `g_kaiju.c`, `cg_kaiju.c` from `movie assets\PlayStation 3 - Godzilla - *`): Giant street-blocking tail collision, city destruction FX, and Blade Mode severable tail.
 2. **Giant Saber-Spear Impale & Pin to Star Destroyer Hull:** Extend existing `SABER_SPEAR.md` mechanics to giant EVA scale so EVA can throw/impale Gojira and pin it onto the Star Destroyer hull with dripping blood.
 3. **Star Destroyer Deck Pursuit + Skydive/Parachute + Heavy Shotgun Punch:** Tie into existing `PARACHUTE.md` / `bg_destroyer_deck.h` / CPM strafe-jump sequence and 7th Heaven finale.

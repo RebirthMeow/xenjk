@@ -3,15 +3,18 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import tempfile
 import zipfile
 
-ASSETS0 = pathlib.Path(r'c:\xenjk-game\GameData\base\assets0.pk3')
-ASSETS1 = pathlib.Path(r'c:\xenjk-game\GameData\base\assets1.pk3')
-OUT_PK3 = pathlib.Path(r'<repo root>\.codex-research\kaiju-test\one-take\home\base\zz_xenjk_chute_hq.pk3')
-SCRATCH = pathlib.Path(r'<home>\.gemini\antigravity\brain\fbab0b89-ee6a-4cc1-bc5a-98df8f4c65b2\scratch\chute_hq_out')
+REPO = pathlib.Path(__file__).resolve().parents[2]
+GAMEDATA = pathlib.Path(os.environ.get('XENJK_GAMEDATA') or REPO / 'game_directory' / 'Jedi Academy' / 'GameData')
+ASSETS0 = GAMEDATA / 'base' / 'assets0.pk3'
+ASSETS1 = GAMEDATA / 'base' / 'assets1.pk3'
+OUT_PK3 = REPO / '.codex-research' / 'kaiju-test' / 'one-take' / 'home' / 'base' / 'zz_xenjk_chute_hq.pk3'
+SCRATCH = REPO / '.codex-research' / 'kaiju-test' / 'chute_hq_out'
 
 
 def run_ff(args: list[str]) -> None:

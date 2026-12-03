@@ -93,7 +93,7 @@ def main(argv=None):
     require_free_gb('D:\\')
 
     build = Path(a.build_dir).resolve()
-    assets = Path('C:/xenjk-game/GameData')
+    assets = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
     out = Path(a.out).resolve()
     bin_dir = out / 'bin64'
     home_dir = out / 'home'

@@ -28,7 +28,7 @@ TOOLS = HERE.parent
 sys.path.insert(0, str(TOOLS))
 import renderer_bench as rb  # noqa: E402
 
-GAME = Path('C:/xenjk-game/GameData')
+GAME = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
 BUILD = TOOLS.parent / 'build' / 'x64' / 'Release'
 EVA_PK3 = TOOLS.parent.parent / 'eva-pack' / 'zz_eva_unit01.pk3'
 GOJIRA_PK3 = TOOLS.parent.parent / 'kaiju-pack' / 'zz_kaiju_heisei.pk3'

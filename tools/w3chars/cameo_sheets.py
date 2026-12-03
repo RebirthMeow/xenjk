@@ -2,7 +2,7 @@
 it was retargeted from, at the clip's first, middle and last frame. Then runs pose_sheet.py in Blender per cameo.
 
 python tools/w3chars/cameo_sheets.py --crowd maps/w3_city.crowd --cameo-glas DIR --jobs job_clips.json
-    --base C:/xenjk-game/GameData/base --packs PACKS --out DIR [--only a,b] [--blender EXE] [--head]
+    --base $XENJK_GAMEDATA/base --packs PACKS --out DIR [--only a,b] [--blender EXE] [--head]
 """
 import argparse
 import json

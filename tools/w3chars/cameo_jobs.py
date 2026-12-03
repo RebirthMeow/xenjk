@@ -1,6 +1,6 @@
 """Give each crowd cameo the W3 job clips its spots play: their own GLA plus the clips, as an override pack.
 
-python tools/w3chars/cameo_jobs.py --needs cameo_needs.json --jobs job_clips.json --base C:/xenjk-game/GameData/base
+python tools/w3chars/cameo_jobs.py --needs cameo_needs.json --jobs job_clips.json --base $XENJK_GAMEDATA/base
     --out DIR [--only a,b]
 
 needs (w3crowd.py --cameo-needs): cameo -> sex, src (the townsfolk look whose GLA has the clips), ranges.

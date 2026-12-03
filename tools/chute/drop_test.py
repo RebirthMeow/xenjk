@@ -6,6 +6,7 @@ Boards the airship (/airship), jumps off the ramp, falls, opens the chute, flies
 stage and a 'chute' line in the log every second (cg_chuteDebug: flags, origin, velocity) so the run proves the
 player moved. Nothing is installed: modules and the pack are staged in the run's own home.
 """
+import os
 import argparse
 import shutil
 import sys
@@ -111,7 +112,7 @@ def main(argv=None):
     (base / 'drop.cfg').write_text('\n'.join(L) + '\n', encoding='utf-8')
 
     if not rb.ASSETS.exists():   # a worktree has no game_directory junction; the game lives on C: (2026-11-25)
-        rb.ASSETS = Path('C:/xenjk-game/GameData')
+        rb.ASSETS = Path(os.environ.get('XENJK_GAMEDATA') or Path(__file__).resolve().parents[2] / 'game_directory' / 'Jedi Academy' / 'GameData')
     exe, cwd = rb.ASSETS / 'bin64' / 'xenjk.x86_64.exe', rb.ASSETS / 'bin64'
     args = [str(exe), '+set', 'fs_basepath', str(rb.ASSETS), '+set', 'fs_homepath', str(out / 'home'),
             '+set', 'fs_game', 'base', '+set', 'logfile', '2', '+set', 'sv_cheats', '1', '+set', 'cl_renderer',

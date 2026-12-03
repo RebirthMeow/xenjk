@@ -31,7 +31,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "cloth" / "pipeline" / "skeleton"))
 import jka
 import jkagla
 
-KIRYU_SRC = Path(r"<repo root>\movie assets\PlayStation 3 - Godzilla - Kaiju - Millennium Mechagodzilla")
+KIRYU_SRC = REPO_ROOT / "movie assets" / "PlayStation 3 - Godzilla - Kaiju - Millennium Mechagodzilla"
 NS = {"c": "http://www.collada.org/2005/11/COLLADASchema"}
 
 # Normalize Kiryu (62.37 DAE units tall) to 64.0 JKA base units -> at canon 35.0x = 2,240 u (~60.5 m!)
