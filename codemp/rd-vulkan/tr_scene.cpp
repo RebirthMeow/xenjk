@@ -57,6 +57,7 @@ void R_InitNextFrame( void ) {
 	backEndData->commands.used = 0;
 	backEndData->numSunCascadeCmds = 0;
 	backEndData->numCharShadowCmds = 0;
+	backEndData->waterMirrorCmd = NULL;
 
 	r_firstSceneDrawSurf = 0;
 #ifdef USE_PMLIGHT
@@ -244,6 +245,7 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
+	backEndData->entities[r_numentities].sceneLit = qfalse;
 	backEndData->entities[r_numentities].selfShadow = 0;
 
 	if (ent->ghoul2)
@@ -490,6 +492,8 @@ void RE_BeginScene( const refdef_t *fd ) {
 	// sun values as rend2 sets them (rend2 also needs r_depthPrepass, which rd-vulkan does not have); the shading
 	// is on for r_sunlightMode when a q3gl2_sun was read with r_sunShadows (tr.sunShadows) or r_forceSun, where
 	// rend2 renders its sun shadow cascades
+	if ( !( tr.refdef.rdflags & RDF_NOWORLDMODEL ) )
+		R_SceneCycle();	// the render scene's day/night cycle: its sun and look values by the clock (vk_scene.cpp)
 	VectorCopy( tr.sunDirection, tr.refdef.sunDir );
 	tr.refdef.sunDir[3] = 0.0f;
 	R_SceneSunDir( tr.refdef.sunDir );	// r_sceneMoonLight: at night from the render scene's moon (vk_scene.cpp)
@@ -499,6 +503,7 @@ void RE_BeginScene( const refdef_t *fd ) {
 		tr.refdef.colorScale = 1.0f;
 		VectorSet( tr.refdef.sunCol, 0, 0, 0 );
 		VectorSet( tr.refdef.sunAmbCol, 0, 0, 0 );
+		VectorSet( tr.refdef.charSunLinear, 0, 0, 0 );
 	}
 	else {
 		tr.refdef.colorScale = r_forceSun->integer ? r_forceSunMapLightScale->value : tr.mapLightScale;
@@ -523,9 +528,12 @@ void RE_BeginScene( const refdef_t *fd ) {
 		if ( r_sunlightMode->integer && ( r_forceSun->integer || tr.sunShadows ) )
 			tr.refdef.sunDir[3] = (float)r_sunlightMode->integer;
 		// r_sceneCharSun: models get the render scene's sun as the scene shows it (vk_scene.cpp)
+		// (and r_charLinear 3's linear form for the characters the scene lights, charSunLinear)
 		vec3_t charSun;
-		if ( R_SceneCharSun( charSun ) )
+		if ( R_SceneCharSun( charSun, tr.refdef.charSunLinear ) )
 			VectorCopy( charSun, tr.refdef.sunCol );
+		else
+			VectorCopy( tr.refdef.sunCol, tr.refdef.charSunLinear );
 	}
 	tr.refdef.sunAmbCol[3] = tr.refdef.colorScale;	// shaders read the world colour scale here
 
@@ -681,6 +689,10 @@ void RE_RenderScene( const refdef_t *fd ) {
 		R_RenderView(&parms);
 		if ( t0 > 0.0 )
 			R_SunProfAdd( SUNPROF_MAIN_VIEW, R_SunProfNow() - t0 );
+	}
+	{	// r_sceneWaterChars: the characters near the water, mirrored in it (tr_watermirror.cpp)
+		const viewParms_t eye = tr.viewParms;
+		R_RenderWaterMirror( &eye );
 	}
 	if (tr.needScreenMap)
 	{

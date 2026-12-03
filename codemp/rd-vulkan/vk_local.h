@@ -551,6 +551,7 @@ typedef enum {
 	RENDER_PASS_DEPTH_PREPASS,	// r_depthPrepass: opaque world depth inside the main render pass, no colour writes
 	RENDER_PASS_CHAR_OCCLUDER,	// r_charOccHair: alpha-tested character stages' linear depth into the depth extract (MIN)
 	RENDER_PASS_CHAR_HAIRMAP,	// r_charSelfShadowHairMap: the nearest character's hair, optical depth and its moments
+	RENDER_PASS_WATER_MIRROR,	// r_sceneWaterChars: the characters mirrored in the water (tr_watermirror.cpp), r_sceneWaterCharsSamples
 	RENDER_PASS_COUNT
 } renderPass_t;
 
@@ -586,6 +587,7 @@ typedef struct {
 	int						roughness_encoding;	// roughnessEncoding: PBR_ROUGHNESS_* (gen_frag spec constant 30)
 #endif
 	int						stage_sample_shading;	// r_stageSampleShading: a stage's Ghoul2 surface, shaded at every sample
+	int						clamp_white;		// the stage's geometry again, colour MIN white: clips a float target's blend past white
 } Vk_Pipeline_Def;
 
 typedef struct VK_Pipeline {
@@ -816,6 +818,18 @@ typedef struct {
 		VkFormat		format;
 		int				size;
 	} hairMap;
+
+	// r_sceneWaterChars (tr_watermirror.cpp): the characters mirrored in the water, a fixed square the mirror view is cropped
+	// onto (r_sceneWaterCharsSize): its samples (msImage, depth) resolved into image, whose levels the water samples
+	struct {
+		VkImage			image, depthImage, msImage;
+		VkDeviceMemory	memory, depthMemory, msMemory;
+		VkImageView		view, depthView, msView, level0View;	// view: every level (sampled); level0View: the pass's
+		VkFramebuffer	framebuffer;
+		VkRenderPass	render_pass;
+		VkSampler		sampler;
+		int				width, height, samples, levels;
+	} waterMirror;
 
 	// VK_KHR_present_wait (r_presentWait)
 	qboolean		presentWaitAvailable;
@@ -1547,6 +1561,7 @@ void		vk_begin_render_pass( VkRenderPass renderPass, VkFramebuffer frameBuffer, 
 void		vk_end_render_pass( void );
 void		vk_gputime_register_pass( VkRenderPass handle, const char *name );
 void		vk_gputime_begin_frame( void );
+void		vk_gputime_end_frame( void );
 void		vk_gputime_pass_begin( VkRenderPass handle );
 void		vk_gputime_pass_end( void );
 void		vk_gputime_unregister_pass( VkRenderPass handle );
@@ -1626,12 +1641,19 @@ void		vk_sun_shadow_cache_copy( int layer, qboolean store );
 qboolean	vk_sun_shadow_kept( int layer );
 void		vk_sun_shadow_cache_reset( void );
 float		vk_scene_shadow_far( void );
+qboolean	vk_scene_sun_smooth( const vec3_t frameDir, vec3_t out );
 void		vk_sun_shadow_attach( int layer );
 qboolean	vk_scene_view_skipped( int sceneView );
-qboolean	R_SceneCharSun( vec3_t col );
+qboolean	R_SceneCharSun( vec3_t col, vec3_t colLinear );
 void		R_SceneSunDir( vec4_t sunDir );
+void		R_SceneCycle( void );	// the render scene's day/night cycle, each world scene before its sun is read
 uint32_t	vk_scene_shadow_key( void );
 void		vk_begin_hair_map_render_pass( void );
+void		vk_create_water_mirror( void );	// tr_watermirror.cpp
+void		vk_destroy_water_mirror( void );
+void		vk_begin_water_mirror_render_pass( void );
+void		vk_water_mirror_mips( int usedW, int usedH );
+void		vk_scene_draw_water_chars( void );	// vk_scene.cpp
 qboolean	vk_depth_extract_half( void );
 void		vk_restore_draw_state( qboolean rebindPipeline );
 
@@ -1700,11 +1722,20 @@ qboolean	vk_scene_color_storage( void );
 qboolean	vk_scene_splits_main( void );
 VkSemaphore	vk_scene_take_wait( void );
 void		vk_scene_draw( int pass );
+qboolean	vk_scene_tree_casters( void );
+void		vk_scene_draw_trees( void );
 void		vk_scene_capture( qboolean haveDepthExtract );
 qboolean	vk_scene_occlusion( void );
+void		vk_scene_char_bed( void );
+void		vk_scene_char_bed_descriptors( void );
 qboolean	vk_scene_decals( void );
 void		vk_scene_grade( void );
 qboolean	R_SceneLightPoint( const vec3_t P, vec3_t ambient, vec3_t directed, vec3_t lightDir );
+qboolean	R_SceneCharToneOn( void );
+qboolean	R_SceneWaterNear( const vec3_t P );
+void		R_SceneCharTone( float tone[4], float sky[4], float ground[4] );
+void		R_SceneMirrorRegister( const struct model_s *mod );	// an MD3 loaded: its water-mirror proxy, if it has one
+void		R_SceneMirrorReset( void );
 
 // r_smoke (vk_smoke.cpp)
 void		R_SmokeRegister( void );

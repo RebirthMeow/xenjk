@@ -148,6 +148,7 @@ static bool g2bForceStock = false; // r_g2BlendStats 2: the reference reconstruc
 extern cvar_t	*r_g2Blend;
 extern cvar_t	*r_g2BlendCurve;
 extern cvar_t	*r_g2SmoothFix;
+extern cvar_t	*r_g2ShellCutouts;
 extern cvar_t	*r_fixG2SceneLod;
 extern cvar_t	*r_g2LodStats;
 
@@ -2859,6 +2860,59 @@ static inline void vk_set_ghoul2_vbo_mesh( const CRenderSurface &RS, CRenderable
 }
 #endif
 
+// r_g2ShellCutouts 0: an additive custom shader (a force shell: protect, absorb, rage...) laid over a Ghoul2 model
+// skips the surfaces whose own shader is a cutout (alpha test) or blended. The custom shader replaces the surface's
+// shader, alpha mask included, so layered hair cards each took the whole shell as a full quad, and a dozen stacked
+// layers summed it to white where a stock model (one shell of skin) only tints.
+// A hologram (RF_G2KEEPCUTOUTS: its custom shader is the whole look, with no body under it) keeps them.
+static qboolean R_G2ShaderAdditiveOnly( const shader_t *sh )
+{
+	int n = 0;
+	for ( int s = 0; s < MAX_SHADER_STAGES; s++ ) {
+		const shaderStage_t *st = sh->stages[s];
+		if ( !st || !st->active )
+			break;
+		// adds (absorb, rage...) or screens (protect: GL_ONE GL_ONE_MINUS_SRC_COLOR): each layer only brightens
+		const uint32_t dst = st->stateBits & GLS_DSTBLEND_BITS;
+		if ( dst != GLS_DSTBLEND_ONE && dst != GLS_DSTBLEND_ONE_MINUS_SRC_COLOR )
+			return qfalse;
+		n++;
+	}
+	return ( n > 0 && !sh->hasScreenMap ) ? qtrue : qfalse;
+}
+
+static qboolean R_G2ShaderCutout( const shader_t *sh )
+{
+	if ( sh->sort > SS_OPAQUE )
+		return qtrue;
+	for ( int s = 0; s < MAX_SHADER_STAGES; s++ ) {
+		const shaderStage_t *st = sh->stages[s];
+		if ( !st || !st->active )
+			break;
+		if ( st->stateBits & GLS_ATEST_BITS )
+			return qtrue;
+	}
+	return qfalse;
+}
+
+static qboolean R_G2ShellSkipsSurface( const CRenderSurface &RS, const mdxmSurfHierarchy_t *surfInfo )
+{
+	if ( r_g2ShellCutouts->integer || ( RS.renderfx & RF_G2KEEPCUTOUTS ) || !R_G2ShaderAdditiveOnly( RS.cust_shader ) )
+		return qfalse;
+	const shader_t *own = NULL;
+	if ( RS.skin ) {
+		for ( int j = 0; j < RS.skin->numSurfaces; j++ ) {
+			if ( !strcmp( RS.skin->surfaces[j]->name, surfInfo->name ) ) {
+				own = (const shader_t *)RS.skin->surfaces[j]->shader;
+				break;
+			}
+		}
+	} else {
+		own = R_GetShaderByHandle( surfInfo->shaderIndex );
+	}
+	return ( own && R_G2ShaderCutout( own ) ) ? qtrue : qfalse;
+}
+
 void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum ) //also ended up just ripping right from SP.
 {
 #ifdef G2_PERFORMANCE_ANALYSIS
@@ -2896,6 +2950,8 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
  		if ( RS.cust_shader )
 		{
 			shader = RS.cust_shader;
+			if ( R_G2ShellSkipsSurface( RS, surfInfo ) )
+				shader = NULL;
 		}
 		else if ( RS.skin )
 		{
@@ -2923,8 +2979,8 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
 			RS.cubemapIndex = ( tr.refdef.rdflags & RDF_NOWORLDMODEL ) ? 0 : R_CubemapForPoint( ent->e.origin );
 		const int cubemapIndex = RS.cubemapIndex;
 
-		// don't add third_person objects if not viewing through a portal
-		if ( !RS.personalModel )
+		// don't add third_person objects if not viewing through a portal (no shader: a shell skips this surface)
+		if ( !RS.personalModel && shader )
 		{		// set the surface info to point at the where the transformed bone list is going to be for when the surface gets rendered out
 			CRenderableSurface *newSurf = AllocGhoul2RenderableSurface();
 			newSurf->surfaceData = surface;
@@ -3037,7 +3093,7 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
 //			&& RS.fogNum == 0
 			&& (RS.renderfx & RF_SHADOW_PLANE )
 			&& !(RS.renderfx & ( RF_NOSHADOW | RF_DEPTHHACK ) )
-			&& shader->sort == SS_OPAQUE )
+			&& shader && shader->sort == SS_OPAQUE )
 		{		// set the surface info to point at the where the transformed bone list is going to be for when the surface gets rendered out
 			CRenderableSurface *newSurf = AllocGhoul2RenderableSurface();
 			if (surface->numVerts >= SHADER_MAX_VERTEXES/2)
@@ -3059,7 +3115,7 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
 		if ( r_shadows->integer == 3
 //			&& RS.fogNum == 0
 			&& (RS.renderfx & RF_SHADOW_PLANE )
-			&& shader->sort == SS_OPAQUE )
+			&& shader && shader->sort == SS_OPAQUE )
 		{		// set the surface info to point at the where the transformed bone list is going to be for when the surface gets rendered out
 			CRenderableSurface *newSurf = AllocGhoul2RenderableSurface();
 			newSurf->surfaceData = surface;
@@ -3794,13 +3850,10 @@ void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 			// figure out whether we should be using a custom shader for this model
 			//
 			skin = NULL;
-			if (ent->e.customShader)
+			cust_shader = ent->e.customShader ? R_GetShaderByHandle(ent->e.customShader ) : NULL;
+			// the skin is looked up under a custom shader too: an additive shell skips the surfaces whose own shader
+			// is a cutout or blended (hair cards; R_G2ShellSkipsSurface)
 			{
-				cust_shader = R_GetShaderByHandle(ent->e.customShader );
-			}
-			else
-			{
-				cust_shader = NULL;
 				// figure out the custom skin thing
 				if (ghoul2[i].mCustomSkin)
 				{

@@ -68,6 +68,7 @@ scene.frag composites the haze in linear light and encodes past white (toDisplay
 (r_hdr 2) keeps that, so the grade sees the scene's highlights unclipped; an 8-bit one clips them at the tone curve's top.
 */
 #include "vk_scene_local.h"
+#include "rd-common/tr_sim.h"	// r_simWindMs: the wind cloth and hair feel
 
 static void Scene_SortVisible( VkCommandBuffer cb, int f, int v );
 
@@ -110,6 +111,7 @@ static qboolean Scene_ReadHeader( const byte *buf, uint64_t len, xscnHeader_t *h
 static std::vector<xscnLight_t> sceneCharLights;
 static std::vector<float> sceneCharBoxes;					// 16 a light: its box's rows (scene space -> [-1, 1]); none: zeros
 static std::vector<xscnShape_t> sceneCharShapes;			// a light's shape (version 6); none: empty
+static std::vector<float> sceneWaterBoxes;	// RB_WaterHairBed: each water piece's box (x0 y0 z0 x1 y1 z1), touching pieces merged
 static std::vector<uint32_t> sceneCharCells, sceneCharRefs;	// per cell its first and count in the refs
 
 sceneState_t sceneState;	// (the scene files name it sc: vk_scene_local.h)
@@ -125,6 +127,9 @@ static cvar_t *r_sceneHideFade;
 static cvar_t *r_sceneHideDither;
 static cvar_t *r_sceneHideBand;
 static cvar_t *r_sceneCardBlend;
+static cvar_t *r_scenePle;
+static cvar_t *r_scenePleSpec;
+static cvar_t *r_scenePleRefl;
 // r_sceneHideBand in units (scene.vert and scene_cull.comp: the hide and near distances' fade band)
 static int SceneHideBand( void ) { return (int)( MAX( r_sceneHideBand->value, 1.0f ) * 37.5f ); }
 static cvar_t *r_sceneCutoutCoverage;
@@ -155,6 +160,11 @@ static cvar_t *r_sceneGlowThreshold;
 cvar_t *r_sceneTonemap;
 cvar_t *r_sceneFog;
 static cvar_t *r_sceneFogDensity;
+static cvar_t *r_sceneW3CirrusAlong;
+static cvar_t *r_sceneW3Clouds;	// The Witcher 3's clouds (w3env.py --game-clouds; scene.frag w3Clouds)
+static cvar_t *r_sceneW3CloudImages;
+static image_t *sceneW3CloudImages[3];	// r_sceneW3CloudImages' _sprites, _pano, _cirrus (all three found, else none)
+static cvar_t *r_sceneW3Fog[8];	// r_sceneW3Fog, ..Ramp, ..Front, ..Middle, ..Back, r_sceneW3AerialFront, ..Middle, ..Back
 static cvar_t *r_sceneFogHeight;
 static cvar_t *r_sceneFogMax;
 static cvar_t *r_sceneFogLight;
@@ -219,9 +229,112 @@ static cvar_t *r_sceneWindowExposure;
 cvar_t *r_sceneFxAccelDrag;
 cvar_t *r_sceneFxOnly;
 static cvar_t *r_sceneFxAlpha;
+static cvar_t *r_sceneFxEmissive;
 cvar_t *r_sceneExposureWindow;
 cvar_t *r_sceneExposureMeter;
 cvar_t *r_sceneExposureSpeed;
+cvar_t *r_sceneExposureVolumes;
+cvar_t *r_sceneToneHue;
+cvar_t *r_sceneMicroShadow;
+cvar_t *r_sceneSpecOcclusion;
+cvar_t *r_sceneSpecDirect;
+cvar_t *r_sceneContactShadow;
+cvar_t *r_sceneContactLength;
+cvar_t *r_sceneContactThickness;
+cvar_t *r_sceneContactSteps;
+cvar_t *r_sceneContactFar;
+cvar_t *r_sceneOrenNayar;
+cvar_t *r_sceneAOMultiBounce;
+cvar_t *r_sceneToneAdjust;
+cvar_t *r_scenePleRadiance;
+cvar_t *r_sceneCameraFill;
+cvar_t *r_sceneFogFarDensity;
+cvar_t *r_sceneBounce;
+cvar_t *r_sceneSsrGlossy;
+static cvar_t *r_sceneExactSkips;
+static cvar_t *r_sceneSkyCuts;
+static cvar_t *r_sceneSkyTime;
+static cvar_t *r_sceneSkyCards;
+cvar_t *r_sceneWaterChars;
+cvar_t *r_sceneWaterCharsOcclude, *r_sceneWaterCharsSoft, *r_sceneWaterCharsSize, *r_sceneWaterCharsSamples, *r_sceneWaterCharsScale, *r_sceneWaterCharsRipple, *r_sceneWaterCharsBlur;
+static cvar_t *r_sceneWaterMirror;
+static cvar_t *r_sceneFogSteps;
+
+// r_sceneSkyCards (draw set binding 34, scene.frag w3Clouds' SkyCards): a header (x the cards, y 1 filled), the bins of
+// directions (azimuth x d.z from 0.02 up: first, count into the references), each card's five vec4s, the references
+#define SKY_BINS_AZ		128
+#define SKY_BINS_Z		64
+#define SKY_BINS		( SKY_BINS_AZ * SKY_BINS_Z )
+#define SKY_MAX_CARDS	256
+#define SKY_CARD_VEC4	5
+#define SKY_MAX_REFS	32768
+#define SKY_CARDS_BYTES	( 16 + SKY_BINS * 8 + SKY_MAX_CARDS * SKY_CARD_VEC4 * 16 + SKY_MAX_REFS * 4 )
+
+// scene.frag's tone curve on the CPU, per channel: light after exposure -> display light (before gamma) and back;
+// r_sceneTonemap 0 exponential, 1 the ACES fit, 2 GT7's per-channel curve (scene.frag's gt7Curve; its chroma blend
+// is the shader's alone)
+static float Scene_Gt7( float x )
+{
+	const float mid = 0.538f, lin = 0.444f, toe = 1.28f;
+	if ( x <= 0.0f )
+		return 0.0f;
+	if ( x < lin ) {
+		float t = Com_Clamp( 0.0f, 1.0f, x / mid );
+		const float wl = t * t * ( 3.0f - 2.0f * t );
+		return ( 1.0f - wl ) * mid * powf( x / mid, toe ) + wl * x;
+	}
+	return MIN( 1.185333f + -1.349340f * expf( x * -1.348921f ), 1.0f );
+}
+float Scene_ToneCurve( float v )
+{
+	v = MAX( v, 0.0f );
+	const int mode = Env( r_sceneTonemap )->integer;
+	if ( mode >= 2 )
+		return Scene_Gt7( v );
+	return mode ? Com_Clamp( 0.0f, 1.0f, ( v * ( 2.51f * v + 0.03f ) ) / ( v * ( 2.43f * v + 0.59f ) + 0.14f ) ) : 1.0f - expf( -v );
+}
+float Scene_ToneCurveInverse( float y )
+{
+	y = Com_Clamp( 0.0f, 0.999f, y );
+	const int mode = Env( r_sceneTonemap )->integer;
+	if ( mode >= 2 ) {
+		if ( y >= 0.444f )
+			return logf( MAX( ( MIN( y, 0.99999f ) - 1.185333f ) / -1.349340f, 1e-6f ) ) / -1.348921f;
+		float x = y;
+		for ( int i = 0; i < 6; i++ ) {
+			const float e = 1e-4f, f = Scene_Gt7( x ) - y, df = ( Scene_Gt7( x + e ) - Scene_Gt7( x ) ) / e;
+			x = Com_Clamp( 0.0f, 0.444f, x - f / MAX( df, 1e-3f ) );
+		}
+		return x;
+	}
+	if ( mode ) {
+		const float a = 2.51f - 2.43f * y, b = 0.03f - 0.59f * y, c = -0.14f * y;
+		return ( -b + sqrtf( b * b - 4.0f * a * c ) ) / ( 2.0f * a );
+	}
+	return -logf( 1.0f - y );
+}
+// light before exposure -> the frame's encoding below its top (scene.frag's toDisplay: exposure, r_sceneToneAdjust, the
+// curve, gamma 2.2)
+float Scene_ToneDisplay( float v, float exposure )
+{
+	float gain, gamma;
+	Scene_ToneAdjust( &gain, &gamma );
+	v = MAX( v * exposure, 0.0f );
+	if ( gamma > 0.0f )
+		v = powf( v * gain, 1.0f / gamma );
+	return powf( Scene_ToneCurve( v ), 1.0f / 2.2f );
+}
+
+// r_sceneToneAdjust "EV gamma": the gain and gamma (0: off, "0 1")
+void Scene_ToneAdjust( float *gain, float *gamma )
+{
+	float ev = 0.0f, g = 1.0f;
+	sscanf( Env( r_sceneToneAdjust )->string, "%f %f", &ev, &g );
+	g = Com_Clamp( 0.25f, 4.0f, g );
+	ev = Com_Clamp( -4.0f, 4.0f, ev );
+	*gain = exp2f( ev );
+	*gamma = ( ev == 0.0f && g == 1.0f ) ? 0.0f : g;
+}
 cvar_t *r_sceneExposureDebug;
 static cvar_t *r_sceneFogLightKnee;
 static cvar_t *r_sceneCharSun;
@@ -242,11 +355,17 @@ static cvar_t *r_sceneTerrainPush;
 static cvar_t *r_sceneFoliageWrap;
 static cvar_t *r_sceneFoliageTrans;
 static cvar_t *r_sceneFoliageAO;
+static cvar_t *r_sceneTreeTint;
 static cvar_t *r_sceneClouds;
 static cvar_t *r_sceneCloudScale;
 static cvar_t *r_sceneCloudEdge;
 static cvar_t *r_sceneCloudLight;
 static cvar_t *r_sceneCloudWind;
+static cvar_t *r_sceneTreeWind;
+static cvar_t *r_sceneTreeWindDir;
+static cvar_t *r_sceneTreeWindGust;
+static cvar_t *r_sceneTreeWindTime;
+static cvar_t *r_sceneTreeWindShadows;
 static cvar_t *r_sceneHoloDots;
 static cvar_t *r_sceneHoloBloom;
 static cvar_t *r_sceneHoloGain;
@@ -258,6 +377,15 @@ static cvar_t *r_sceneMoonPath;
 static cvar_t *r_sceneMoonLight;
 static cvar_t *r_sceneMoonImage;
 static cvar_t *r_sceneClock;
+static cvar_t *r_sceneCycle;
+static cvar_t *r_sceneHour;
+static cvar_t *r_sceneSunSmooth;
+static vec3_t sceneSunSmooth;		// R_SceneCycle: the sun's direction at this instant (not stepped)
+static qboolean sceneSunSmoothOn;
+static cvar_t *r_sceneWindSpeed;
+static float sceneHourShown = -1.0f;	// the hour last written to r_sceneHour
+static cvar_t *r_sceneSkySunSide;
+static cvar_t *r_sceneSkyGlow;
 static image_t *sceneMoonImage;	// r_sceneMoonImage's, found at the scene's load (NULL: no moon)
 cvar_t *r_sceneReflectSteps;
 cvar_t *r_sceneReflectFar;
@@ -310,6 +438,8 @@ static cvar_t *r_sceneWater;
 static cvar_t *r_sceneWaterRipple;
 static cvar_t *r_sceneWaterClarity;
 static cvar_t *r_sceneWaterReflect;
+static cvar_t *r_sceneWaterFresnel;
+static cvar_t *r_sceneWaterOwn;
 static cvar_t *r_sceneWaterShift;
 static cvar_t *r_sceneWaterBreakup;
 static cvar_t *r_sceneWaterWaves;
@@ -324,6 +454,8 @@ static cvar_t *r_sceneFogNearSamples;
 static cvar_t *r_sceneFogSegment;
 cvar_t *r_sceneGrade;
 cvar_t *r_sceneGradeExposure;
+cvar_t *r_sceneGradeHueCap;
+cvar_t *r_sceneGradeHueWhite;
 cvar_t *r_sceneGradeCompute;
 cvar_t *r_sceneHdr;
 cvar_t *r_sceneDebug;
@@ -332,11 +464,15 @@ static cvar_t *r_sceneShaderStats;
 static cvar_t *r_sceneClusters;
 static cvar_t *r_sceneViewCull;
 static cvar_t *r_sceneShadowReceivers;
+static cvar_t *r_sceneShadowNearReach;
+static float Scene_NearReach( void );	// (r_sceneShadowNearReach)
 static cvar_t *r_sceneInvocations;
 static cvar_t *r_sceneSkip;
 static cvar_t *r_sceneVrs;
 static cvar_t *r_sceneTerrainFlat;
+static cvar_t *r_sceneTerrainFar;
 cvar_t *r_sceneAsync;
+cvar_t *r_sceneEarlySubmit;
 static void Scene_InvocationsFrame( VkCommandBuffer cb, int f );
 static VkQueryPool	invPool[NUM_COMMAND_BUFFERS];		// r_sceneInvocations (Scene_InvocationsFrame)
 static qboolean		invRecorded[NUM_COMMAND_BUFFERS];
@@ -458,7 +594,7 @@ VkShaderModule Scene_Shader( const unsigned char *code, unsigned int size )
 VkDescriptorSetLayout Scene_SetLayout( const VkDescriptorType *types, const VkShaderStageFlags *stages, int count,
 	const uint32_t *arrays )	// arrays: each binding's descriptor count (default 1)
 {
-	VkDescriptorSetLayoutBinding bind[32];
+	VkDescriptorSetLayoutBinding bind[48];
 	VkDescriptorSetLayoutCreateInfo dl;
 	VkDescriptorSetLayout layout = VK_NULL_HANDLE;
 
@@ -615,7 +751,8 @@ static VkPipeline Scene_GraphicsPipeline( VkShaderModule vs, VkShaderModule fs, 
 
 	Com_Memset( &multisample, 0, sizeof( multisample ) );
 	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-	multisample.rasterizationSamples = shadow ? VK_SAMPLE_COUNT_1_BIT : (VkSampleCountFlagBits)vkSamples;
+	multisample.rasterizationSamples = shadow == SCENE_SHADOW_WATERCHARS ? (VkSampleCountFlagBits)MAX( vk.waterMirror.samples, 1 )
+		: shadow ? VK_SAMPLE_COUNT_1_BIT : (VkSampleCountFlagBits)vkSamples;
 	multisample.minSampleShading = 1.0f;
 
 	Com_Memset( &depth, 0, sizeof( depth ) );
@@ -652,7 +789,7 @@ static VkPipeline Scene_GraphicsPipeline( VkShaderModule vs, VkShaderModule fs, 
 	}
 	Com_Memset( &blendState, 0, sizeof( blendState ) );
 	blendState.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-	blendState.attachmentCount = shadow ? 0 : 1;
+	blendState.attachmentCount = ( shadow && shadow != SCENE_SHADOW_WATERCHARS ) ? 0 : 1;
 	blendState.pAttachments = &attachment;
 
 	Com_Memset( &dynamic, 0, sizeof( dynamic ) );
@@ -694,7 +831,8 @@ static VkPipeline Scene_GraphicsPipeline( VkShaderModule vs, VkShaderModule fs, 
 	info.pColorBlendState = &blendState;
 	info.pDynamicState = &dynamic;
 	info.layout = variant == SCENE_VARIANT_BOUND ? sc.drawPipeLayout : sc.gdPipeLayout;
-	info.renderPass = shadow == SCENE_SHADOW_LIGHT ? sc.lsPass[0] : shadow ? vk.sunShadow.render_pass : vk.render_pass.main.handle;
+	info.renderPass = shadow == SCENE_SHADOW_WATERCHARS ? vk.waterMirror.render_pass : shadow == SCENE_SHADOW_LIGHT ? sc.lsPass[0]
+		: shadow ? vk.sunShadow.render_pass : vk.render_pass.main.handle;
 	info.subpass = 0;
 	info.basePipelineIndex = -1;
 	info.flags = Scene_StatsFlags();
@@ -1053,7 +1191,7 @@ static qboolean Scene_CreatePipelines( void )
 	// GPU-driven draws: 14 each list slot's material, 15 the materials (written by Scene_CreateGpuDriven); 16 the light
 	// clusters; 17 the lights' fades (scene_lightfade.comp); 18 the stand-ins; 19 the meshes (scene.vert: the hide fade's centre);
 	// 20, 21, 22 the DBuffer (mesh decals: albedo, normal, the receiver's depth); 23 the occlusion pyramids (the water's bed)
-	static const VkDescriptorType drawTypes[30] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+	static const VkDescriptorType drawTypes[37] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -1063,22 +1201,33 @@ static qboolean Scene_CreatePipelines( void )
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 27: maps/<map>.xw3b's vertex stream (scene.vert)
-		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 28, 29: r_sceneAO's two images
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 28, 29: r_sceneAO's two images
+		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 30: the trees' wind this frame (r_sceneTreeWind, scene.vert)
+		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 31: maps/<map>.xple's probe GI (vk_scene_ple.cpp)
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 32, 33: r_sceneBounce's two images
+		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 34: the sky's cumulus cards this frame (r_sceneSkyCards)
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 35: the characters mirrored in the water (r_sceneWaterChars)
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 36: the depth extract (RB_CharOcclusion: the hair's depth, the water's bed)
 	// (2, 3, 4, 13 and 17 also the vertex stage's: the particles' light, records and light fades, scene_fx.vert)
-	static const VkShaderStageFlags drawStages[30] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+	static const VkShaderStageFlags drawStages[37] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
-		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
+		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
 	// the history's depth alone: ssr 4, capture 3
-	// 5, 6: r_sceneAO's image this frame and last frame's
-	static const VkDescriptorType ssrTypes[7] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+	// 5, 6: r_sceneAO's image this frame and last frame's; 7: the area's baked reflection capture (maps/<map>_refl.dds,
+	// white when none): what a ray that misses takes
+	// 8, 9: r_sceneBounce's image this frame and last frame's; 10: the water-mirror proxy's image (r_sceneWaterMirror,
+	// white when none)
+	static const VkDescriptorType ssrTypes[11] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-		VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
-	static const VkShaderStageFlags ssrStages[7] = { VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT,
+		VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+		VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
+	static const VkShaderStageFlags ssrStages[11] = { VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT,
+		VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT,
 		VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT, VK_SHADER_STAGE_COMPUTE_BIT };
 	static const VkDescriptorType captureTypes[4] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE };
@@ -1106,8 +1255,8 @@ static qboolean Scene_CreatePipelines( void )
 	sc.groupCullLayout = Scene_SetLayout( cullTypes, cullStages, 2 );	// scene_groupcull.comp: the groups, the view's list
 	sc.sortLayout = Scene_SetLayout( sortTypes, sortStages, 5 );
 	sc.occLayout = Scene_SetLayout( occTypes, occStages, 2 );
-	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 30 );
-	sc.ssrLayout = Scene_SetLayout( ssrTypes, ssrStages, 7 );
+	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 37 );
+	sc.ssrLayout = Scene_SetLayout( ssrTypes, ssrStages, 11 );
 	sc.fogLayout = Scene_SetLayout( fogTypes, fogStages, 16 );
 	sc.captureLayout = Scene_SetLayout( captureTypes, captureStages, 4 );
 	if ( !sc.cullLayout || !sc.scatterLayout || !sc.groupCullLayout || !sc.sortLayout || !sc.drawLayout || !sc.fogLayout || !sc.captureLayout || !sc.ssrLayout || !sc.occLayout )
@@ -1487,7 +1636,9 @@ static qboolean Scene_CreateFogVolume( void )
 		&& Scene_HalfImage( &sc.reflectImage[0], &sc.reflectMem[0], &sc.reflectView[0], w, h, "scene reflections 0" )
 		&& Scene_HalfImage( &sc.reflectImage[1], &sc.reflectMem[1], &sc.reflectView[1], w, h, "scene reflections 1" )
 		&& Scene_HalfImage( &sc.aoImage[0], &sc.aoMem[0], &sc.aoView[0], w, h, "scene occlusion 0" )
-		&& Scene_HalfImage( &sc.aoImage[1], &sc.aoMem[1], &sc.aoView[1], w, h, "scene occlusion 1" ) ) ? qtrue : qfalse;
+		&& Scene_HalfImage( &sc.aoImage[1], &sc.aoMem[1], &sc.aoView[1], w, h, "scene occlusion 1" )
+		&& Scene_HalfImage( &sc.bounceImage[0], &sc.bounceMem[0], &sc.bounceView[0], w, h, "scene bounce 0" )
+		&& Scene_HalfImage( &sc.bounceImage[1], &sc.bounceMem[1], &sc.bounceView[1], w, h, "scene bounce 1" ) ) ? qtrue : qfalse;
 }
 
 // a set's light shadow bindings (first .. first + 2): per light its first face, the faces, the atlas
@@ -1655,6 +1806,40 @@ static void Scene_CullPoolScatterSet( int f )
 
 static void Scene_CullPoolCheck( int f );
 
+// draw binding 36: the depth extract (read only when charBed says so: RB_CharOcclusion filled it this frame); a swapchain
+// restart makes it anew (vk_scene_char_bed_descriptors)
+static void Scene_WriteCharBed( VkDescriptorSet set )
+{
+	VkDescriptorImageInfo ii;
+	VkWriteDescriptorSet wr;
+	if ( vk.depth.extract.enabled && vk.depth.extract.image_view ) {
+		ii.sampler = sc.nearestSampler;
+		ii.imageView = vk.depth.extract.image_view;
+		ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	} else {
+		Scene_TextureInfo( tr.blackImage, &ii );
+	}
+	Com_Memset( &wr, 0, sizeof( wr ) );
+	wr.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	wr.dstSet = set;
+	wr.dstBinding = 36;
+	wr.descriptorCount = 1;
+	wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	wr.pImageInfo = &ii;
+	qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
+}
+
+// vk_restart_swapchain made the attachments anew (the device idle): the draw sets' depth extract
+void vk_scene_char_bed_descriptors( void )
+{
+	if ( !sc.loaded )
+		return;
+	for ( int f = 0; f < NUM_COMMAND_BUFFERS; f++ )
+		for ( int v = 0; v < SCENE_MAX_VIEWS; v++ )
+			if ( sc.drawSet[f][v] )
+				Scene_WriteCharBed( sc.drawSet[f][v] );
+}
+
 static qboolean Scene_CreateViews( void )
 {
 	VkDescriptorPoolSize ps[4];
@@ -1664,18 +1849,18 @@ static qboolean Scene_CreateViews( void )
 	if ( !Scene_CreateFogVolume() || !Scene_CreateWavesImage() )
 		return qfalse;
 	ps[0].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-	// cull 15, draw 16, sort 5 (and 4 spare) a set; per slot the packing set's 3 x SCENE_MAX_VIEWS + 4, the haze's 10, two
+	// cull 16, draw 20, sort 5 (and 1 spare) a set; per slot the packing set's 3 x SCENE_MAX_VIEWS + 4, the haze's 10, two
 	// clusters' 9 (with the view's lights), the pyramid's 1, the touched sort's 5, the light fade's 5, the volume cull's
 	// 3, the stand-ins' 4; then headroom for every type (a binding added to a set must not fail the scene's load)
-	ps[0].descriptorCount = sets * 40 + NUM_COMMAND_BUFFERS * ( 42 + 3 * SCENE_MAX_VIEWS + 4 ) + 64
+	ps[0].descriptorCount = sets * 42 + NUM_COMMAND_BUFFERS * ( 42 + 3 * SCENE_MAX_VIEWS + 4 ) + 64
 		+ NUM_COMMAND_BUFFERS * ( 4 + SCENE_MAX_VIEWS )	// (the count-then-scan cull's scatter set a slot)
 		+ sets * 2;	// (the group lists' sets)
 	ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 	ps[1].descriptorCount = sets + NUM_COMMAND_BUFFERS * 2 + 8;
 	ps[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	ps[2].descriptorCount = sets * 12 + NUM_COMMAND_BUFFERS * 12 + 16;	// (+2 a set and a slot: r_sceneAO's)	// draw 8 (the DBuffer's 3 and the waves with them); per slot 10 (the decal pass's depth, the haze's last scatter)
+	ps[2].descriptorCount = sets * 16 + NUM_COMMAND_BUFFERS * 15 + 16;	// (+1 a set: the depth extract)	// (+1 a set: the characters mirrored in the water)	// (+1 a slot: the water-mirror proxy)	// (+2 a set, +1 a slot: r_sceneBounce's)	// (+1 a slot: the reflection's capture)	// (+2 a set and a slot: r_sceneAO's)	// draw 8 (the DBuffer's 3 and the waves with them); per slot 10 (the decal pass's depth, the haze's last scatter)
 	ps[3].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-	ps[3].descriptorCount = NUM_COMMAND_BUFFERS * 6 + 8;
+	ps[3].descriptorCount = NUM_COMMAND_BUFFERS * 7 + 8;
 	Com_Memset( &dp, 0, sizeof( dp ) );
 	dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	dp.maxSets = sets * 5 + NUM_COMMAND_BUFFERS * 11 + 16;
@@ -1767,10 +1952,20 @@ static qboolean Scene_CreateViews( void )
 					VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, "scene view cull counts" ) )
 				return qfalse;
 		}
-		if ( !Scene_CreateBuffer( &sc.receivers[f], 112, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+		if ( !Scene_CreateBuffer( &sc.receivers[f], 128, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
 			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, "scene shadow receivers" ) )
 			return qfalse;
 		VK_CHECK( qvkMapMemory( vk.device, sc.receivers[f].mem, 0, VK_WHOLE_SIZE, 0, &sc.receiversPtr[f] ) );
+		if ( !Scene_CreateBuffer( &sc.wind[f], (VkDeviceSize)( SCENE_MAX_WIND_TREES + 1 ) * SCENE_WIND_VEC4 * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, "scene tree wind" ) )
+			return qfalse;
+		VK_CHECK( qvkMapMemory( vk.device, sc.wind[f].mem, 0, VK_WHOLE_SIZE, 0, &sc.windPtr[f] ) );
+		Com_Memset( sc.windPtr[f], 0, SCENE_WIND_VEC4 * 16 );	// (the header: off)
+		if ( !Scene_CreateBuffer( &sc.skyCards[f], SKY_CARDS_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, "scene sky cards" ) )
+			return qfalse;
+		VK_CHECK( qvkMapMemory( vk.device, sc.skyCards[f].mem, 0, VK_WHOLE_SIZE, 0, &sc.skyCardsPtr[f] ) );
+		Com_Memset( sc.skyCardsPtr[f], 0, 16 );	// (the header: none)
 		if ( !Scene_CreateBuffer( &sc.frame[f], sizeof( sceneFrame_t ), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
 			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, "scene frame" ) )
 			return qfalse;
@@ -1979,6 +2174,9 @@ static qboolean Scene_CreateViews( void )
 				ii.imageView = sc.aoView[i];	// 28, 29: r_sceneAO's, likewise
 				wr.dstBinding = 28 + i;
 				qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
+				ii.imageView = sc.bounceView[i];	// 32, 33: r_sceneBounce's, likewise
+				wr.dstBinding = 32 + i;
+				qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
 			}
 			Scene_WriteLightShadows( sc.drawSet[f][v], 10 );
 			for ( int i = 0; i < 5; i++ ) {	// 20..22, 24, 25: the DBuffer (scene.frag reads it texel by texel)
@@ -1993,6 +2191,16 @@ static qboolean Scene_CreateViews( void )
 			ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 			wr.dstBinding = 26;
 			qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
+			if ( vk.waterMirror.view ) {	// 35: the characters mirrored in the water (tr_watermirror.cpp; the same image each frame)
+				ii.sampler = vk.waterMirror.sampler;
+				ii.imageView = vk.waterMirror.view;
+				ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			} else {
+				Scene_TextureInfo( tr.blackImage, &ii );
+			}
+			wr.dstBinding = 35;
+			qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
+			Scene_WriteCharBed( sc.drawSet[f][v] );	// 36: the depth extract
 			{
 				VkDescriptorBufferInfo bi = { sc.clusters[f].buf, 0, VK_WHOLE_SIZE };
 				VkWriteDescriptorSet w;
@@ -2027,6 +2235,15 @@ static qboolean Scene_CreateViews( void )
 				qvkUpdateDescriptorSets( vk.device, 1, &w, 0, NULL );
 				bi.buffer = sc.w3Stream.buf;	// 27: maps/<map>.xw3b's vertex stream (scene.vert, GPU-driven)
 				w.dstBinding = 27;
+				qvkUpdateDescriptorSets( vk.device, 1, &w, 0, NULL );
+				bi.buffer = sc.wind[f].buf;	// 30: the trees' wind this frame (scene.vert)
+				w.dstBinding = 30;
+				qvkUpdateDescriptorSets( vk.device, 1, &w, 0, NULL );
+				bi.buffer = sc.ple.buf;	// 31: maps/<map>.xple's probe GI (scene.frag)
+				w.dstBinding = 31;
+				qvkUpdateDescriptorSets( vk.device, 1, &w, 0, NULL );
+				bi.buffer = sc.skyCards[f].buf;	// 34: the sky's cumulus cards this frame (scene.frag w3Clouds)
+				w.dstBinding = 34;
 				qvkUpdateDescriptorSets( vk.device, 1, &w, 0, NULL );
 			}
 		}
@@ -2816,7 +3033,7 @@ static qboolean Scene_LightShadowsListed( const std::vector<sceneShadowView_t> &
 	// the chunks below go on their own fences
 	vk_end_command_buffer( vk_begin_command_buffer(), __func__ );
 	for ( int f = 0; f < NUM_COMMAND_BUFFERS; f++ ) {
-		Com_Memset( sc.receiversPtr[f], 0, 112 );	// as the per-material path's: no receivers, every full mesh, no far proxy
+		Com_Memset( sc.receiversPtr[f], 0, 128 );	// as the per-material path's: no receivers, every full mesh, no far proxy
 		( (float *)sc.receiversPtr[f] )[19] = -1.0f;
 	}
 	Scene_LightShadowSets( qtrue );
@@ -2990,7 +3207,7 @@ static void Scene_RenderLightShadows( const std::vector<sceneShadowView_t> &allV
 	// the cull's receivers: no near cascade here, and the static views take the full meshes alone, each of them (a hide
 	// distance is the eye's, not a light's) and never a far proxy (scene_cull.comp's travel.w -1); written now, as the
 	// buffer holds nothing yet (or a frame of the scene before)
-	Com_Memset( sc.receiversPtr[0], 0, 112 );
+	Com_Memset( sc.receiversPtr[0], 0, 128 );
 	( (float *)sc.receiversPtr[0] )[19] = -1.0f;
 
 	std::vector<char> cleared( layers, 0 );
@@ -3309,6 +3526,8 @@ static qboolean Scene_LoadDetail( const char *scnName )
 		ri.Printf( PRINT_ALL, "scene detail slots: %u materials, %u slots, %u slot and share images%s\n", numSlotted, numSlots,
 			(uint32_t)sceneSlotImages.size(), vk.gpuDriven ? "" : " (drawn without them: the GPU-driven draws read them)" );
 	Scene_LoadW3Blend( scnName, params );	// Witcher 3 layer blends (maps/<map>.xw3b): after the detail slots, sharing their images
+	Scene_LoadPle( scnName );	// FF7 Rebirth's probe GI (maps/<map>.xple)
+	Scene_LoadExposureVolumes( scnName );	// its post-process volumes' exposure bias (maps/<map>.xexp)
 	Scene_StreamDetailTiles( params );	// the detail layers' tiling (stage C: a detail image wants its material's level times it)
 	if ( sc.numWater )
 		Scene_LoadWater( scnName, params );
@@ -3328,6 +3547,7 @@ static void Scene_FreeCpuState( void );
 void R_SceneFree( void )
 {
 	sceneMoonImage = NULL;
+	Com_Memset( sceneW3CloudImages, 0, sizeof( sceneW3CloudImages ) );
 	if ( !vk.device ) {	// (nothing on the device: the CPU side alone)
 		Scene_StreamFree();
 		Scene_FreeCpuState();
@@ -3357,6 +3577,14 @@ void R_SceneFree( void )
 			qvkUnmapMemory( vk.device, sc.receivers[f].mem );
 		sc.receiversPtr[f] = NULL;
 		Scene_DestroyBuffer( &sc.receivers[f] );
+		if ( sc.windPtr[f] )
+			qvkUnmapMemory( vk.device, sc.wind[f].mem );
+		sc.windPtr[f] = NULL;
+		Scene_DestroyBuffer( &sc.wind[f] );
+		if ( sc.skyCardsPtr[f] )
+			qvkUnmapMemory( vk.device, sc.skyCards[f].mem );
+		sc.skyCardsPtr[f] = NULL;
+		Scene_DestroyBuffer( &sc.skyCards[f] );
 		if ( sc.occStatsPtr[f] )
 			qvkUnmapMemory( vk.device, sc.occStats[f].mem );
 		sc.occStatsPtr[f] = NULL;
@@ -3376,7 +3604,7 @@ void R_SceneFree( void )
 		Scene_DestroyBuffer( &sc.cullHdr[f] );
 	}
 	sceneBuffer_t *bufs[] = { &sc.vertices, &sc.indices, &sc.instances, &sc.meshes, &sc.lods, &sc.partCmd, &sc.cmdTemplate,
-		&sc.lights, &sc.lightBounds, &sc.lightKinds, &sc.cells, &sc.cellLights, &sc.lightBoxes, &sc.fogVolumes, &sc.detailParams, &sc.w3Stream, &sc.lsLights, &sc.lsFaces, &sc.lsIds, &sc.occPyramid, &sc.occList, &sc.occArgs, &sc.occTouched };
+		&sc.lights, &sc.lightBounds, &sc.lightKinds, &sc.cells, &sc.cellLights, &sc.lightBoxes, &sc.fogVolumes, &sc.detailParams, &sc.w3Stream, &sc.ple, &sc.lsLights, &sc.lsFaces, &sc.lsIds, &sc.occPyramid, &sc.occList, &sc.occArgs, &sc.occTouched };
 	for ( size_t i = 0; i < ARRAY_LEN( bufs ); i++ )
 		Scene_DestroyBuffer( bufs[i] );
 	if ( sc.lsView ) qvkDestroyImageView( vk.device, sc.lsView, NULL );
@@ -3429,6 +3657,9 @@ void R_SceneFree( void )
 		if ( sc.aoView[i] ) qvkDestroyImageView( vk.device, sc.aoView[i], NULL );
 		if ( sc.aoImage[i] ) qvkDestroyImage( vk.device, sc.aoImage[i], NULL );
 		if ( sc.aoMem[i] ) qvkFreeMemory( vk.device, sc.aoMem[i], NULL );
+		if ( sc.bounceView[i] ) qvkDestroyImageView( vk.device, sc.bounceView[i], NULL );
+		if ( sc.bounceImage[i] ) qvkDestroyImage( vk.device, sc.bounceImage[i], NULL );
+		if ( sc.bounceMem[i] ) qvkFreeMemory( vk.device, sc.bounceMem[i], NULL );
 	}
 	if ( sc.ssrPipe ) qvkDestroyPipeline( vk.device, sc.ssrPipe, NULL );
 	if ( sc.ssrPipeLayout ) qvkDestroyPipelineLayout( vk.device, sc.ssrPipeLayout, NULL );
@@ -3503,6 +3734,8 @@ void R_SceneFree( void )
 	}
 	if ( sc.gdPipeLitCov ) qvkDestroyPipeline( vk.device, sc.gdPipeLitCov, NULL );
 	sc.gdPipeLitCov = VK_NULL_HANDLE;
+	if ( sc.gdPipeWaterChars ) qvkDestroyPipeline( vk.device, sc.gdPipeWaterChars, NULL );
+	sc.gdPipeWaterChars = VK_NULL_HANDLE;
 	if ( sc.compact ) qvkDestroyPipeline( vk.device, sc.compact, NULL );
 	if ( sc.gdPipeLayout ) qvkDestroyPipelineLayout( vk.device, sc.gdPipeLayout, NULL );
 	if ( sc.compactPipeLayout ) qvkDestroyPipelineLayout( vk.device, sc.compactPipeLayout, NULL );
@@ -3528,6 +3761,9 @@ void R_SceneFree( void )
 			vk.tess[f].command_buffer = sc.ownCb[f];	// the slot's own (it may hold the split one)
 		if ( sc.splitCb[f] )
 			qvkFreeCommandBuffers( vk.device, vk.command_pool, 1, &sc.splitCb[f] );
+		if ( sc.earlyCb[f] )
+			qvkFreeCommandBuffers( vk.device, vk.command_pool, 1, &sc.earlyCb[f] );
+		sc.earlyCb[f] = sc.earlyFrom[f] = VK_NULL_HANDLE;
 		if ( sc.captured[f] ) qvkDestroySemaphore( vk.device, sc.captured[f], NULL );
 		if ( sc.traced[f] ) qvkDestroySemaphore( vk.device, sc.traced[f], NULL );
 		if ( sc.asyncFence[f] ) qvkDestroyFence( vk.device, sc.asyncFence[f], NULL );
@@ -3553,7 +3789,17 @@ void R_SceneFree( void )
 	sc.eyeView = -1;
 }
 
-image_t *Scene_Image( const char *path, qboolean *found )
+// the sky pass's sets 2, 3 and 5 (scene.frag normalTex, ormTex, detailTex): r_sceneW3Clouds' images, else white
+static void Scene_BindW3CloudImages( VkCommandBuffer cb )
+{
+	static const uint32_t sets[3] = { 2, 3, 5 };
+	for ( int i = 0; i < 3; i++ ) {
+		const image_t *image = sceneW3CloudImages[i] ? sceneW3CloudImages[i] : tr.whiteImage;
+		qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.drawPipeLayout, sets[i], 1, &image->descriptor_set, 0, NULL );
+	}
+}
+
+image_t *Scene_Image( const char *path, qboolean *found, qboolean clamp )
 {
 	char name[MAX_QPATH];
 	image_t *image;
@@ -3562,7 +3808,7 @@ image_t *Scene_Image( const char *path, qboolean *found )
 	Q_strncpyz( name, path, MIN( (int)sizeof( name ), 64 ) );
 	if ( !name[0] )
 		return tr.whiteImage;
-	image = R_FindImageFile( name, IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE, 0 );
+	image = R_FindImageFile( name, (imgFlags_t)( IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE | ( clamp ? IMGFLAG_CLAMPTOEDGE : 0 ) ), 0 );
 	if ( !image ) {
 		ri.Printf( PRINT_DEVELOPER, "scene: missing image %s\n", name );
 		return tr.whiteImage;
@@ -3572,7 +3818,7 @@ image_t *Scene_Image( const char *path, qboolean *found )
 }
 
 // an image's descriptor as the sets hold it (its sampler as vk_create_image chose)
-static void Scene_TextureInfo( const image_t *image, VkDescriptorImageInfo *ii )
+void Scene_TextureInfo( const image_t *image, VkDescriptorImageInfo *ii )
 {
 	Vk_Sampler_Def def;
 	Com_Memset( &def, 0, sizeof( def ) );
@@ -3928,6 +4174,8 @@ static qboolean Scene_CreateGpuDriven( void )
 		if ( fsLitCov )	// (optional: without it r_sceneCutoutCoverage is off)
 			sc.gdPipeLitCov = Scene_GraphicsPipeline( vs, fsLitCov, 0, qfalse, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD_LIT_EQUAL );
 		sc.gdPipe[SCENE_GD_DEPTH_CUTOUT] = Scene_GraphicsPipeline( vs, fs, 4, qtrue, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD );
+		if ( vk.waterMirror.render_pass )	// (optional: without it r_sceneWaterCharsOcclude is off)
+			sc.gdPipeWaterChars = Scene_GraphicsPipeline( vs, fs, 0, qtrue, qfalse, SCENE_SHADOW_WATERCHARS, SCENE_VARIANT_GD );
 		sc.gdPipe[SCENE_GD_GLOW] = Scene_GraphicsPipeline( vs, fs, 5, qfalse, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD );
 		if ( sc.numWater )	// (the water list is only filled when the load found the bound path's water pipeline)
 			sc.gdPipe[SCENE_GD_WATER] = Scene_GraphicsPipeline( vs, fs, SCENE_MODE_WATER, qfalse, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD );
@@ -3989,6 +4237,8 @@ static qboolean Scene_CreateAsync( void )
 		ca.commandPool = vk.command_pool;
 		if ( qvkAllocateCommandBuffers( vk.device, &ca, &sc.splitCb[f] ) != VK_SUCCESS )
 			return qfalse;
+		if ( qvkAllocateCommandBuffers( vk.device, &ca, &sc.earlyCb[f] ) != VK_SUCCESS )
+			return qfalse;
 		sc.ownCb[f] = vk.tess[f].command_buffer;
 		if ( qvkCreateSemaphore( vk.device, &si, NULL, &sc.captured[f] ) != VK_SUCCESS
 			|| qvkCreateSemaphore( vk.device, &si, NULL, &sc.traced[f] ) != VK_SUCCESS
@@ -4036,7 +4286,10 @@ void Scene_SplitFrame( int f )
 	sc.pendingWait = VK_NULL_HANDLE;
 
 	// the slot's fence (vk_end_frame's submit, after this one on the queue) covers both of its command buffers
-	vk.cmd->command_buffer = ( done == sc.splitCb[f] ) ? sc.ownCb[f] : sc.splitCb[f];
+	if ( done == sc.earlyCb[f] )	// (r_sceneEarlySubmit) the one of the two the frame did not begin in
+		vk.cmd->command_buffer = ( sc.earlyFrom[f] == sc.splitCb[f] ) ? sc.ownCb[f] : sc.splitCb[f];
+	else
+		vk.cmd->command_buffer = ( done == sc.splitCb[f] ) ? sc.ownCb[f] : sc.splitCb[f];
 	VkCommandBufferBeginInfo bi;
 	Com_Memset( &bi, 0, sizeof( bi ) );
 	bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -4046,6 +4299,37 @@ void Scene_SplitFrame( int f )
 	vk.cmd->last_pipeline = VK_NULL_HANDLE;
 	Com_Memset( &vk.cmd->scissor_rect, 0, sizeof( vk.cmd->scissor_rect ) );
 	vk_restore_draw_state( qfalse );	// the bound descriptor sets again, viewport and scissor forced
+}
+
+// r_sceneEarlySubmit: the frame's commands up to the lit pass (cull, shadows, the prepass, the occlusion pyramid) submitted
+// before the rest, with no wait. Scene_SplitFrame's submit waits for the last frame's trace at the fragment stage, which
+// held the shadow and prepass fragments too: the graphics queue sat idle until the trace (run beside the last frame's
+// post passes) was done. Submitted here, they run beside it; the lit pass, which reads it, still waits.
+static void Scene_EarlySubmit( int f )
+{
+	VkCommandBuffer done = vk.cmd->command_buffer;
+	if ( !r_sceneEarlySubmit->integer || !sc.asyncReady || !r_sceneAsync->integer || !sc.pendingWait || sc.pendingFresh
+		|| !sc.earlyCb[f] || done == sc.earlyCb[f] || vk.cmd->swapchain_first_use || ri.VK_IsMinimized() )
+		return;
+	VK_CHECK( qvkEndCommandBuffer( done ) );
+	VkSubmitInfo s;
+	Com_Memset( &s, 0, sizeof( s ) );
+	s.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	s.commandBufferCount = 1;
+	s.pCommandBuffers = &done;
+	vk_upload_flush();	// this frame's buffer uploads (vk_upload.cpp) before the draws in this part of it
+	VK_CHECK( qvkQueueSubmit( vk.queue, 1, &s, VK_NULL_HANDLE ) );
+	sc.earlyFrom[f] = done;
+	vk.cmd->command_buffer = sc.earlyCb[f];
+	VkCommandBufferBeginInfo bi;
+	Com_Memset( &bi, 0, sizeof( bi ) );
+	bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	VK_CHECK( qvkBeginCommandBuffer( vk.cmd->command_buffer, &bi ) );
+	vk.cmd->curr_index_buffer = VK_NULL_HANDLE;
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	Com_Memset( &vk.cmd->scissor_rect, 0, sizeof( vk.cmd->scissor_rect ) );
+	vk_restore_draw_state( qfalse );
 }
 
 // vk_end_frame: a trace an earlier frame submitted that no submit waited for yet (a frame without the scene's async
@@ -6607,9 +6891,17 @@ Scene environments: maps/<map>.xenv, version 1 (or the file r_sceneEnv names), r
   sun <r> <g> <b> <intensity> <yaw> <elevation>   the sun in place of the map's q3gl2_sun (its order; degrees)
   <cvar> <value>    one of the look cvars (Scene_LoadEnv's list): its value while the map is loaded; set again after
                     the load, the cvar's own wins (the console's)
+The day/night cycle (tools/levelport/w3env.py --hours), after the lines above:
+  cycle <hour>      the clock's hour as the map loads (r_sceneClock -1); r_sceneCycle runs it (real minutes a game day)
+  lamps <on> <off> <fade>   the night-only lights (type bit 20; maps/<map>.xlt marks them) light from <on> and go out
+                    from <off> (hours), over <fade> hours; the day-only ones (bit 21) the other way round. With a cycle
+                    no light is dropped at the load: the clock fades them (scene_lightfade.comp)
+  hour <h>          a keyframe: the `sun` and look values after it, up to the next `hour`, are the environment at h; the
+                    clock blends the two keyframes around it (each look value both give as numbers, the sun's light and
+                    direction; the direction steps once a game minute so the far cascade's cache holds between steps)
 The look values are read through Env( cvar ), which gives the environment's while the cvar is as it was at the load.
 */
-#define SCENE_ENV_VARS	64	// (more than the look values, 50: a line each; was 32)
+#define SCENE_ENV_VARS	96	// (more than the look values, 74: a line each; was 64)
 typedef struct {
 	cvar_t	*cv;
 	int		count;		// the cvar's modificationCount at the load: changed since, its own value wins
@@ -6619,6 +6911,19 @@ typedef struct {
 static sceneEnvVar_t	sceneEnvVars[SCENE_ENV_VARS];
 static int				sceneEnvCount;
 static qboolean			sceneEnvDay;
+typedef struct {	// a day/night cycle's keyframe (`hour`)
+	float		hour;
+	qboolean	hasSun;
+	vec3_t		sunLight, sunDir;	// as a `sun` line sets tr.sunLight and tr.sunDirection
+	int			num[SCENE_ENV_VARS];	// per sceneEnvVars entry: how many numbers this keyframe gives (0 none)
+	float		val[SCENE_ENV_VARS][4];
+} sceneEnvKey_t;
+static std::vector<sceneEnvKey_t>	sceneEnvKeys;	// sorted by hour; empty: no cycle
+static float			sceneCycleStart;
+static float			sceneLampOn = -1.0f, sceneLampOff, sceneLampFade;	// (sceneLampOn < 0: no lamps line)
+static int				sceneCycleT0 = INT_MIN;	// the refdef time the clock started from (the first frame after the load)
+static float			sceneLampNow = -1.0f;	// the night-only lamps' share this frame (-1: no cycle)
+static char				sceneEnvMap[MAX_QPATH];	// the map whose environment was read (its .xlt beside it)
 
 const cvar_t *Scene_Env( const cvar_t *cv )
 {
@@ -6632,12 +6937,24 @@ const cvar_t *Scene_Env( const cvar_t *cv )
 // `scene` names) in sceneMap
 static void Scene_LoadEnv( const char *bspName, char *sceneMap, int size )
 {
-	static cvar_t **const look[] = { &r_sceneSun, &r_sceneAmbient, &r_sceneExposure, &r_sceneEmissive, &r_sceneGlow, &r_sceneGlowThreshold, &r_sceneTonemap, &r_sceneFog, &r_sceneFogDensity, &r_sceneFogHeight, &r_sceneFogMax, &r_sceneFogLight, &r_sceneFogPhase, &r_sceneFogAlbedo, &r_sceneFogFar, &r_sceneFogStart, &r_sceneFogMoon, &r_sceneGradeExposure, &r_sceneLightScale, &r_sceneGrade, &r_sceneFogLightMax, &r_sceneDayLamps, &r_sceneSky, &r_sceneSkyZenith, &r_sceneSkyHorizon, &r_sceneSkySun, &r_sceneSkyGround, &r_sceneSkyCurve, &r_sceneCharSun, &r_sceneNightOnlyByDay, &r_sceneDayOnlyAtNight, &r_sceneWet, &r_sceneFoliage, &r_sceneFoliageWrap, &r_sceneFoliageTrans, &r_sceneFoliageAO, &r_sceneAO, &r_sceneAORadius, &r_sceneShadowSoft, &r_sceneShadowFar, &r_sceneClouds, &r_sceneCloudScale, &r_sceneCloudEdge, &r_sceneCloudLight, &r_sceneCloudWind, &r_sceneEmissiveExposure, &r_sceneEmissiveRef, &r_sceneMoon, &r_sceneMoonSize, &r_sceneMoonGlow, &r_sceneMoonPath, &r_sceneMoonLight, &r_sceneClock, &r_sceneAutoExposure, &r_sceneExposureWindow, &r_sceneWindowExposure };
+	static cvar_t **const look[] = { &r_sceneSun, &r_sceneAmbient, &r_sceneExposure, &r_sceneEmissive, &r_sceneGlow, &r_sceneGlowThreshold, &r_sceneTonemap, &r_sceneFog, &r_sceneFogDensity, &r_sceneFogHeight, &r_sceneFogMax, &r_sceneFogLight, &r_sceneFogPhase, &r_sceneFogAlbedo, &r_sceneFogFar, &r_sceneFogStart, &r_sceneFogMoon, &r_sceneGradeExposure, &r_sceneLightScale, &r_sceneGrade, &r_sceneFogLightMax, &r_sceneDayLamps, &r_sceneSky, &r_sceneSkyZenith, &r_sceneSkyHorizon, &r_sceneSkySun, &r_sceneSkyGround, &r_sceneSkyCurve, &r_sceneCharSun, &r_sceneNightOnlyByDay, &r_sceneDayOnlyAtNight, &r_sceneWet, &r_sceneFoliage, &r_sceneFoliageWrap, &r_sceneFoliageTrans, &r_sceneFoliageAO, &r_sceneTreeTint, &r_sceneAO, &r_sceneAORadius, &r_sceneShadowSoft, &r_sceneShadowFar, &r_sceneClouds, &r_sceneCloudScale, &r_sceneCloudEdge, &r_sceneCloudLight, &r_sceneCloudWind, &r_sceneTreeWind, &r_sceneTreeWindDir, &r_sceneEmissiveExposure, &r_sceneEmissiveRef, &r_sceneFxEmissive, &r_sceneMoon, &r_sceneMoonSize, &r_sceneMoonGlow, &r_sceneMoonPath, &r_sceneMoonLight, &r_sceneClock, &r_sceneSkySunSide, &r_sceneSkyGlow, &r_sceneAutoExposure, &r_sceneExposureWindow, &r_sceneWindowExposure,
+		&r_sceneW3Fog[0], &r_sceneW3Fog[1], &r_sceneW3Fog[2], &r_sceneW3Fog[3], &r_sceneW3Fog[4], &r_sceneW3Fog[5], &r_sceneW3Fog[6], &r_sceneW3Fog[7], &r_sceneW3Clouds, &r_sceneW3CirrusAlong,
+		&r_sceneWaterReflect, &r_sceneWaterFresnel, &r_sceneWaterOwn,
+		&r_scenePle, &r_scenePleSpec, &r_scenePleRefl, &r_sceneExposureMeter, &r_sceneExposureVolumes, &r_sceneToneHue, &r_sceneMicroShadow, &r_sceneSpecOcclusion, &r_sceneSpecDirect, &r_sceneContactShadow, &r_sceneContactLength, &r_sceneContactThickness, &r_sceneOrenNayar, &r_sceneAOMultiBounce, &r_sceneToneAdjust, &r_scenePleRadiance, &r_sceneCameraFill, &r_sceneFogFarDensity, &r_sceneBounce, &r_sceneSsrGlossy };
 	char name[MAX_QPATH];
 	char *buf = NULL;
 
 	sceneEnvCount = 0;
 	sceneEnvDay = qfalse;
+	sceneEnvKeys.clear();
+	r_simWindMs[0] = r_simWindMs[1] = r_simWindMs[2] = 0.0f;	// still air until a scene frame sets it
+	sceneHourShown = -1.0f;
+	ri.Cvar_Set( "r_sceneHour", "" );	// no clock until a cycle runs
+	sceneCycleStart = 0.0f;
+	sceneLampOn = -1.0f;
+	sceneCycleT0 = INT_MIN;
+	sceneLampNow = -1.0f;
+	Q_strncpyz( sceneEnvMap, bspName, sizeof( sceneEnvMap ) );
 	Q_strncpyz( sceneMap, bspName, size );
 	if ( r_sceneEnv->string[0] ) {
 		Q_strncpyz( name, r_sceneEnv->string, sizeof( name ) );
@@ -6684,6 +7001,33 @@ static void Scene_LoadEnv( const char *bspName, char *sceneMap, int size )
 			Com_sprintf( sceneMap, size, "maps/%s.bsp", value.c_str() );
 		} else if ( key == "time" ) {
 			sceneEnvDay = !Q_stricmp( value.c_str(), "day" ) ? qtrue : qfalse;
+		} else if ( key == "cycle" ) {
+			sceneCycleStart = fmodf( MAX( (float)atof( value.c_str() ), 0.0f ), 24.0f );
+		} else if ( key == "lamps" ) {
+			if ( sscanf( value.c_str(), "%f %f %f", &sceneLampOn, &sceneLampOff, &sceneLampFade ) != 3 ) {
+				ri.Printf( PRINT_WARNING, "WARNING: %s line %d: lamps takes on off fade (hours)\n", name, lineNum );
+				sceneLampOn = -1.0f;
+				bad++;
+			}
+		} else if ( key == "hour" ) {
+			sceneEnvKey_t k;
+			Com_Memset( &k, 0, sizeof( k ) );
+			k.hour = fmodf( MAX( (float)atof( value.c_str() ), 0.0f ), 24.0f );
+			sceneEnvKeys.push_back( k );
+		} else if ( key == "sun" && !sceneEnvKeys.empty() ) {
+			vec3_t c;
+			float intensity, yaw, elevation;
+			sceneEnvKey_t &k = sceneEnvKeys.back();
+			if ( sscanf( value.c_str(), "%f %f %f %f %f %f", &c[0], &c[1], &c[2], &intensity, &yaw, &elevation ) == 6 ) {
+				VectorNormalize2( c, k.sunLight );
+				VectorScale( k.sunLight, intensity, k.sunLight );
+				const float a = DEG2RAD( yaw ), b = DEG2RAD( elevation );
+				VectorSet( k.sunDir, cosf( a ) * cosf( b ), sinf( a ) * cosf( b ), sinf( b ) );
+				k.hasSun = qtrue;
+			} else {
+				ri.Printf( PRINT_WARNING, "WARNING: %s line %d: sun takes r g b intensity yaw elevation\n", name, lineNum );
+				bad++;
+			}
 		} else if ( key == "sun" ) {
 			vec3_t c;
 			float intensity, yaw, elevation;
@@ -6702,6 +7046,26 @@ static void Scene_LoadEnv( const char *bspName, char *sceneMap, int size )
 			const int numLook = (int)ARRAY_LEN( look );
 			while ( i < numLook && Q_stricmp( ( *look[i] )->name, key.c_str() ) )
 				i++;
+			if ( i < numLook && !sceneEnvKeys.empty() ) {	// a keyframe's value: into the cvar's entry (made here if none)
+				int j = 0;
+				while ( j < sceneEnvCount && sceneEnvVars[j].cv != *look[i] )
+					j++;
+				if ( j == sceneEnvCount && sceneEnvCount < SCENE_ENV_VARS ) {
+					sceneEnvVar_t *e = &sceneEnvVars[sceneEnvCount++];
+					e->cv = *look[i];
+					e->count = e->cv->modificationCount;
+					Q_strncpyz( e->str, value.c_str(), sizeof( e->str ) );
+					Com_Memcpy( &e->shadow, e->cv, sizeof( e->shadow ) );
+					e->shadow.string = e->str;
+					e->shadow.value = (float)atof( e->str );
+					e->shadow.integer = atoi( e->str );
+				}
+				if ( j < sceneEnvCount ) {
+					sceneEnvKey_t &k = sceneEnvKeys.back();
+					k.num[j] = MAX( sscanf( value.c_str(), "%f %f %f %f", &k.val[j][0], &k.val[j][1], &k.val[j][2], &k.val[j][3] ), 0 );
+					continue;
+				}
+			}
 			if ( i == numLook || sceneEnvCount == SCENE_ENV_VARS ) {
 				if ( i == numLook )
 					ri.Printf( PRINT_WARNING, "WARNING: %s line %d: %s is not a look value a scene environment sets\n", name, lineNum, key.c_str() );
@@ -6721,8 +7085,84 @@ static void Scene_LoadEnv( const char *bspName, char *sceneMap, int size )
 		}
 	}
 	const qboolean other = Q_stricmp( sceneMap, bspName ) ? qtrue : qfalse;
+	std::stable_sort( sceneEnvKeys.begin(), sceneEnvKeys.end(), []( const sceneEnvKey_t &x, const sceneEnvKey_t &y ) { return x.hour < y.hour; } );
 	ri.Printf( PRINT_ALL, "scene environment %s: %s, %d look values%s%s%s\n", name, sceneEnvDay ? "day" : "night", sceneEnvCount,
 		other ? ", the scene of " : "", other ? sceneMap : "", bad ? " (lines ignored: see the warnings)" : "" );
+	if ( !sceneEnvKeys.empty() )
+		ri.Printf( PRINT_ALL, "scene environment: a day/night cycle, %u keyframes, from %.2f h; lamps %.2f to %.2f\n",
+			(unsigned)sceneEnvKeys.size(), sceneCycleStart, sceneLampOn, sceneLampOff );
+}
+
+/*
+maps/<map>.xlt, version 1 (tools/levelport/w3lighttime.py), read with a day/night cycle: `xlt 1`, then `night x y z` or
+`day x y z` per light (the scene's units). The scene light at that point (within a unit) gets type bit 20 (night only)
+or 21 (day only), which the cycle's lamps line fades.
+*/
+static void Scene_LoadLightTimes( xscnLight_t *lights, const uint32_t numLights )
+{
+	char name[MAX_QPATH];
+	char *buf = NULL;
+	COM_StripExtension( sceneEnvMap, name, sizeof( name ) );
+	Q_strcat( name, sizeof( name ), ".xlt" );
+	const int len = ri.FS_ReadFile( name, (void **)&buf );
+	if ( len <= 0 || !buf )
+		return;
+	std::string text( buf, len );
+	ri.FS_FreeFile( buf );
+	// the lights by their 8-unit cell
+	auto cellKey = []( const float x, const float y, const float z ) {
+		return ( (uint64_t)(uint32_t)(int)floorf( x / 8.0f ) * 73856093u ) ^ ( (uint64_t)(uint32_t)(int)floorf( y / 8.0f ) * 19349663u )
+			^ ( (uint64_t)(uint32_t)(int)floorf( z / 8.0f ) * 83492791u );
+	};
+	std::unordered_multimap<uint64_t, uint32_t> cells;
+	cells.reserve( numLights );
+	for ( uint32_t i = 0; i < numLights; i++ )
+		cells.emplace( cellKey( lights[i].origin[0], lights[i].origin[1], lights[i].origin[2] ), i );
+	uint32_t night = 0, day = 0, unmatched = 0, entries = 0;
+	size_t at = 0;
+	qboolean first = qtrue;
+	while ( at < text.size() ) {
+		size_t end = text.find( '\n', at );
+		if ( end == std::string::npos )
+			end = text.size();
+		const std::string line = text.substr( at, end - at );
+		at = end + 1;
+		if ( first ) {
+			first = qfalse;
+			if ( line.compare( 0, 5, "xlt 1" ) ) {
+				ri.Printf( PRINT_WARNING, "WARNING: %s is not a version 1 light time file: ignored\n", name );
+				return;
+			}
+			continue;
+		}
+		char kind[16];
+		vec3_t p;
+		if ( line.empty() || line[0] == '#' || sscanf( line.c_str(), "%15s %f %f %f", kind, &p[0], &p[1], &p[2] ) != 4 )
+			continue;
+		const int bit = !Q_stricmp( kind, "night" ) ? 1 << 20 : !Q_stricmp( kind, "day" ) ? 1 << 21 : 0;
+		if ( !bit )
+			continue;
+		entries++;
+		uint32_t matched = 0;
+		for ( int dz = -1; dz <= 1; dz++ )
+			for ( int dy = -1; dy <= 1; dy++ )
+				for ( int dx = -1; dx <= 1; dx++ ) {
+					const auto range = cells.equal_range( cellKey( p[0] + dx * 8.0f, p[1] + dy * 8.0f, p[2] + dz * 8.0f ) );
+					for ( auto it = range.first; it != range.second; ++it ) {
+						xscnLight_t &L = lights[it->second];
+						if ( fabsf( L.origin[0] - p[0] ) <= 1.0f && fabsf( L.origin[1] - p[1] ) <= 1.0f && fabsf( L.origin[2] - p[2] ) <= 1.0f
+							&& !( (int)L.type & ( 3 << 20 ) ) ) {
+							L.type = (float)( (int)L.type | bit );
+							matched++;
+						}
+					}
+				}
+		if ( !matched )
+			unmatched++;
+		( bit == 1 << 20 ? night : day ) += matched;
+	}
+	ri.Printf( PRINT_ALL, "scene light times %s: %u entries, %u lights night only, %u day only, %u entries without a light\n",
+		name, entries, night, day, unmatched );
 }
 
 /*
@@ -6736,7 +7176,147 @@ clock: r_sceneClock, -1 the scene's own (01:00 at night, 13:00 by day).
 static float Scene_Clock( void )
 {
 	const float c = Env( r_sceneClock )->value;
-	return c >= 0.0f ? fmodf( c, 24.0f ) : sceneEnvDay ? 13.0f : 1.0f;
+	if ( c >= 0.0f )
+		return fmodf( c, 24.0f );
+	if ( !sceneEnvKeys.empty() ) {	// the cycle: its start, run by r_sceneCycle (real minutes a game day) on the refdef's clock
+		const float minutes = r_sceneCycle->value;
+		if ( minutes <= 0.0f || sceneCycleT0 == INT_MIN )
+			return sceneCycleStart;
+		const double t = (double)( tr.refdef.time - sceneCycleT0 ) / 60000.0;
+		return (float)fmod( sceneCycleStart + 24.0 * t / minutes + 2400.0, 24.0 );
+	}
+	return sceneEnvDay ? 13.0f : 1.0f;
+}
+
+// the cycle's night-only lamps' share at a clock hour: up from `on` over the fade, down from `off`
+static float Scene_LampNight( const float clock )
+{
+	if ( sceneLampOn < 0.0f )
+		return sceneEnvDay ? 0.0f : 1.0f;
+	const float fade = MAX( sceneLampFade, 1e-3f );
+	const float since = fmodf( clock - sceneLampOn + 48.0f, 24.0f ), night = fmodf( sceneLampOff - sceneLampOn + 48.0f, 24.0f );
+	return since < night ? MIN( since / fade, 1.0f ) : MAX( 1.0f - ( since - night ) / fade, 0.0f );
+}
+
+// a light's share now under the cycle (type bit 20 night only, 21 day only); 1 without one
+static float Scene_LightTime( const int type )
+{
+	if ( sceneLampNow < 0.0f )
+		return 1.0f;
+	return ( type & ( 1 << 20 ) ) ? sceneLampNow : ( type & ( 1 << 21 ) ) ? 1.0f - sceneLampNow : 1.0f;
+}
+
+float Scene_ClockHour( void ) { return Scene_Clock(); }
+
+// an effect placement's share now (Scene_DrawFx): `when` 1 night only (as the night-only lamps), 2 day only, 0 always
+float Scene_FxEmissive( void ) { return MAX( Env( r_sceneFxEmissive )->value, 0.0f ); }
+
+float Scene_FxTime( const uint32_t when )
+{
+	return when == 1u ? Scene_LightTime( 1 << 20 ) : when == 2u ? Scene_LightTime( 1 << 21 ) : 1.0f;
+}
+
+/*
+R_SceneCycle: the day/night cycle, each world scene before its sun is read (tr_scene.cpp): the two keyframes around
+the clock blended into the environment's look values (their shadows, read through Env) and the sun (tr.sunLight,
+tr.sunDirection), and the lamps' share for scene_lightfade.comp and R_SceneLightPoint.
+*/
+void R_SceneCycle( void )
+{
+	sceneSunSmoothOn = qfalse;
+	if ( sceneEnvKeys.empty() || !r_scene || !r_scene->integer )
+		return;
+	if ( sceneCycleT0 == INT_MIN )
+		sceneCycleT0 = tr.refdef.time;
+	const float clock = Scene_Clock();
+	sceneLampNow = Scene_LampNight( clock );
+	if ( fabsf( clock - sceneHourShown ) >= 1.0f / 60.0f ) {	// the clock for the rest of the game (cgame's ambience)
+		sceneHourShown = clock;
+		ri.Cvar_Set( "r_sceneHour", va( "%.3f", clock ) );
+	}
+	const size_t n = sceneEnvKeys.size();
+	// the keyframes around a clock hour and the later one's share
+	auto around = [n]( float h, size_t *a, size_t *b ) {
+		size_t k = 0;
+		while ( k < n && sceneEnvKeys[k].hour <= h )
+			k++;
+		*b = k % n;
+		*a = ( k + n - 1 ) % n;
+		const float h0 = sceneEnvKeys[*a].hour;
+		float h1 = sceneEnvKeys[*b].hour;
+		if ( h1 <= h0 )
+			h1 += 24.0f;
+		if ( h < h0 )
+			h += 24.0f;
+		return h1 > h0 ? Com_Clamp( 0.0f, 1.0f, ( h - h0 ) / ( h1 - h0 ) ) : 0.0f;
+	};
+	size_t a, b;
+	const float f = around( clock, &a, &b );
+	const sceneEnvKey_t &A = sceneEnvKeys[a], &B = sceneEnvKeys[b];
+	for ( int j = 0; j < sceneEnvCount; j++ ) {
+		const int m = MIN( A.num[j], B.num[j] );
+		if ( m <= 0 )
+			continue;
+		sceneEnvVar_t *e = &sceneEnvVars[j];
+		float v[4];
+		for ( int c = 0; c < m; c++ )
+			v[c] = A.val[j][c] + ( B.val[j][c] - A.val[j][c] ) * f;
+		if ( m == 1 )
+			Com_sprintf( e->str, sizeof( e->str ), "%g", v[0] );
+		else if ( m == 2 )
+			Com_sprintf( e->str, sizeof( e->str ), "%g %g", v[0], v[1] );
+		else if ( m == 3 )
+			Com_sprintf( e->str, sizeof( e->str ), "%g %g %g", v[0], v[1], v[2] );
+		else
+			Com_sprintf( e->str, sizeof( e->str ), "%g %g %g %g", v[0], v[1], v[2], v[3] );
+		e->shadow.value = v[0];
+		e->shadow.integer = (int)v[0];
+	}
+	// the sun: its light by the clock; its direction by the clock's whole game minute (the far cascade's cache keys on
+	// it); across a swap of sun and moon (the keyframes' directions far apart) the nearer keyframe's
+	size_t qa, qb;
+	const float fq = around( floorf( clock * 60.0f ) / 60.0f, &qa, &qb );
+	const sceneEnvKey_t &QA = sceneEnvKeys[qa], &QB = sceneEnvKeys[qb];
+	if ( A.hasSun && B.hasSun )
+		for ( int c = 0; c < 3; c++ )
+			tr.sunLight[c] = A.sunLight[c] + ( B.sunLight[c] - A.sunLight[c] ) * f;
+	if ( QA.hasSun && QB.hasSun ) {
+		vec3_t d;
+		if ( DotProduct( QA.sunDir, QB.sunDir ) < 0.7f )
+			VectorCopy( fq < 0.5f ? QA.sunDir : QB.sunDir, d );
+		else
+			for ( int c = 0; c < 3; c++ )
+				d[c] = QA.sunDir[c] + ( QB.sunDir[c] - QA.sunDir[c] ) * fq;
+		if ( VectorNormalize( d ) > 0.0f )
+			VectorCopy( d, tr.sunDirection );
+	}
+	// the same at this instant, for the cascades drawn every frame (vk_scene_sun_smooth)
+	if ( A.hasSun && B.hasSun && r_sceneSunSmooth->integer ) {
+		vec3_t d;
+		if ( DotProduct( A.sunDir, B.sunDir ) < 0.7f )
+			VectorCopy( f < 0.5f ? A.sunDir : B.sunDir, d );
+		else
+			for ( int c = 0; c < 3; c++ )
+				d[c] = A.sunDir[c] + ( B.sunDir[c] - A.sunDir[c] ) * f;
+		if ( VectorNormalize( d ) > 0.0f ) {
+			VectorCopy( d, sceneSunSmooth );
+			sceneSunSmoothOn = qtrue;
+		}
+	}
+}
+
+/*
+r_sceneSunSmooth: with a day/night cycle the sun's direction steps once a game minute so the kept (cached) shadow
+cascades are redrawn only then (r_sunShadowFarCache, r_sunShadowMidCache); the cascades drawn every frame take the sun
+where it is now, so near shadows creep instead of jumping (a 10 m post's shadow moved ~10 cm at each step). qfalse:
+none, or it is not near the frame's (a moon or another source in sunDir).
+*/
+qboolean vk_scene_sun_smooth( const vec3_t frameDir, vec3_t out )
+{
+	if ( !sceneSunSmoothOn || DotProduct( sceneSunSmooth, frameDir ) < 0.9994f )	// (within 2 degrees)
+		return qfalse;
+	VectorCopy( sceneSunSmooth, out );
+	return qtrue;
 }
 
 static void Scene_MoonAt( const float clock, vec3_t dir, vec4_t col )
@@ -6794,6 +7374,10 @@ static void Scene_FreeCpuState( void )
 	sceneOceanWhole = qfalse;
 	sceneEnvCount = 0;
 	sceneEnvDay = qfalse;
+	sceneEnvKeys.clear();
+	sceneLampOn = -1.0f;
+	sceneLampNow = -1.0f;
+	sceneCycleT0 = INT_MIN;
 }
 
 static qboolean Scene_TubeShaped( const float type )
@@ -6820,6 +7404,21 @@ void R_SceneLoad( const char *mapBsp )
 	if ( r_sceneMoonImage->string[0] ) {
 		sceneMoonImage = R_FindImageFile( r_sceneMoonImage->string, IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE | IMGFLAG_CLAMPTOEDGE, 0 );
 		ri.Printf( PRINT_ALL, "scene moon: %s%s\n", r_sceneMoonImage->string, sceneMoonImage ? "" : " not found (no moon)" );
+	}
+	// r_sceneW3Clouds' images (the sky pass's sets 2, 3, 5; a pack supplies them): all three or none
+	Com_Memset( sceneW3CloudImages, 0, sizeof( sceneW3CloudImages ) );
+	if ( r_sceneW3CloudImages->string[0] ) {
+		static const char *const part[3] = { "_sprites", "_pano", "_cirrus" };
+		int found = 0;
+		for ( int i = 0; i < 3; i++ ) {
+			char name[MAX_QPATH];
+			Com_sprintf( name, sizeof( name ), "%s%s", r_sceneW3CloudImages->string, part[i] );
+			sceneW3CloudImages[i] = R_FindImageFile( name, IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE, 0 );
+			found += sceneW3CloudImages[i] != NULL;
+		}
+		if ( found != 3 )
+			Com_Memset( sceneW3CloudImages, 0, sizeof( sceneW3CloudImages ) );
+		ri.Printf( PRINT_DEVELOPER, "scene w3 clouds: %s%s\n", r_sceneW3CloudImages->string, found == 3 ? "" : " not found (none)" );
 	}
 
 	// a scene with a colour grade gets a float colour target (r_sceneHdr), set before its pipelines are made: the
@@ -6883,7 +7482,10 @@ void R_SceneLoad( const char *mapBsp )
 	{	// the scene's time (maps/<map>.xenv): in a day scene the night-only lights (type bit 20) at
 		// r_sceneNightOnlyByDay of their power, at night the day-only ones (bit 21) at r_sceneDayOnlyAtNight; 0 drops
 		// them, their boxes with them; before anything reads the lights
-		const int out = sceneEnvDay ? 1 << 20 : 1 << 21;
+		// (a day/night cycle drops none: its clock fades them; maps/<map>.xlt marks its night-only and day-only lights)
+		if ( !sceneEnvKeys.empty() )
+			Scene_LoadLightTimes( lights, h->count[XS_LIGHTS] );
+		const int out = !sceneEnvKeys.empty() ? 0 : sceneEnvDay ? 1 << 20 : 1 << 21;
 		const float scale = MAX( Env( sceneEnvDay ? r_sceneNightOnlyByDay : r_sceneDayOnlyAtNight )->value, 0.0f );
 		const uint32_t numIn = h->count[XS_LIGHTS];
 		byte *boxes = h->count[XS_BOXES] == numIn ? buf + h->ofs[XS_BOXES] : NULL;
@@ -7236,6 +7838,8 @@ void R_SceneLoad( const char *mapBsp )
 	// each instance places it), 16 units over and under; none: an empty band
 	sc.waterLo = 1e30f;
 	sc.waterHi = -1e30f;
+	sc.numWaterPlanes = 0;
+	sceneWaterBoxes.clear();
 	if ( sc.numWater ) {
 		const uint32_t *idx = (const uint32_t *)( buf + h->ofs[XS_INDICES] );
 		const float *verts = (const float *)( buf + h->ofs[XS_VERTICES] );
@@ -7267,10 +7871,60 @@ void R_SceneLoad( const char *mapBsp )
 			if ( !wet[inst[i].mesh] )
 				continue;
 			const float *b = &box[(size_t)inst[i].mesh * 6], *m = inst[i].m;
+			float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
 			for ( int c = 0; c < 8; c++ ) {
-				const float z = m[8] * b[( c & 1 ) ? 3 : 0] + m[9] * b[( c & 2 ) ? 4 : 1] + m[10] * b[( c & 4 ) ? 5 : 2] + m[11];
+				const float bx = b[( c & 1 ) ? 3 : 0], by = b[( c & 2 ) ? 4 : 1], bz = b[( c & 4 ) ? 5 : 2];
+				const float z = m[8] * bx + m[9] * by + m[10] * bz + m[11];
 				sc.waterLo = MIN( sc.waterLo, z - 16.0f );
 				sc.waterHi = MAX( sc.waterHi, z + 16.0f );
+				const float x = m[0] * bx + m[1] * by + m[2] * bz + m[3], y = m[4] * bx + m[5] * by + m[6] * bz + m[7];
+				lo[0] = MIN( lo[0], x ); hi[0] = MAX( hi[0], x );
+				lo[1] = MIN( lo[1], y ); hi[1] = MAX( hi[1], y );
+				lo[2] = MIN( lo[2], z ); hi[2] = MAX( hi[2], z );
+			}
+			{	// (flat or not: falls and rapids are waded too)
+				size_t w;
+				for ( w = 0; w < sceneWaterBoxes.size(); w += 6 ) {
+					float *q = &sceneWaterBoxes[w];
+					if ( lo[0] <= q[3] + 64.0f && hi[0] >= q[0] - 64.0f && lo[1] <= q[4] + 64.0f && hi[1] >= q[1] - 64.0f
+						&& lo[2] <= q[5] + 8.0f && hi[2] >= q[2] - 8.0f ) {
+						for ( int a = 0; a < 3; a++ ) {
+							q[a] = MIN( q[a], lo[a] );
+							q[3 + a] = MAX( q[3 + a], hi[a] );
+						}
+						break;
+					}
+				}
+				if ( w == sceneWaterBoxes.size() ) {
+					const float add[6] = { lo[0], lo[1], lo[2], hi[0], hi[1], hi[2] };
+					sceneWaterBoxes.insert( sceneWaterBoxes.end(), add, add + 6 );
+				}
+			}
+			// r_sceneWaterChars: a flat piece's height, its area added to the same height's (within 8 u); with every
+			// slot taken, a height's first piece replaces the least area if it is larger (Beauclair: the lake at z 0
+			// came after a mountain's pools)
+			if ( hi[2] - lo[2] < 48.0f ) {
+				const float z = 0.5f * ( lo[2] + hi[2] ), area = ( hi[0] - lo[0] ) * ( hi[1] - lo[1] );
+				int k;
+				for ( k = 0; k < sc.numWaterPlanes && fabsf( sc.waterPlanes[k][0] - z ) > 8.0f; k++ )
+					;
+				if ( k < sc.numWaterPlanes )
+					sc.waterPlanes[k][1] += area;
+				else {
+					if ( k == (int)ARRAY_LEN( sc.waterPlanes ) ) {
+						int least = 0;
+						for ( int q = 1; q < sc.numWaterPlanes; q++ )
+							if ( sc.waterPlanes[q][1] < sc.waterPlanes[least][1] )
+								least = q;
+						k = sc.waterPlanes[least][1] < area ? least : -1;
+					} else {
+						sc.numWaterPlanes++;
+					}
+					if ( k >= 0 ) {
+						sc.waterPlanes[k][0] = z;
+						sc.waterPlanes[k][1] = area;
+					}
+				}
 			}
 		}
 	}
@@ -7439,8 +8093,11 @@ void R_SceneLoad( const char *mapBsp )
 	sc.numCellRefs = (uint32_t)refs.size();
 
 	sceneFileVertices = ss.on ? 0u : h->count[XS_VERTICES];	// (maps/<map>.xw3b's stream follows this order)
-	for ( uint32_t i = 0; i < numMeshes; i++ )	// word 6, the card-caster mark (scene_cull.comp's lods.z), none unless marked below
-		( (xscnMesh_t *)meshes )[i].pad[0] = 0;
+	for ( uint32_t i = 0; i < numMeshes; i++ ) {	// word 6, the card-caster mark (scene_cull.comp's lods.z), word 7 the mesh's
+		( (xscnMesh_t *)meshes )[i].pad[0] = 0;		// SpeedTree wind (lods.w: tree + 1, scene.vert), none unless marked below
+		( (xscnMesh_t *)meshes )[i].pad[1] = 0;
+	}
+	Scene_WindFree();
 	if ( vk.gpuDriven )	// (the scene file's own buffer: the ocean's records are written into it above too)
 		Scene_MarkCardMeshes( name, (xscnMesh_t *)meshes, numMeshes, lods, parts, numMats );
 	const VkBufferUsageFlags ssbo = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
@@ -7462,7 +8119,8 @@ void R_SceneLoad( const char *mapBsp )
 		for ( uint32_t i = 0; i < sc.numLights; i++ ) {
 			VectorCopy( lights[i].origin, &bounds[i * 4] );
 			bounds[i * 4 + 3] = lights[i].radius;
-			kinds[i] = ( ( (int)lights[i].type & 2 ) == 0 ? 1u : 0u ) | ( lights[i].fog > 0.0f ? 2u : 0u );
+			kinds[i] = ( ( (int)lights[i].type & 2 ) == 0 ? 1u : 0u ) | ( lights[i].fog > 0.0f ? 2u : 0u )
+				| ( ( (int)lights[i].type & ( 1 << 20 ) ) ? 4u : ( (int)lights[i].type & ( 1 << 21 ) ) ? 8u : 0u );	// (the cycle's)
 		}
 		ok = ( Scene_StaticBuffer( &sc.lightBounds, bounds.data(), (VkDeviceSize)bounds.size() * 4, ssbo, "scene light bounds" )
 			&& Scene_StaticBuffer( &sc.lightKinds, kinds.data(), (VkDeviceSize)kinds.size() * 4, ssbo, "scene light kinds" ) ) ? qtrue : qfalse;
@@ -7591,6 +8249,9 @@ void R_SceneLoad( const char *mapBsp )
 		ri.Printf( PRINT_ALL, "scene decals: %u mesh decal materials into the DBuffer (%ux%u)\n", sc.numDecals, sc.decalW, sc.decalH );
 	if ( sc.numWater )
 		ri.Printf( PRINT_ALL, "scene water: %u materials, surfaces from z %.0f to %.0f\n", sc.numWater, sc.waterLo + 16.0f, sc.waterHi - 16.0f );
+		ri.Printf( PRINT_DEVELOPER, "scene water: %d boxes\n", (int)( sceneWaterBoxes.size() / 6 ) );
+		for ( int k = 0; k < sc.numWaterPlanes; k++ )
+			ri.Printf( PRINT_DEVELOPER, "scene water plane: z %.1f, %.0f square units\n", sc.waterPlanes[k][0], sc.waterPlanes[k][1] );
 	if ( sc.numAdGlows )
 		ri.Printf( PRINT_ALL, "scene ad glows: %u materials (flag 0x400), %u without a normal image (no glow)\n", sc.numAdGlows, sc.numAdGlowsUnmasked );
 	if ( sc.numLeaves )
@@ -7614,11 +8275,157 @@ float vk_scene_shadow_far( void )
 
 /* ------------------------------------------------------------------ frame */
 
+/*
+r_sceneTreeWind's shadows (r_sceneTreeWindShadows 1): the kept sun cascades (r_sunShadowFarCache, r_sunShadowMidCache)
+cache their casters without the SpeedTrees (windMode 1) and draw the trees alone over the cache each frame (a second
+view, windMode 2: RB_RenderFarCascade, vk_scene_draw_trees). A shadow map keeps the nearest depth, so the two halves
+make the same image as one draw of both, while only the trees are drawn again each frame. The cache's key carries this
+choice (vk_scene_shadow_key), so turning it on or off redraws the cache with or without the trees.
+*/
+static qboolean Scene_TreeShadowSplit( void )
+{
+	return ( sc.loaded && vk.gpuDriven && Scene_WindTrees() && r_sceneTreeWindShadows->integer
+		&& Env( r_sceneTreeWind )->value > 0.0f ) ? qtrue : qfalse;
+}
+
+// whether kept cascade `layer` (1 the middle, 2 the far) splits its trees out: every kept one with r_sceneTreeWindShadows
+// 1, the middle one only with 2 (the far one, ~33-640 m on Beauclair, caches its trees still: its per-frame copy and
+// tree draw were ~0.6-0.8 ms at 4K, perf-20261125 s_tw0, for sway too small to see at that range)
+static qboolean Scene_TreeShadowSplitLayer( int layer )
+{
+	return ( Scene_TreeShadowSplit() && ( r_sceneTreeWindShadows->integer != 2 || layer == 1 ) ) ? qtrue : qfalse;
+}
+
+/*
+r_sceneWaterMirror: models mirrored in the water by a proxy. The water's reflection is screen space, so a model high overhead
+(the Star Destroyer over Beauclair, 18,000 u up) is off screen whenever its reflection is on it. A model with a
+<model>.mirror beside its MD3 (tools/mirror_proxy.py: its underside from below as an image, rgb the albedo and a the height,
+and its box in model units) is found when it loads; each frame the first entity drawing one gives the reflections' trace its
+transform and its light as its diffuse takes it (R_SetupEntityLighting's), and scene_ssr.comp's mirrorProxy marches a ray
+that missed the screen through the height (the trace's binding 10): what the screen holds stays in front of it, and the
+water shifts it with the ripples and settles it over frames like the rest of its reflection
+*/
+#define SCENE_MAX_MIRRORS	8
+typedef struct {
+	int			model;			// tr.models index
+	image_t		*image;
+	float		box[6];			// x0 y0 x1 y1 z0 z1 (model units)
+} sceneMirror_t;
+static sceneMirror_t	sceneMirrors[SCENE_MAX_MIRRORS];
+static int				sceneNumMirrors;
+static struct {
+	qboolean	on;
+	image_t		*image;
+	float		origin[3], axis[3][3], box[6], ambient[3], directed[3], light[3];
+} sceneMirrorFrame;	// the last eye view's (Scene_MirrorPick), read by the trace's params (Scene_MirrorParams)
+
+void R_SceneMirrorReset( void )
+{
+	sceneNumMirrors = 0;
+	sceneMirrorFrame.on = qfalse;
+}
+
+void R_SceneMirrorRegister( const model_t *mod )
+{
+	char path[MAX_QPATH], line[256], img[MAX_QPATH];
+	char *buf = NULL;
+	float box[6];
+	qboolean haveImg = qfalse, haveBox = qfalse;
+
+	if ( sceneNumMirrors >= SCENE_MAX_MIRRORS || Q_stricmp( COM_GetExtension( mod->name ), "md3" ) )
+		return;
+	COM_StripExtension( mod->name, path, sizeof( path ) );
+	Q_strcat( path, sizeof( path ), ".mirror" );
+	if ( ri.FS_ReadFile( path, (void **)&buf ) <= 0 || !buf )
+		return;
+	for ( const char *at = buf; *at; ) {
+		int n = 0;
+		while ( at[n] && at[n] != '\n' && n < (int)sizeof( line ) - 1 ) {
+			line[n] = at[n];
+			n++;
+		}
+		line[n] = '\0';
+		at += n;
+		while ( *at == '\n' || *at == '\r' )
+			at++;
+		if ( !Q_strncmp( line, "image ", 6 ) && sscanf( line + 6, "%63s", img ) == 1 )
+			haveImg = qtrue;
+		else if ( !Q_strncmp( line, "box ", 4 ) && sscanf( line + 4, "%f %f %f %f %f %f", &box[0], &box[1], &box[2], &box[3], &box[4], &box[5] ) == 6 )
+			haveBox = qtrue;
+	}
+	ri.FS_FreeFile( buf );
+	if ( !haveImg || !haveBox || box[2] <= box[0] || box[3] <= box[1] || box[5] < box[4] ) {
+		ri.Printf( PRINT_WARNING, "%s: needs an image and a box (tools/mirror_proxy.py)\n", path );
+		return;
+	}
+	// as the model's textures load (the same light scale), never compressed (a is the height)
+	image_t *image = R_FindImageFile( img, IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE, 0 );
+	if ( !image ) {
+		ri.Printf( PRINT_WARNING, "%s: missing image %s (power-of-two sides)\n", path, img );
+		return;
+	}
+	sceneMirror_t *m = &sceneMirrors[sceneNumMirrors++];
+	m->model = mod->index;
+	m->image = image;
+	Com_Memcpy( m->box, box, sizeof( box ) );
+	ri.Printf( PRINT_DEVELOPER, "%s: water-mirror proxy %s\n", mod->name, img );
+}
+
+// the eye view's first entity drawing a model with a proxy (R_SceneAddView: tr.refdef holds this scene's entities)
+static void Scene_MirrorPick( void )
+{
+	sceneMirrorFrame.on = qfalse;
+	if ( !sceneNumMirrors || !r_sceneWaterMirror->integer || ( tr.refdef.rdflags & RDF_NOWORLDMODEL ) )
+		return;
+	for ( int i = 0; i < tr.refdef.num_entities; i++ ) {
+		trRefEntity_t *ent = &tr.refdef.entities[i];
+		if ( ent->e.reType != RT_MODEL )
+			continue;
+		const sceneMirror_t *m = NULL;
+		for ( int k = 0; k < sceneNumMirrors && !m; k++ )
+			if ( sceneMirrors[k].model == ent->e.hModel )
+				m = &sceneMirrors[k];
+		if ( !m )
+			continue;
+		R_SetupEntityLighting( &tr.refdef, ent );	// (its draw takes the same: done once a frame)
+		sceneMirrorFrame.on = qtrue;
+		sceneMirrorFrame.image = m->image;
+		VectorCopy( ent->e.origin, sceneMirrorFrame.origin );
+		for ( int k = 0; k < 3; k++ ) {
+			const float l2 = DotProduct( ent->e.axis[k], ent->e.axis[k] );
+			VectorScale( ent->e.axis[k], l2 > 0.0f ? 1.0f / l2 : 0.0f, sceneMirrorFrame.axis[k] );
+			sceneMirrorFrame.ambient[k] = Com_Clamp( 0.0f, 1.0f, ent->ambientLight[k] / 255.0f );
+			sceneMirrorFrame.directed[k] = MAX( ent->directedLight[k], 0.0f ) / 255.0f;
+		}
+		VectorCopy( ent->modelLightDir, sceneMirrorFrame.light );	// (with a scaled axis, scaled as the diffuse takes it)
+		Com_Memcpy( sceneMirrorFrame.box, m->box, sizeof( m->box ) );
+		return;
+	}
+}
+
+// the trace's params for this frame's mirrored model (w 0: none); its image, white when none
+const struct image_s *Scene_MirrorParams( sceneSsrParams_t *sp )
+{
+	Com_Memset( sp->mirror, 0, sizeof( sp->mirror ) + sizeof( sp->mirrorAxis ) + sizeof( sp->mirrorBox ) + sizeof( sp->mirrorLight ) );
+	if ( !sceneMirrorFrame.on || !r_sceneWaterMirror->integer )
+		return tr.whiteImage;
+	VectorCopy( sceneMirrorFrame.origin, sp->mirror );
+	sp->mirror[3] = 1.0f;
+	for ( int k = 0; k < 3; k++ )
+		VectorCopy( sceneMirrorFrame.axis[k], sp->mirrorAxis[k] );
+	VectorSet( sp->mirrorBox[0], sceneMirrorFrame.box[0], sceneMirrorFrame.box[1], sceneMirrorFrame.box[4] );
+	VectorSet( sp->mirrorBox[1], sceneMirrorFrame.box[2], sceneMirrorFrame.box[3], sceneMirrorFrame.box[5] );
+	VectorCopy( sceneMirrorFrame.ambient, sp->mirrorLight[0] );
+	VectorCopy( sceneMirrorFrame.directed, sp->mirrorLight[1] );
+	VectorCopy( sceneMirrorFrame.light, sp->mirrorLight[2] );
+	return sceneMirrorFrame.image;
+}
+
 int R_SceneAddView( viewParms_t *vp )
 {
 	if ( !sc.loaded || !r_scene->integer )
 		return 0;
-	if ( vp->portalView != PV_NONE || vp->charShadow
+	if ( ( vp->portalView != PV_NONE && !vp->waterMirror ) || vp->charShadow
 #ifdef VK_CUBEMAP
 		|| vp->targetCube
 #endif
@@ -7633,12 +8440,42 @@ int R_SceneAddView( viewParms_t *vp )
 	if ( cascade && ( cascade > MIN( r_sceneShadowCascades->integer, 3 ) || !sc.shadowPipes || sc.eyeView < 0 || !sc.sunOn || !r_sceneShadows->integer ) )
 		return 0;
 
+	// r_sceneWaterCharsOcclude: the characters' mirror view (tr_watermirror.cpp), cropped to their reflections, culled
+	// with the frame's views for its opaque depth alone (vk_scene_draw_water_chars); the last slot stays free for
+	// occlusion's phase 2
+	if ( vp->waterMirror && ( !r_sceneWaterCharsOcclude->integer || sc.eyeView < 0 || !sc.gd || !sc.gdPipeWaterChars
+		|| sc.numViews + 1 >= SCENE_MAX_VIEWS ) )
+		return 0;
+
 	sceneView_t *v = &sc.views[sc.numViews];
 	for ( int i = 0; i < 5; i++ ) {
 		VectorCopy( vp->frustum[i].normal, v->planes[i] );
 		v->planes[i][3] = vp->frustum[i].dist;
 	}
 	v->cascade = cascade;
+	v->windMode = 0;
+	v->treeView = -1;
+
+	if ( vp->waterMirror ) {
+		// the eye's LODs, coarser (depth alone: a silhouette), from the mirrored eye
+		const sceneView_t *eye = &sc.views[sc.eyeView];
+		VectorCopy( vp->ori.origin, v->origin );
+		for ( int k = 0; k < 3; k++ )
+			VectorCopy( vp->ori.axis[k], v->axis[k] );
+		v->invTanHalfFovY = eye->invTanHalfFovY;
+		v->viewportHeight = eye->viewportHeight;
+		v->tanHalfFov[0] = eye->tanHalfFov[0];
+		v->tanHalfFov[1] = eye->tanHalfFov[1];
+		v->lodScale = 2.0f;
+		v->minRadius = 0.0f;
+		// the far plane past the farthest caster in place of the water's (r_sceneWaterCharsOcclude 1: what lies beyond them
+		// hides none; the oblique near plane clips what lies under the water); 2 the water's, the whole cropped view
+		if ( r_sceneWaterCharsOcclude->integer == 1 && vp->waterMirrorReach > 0.0f ) {
+			VectorScale( vp->ori.axis[0], -1.0f, v->planes[4] );
+			v->planes[4][3] = -( DotProduct( vp->ori.axis[0], vp->ori.origin ) + vp->waterMirrorReach );
+		}
+		return ++sc.numViews;
+	}
 
 	if ( cascade ) {
 		// the main view's LOD (coarser), so the shadow matches what is drawn; casters under a few texels dropped
@@ -7656,7 +8493,19 @@ int R_SceneAddView( viewParms_t *vp )
 		v->lodScale = MAX( r_sceneShadowLod->value, 0.01f );
 		v->minRadius = MAX( r_sceneShadowCull->value, 0.0f ) * texel;
 		sc.sunTexel[cascade - 1] = texel;
-		return ++sc.numViews;
+		const int at = ++sc.numViews;
+		// the kept cascade's SpeedTrees as a view of their own (the same box, LODs and casters' limits), drawn each frame
+		// over the cache that leaves them out (Scene_TreeShadowSplit); the last slot stays free for occlusion's phase 2
+		if ( vk_sun_shadow_kept( cascade - 1 ) && Scene_TreeShadowSplitLayer( cascade - 1 ) && sc.numViews + 1 < SCENE_MAX_VIEWS ) {
+			sceneView_t *t = &sc.views[sc.numViews];
+			*t = *v;
+			v->windMode = 1;
+			v->treeView = sc.numViews;
+			t->windMode = 2;
+			t->treeView = -1;
+			sc.numViews++;
+		}
+		return at;
 	}
 
 	VectorCopy( vp->ori.origin, v->origin );
@@ -7672,6 +8521,7 @@ int R_SceneAddView( viewParms_t *vp )
 	if ( sc.eyeView < 0 ) {
 		// the frame's sun, as the cascades about to be drawn for this view were set up
 		sc.eyeView = sc.numViews;
+		Scene_MirrorPick();	// r_sceneWaterMirror: this view's mirrored model
 		sc.sunOn = ( tr.refdef.sunShadowParams[0] != 0.0f && tr.refdef.sunDir[3] != 0.0f ) ? qtrue : qfalse;
 		if ( sc.sunOn ) {
 			Com_Memcpy( sc.sunMvp, tr.refdef.sunShadowMvp, sizeof( sc.sunMvp ) );
@@ -7784,6 +8634,174 @@ static void Scene_CullPoolCheck( int f )
 }
 
 // vk_begin_frame, before any render pass: cull every view the front end registered into this frame's commands
+// r_sceneSkyCards: scene.frag w3Clouds' cumulus sprites found once a frame instead of by every sky pixel. Each cell of the
+// 1250 m grid that can hold a card in the ring (1 to 7 km round the eye) gets its card as the shader's search builds it
+// (the same hashes, clock, life and frame); its card is binned by the directions its quad covers (corners and edge
+// midpoints, a bin's margin), the bins' cards far to near: the order the shader blends them in. The shader keeps a card
+// only where the pixel's own search would have reached its cell (within one of the ray's cell), so the image is the same
+static uint32_t Scene_Pcg( uint32_t v )
+{
+	const uint32_t st = v * 747796405u + 2891336453u;
+	const uint32_t w = ( ( st >> ( ( st >> 28u ) + 4u ) ) ^ st ) * 277803737u;
+	return ( w >> 22u ) ^ w;
+}
+static void Scene_Hash4( int x, int y, int z, float out[4] )
+{
+	const uint32_t h = Scene_Pcg( (uint32_t)x + Scene_Pcg( (uint32_t)y + Scene_Pcg( (uint32_t)z ) ) );
+	out[0] = (float)( h & 255u ) / 255.0f;
+	out[1] = (float)( ( h >> 8u ) & 255u ) / 255.0f;
+	out[2] = (float)( ( h >> 16u ) & 255u ) / 255.0f;
+	out[3] = (float)( h >> 24u ) / 255.0f;
+}
+static float Scene_W3SpriteLife( float t )	// scene.frag w3Life( t, false )
+{
+	static const float sprite[8] = { 0.0f, 0.517f, 0.834f, 0.979f, 0.972f, 0.796f, 0.464f, 0.0f };
+	const float x = Com_Clamp( 0.0f, 1.0f, t ) * 7.0f;
+	const int i = MIN( (int)x, 6 );
+	return sprite[i] + ( sprite[i + 1] - sprite[i] ) * ( x - (float)i );
+}
+static qboolean Scene_SkyCardsFrame( byte *buf, const sceneFrame_t *fr )
+{
+	typedef struct { float v[SKY_CARD_VEC4][4]; float L; int bin[4]; } skyCard_t;	// bin: az0, az1 (may pass the end), z0, z1
+	static skyCard_t cards[SKY_MAX_CARDS];
+	static uint32_t counts[SKY_BINS], first[SKY_BINS];
+	const float G = 1250.0f, H = 1500.0f, time = fr->water[0];
+	const float wind[2] = { fr->clouds2[0] * time, fr->clouds2[1] * time };
+	vec3_t sun;
+	int n = 0;
+
+	VectorNormalize2( fr->sunDir, sun );
+	const int x0 = (int)floorf( ( wind[0] - 7000.0f ) / G ) - 1, x1 = (int)floorf( ( wind[0] + 7000.0f ) / G ) + 1;
+	const int y0 = (int)floorf( ( wind[1] - 7000.0f ) / G ) - 1, y1 = (int)floorf( ( wind[1] + 7000.0f ) / G ) + 1;
+	for ( int cy = y0; cy <= y1; cy++ )
+		for ( int cx = x0; cx <= x1; cx++ ) {
+			float h[4], h2[4], hx[4];
+			Scene_Hash4( cx, cy, 11, hx );
+			const float tt = time / 100.0f + hx[0];
+			const int gen = (int)floorf( tt );
+			Scene_Hash4( cx * 7 + gen, cy * 13 - gen, 23, h );
+			if ( h[3] > fr->w3clouds[3] )
+				continue;
+			Scene_Hash4( cx, cy, gen + 101, h2 );
+			const vec3_t C = { ( (float)cx + 0.15f + 0.7f * h[0] ) * G - wind[0], ( (float)cy + 0.15f + 0.7f * h[1] ) * G - wind[1], H };
+			const float R = sqrtf( C[0] * C[0] + C[1] * C[1] );
+			if ( R < 1000.0f || R > 7000.0f )
+				continue;
+			if ( n >= SKY_MAX_CARDS )
+				return qfalse;
+			skyCard_t *k = &cards[n++];
+			const float size = 200.0f + 100.0f * h[2];
+			const float L = VectorLength( C );
+			vec3_t cd, right, up;
+			VectorScale( C, 1.0f / L, cd );
+			VectorSet( right, cd[1], -cd[0], 0.0f );
+			VectorNormalize( right );
+			CrossProduct( right, cd, up );
+			k->L = L;
+			VectorCopy( C, k->v[0] ); k->v[0][3] = L;
+			VectorCopy( cd, k->v[1] ); k->v[1][3] = size;
+			VectorCopy( right, k->v[2] ); k->v[2][3] = Com_Clamp( 0.0f, 1.0f, -DotProduct( sun, cd ) );	// mu
+			VectorCopy( up, k->v[3] ); k->v[3][3] = Scene_W3SpriteLife( tt - floorf( tt ) );
+			k->v[4][0] = (float)cx; k->v[4][1] = (float)cy;
+			k->v[4][2] = (float)(int)( 0.1f + ( 15.9f - 0.1f ) * h2[0] );	// the atlas frame
+			k->v[4][3] = h2[1] < 0.5f ? 1.0f : 0.0f;							// 1: u runs with q.x
+			// the directions its quad covers: azimuth and d.z over its corners and edge midpoints
+			float azMin = 1e9f, azMax = -1e9f, zMin = 1e9f, zMax = -1e9f, az0 = 0.0f;
+			for ( int e = 0; e < 8; e++ ) {
+				static const float ea[8] = { -1, 0, 1, 1, 1, 0, -1, -1 }, eb[8] = { -1, -1, -1, 0, 1, 1, 1, 0 };
+				vec3_t P;
+				VectorMA( C, ea[e] * size, right, P );
+				VectorMA( P, eb[e] * 0.5f * size, up, P );
+				VectorNormalize( P );
+				float az = atan2f( P[1], P[0] );
+				if ( e == 0 )
+					az0 = az;
+				else if ( az - az0 > M_PI )	// (one side of the wrap)
+					az -= 2.0f * M_PI;
+				else if ( az0 - az > M_PI )
+					az += 2.0f * M_PI;
+				azMin = MIN( azMin, az ); azMax = MAX( azMax, az );
+				zMin = MIN( zMin, P[2] ); zMax = MAX( zMax, P[2] );
+			}
+			k->bin[0] = (int)floorf( ( azMin / ( 2.0f * M_PI ) + 0.5f ) * SKY_BINS_AZ ) - 1;
+			k->bin[1] = (int)floorf( ( azMax / ( 2.0f * M_PI ) + 0.5f ) * SKY_BINS_AZ ) + 1;
+			k->bin[2] = MAX( (int)floorf( ( zMin - 0.02f ) / 0.98f * SKY_BINS_Z ) - 1, 0 );
+			k->bin[3] = MIN( (int)floorf( ( zMax - 0.02f ) / 0.98f * SKY_BINS_Z ) + 1, SKY_BINS_Z - 1 );
+		}
+	// far to near (insertion sort: a few hundred at most)
+	for ( int i = 1; i < n; i++ ) {
+		const skyCard_t t = cards[i];
+		int j = i - 1;
+		while ( j >= 0 && cards[j].L < t.L ) {
+			cards[j + 1] = cards[j];
+			j--;
+		}
+		cards[j + 1] = t;
+	}
+	uint32_t *head = (uint32_t *)buf, *bins = (uint32_t *)( buf + 16 );
+	uint32_t *refs = (uint32_t *)( buf + 16 + SKY_BINS * 8 + SKY_MAX_CARDS * SKY_CARD_VEC4 * 16 );
+	float *out = (float *)( buf + 16 + SKY_BINS * 8 );
+	Com_Memset( counts, 0, sizeof( counts ) );
+	uint32_t total = 0;
+	for ( int i = 0; i < n; i++ )
+		for ( int z = cards[i].bin[2]; z <= cards[i].bin[3]; z++ )
+			for ( int a = cards[i].bin[0]; a <= cards[i].bin[1]; a++ ) {
+				counts[z * SKY_BINS_AZ + ( ( a % SKY_BINS_AZ ) + SKY_BINS_AZ ) % SKY_BINS_AZ]++;
+				total++;
+			}
+	if ( total > SKY_MAX_REFS )
+		return qfalse;
+	uint32_t at = 0;
+	for ( int b = 0; b < SKY_BINS; b++ ) {
+		first[b] = at;
+		bins[b * 2] = at;
+		bins[b * 2 + 1] = counts[b];
+		at += counts[b];
+	}
+	for ( int i = 0; i < n; i++ ) {
+		Com_Memcpy( out + i * SKY_CARD_VEC4 * 4, cards[i].v, sizeof( cards[i].v ) );
+		for ( int z = cards[i].bin[2]; z <= cards[i].bin[3]; z++ )
+			for ( int a = cards[i].bin[0]; a <= cards[i].bin[1]; a++ ) {
+				const int b = z * SKY_BINS_AZ + ( ( a % SKY_BINS_AZ ) + SKY_BINS_AZ ) % SKY_BINS_AZ;
+				refs[first[b]++] = (uint32_t)i;
+			}
+	}
+	head[0] = (uint32_t)n;
+	head[1] = 1u;
+	head[2] = total;
+	head[3] = 0u;
+	return qtrue;
+}
+
+// RB_WaterHairBed: water within 64 u of P in xy and between P's z - 32 and z + 160 (feet to over the head)
+qboolean R_SceneWaterNear( const vec3_t P )
+{
+	if ( !sc.loaded || !r_scene->integer || !sc.numWater )
+		return qfalse;
+	for ( size_t w = 0; w < sceneWaterBoxes.size(); w += 6 ) {
+		const float *q = &sceneWaterBoxes[w];
+		if ( q[2] <= P[2] + 160.0f && q[5] >= P[2] - 32.0f && P[0] >= q[0] - 64.0f && P[0] <= q[3] + 64.0f
+			&& P[1] >= q[1] - 64.0f && P[1] <= q[4] + 64.0f )
+			return qtrue;
+	}
+	return qfalse;
+}
+
+// r_sceneWaterChars (tr_watermirror.cpp): the plane the characters are mirrored in, the largest flat water below the eye
+qboolean R_SceneWaterPlane( const vec3_t eye, float *z )
+{
+	float best = 0.0f;
+	if ( !sc.loaded || !r_scene->integer || !sc.numWater )
+		return qfalse;
+	for ( int k = 0; k < sc.numWaterPlanes; k++ ) {
+		if ( sc.waterPlanes[k][0] < eye[2] && sc.waterPlanes[k][1] > best ) {
+			best = sc.waterPlanes[k][1];
+			*z = sc.waterPlanes[k][0];
+		}
+	}
+	return best > 0.0f ? qtrue : qfalse;
+}
+
 void R_SceneVkBeginFrame( void )
 {
 	const int f = vk.cmd_index;
@@ -7815,6 +8833,24 @@ void R_SceneVkBeginFrame( void )
 	sceneFrame_t *fr = (sceneFrame_t *)sc.framePtr[f];
 	Com_Memset( fr, 0, sizeof( *fr ) );
 	VectorCopy( sc.views[eyeView].origin, fr->eye );
+	// r_sceneWaterChars: drawn this frame (RB_RenderWaterMirror, after this in vk_begin_frame)
+	if ( backEndData->waterMirrorCmd && vk.waterMirror.framebuffer ) {
+		const float *r = backEndData->waterMirrorRect;
+		fr->charMirror[0] = MAX( r_sceneWaterChars->value, 0.5f );
+		fr->charMirror[1] = backEndData->waterMirrorZ;
+		fr->charMirror[2] = 1.0f / glConfig.vidWidth;
+		fr->charMirror[3] = 1.0f / glConfig.vidHeight;
+		fr->charMirrorRect[0] = r[0];
+		fr->charMirrorRect[1] = r[1];
+		fr->charMirrorRect[2] = 1.0f / MAX( r[2] - r[0], 1.0f );
+		fr->charMirrorRect[3] = 1.0f / MAX( r[3] - r[1], 1.0f );
+		fr->charMirrorMap[0] = (float)backEndData->waterMirrorUsed[0] / vk.waterMirror.width;
+		fr->charMirrorMap[1] = (float)backEndData->waterMirrorUsed[1] / vk.waterMirror.height;
+		fr->charMirrorMap[2] = r_sceneWaterCharsBlur->value;
+		fr->charMirrorMap[3] = Com_Clamp( 0.0f, 2.0f, r_sceneWaterCharsRipple->value );
+		Com_Memcpy( fr->charMirrorCasters, backEndData->waterMirrorCasters, sizeof( fr->charMirrorCasters ) );
+		fr->charMirrorCasters[0][3] = MAX( r_sceneWaterCharsSoft->value, 0.0f );
+	}
 	// the instances' hide (v4) and near (v5) distances dithered in the eye's views (scene.vert, scene.frag): their scale
 	sc.fadeOn = ( r_sceneHideFade->integer && r_sceneProxyDebug->integer != 2 && r_sceneHideScale->value > 0.0f && sc.pipeDepthFade && ( !sc.gd || sc.gdPipeDepthFade ) ) ? qtrue : qfalse;
 	// r_sceneHideDither 2 needs the masked prepass and a lit pass that tests EQUAL against it (it shades only the kept
@@ -7836,7 +8872,7 @@ void R_SceneVkBeginFrame( void )
 	fr->groundAmbient[3] = Com_Clamp( 0.0f, 0.95f, r_sceneFogLightKnee->value );	// (scene_fog.comp)
 	fr->skyAmbient[3] = Com_Clamp( 0.0f, 0.05f, r_sceneProxyPush->value );	// (scene.vert)
 	fr->params[0] = Env( r_sceneLightScale )->value;
-	fr->params[1] = Scene_MeterFrame( f );	// (r_sceneAutoExposure: vk_scene_post.cpp)
+	fr->params[1] = Scene_MeterFrame( f, fr->eye );	// (r_sceneAutoExposure: vk_scene_post.cpp)
 	// emissives against the exposure (CP2077's EmissiveColorSettings.exposureScale): as authored at r_sceneEmissiveRef's
 	// exposure, following the share r_sceneEmissiveExposure of the exposure's change from it (1: all, as before)
 	{
@@ -7847,7 +8883,32 @@ void R_SceneVkBeginFrame( void )
 	fr->params[3] = (float)r_sceneDebug->integer;
 	fr->params2[0] = MAX( Env( r_sceneGlow )->value, 0.0f );
 	fr->params2[1] = MAX( Env( r_sceneGlowThreshold )->value, 0.0f );
-	fr->params2[2] = (float)Env( r_sceneTonemap )->integer;
+	fr->params2[2] = Env( r_sceneTonemap )->integer >= 2 ? 3.0f	// (GT7)
+		: Env( r_sceneTonemap )->integer ? 1.0f + 0.5f * Com_Clamp( 0.0f, 1.0f, Env( r_sceneToneHue )->value ) : 0.0f;
+	fr->shade[0] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneMicroShadow )->value );
+	fr->shade[1] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneSpecOcclusion )->value );
+	fr->shade[2] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneSpecDirect )->value );
+	fr->shade[3] = Env( r_sceneAO )->value > 0.0f ? Com_Clamp( 0.0f, 1.0f, Env( r_sceneContactShadow )->value ) : 0.0f;
+	fr->shade2[0] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneOrenNayar )->value );
+	fr->shade2[1] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneAOMultiBounce )->value );
+	Scene_ToneAdjust( &fr->shade2[2], &fr->shade2[3] );
+	{
+		float share = 0.0f, gr = 0.35f;
+		sscanf( Env( r_sceneSsrGlossy )->string, "%f %f", &share, &gr );
+		const qboolean ao = Env( r_sceneAO )->value > 0.0f ? qtrue : qfalse;
+		fr->shade4[0] = ao ? Com_Clamp( 0.0f, 4.0f, Env( r_sceneBounce )->value ) : 0.0f;
+		fr->shade4[1] = Com_Clamp( 0.0f, 1.0f, share );
+		fr->shade4[2] = share > 0.0f ? Com_Clamp( 0.05f, 1.0f, gr ) : 0.0f;
+		fr->shade4[3] = r_sceneExactSkips->integer ? 1.0f : 0.0f;	// r_sceneExactSkips
+	}
+	fr->shade3[0] = Com_Clamp( 0.0f, 1.0f, Env( r_scenePleRadiance )->value );
+	fr->shade3[1] = Com_Clamp( 0.0f, 4.0f, Env( r_sceneCameraFill )->value );
+	{
+		float start = 0.0f, mult = 1.0f;
+		sscanf( Env( r_sceneFogFarDensity )->string, "%f %f", &start, &mult );
+		fr->shade3[2] = MAX( start, 0.0f );
+		fr->shade3[3] = Com_Clamp( 0.0f, 16.0f, mult );
+	}
 	fr->params2[3] = ( sc.numShadowFaces && r_sceneLightShadows->integer ) ? 1.0f : 0.0f;
 	sscanf( Env( r_sceneFog )->string, "%f %f %f", &fr->fog[0], &fr->fog[1], &fr->fog[2] );
 	VectorScale( fr->fog, 1.0f / 255.0f, fr->fog );
@@ -7938,16 +8999,43 @@ void R_SceneVkBeginFrame( void )
 	fr->rain[3] = r_sceneFogSegment->integer ? 2.0f : r_sceneFogNearSamples->integer ? 1.0f : 0.0f;
 	fr->detail[0] = sc.numDetailed ? Com_Clamp( 0.0f, 2.0f, r_sceneDetail->value ) : 0.0f;
 	fr->ssr[2] = (float)Com_Clamp( 0, 8, r_sceneDetailSlots->integer );	// (scene.frag: a version 2 material's slots)
-	fr->water[0] = (float)( ( (uint32_t)sc.signalTime % 86400000u ) * 0.001 );	// the game's clock (a replayed frame repeats), a day round (an hour made every effect jump at once; 8 ms steps at its end)
+	// r_sceneTreeWind: each SpeedTree's wind constants this frame (binding 30; the header's x 0: still)
+	if ( sc.windPtr[f] ) {
+		const float yaw = DEG2RAD( Env( r_sceneTreeWindDir )->value );
+		const float dirW[3] = { cosf( yaw ), sinf( yaw ), 0.0f };
+		// (r_sceneTreeWindTime: the clock pinned, every tree in one pose: frame-identical comparisons)
+		const int windMs = r_sceneTreeWindTime->value >= 0.0f ? (int)( r_sceneTreeWindTime->value * 1000.0f ) : sc.signalTime;
+		Scene_WindFrame( (float *)sc.windPtr[f], windMs, vk.gpuDriven ? Env( r_sceneTreeWind )->value : 0.0f,
+			MAX( r_sceneTreeWindGust->value, 0.0f ), dirW );
+	}
+	{	// the wind cloth and hair feel (tr_sim.h): the trees' strength and direction, r_sceneWindSpeed m/s at
+		// strength 1 (The Witcher 3's clear 0.3: 4 m/s), and slow gusts (two incommensurate swells, the game clock's)
+		const float strength = MAX( Env( r_sceneTreeWind )->value, 0.0f );
+		const float yaw = DEG2RAD( Env( r_sceneTreeWindDir )->value );
+		const double t = ( (uint32_t)sc.signalTime % 86400000u ) * 0.001;
+		const float gust = 1.0f + MAX( r_sceneTreeWindGust->value, 0.0f ) *
+			( 0.30f * (float)sin( t * 0.83 ) * (float)sin( t * 0.31 + 1.7 ) + 0.15f * (float)sin( t * 2.3 + 0.4 ) );
+		const float ms = strength * MAX( r_sceneWindSpeed->value, 0.0f ) * MAX( gust, 0.2f );
+		r_simWindMs[0] = cosf( yaw ) * ms;
+		r_simWindMs[1] = sinf( yaw ) * ms;
+		r_simWindMs[2] = 0.0f;
+	}
+	fr->water[0] = (float)( ( (uint32_t)sc.signalTime % 86400000u ) * 0.001 );
+	if ( r_sceneSkyTime->value >= 0.0f )	// (r_sceneSkyTime: the clouds' and water's clock pinned, frame-identical comparisons)
+		fr->water[0] = r_sceneSkyTime->value;	// the game's clock (a replayed frame repeats), a day round (an hour made every effect jump at once; 8 ms steps at its end)
 	fr->water[1] = sc.waterLo;
 	fr->water[2] = sc.waterHi;
 	fr->water[3] = MAX( r_sceneWaterRipple->value, 0.0f );
 	fr->water2[0] = MAX( r_sceneWaterClarity->value, 0.01f );
-	fr->water2[1] = MAX( r_sceneWaterReflect->value, 0.0f );
+	fr->water2[1] = MAX( Env( r_sceneWaterReflect )->value, 0.0f );
 	fr->water2[2] = r_sceneWaterShift->value;
 	fr->water2[3] = r_sceneWaterBreakup->integer ? 1.0f : 0.0f;
 	Com_Memset( fr->waterWaves, 0, sizeof( fr->waterWaves ) );	// (set again below when the waves run)
 	Com_Memset( fr->waterWaves2, 0, sizeof( fr->waterWaves2 ) );
+	if ( Env( r_sceneWaterFresnel )->string[0] ) {	// The Witcher 3's water reflectance, at the env's waterFresnel
+		fr->waterWaves2[2] = Com_Clamp( 0.001f, 100.0f, Env( r_sceneWaterOwn )->value );
+		fr->waterWaves2[3] = Com_Clamp( 0.01f, 6.0f, Env( r_sceneWaterFresnel )->value + 0.5f );
+	}
 	fr->waterBed[3] = 0;	// (vk_scene_occlusion: the pyramid built after the eye's prepass)
 	fr->dlightCount[0] = r_sceneDlights->value > 0.0f ? (float)sc.numDlights : 0.0f;
 	fr->dlightCount[1] = MAX( r_sceneDlights->value, 0.0f );
@@ -7984,6 +9072,12 @@ void R_SceneVkBeginFrame( void )
 	fr->foliage[1] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneFoliageWrap )->value );
 	fr->foliage[2] = MAX( Env( r_sceneFoliageTrans )->value, 0.0f );
 	fr->foliage[3] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneFoliageAO )->value );
+	{	// r_sceneTreeTint: "r g b [saturation]"
+		float t[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+		sscanf( Env( r_sceneTreeTint )->string, "%f %f %f %f", &t[0], &t[1], &t[2], &t[3] );
+		for ( int k = 0; k < 4; k++ )
+			fr->treeTint[k] = Com_Clamp( 0.0f, 4.0f, t[k] );
+	}
 	fr->clouds[0] = sc.skyOn ? Com_Clamp( 0.0f, 1.0f, Env( r_sceneClouds )->value ) : 0.0f;
 	fr->clouds[1] = MAX( Env( r_sceneCloudScale )->value, 0.05f );
 	fr->clouds[2] = Com_Clamp( 0.01f, 1.0f, Env( r_sceneCloudEdge )->value );
@@ -8027,6 +9121,35 @@ void R_SceneVkBeginFrame( void )
 	fr->fx2[3] = (float)vkSamples;
 	fr->cards[0] = r_sceneCardBlend->integer ? 1.0f : 0.0f;
 	fr->cards[1] = fr->cards[2] = fr->cards[3] = 0.0f;
+	Com_Memset( fr->w3clouds, 0, sizeof( fr->w3clouds ) );
+	Com_Memset( fr->w3clouds2, 0, sizeof( fr->w3clouds2 ) );
+	fr->w3clouds2[0] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneW3CirrusAlong )->value );
+	fr->w3clouds2[1] = r_sceneSkyCuts->integer ? 1.0f : 0.0f;	// r_sceneSkyCuts
+	fr->w3clouds2[3] = r_sceneFogSteps->integer ? 1.0f : 0.0f;	// r_sceneFogSteps (scene.frag w3FogShare)	// The Witcher 3's clouds: empty or their images missing, off
+	if ( sc.skyOn && sceneW3CloudImages[0] && Env( r_sceneW3Clouds )->string[0] ) {
+		fr->w3clouds[1] = fr->w3clouds[2] = fr->w3clouds[3] = 1.0f;
+		sscanf( Env( r_sceneW3Clouds )->string, "%f %f %f %f", &fr->w3clouds[0], &fr->w3clouds[1], &fr->w3clouds[2], &fr->w3clouds[3] );
+		fr->w3clouds[0] = MAX( fr->w3clouds[0], 0.0f );
+	}
+	Com_Memset( fr->w3fog, 0, sizeof( fr->w3fog ) );	// The Witcher 3's fog (w3env.py --game-fog): empty, off
+	if ( Env( r_sceneW3Fog[0] )->string[0] ) {
+		for ( int i = 0; i < 8; i++ )
+			sscanf( Env( r_sceneW3Fog[i] )->string, "%f %f %f %f", &fr->w3fog[i][0], &fr->w3fog[i][1], &fr->w3fog[i][2], &fr->w3fog[i][3] );
+		fr->w3fog[0][0] = MAX( fr->w3fog[0][0], 1e-9f );
+	}
+	Com_Memset( fr->skySide, 0, sizeof( fr->skySide ) );
+	Com_Memset( fr->skyGlow, 0, sizeof( fr->skyGlow ) );
+	if ( sc.skyOn ) {
+		sscanf( Env( r_sceneSkySunSide )->string, "%f %f %f %f", &fr->skySide[0], &fr->skySide[1], &fr->skySide[2], &fr->skySide[3] );
+		sscanf( Env( r_sceneSkyGlow )->string, "%f %f %f %f", &fr->skyGlow[0], &fr->skyGlow[1], &fr->skyGlow[2], &fr->skyGlow[3] );
+		fr->skySide[3] = Com_Clamp( 0.0f, 1.0f, fr->skySide[3] );
+		fr->skyGlow[3] = MAX( fr->skyGlow[3], 0.0f );
+	}
+	// the probe GI: the source's units (its sun's lux) to the scene's (r_sceneSun's)
+	fr->ple[0] = scenePleSunLux > 0.0f ? MAX( Env( r_scenePle )->value, 0.0f ) * Env( r_sceneSun )->value / scenePleSunLux : 0.0f;
+	fr->ple[1] = Com_Clamp( 0.0f, 1.0f, Env( r_scenePleSpec )->value );
+	fr->ple[2] = scenePleRefl >= 0 && fr->ple[0] > 0.0f && Env( r_scenePleRefl )->value > 0.0f ? (float)scenePleRefl : -1.0f;
+	fr->ple[3] = fr->ple[0] * MAX( Env( r_scenePleRefl )->value, 0.0f );
 	fr->surface2[0] = Com_Clamp( 0.0f, 1.0f, r_sceneSpecAA->value );
 	fr->surface2[1] = r_sceneWindowCell->integer ? 1.0f : 0.0f;
 	fr->surface2[2] = Com_Clamp( 0.0f, 1.0f, r_sceneProbeSky->value );
@@ -8050,7 +9173,7 @@ void R_SceneVkBeginFrame( void )
 	if ( sunOn && r_sceneShadows->integer ) {
 		Com_Memcpy( fr->sunMvp, sc.sunMvp, sizeof( fr->sunMvp ) );
 		VectorCopy( sc.sunDir, fr->sunDir );
-		fr->sunDir[3] = 1.0f;
+		fr->sunDir[3] = 1.0f + Scene_NearReach();	// (scene.frag, scene_fog.comp: > 0.5 the cascades drawn; the reach past 1)
 		VectorScale( sc.sunCol, MAX( Env( r_sceneSun )->value, 0.0f ), fr->sunCol );
 		fr->sunCol[3] = sc.sunCol[3];
 		for ( int k = 0; k < 3; k++ )
@@ -8059,6 +9182,10 @@ void R_SceneVkBeginFrame( void )
 		// cascade is kept (its blend into the far one is measured from the eye)
 		fr->sunTexel[3] = floorf( MAX( r_shadowCascadeZFar->value, vk_scene_shadow_far() ) ) + ( vk_sun_shadow_kept( 1 ) ? 0.5f : 0.0f );
 	}
+	// r_sceneSkyCards: the cumulus cards found and binned here (after the sun and the clock); off, too many or no
+	// clouds: the shader searches its cells itself
+	fr->w3clouds2[2] = ( r_sceneSkyCards->integer && fr->w3clouds[0] > 0.0f && fr->w3clouds[3] > 0.0f && sc.skyCardsPtr[f]
+		&& Scene_SkyCardsFrame( (byte *)sc.skyCardsPtr[f], fr ) ) ? 1.0f : 0.0f;
 
 	VkCommandBuffer cb = vk.cmd->command_buffer;
 	const VkDeviceSize cmdBytes = (VkDeviceSize)sc.numCmds * sizeof( VkDrawIndexedIndirectCommand );
@@ -8101,7 +9228,7 @@ void R_SceneVkBeginFrame( void )
 		pc[8] = 80.0f * 37.5f;	// that default's most: 80 m
 		pc[9] = ( r_sceneLightDistant->integer && sc.distantPipe ) ? 1.0f : 0.0f;
 		pc[10] = r_sceneLightHideDistant->integer ? 1.0f : 0.0f;
-		pc[11] = 0.0f;
+		pc[11] = sceneLampNow;	// the day/night cycle's night-only lamps' share (-1: none)
 		qvkCmdBindPipeline( cb, VK_PIPELINE_BIND_POINT_COMPUTE, sc.lightFadePipe );
 		qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_COMPUTE, sc.lightFadePipeLayout, 0, 1, &sc.lightFadeSet[f], 0, NULL );
 		qvkCmdPushConstants( cb, sc.lightFadePipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof( pc ), pc );
@@ -8267,6 +9394,18 @@ void R_SceneVkBeginFrame( void )
 		// card casts its coarsest 3D LOD while the eye's LOD is 3D, Scene_MarkCardMeshes)
 		rv[26] = MAX( r_sceneShadowLod->value, 0.01f );
 		rv[27] = (float)MAX( r_sceneOnlyMesh->integer, 0 );	// (rc.look.w: a measuring view's one mesh, + 1; 0 all)
+		// (rc.reach, r_sceneShadowNearReach: the near cascade's box front toward the light plus the reach, as an inward
+		// plane: its back plane (planes[4], normal toward the light) less twice the box's half width (planes 0 and 1))
+		rv[28] = rv[29] = rv[30] = rv[31] = 0.0f;
+		for ( int v = 0; v < n; v++ ) {
+			const sceneView_t *view = &sc.views[v];
+			if ( view->cascade != 1 || Scene_NearReach() <= 0.0f )
+				continue;
+			const float half = -0.5f * ( view->planes[0][3] + view->planes[1][3] );
+			for ( int k = 0; k < 3; k++ )
+				rv[28 + k] = -view->planes[4][k];
+			rv[31] = -( view->planes[4][3] + 2.0f * half + Scene_NearReach() );
+		}
 	}
 	const qboolean receivers = ( r_sceneShadowReceivers->integer && sunOn ) ? qtrue : qfalse;
 	// the kept cascades whose static casters come from their cache this frame (RB_RenderFarCascade asks the same, after
@@ -8298,14 +9437,17 @@ void R_SceneVkBeginFrame( void )
 		// the near cascades only: the far one's casters are kept across frames while the view turns (r_sunShadowFarCache),
 		// and the middle one's with r_sunShadowMidCache
 		push.counts[1] = ( receivers && view->cascade >= 1 && view->cascade <= 2 && !vk_sun_shadow_kept( view->cascade - 1 ) ) ? 1 : 0;
+		push.counts[1] |= ( view->cascade == 1 && Scene_NearReach() > 0.0f ) ? 2u : 0u;	// (rc.reach)
 		push.counts[2] = ( occPhase1 && v == eyeView ) ? 1 : 0;
 		push.counts[3] = ( occStats ? 1 : 0 ) | ( v == eyeView ? 2 : 0 ) | ( (uint32_t)v << 8 );	// the eye's draws: its LODs to sort listed; the view
-		push.cull[2] = push.counts[1] ? 6.0f * sc.sunTexel[view->cascade - 1] : 0.0f;	// (the world shaders' PCF reaches ~4.4 texels)
+		push.cull[2] = ( push.counts[1] & 1u ) ? 6.0f * sc.sunTexel[view->cascade - 1] : 0.0f;	// (the world shaders' PCF reaches ~4.4 texels)
 		push.cull[3] = v == eyeView ? 1.0f : 0.0f;	// the view the hide fade dithers (scene.vert's eye.w): its proxies from a band early
 		// the groups that may hold something the view draws (r_sceneCullGroups: scene_groupcull.comp, below): the cull runs
 		// over theirs alone
 		if ( gpuGroups )
 			push.counts[3] |= 4;
+		// a kept cascade's casters without the SpeedTrees (16) or the trees alone (32): Scene_TreeShadowSplit
+		push.counts[3] |= view->windMode == 1 ? 16u : view->windMode == 2 ? 32u : 0u;
 		sceneCullDbg[f][v].cascade = view->cascade;
 		sceneCullDbg[f][v].eye = v == eyeView;
 		pushes[v] = push;
@@ -8445,12 +9587,19 @@ qboolean vk_scene_view_skipped( int sceneView )
 	return ( sc.loaded && v >= 0 && v < sc.culledViews && ( sc.skippedViews & ( 1u << v ) ) ) ? qtrue : qfalse;
 }
 
+// r_sceneShadowNearReach: the reach (units) while the middle cascade is kept and the scene casts into it, else 0
+static float Scene_NearReach( void )
+{
+	return ( sc.loaded && r_sceneShadowNearReach->value > 0.0f && r_sceneShadowCascades->integer >= 2 && vk_sun_shadow_kept( 1 ) )
+		? r_sceneShadowNearReach->value : 0.0f;
+}
+
 uint32_t vk_scene_shadow_key( void )
 {
 	uint32_t h = 2166136261u;
 	const float v[] = { (float)sc.loaded, (float)sc.numInstances, (float)r_scene->integer, (float)r_sceneShadows->integer,
 		(float)r_sceneShadowCascades->integer, r_sceneShadowLod->value, r_sceneShadowCull->value, r_sceneLodBias->value,
-		r_sceneHideScale->value };
+		r_sceneHideScale->value, Scene_TreeShadowSplit() ? (float)r_sceneTreeWindShadows->integer : 0.0f };	// (which caches leave the SpeedTrees out)
 	const byte *b = (const byte *)v;
 	for ( size_t i = 0; i < sizeof( v ); i++ )
 		h = ( h ^ b[i] ) * 16777619u;
@@ -8472,7 +9621,7 @@ else from the map's q3gl2_sun as before. tr_scene.cpp, each scene: refdef's sun 
 */
 void R_SceneSunDir( vec4_t sunDir )
 {
-	if ( !sc.loaded || !r_scene->integer || sceneEnvDay || !Env( r_sceneMoonLight )->integer )
+	if ( !sc.loaded || !r_scene->integer || sceneEnvDay || !sceneEnvKeys.empty() || !Env( r_sceneMoonLight )->integer )
 		return;
 	vec3_t dir;
 	vec4_t col;
@@ -8488,7 +9637,7 @@ without the sun's light on a white diffuse surface (its hue, r_sceneSun, Lambert
 tone curve, the difference the sun's share; times pi (the generic shader scales its grid light by pi before the same
 diffuse, not the sun), r_sceneCharLight and r_sceneCharSun. qfalse: the BSP's sun as before.
 */
-qboolean R_SceneCharSun( vec3_t col )
+qboolean R_SceneCharSun( vec3_t col, vec3_t colLinear )
 {
 	if ( !sc.loaded || !r_scene->integer || r_sunlightMode->integer != 2 || Env( r_sceneCharSun )->value <= 0.0f
 		|| r_sceneCharLight->value <= 0.0f )
@@ -8500,17 +9649,15 @@ qboolean R_SceneCharSun( vec3_t col )
 	VectorClear( sky );
 	sscanf( Env( r_sceneAmbient )->string, "%f %f %f", &sky[0], &sky[1], &sky[2] );
 	const float exposure = Scene_Exposure();
-	const qboolean aces = Env( r_sceneTonemap )->integer ? qtrue : qfalse;
-	auto display = [exposure, aces]( float v ) {	// (R_SceneLightPoint's)
-		v = MAX( v * exposure, 0.0f );
-		v = aces ? Com_Clamp( 0.0f, 1.0f, ( v * ( 2.51f * v + 0.03f ) ) / ( v * ( 2.43f * v + 0.59f ) + 0.14f ) ) : 1.0f - expf( -v );
-		return powf( v, 1.0f / 2.2f );
-	};
+	auto display = [exposure]( float v ) { return Scene_ToneDisplay( v, exposure ); };	// (R_SceneLightPoint's)
 	const float strength = MAX( Env( r_sceneSun )->value, 0.0f ) / (float)M_PI;
 	const float s = (float)M_PI * r_sceneCharLight->value * Env( r_sceneCharSun )->value;
 	for ( int k = 0; k < 3; k++ ) {
 		const float amb = sky[k] * 0.5f * ( 1.0f + 0.35f );
 		col[k] = s * MAX( display( amb + tr.sunLight[k] / m * strength ) - display( amb ), 0.0f );
+		// r_charLinear 3 (the characters the scene lights): the sun's light after exposure, linear (the shader adds it
+		// as it is and tones the result); every other model keeps the display form above
+		colLinear[k] = s * tr.sunLight[k] / m * strength * exposure;
 	}
 	return qtrue;
 }
@@ -8588,7 +9735,7 @@ qboolean R_SceneLightPoint( const vec3_t P, vec3_t ambient, vec3_t directed, vec
 			}
 			if ( att <= 0.0f )
 				continue;
-			const float e = L->power * att * scale;
+			const float e = L->power * att * scale * Scene_LightTime( type );
 			const float w = e * ( 0.2126f * L->color[0] + 0.7152f * L->color[1] + 0.0722f * L->color[2] );
 			VectorMA( sum, e, L->color, sum );
 			VectorMA( dirSum, w, l, dirSum );
@@ -8607,19 +9754,71 @@ qboolean R_SceneLightPoint( const vec3_t P, vec3_t ambient, vec3_t directed, vec
 		VectorSet( lightDir, 0.0f, 0.0f, 1.0f );
 	// the display's encoding (scene.frag's toDisplay below its top): exposure, tone curve, gamma
 	const float exposure = Scene_Exposure();
-	const qboolean aces = Env( r_sceneTonemap )->integer ? qtrue : qfalse;
-	auto display = [exposure, aces]( float v ) {
-		v = MAX( v * exposure, 0.0f );
-		v = aces ? Com_Clamp( 0.0f, 1.0f, ( v * ( 2.51f * v + 0.03f ) ) / ( v * ( 2.43f * v + 0.59f ) + 0.14f ) ) : 1.0f - expf( -v );
-		return powf( v, 1.0f / 2.2f );
-	};
+	auto display = [exposure]( float v ) { return Scene_ToneDisplay( v, exposure ); };
 	const float s = 255.0f * r_sceneCharLight->value;
+	// r_charLinear 3: the light after exposure, linear, sRGB-encoded (the shader decodes it exactly) and toned by the
+	// shader with the scene's curve after it lights (R_SceneCharTone): toned before, the frame's grade (which takes the
+	// tone curve back off every pixel) lifted a dark albedo's light several times more than a bright one's
+	auto enc = []( float v ) { v = MAX( v, 0.0f ); return v <= 0.0031308f ? v * 12.92f : 1.055f * powf( v, 1.0f / 2.4f ) - 0.055f; };
+	const qboolean linearFeed = R_SceneCharToneOn();
 	for ( int k = 0; k < 3; k++ ) {
+		if ( linearFeed ) {
+			ambient[k] = s * enc( amb[k] * exposure );
+			directed[k] = s * enc( dirLight[k] * exposure );
+			continue;
+		}
 		const float a = display( amb[k] );
 		ambient[k] = s * a;
 		directed[k] = s * MAX( display( amb[k] + dirLight[k] ) - a, 0.0f );
 	}
 	return qtrue;
+}
+
+// r_charLinear 3: characters in a render scene lit by its light before the tone curve and toned like the scene's own
+// surfaces (scene.frag's toDisplay after exposure: r_sceneToneAdjust, the curve, its headroom past the top, gamma 2.2)
+qboolean R_SceneCharToneOn( void )
+{
+	return ( sc.loaded && r_scene->integer && r_sceneCharLight->value > 0.0f && r_charLinear->integer >= 3 ) ? qtrue : qfalse;
+}
+
+// the camera block's charTone: x the curve (scene.frag's params2.z) + 1, 0 off; y, z r_sceneToneAdjust's gain and
+// gamma (0: none)
+void R_SceneCharTone( float tone[4], float sky[4], float ground[4] )
+{
+	for ( int k = 0; k < 4; k++ )
+		tone[k] = sky[k] = ground[k] = 0.0f;
+	if ( !R_SceneCharToneOn() )
+		return;
+	// the hemisphere the scene's surfaces mirror (R_SceneVkBeginFrame's skyAmbient, groundAmbient), after exposure
+	const float exposure = Scene_Exposure();
+	sscanf( Env( r_sceneAmbient )->string, "%f %f %f", &sky[0], &sky[1], &sky[2] );
+	for ( int k = 0; k < 3; k++ ) {
+		sky[k] = MAX( sky[k], 0.0f ) * exposure;
+		ground[k] = sky[k] * 0.35f;
+	}
+	tone[0] = 1.0f + ( Env( r_sceneTonemap )->integer >= 2 ? 3.0f
+		: Env( r_sceneTonemap )->integer ? 1.0f + 0.5f * Com_Clamp( 0.0f, 1.0f, Env( r_sceneToneHue )->value ) : 0.0f );
+	Scene_ToneAdjust( &tone[1], &tone[2] );
+	// r_charToe (test): w = the pivot x 1000 (whole) + the strength (fraction); 0 = off
+	// r_charHairOcc / r_charHairOccAmbient (test): hair's baked per-vertex occlusion on the sun / on its ambient
+	// r_charHairOccElev "lo hi": the sun's share fades in with its height (the z of its direction: smoothstep lo..hi)
+	sky[3] = Com_Clamp( 0.0f, 1.0f, r_charHairOcc->value );
+	{
+		float lo = 0.0f, hi = 0.0f;
+		const float z = tr.sunDirection[2];
+		if ( sscanf( r_charHairOccElev->string, "%f %f", &lo, &hi ) == 2 && hi > lo ) {
+			const float t = Com_Clamp( 0.0f, 1.0f, ( z - lo ) / ( hi - lo ) );
+			sky[3] *= t * t * ( 3.0f - 2.0f * t );
+		}
+		static float lastZ = -2.0f;
+		if ( r_charHairOcc->value > 0.0f && fabsf( z - lastZ ) > 0.01f ) {
+			ri.Printf( PRINT_DEVELOPER, "r_charHairOcc: sun z %.3f, the sun's occlusion %.3f\n", z, sky[3] );
+			lastZ = z;
+		}
+	}
+	ground[3] = Com_Clamp( 0.0f, 1.0f, r_charHairOccAmbient->value );
+	if ( r_charToe->value > 0.0f )
+		tone[3] = (float)(int)( Com_Clamp( 0.001f, 1.0f, r_charToePivot->value ) * 1000.0f + 0.5f ) + Com_Clamp( 0.0f, 0.99f, r_charToe->value );
 }
 
 static int Scene_Pipe( uint32_t kind, int pass )
@@ -8726,6 +9925,7 @@ static void Scene_DrawLists( int pass, int v, scenePush_t *push )
 			qvkCmdBindPipeline( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.pipe[SCENE_PIPE_SKY] );
 			// r_sceneMoon's image as its albedo
 			qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.drawPipeLayout, 1, 1, sceneMoonImage ? &sceneMoonImage->descriptor_set : &tr.whiteImage->descriptor_set, 0, NULL );
+			Scene_BindW3CloudImages( cb );
 			scenePush_t sky;
 			Com_Memset( &sky, 0, sizeof( sky ) );
 			VectorCopy( sc.views[v].origin, sky.eye );
@@ -8767,10 +9967,74 @@ static void Scene_DrawLists( int pass, int v, scenePush_t *push )
 // RB_DrawSurfs: the view's scene in the main render pass (SCENE_PASS_DEPTH in the depth prepass, SCENE_PASS_GLOW in the
 // dynamic glow's extract pass: emissive materials only, against the main pass's depth)
 
+static void Scene_DrawView( int pass, const int v );
+
 void vk_scene_draw( int pass )
 {
-	vkSecTimer_t tSec( VK_SEC_SCENEDRAW );	// r_cpuTimes
+	Scene_DrawView( pass, backEnd.viewParms.sceneView - 1 );
+}
+
+// r_sceneWaterCharsOcclude: the mirror view's opaque scene depth (its view's lists, culled with the frame's) in
+// r_sceneWaterChars' pass before the characters, so the world hides what stands behind it from the mirrored eye
+void vk_scene_draw_water_chars( void )
+{
 	const int v = backEnd.viewParms.sceneView - 1;
+	const int f = vk.cmd_index;
+
+	if ( !sc.loaded || !r_scene->integer || !sc.gdFrame || v < 0 || v >= sc.culledViews || !sc.gdPipeWaterChars
+		|| vk.renderPassIndex != RENDER_PASS_WATER_MIRROR || !sc.listCap[SCENE_LIST_DEPTH] )
+		return;
+
+	VkCommandBuffer cb = vk.cmd->command_buffer;
+	scenePush_t push;
+	VkViewport viewport;
+	VkRect2D scissor;
+	float proj[16];
+
+	Com_Memset( &push, 0, sizeof( push ) );
+	Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+	proj[5] = -proj[5];
+	Scene_EyeViewProj( push.viewProj, proj, qfalse );
+	VectorCopy( sc.views[v].origin, push.eye );
+	push.tint[3] = r_sceneTerrainFlat->integer ? -1.0f : ( r_sceneTerrainFar->value > 0.0f ? r_sceneTerrainFar->value * 37.5f : 0.0f );
+	get_viewport( &viewport, DEPTH_RANGE_NORMAL );
+	get_scissor_rect( &scissor );
+	qvkCmdSetViewport( cb, 0, 1, &viewport );
+	qvkCmdSetScissor( cb, 0, 1, &scissor );
+
+	const VkDeviceSize zero = 0;
+	qvkCmdBindVertexBuffers( cb, 0, 1, &sc.vertices.buf, &zero );
+	qvkCmdBindIndexBuffer( cb, sc.indices.buf, 0, VK_INDEX_TYPE_UINT32 );
+	VkDescriptorSet sets[2] = { sc.drawSet[f][v], sc.texSet };
+	qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.gdPipeLayout, 0, 2, sets, 0, NULL );
+	qvkCmdBindPipeline( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.gdPipeWaterChars );
+	push.info[0] = sc.listBase[SCENE_LIST_DEPTH];
+	qvkCmdPushConstants( cb, sc.gdPipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
+	qvkCmdDrawIndexedIndirectCount( cb, sc.lists[f][v].buf, SCENE_LISTS_HEADER + (VkDeviceSize)sc.listBase[SCENE_LIST_DEPTH] * sizeof( VkDrawIndexedIndirectCommand ),
+		sc.lists[f][v].buf, (VkDeviceSize)SCENE_LIST_DEPTH * 4, sc.listCap[SCENE_LIST_DEPTH], sizeof( VkDrawIndexedIndirectCommand ) );
+	vk.cmd->curr_index_buffer = VK_NULL_HANDLE;
+	vk_restore_draw_state( qfalse );
+}
+
+// whether the kept cascade being drawn has its SpeedTrees in a view of their own (Scene_TreeShadowSplit: drawn over its
+// cache each frame, vk_scene_draw_trees)
+qboolean vk_scene_tree_casters( void )
+{
+	const int v = backEnd.viewParms.sceneView - 1;
+	return ( sc.loaded && r_scene->integer && v >= 0 && v < sc.culledViews && sc.views[v].treeView >= 0
+		&& sc.views[v].treeView < sc.culledViews ) ? qtrue : qfalse;
+}
+
+// the kept cascade's SpeedTrees (its tree view's lists), in the cascade's load pass over the cached casters
+void vk_scene_draw_trees( void )
+{
+	if ( vk_scene_tree_casters() )
+		Scene_DrawView( SCENE_PASS_SHADOW, sc.views[backEnd.viewParms.sceneView - 1].treeView );
+}
+
+static void Scene_DrawView( int pass, const int v )
+{
+	vkSecTimer_t tSec( VK_SEC_SCENEDRAW );	// r_cpuTimes
 	const int f = vk.cmd_index;
 
 	if ( !sc.loaded || v < 0 || v >= sc.culledViews || !r_scene->integer )
@@ -8826,7 +10090,7 @@ void vk_scene_draw( int pass )
 	// r_sceneVrs (metres: terrain, leaves, the rest; 0 never): scene.vert's VRS module reads the distances, in units, from
 	// the GPU-driven draws' tint (their materials' own come from the materials buffer)
 	if ( sc.gdFrame )
-		push.tint[3] = r_sceneTerrainFlat->integer ? -1.0f : 0.0f;	// (bench: scene.frag's terrain in one colour)
+		push.tint[3] = r_sceneTerrainFlat->integer ? -1.0f : ( r_sceneTerrainFar->value > 0.0f ? r_sceneTerrainFar->value * 37.5f : 0.0f );	// (bench: scene.frag's terrain in one colour; else the far terrain's distance, units)
 	if ( vk.shadingRate && sc.gdFrame ) {
 		float d[3] = { 0.0f, 0.0f, 0.0f };
 		sscanf( r_sceneVrs->string, "%f %f %f", &d[0], &d[1], &d[2] );
@@ -8868,6 +10132,7 @@ void vk_scene_draw( int pass )
 		qvkCmdSetViewport( cb, 0, 1, &atFar );
 		qvkCmdBindPipeline( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.pipe[SCENE_PIPE_SKY] );
 		qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.drawPipeLayout, 1, 1, sceneMoonImage ? &sceneMoonImage->descriptor_set : &tr.whiteImage->descriptor_set, 0, NULL );	// (r_sceneMoon's image)
+		Scene_BindW3CloudImages( cb );
 		Com_Memset( &push, 0, sizeof( push ) );
 		VectorCopy( sc.views[v].origin, push.eye );
 		push.eye[3] = 1.0f;
@@ -9094,6 +10359,16 @@ qboolean vk_scene_decals( void )
 // the instances it hid against that pyramid with this frame's camera, packs the ones still visible into the spare slot's
 // lists and resumes the pass drawing their depth, so the lit pass and the view's later passes draw them too in this
 // frame (vk_scene_draw). Returns qtrue when it ended and resumed the pass.
+// RB_CharOcclusion filled the depth extract for the eye's view: its hair depth (alpha-tested character stages, which
+// the depth prepass and so the water's bed leave out) is a bed for the water this frame, so a wading character's hair
+// shows through the water as the body does (the water took the bed behind it and covered it)
+void vk_scene_char_bed( void )
+{
+	if ( !sc.loaded || !sc.numWater || !sc.framePtr[vk.cmd_index] || backEnd.viewParms.sceneView - 1 != sc.occEye )
+		return;
+	( (sceneFrame_t *)sc.framePtr[vk.cmd_index] )->charBed[0] = 1.0f;
+}
+
 qboolean vk_scene_occlusion( void )
 {
 	vkSecTimer_t tSec( VK_SEC_SCENEOCC );	// r_cpuTimes
@@ -9254,6 +10529,9 @@ qboolean vk_scene_occlusion( void )
 	// mesh decals (r_sceneDecals): the DBuffer from this prepass and phase 2's commands (their depth comes after it)
 	if ( decals )
 		Scene_DrawDecals( cb, f, v, slot );
+	// the hair's depth for the water's bed (without character occlusion, which gives it after this)
+	if ( sc.numWater )
+		RB_WaterHairBed();
 
 	// the depth attachment back for the pass
 	db.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
@@ -9263,6 +10541,7 @@ qboolean vk_scene_occlusion( void )
 	qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | ( decals ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : 0 ),
 		VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, 0, 0, NULL, 0, NULL, 1, &db );
 
+	Scene_EarlySubmit( f );
 	vk_gputime_next_label( "main reload" );
 	vk_begin_main_reload_render_pass();
 	vk_restore_draw_state( qfalse );
@@ -9464,6 +10743,9 @@ void R_SceneRegister( void )
 	r_sceneHideDither	= ri.Cvar_Get( "r_sceneHideDither",		"2",						CVAR_ARCHIVE_ND, "Render scene, r_sceneHideFade: the fade's pattern; 0 interleaved gradient noise, whole pixels; 1 a blue noise tile, whole pixels; 2 (default) the depth prepass keeps that share of each pixel's MSAA samples, so the resolve blends the two (GPU-driven draws, r_sceneLitEqual and MSAA, else 1; whole-pixel patterns showed as a static checker on every mesh and proxy in a fade band)" );
 	r_sceneHideBand		= ri.Cvar_Get( "r_sceneHideBand",		"40",						0, "Render scene, r_sceneHideFade: the band in metres before an instance's hide distance (and a far proxy's near distance) over which it fades, or half the distance when that is nearer. A long band leaves everything in it half faded wherever the camera stops (a building whose proxy shell lacks its parapet shows it as a ghost); a short one fades like a quick pop while moving (at least 1). Not archived: a map's launcher sets its own (Beauclair 8)" );
 	r_sceneCardBlend	= ri.Cvar_Get( "r_sceneCardBlend",		"1",						CVAR_ARCHIVE_ND, "Render scene: a Witcher 3 SpeedTree billboard card turning between two of its stored views blends them (1) instead of picking one per pixel by a dither (0: a static checker of the two views on far trees, 2 x 2 under r_sceneVrs)" );
+	r_scenePle			= ri.Cvar_Get( "r_scenePle",			"1",						CVAR_ARCHIVE_ND, "Render scene: a map's baked probe GI (maps/<map>.xple, FF7 Rebirth's PrecomputedLightEnvironment) lights the ambient in place of the flat sky and ground hemisphere, at this scale of the source's own sun : sky ratio (0 off). A look value (.xenv)" );
+	r_scenePleRefl		= ri.Cvar_Get( "r_scenePleRefl",		"1",						CVAR_ARCHIVE_ND, "Render scene, r_scenePle: the area's baked reflection capture (maps/<map>_refl.dds, in the probes' light units) is what the water mirrors where the screen holds nothing, at this scale (0: the fog-to-sky gradient); GPU-driven draws. A look value (.xenv)" );
+	r_scenePleSpec		= ri.Cvar_Get( "r_scenePleSpec",		"1",						CVAR_ARCHIVE_ND, "Render scene, r_scenePle: the probes along the reflected ray light the specular ambient (1) in place of the hemisphere's (0). A look value (.xenv)" );
 	r_sceneLitEqual		= ri.Cvar_Get( "r_sceneLitEqual",		"1",						CVAR_ARCHIVE_ND, "Render scene: the GPU-driven lit pass tests depth EQUAL against the prepass (the same pixels as LESS_OR_EQUAL, bit for bit; a fragment the fade's dither discarded in the prepass is not shaded: Watson 0.14 ms a frame, up to 0.43); 0 LESS_OR_EQUAL" );
 	r_sceneDecals		= ri.Cvar_Get( "r_sceneDecals",		"1",						CVAR_ARCHIVE_ND, "Render scene: CP2077's mesh decals (the scene's blend materials flagged 0x40) project onto the surface behind them within their depth threshold, their albedo and normal blended into it before it is lit (a DBuffer after the eye's prepass); 0 drawn as blends over it. Read at map load" );
 	r_sceneProxyDebug	= ri.Cvar_Get( "r_sceneProxyDebug",	"0",						CVAR_TEMP | CVAR_CHEAT, "Render scene, a look check: 1 draws no far proxy (scene version 5), 2 draws every one at any distance (its near distance ignored, the hide fade off); 0 as authored" );
@@ -9515,6 +10797,8 @@ void R_SceneRegister( void )
 	r_sceneWaterRipple	= ri.Cvar_Get( "r_sceneWaterRipple",	"1",					CVAR_ARCHIVE_ND, "Render scene: the water's ripples, times each material's normal strength (0 flat)" );
 	r_sceneWaterClarity	= ri.Cvar_Get( "r_sceneWaterClarity",	"1",					CVAR_ARCHIVE_ND, "Render scene: how far into the water the bed shows, times each material's visibility" );
 	r_sceneWaterReflect	= ri.Cvar_Get( "r_sceneWaterReflect",	"1",					CVAR_ARCHIVE_ND, "Render scene: the water's reflections, times their Fresnel" );
+	r_sceneWaterFresnel	= ri.Cvar_Get( "r_sceneWaterFresnel",	"",					CVAR_ARCHIVE_ND, "Render scene: empty: the PBR water reflection; a number: The Witcher 3's, at that env waterFresnel (sunny_bob -0.24, env_bob 0.224)" );
+	r_sceneWaterOwn		= ri.Cvar_Get( "r_sceneWaterOwn",		"1",					CVAR_ARCHIVE_ND, "Render scene, r_sceneWaterFresnel: the water's own light (its colour scattered back out) times this" );
 	r_sceneWaterShift	= ri.Cvar_Get( "r_sceneWaterShift",		"24",					CVAR_ARCHIVE_ND, "Render scene: how far the ripples shift what the water reflects (game units at full tilt)" );
 	r_sceneSsrFlat		= ri.Cvar_Get( "r_sceneSsrFlat",		"0.95",					CVAR_ARCHIVE_ND, "Render scene: the reflections take a surface whose rebuilt normal points up past this cosine as level ground (the half-size depth rounds, and the normal tilted row by row: reflected uprights in sideways-shifted strips; 0: off)" );
 	r_sceneWaterBreakup	= ri.Cvar_Get( "r_sceneWaterBreakup",	"1",					CVAR_ARCHIVE_ND, "Render scene: the water's own light on its flat surface (the ripples shaded it in their image's grid) and a third, broad ripple layer under the two (one image at two tiles repeated plainly in the middle distance); 0: neither" );
@@ -9526,9 +10810,20 @@ void R_SceneRegister( void )
 	r_sceneRainFollow	= ri.Cvar_Get( "r_sceneRainFollow",	"1",					CVAR_ARCHIVE_ND, "Render scene: on a map wider than the rain view (437 m at most), the view follows the eye, drawn again in the frame as it moves or as geometry streams in; 0: where it was drawn at load (past it every up-facing surface is wet)" );
 	r_sceneShadowCascades = ri.Cvar_Get( "r_sceneShadowCascades", "3",					CVAR_ARCHIVE_ND, "Render scene: casts into the first this many sun cascades (the far ones cover the most)" );
 	r_sceneSun			= ri.Cvar_Get( "r_sceneSun",			"0.25",					CVAR_ARCHIVE_ND, "Render scene: the map sun's (or moon's) light, linear, in q3gl2_sun's hue" );
-	r_sceneTonemap		= ri.Cvar_Get( "r_sceneTonemap",		"1",					CVAR_ARCHIVE_ND, "Render scene: tone curve, 0 exponential, 1 filmic (ACES fit: darker shadows, a softer shoulder)" );
+	r_sceneTonemap		= ri.Cvar_Get( "r_sceneTonemap",		"1",					CVAR_ARCHIVE_ND, "Render scene: tone curve, 0 exponential, 1 filmic (ACES fit: darker shadows, a softer shoulder), 2 Gran Turismo 7's (its SDR curve and ICtCp chroma, as FF7 Rebirth's ShaderInjector: a hue-keeping shoulder)" );
 	r_sceneFog			= ri.Cvar_Get( "r_sceneFog",			"51 38 32",				CVAR_ARCHIVE_ND, "Render scene: the haze's colour (sRGB 0-255) before the colour grade (r_sceneGrade), matched to the map's sky near the horizon" );
 	r_sceneFogDensity	= ri.Cvar_Get( "r_sceneFogDensity",		"0.005",				CVAR_ARCHIVE_ND, "Render scene: haze density per metre at the floor (0 off; 0.005 hides half of what is 140 m away)" );
+	r_sceneW3Clouds	= ri.Cvar_Get( "r_sceneW3Clouds",	"",	CVAR_ARCHIVE_ND, "Render scene, r_sceneSky: The Witcher 3's clear-weather clouds (bob_mid_clouds_small_1.w2p: cumulus sprites, a cirrus dome, two panorama rings; r_sceneW3CloudImages): their light x the scene's sun and sky ambient, the cirrus' and the panorama's alpha, the share of the sprites' slots in use (empty: off)" );
+	r_sceneW3CirrusAlong	= ri.Cvar_Get( "r_sceneW3CirrusAlong",	"0",	CVAR_ARCHIVE_ND, "Render scene, r_sceneW3Clouds: the cirrus fades by this much where its streaks run toward the eye (the texture's v, the world's y; seen along them they stand up from the horizon as vertical rays), as the fourth power of how closely the view's heading follows them; 0 as the game" );
+	r_sceneW3CloudImages	= ri.Cvar_Get( "r_sceneW3CloudImages",	"textures/skies/w3clouds",	CVAR_ARCHIVE_ND, "Render scene, r_sceneW3Clouds: the images' name, at the map's load: _sprites (the 4x4 atlas: r shade, g alpha; b the coverage noise, 2x1), _pano (r shade, g alpha; b the dissolve noise, 4x1), _cirrus (rgb its normal, a its density)" );
+	r_sceneW3Fog[0]	= ri.Cvar_Get( "r_sceneW3Fog",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): density per metre, fogFinalExp, aerialFinalExp, fogDistClamp (m); empty: the haze's own model" );
+	r_sceneW3Fog[1]	= ri.Cvar_Get( "r_sceneW3FogRamp",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): fogAppearDistance, fogAppearRange (m), the vertical density on the sun's side and the back (fogVertDensity x LightFront, x LightBack)" );
+	r_sceneW3Fog[2]	= ri.Cvar_Get( "r_sceneW3FogFront",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): fogColorFront (linear, x its brightness, at the sky's scale), w fogVertOffset (m)" );
+	r_sceneW3Fog[3]	= ri.Cvar_Get( "r_sceneW3FogMiddle",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): fogColorMiddle, w fogVertDensityRimRange" );
+	r_sceneW3Fog[4]	= ri.Cvar_Get( "r_sceneW3FogBack",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): fogColorBack, w fogSkyDensityScale" );
+	r_sceneW3Fog[5]	= ri.Cvar_Get( "r_sceneW3AerialFront",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): aerialColorFront (linear x its brightness), w m_sky.horizonVerticalAttenuation (0: the sky keeps r_sceneSkyCurve)" );
+	r_sceneW3Fog[6]	= ri.Cvar_Get( "r_sceneW3AerialMiddle",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): aerialColorMiddle, w fogSkyVertDensityLightFrontScale" );
+	r_sceneW3Fog[7]	= ri.Cvar_Get( "r_sceneW3AerialBack",	"",	CVAR_ARCHIVE_ND, "Render scene, The Witcher 3's fog (w3env.py --game-fog): aerialColorBack, w fogSkyVertDensityLightBackScale" );
 	r_sceneFogHeight	= ri.Cvar_Get( "r_sceneFogHeight",		"80",					CVAR_ARCHIVE_ND, "Render scene: metres over which the haze thins by e" );
 	r_sceneFogMax		= ri.Cvar_Get( "r_sceneFogMax",			"0.85",					CVAR_ARCHIVE_ND, "Render scene: the most of a surface the haze hides" );
 	r_sceneFogLight		= ri.Cvar_Get( "r_sceneFogLight",		"1.6",					CVAR_ARCHIVE_ND, "Render scene: multiplies the source's light the haze scatters toward the eye (glows around lamps and signs; 0 off)" );
@@ -9568,18 +10863,30 @@ void R_SceneRegister( void )
 	r_sceneAORadius		= ri.Cvar_Get( "r_sceneAORadius",		"1.5",					CVAR_ARCHIVE_ND, "Render scene, r_sceneAO: how far round a surface occluders count (metres)" );
 	r_sceneAOSamples	= ri.Cvar_Get( "r_sceneAOSamples",		"8",					CVAR_ARCHIVE_ND, "Render scene, r_sceneAO: samples a half-size texel a frame (1..32; settled over frames)" );
 	r_sceneAOBlend		= ri.Cvar_Get( "r_sceneAOBlend",		"0.15",					CVAR_ARCHIVE_ND, "Render scene, r_sceneAO: the share of a new frame in the settled occlusion (lower: smoother, slower to follow motion)" );
+	r_sceneTreeTint		= ri.Cvar_Get( "r_sceneTreeTint",		"1 1 1 1",				CVAR_ARCHIVE_ND, "Render scene: SpeedTree leaves' albedo times r g b (linear), then their saturation (1 as stored): The Witcher 3's per-hour tree colours (m_speedTree.randomColorsTrees), an environment's keyframes" );
 	r_sceneFoliageAO	= ri.Cvar_Get( "r_sceneFoliageAO",		"0.6",					CVAR_ARCHIVE_ND, "Render scene, r_sceneFoliage: how much darker the canopy's inner leaves are (0 none, 1 black at its centre)" );
 	r_sceneClouds		= ri.Cvar_Get( "r_sceneClouds",			"0",					CVAR_ARCHIVE_ND, "Render scene, r_sceneSky: cumulus 1.5 km up over the share of the sky given (0 off; 0.35 scattered)" );
 	r_sceneCloudScale	= ri.Cvar_Get( "r_sceneCloudScale",		"2",					CVAR_ARCHIVE_ND, "Render scene, r_sceneClouds: the clouds' size (km)" );
 	r_sceneCloudEdge	= ri.Cvar_Get( "r_sceneCloudEdge",		"0.15",					CVAR_ARCHIVE_ND, "Render scene, r_sceneClouds: how soft their edges are (0.01 hard, 1 a haze)" );
 	r_sceneCloudLight	= ri.Cvar_Get( "r_sceneCloudLight",		"1.5",				CVAR_ARCHIVE_ND, "Render scene, r_sceneClouds: the light of their sunlit side, times the scene's sun" );
 	r_sceneCloudWind	= ri.Cvar_Get( "r_sceneCloudWind",		"6 2",					CVAR_ARCHIVE_ND, "Render scene, r_sceneClouds: their drift, m/s (x y)" );
+	r_sceneTreeWind		= ri.Cvar_Get( "r_sceneTreeWind",		"0",					CVAR_ARCHIVE_ND, "Render scene: the SpeedTrees' wind (maps/<map>.xw3b version 4), its strength 0..1 as the game's (Witcher 3: the weather's windScale, WT_Clear 0.3, times the environment's windStrengthOverride); 0 still (as before)" );
+	r_sceneTreeWindDir	= ri.Cvar_Get( "r_sceneTreeWindDir",	"30",					CVAR_ARCHIVE_ND, "Render scene, r_sceneTreeWind: the direction the wind blows toward, degrees from +x toward +y" );
+	r_sceneTreeWindTime	= ri.Cvar_Get( "r_sceneTreeWindTime",	"-1",					CVAR_CHEAT, "Render scene, r_sceneTreeWind: a check's pinned wind clock (seconds; every tree held in one pose, its gusts too); -1 the game's clock" );
+	r_sceneTreeWindGust	= ri.Cvar_Get( "r_sceneTreeWindGust",	"1",					CVAR_ARCHIVE_ND, "Render scene, r_sceneTreeWind: the share of each tree's own gusts (0 none: a steady wind)" );
+	r_sceneTreeWindShadows	= ri.Cvar_Get( "r_sceneTreeWindShadows",	"1",			CVAR_ARCHIVE_ND, "Render scene, r_sceneTreeWind: 1 the kept sun cascades (r_sunShadowFarCache, r_sunShadowMidCache) cache their casters without the SpeedTrees and draw the trees alone over the cache each frame, so far trees' shadows sway with them; 2 the middle cascade only (the far one caches its trees, their shadows still past ~33 m on Beauclair); 0 the trees stay in every cache (their shadows still past the near cascade)" );
 	r_sceneMoon			= ri.Cvar_Get( "r_sceneMoon",			"4",					CVAR_ARCHIVE_ND, "Render scene: CP2077's moon on the sky (r_sceneMoonImage), its light times this over its moonColor (alpha 2 at night, 0.005 by day); 0 none" );
 	r_sceneMoonSize		= ri.Cvar_Get( "r_sceneMoonSize",		"0.0166",				CVAR_ARCHIVE_ND, "Render scene, r_sceneMoon: the disc's angular radius (radians; CP2077's moonSize)" );
 	r_sceneMoonGlow		= ri.Cvar_Get( "r_sceneMoonGlow",		"0.006 100 0.0075 0.3",	CVAR_ARCHIVE_ND, "Render scene, r_sceneMoon: its glow's intensity and falloff (the power of the angle's cosine), then a halo at its rim (strength, width in radii) for CP2077's bloom; fitted to ref09's sky round the disc" );
 	r_sceneMoonPath		= ri.Cvar_Get( "r_sceneMoonPath",		"35 -2.5 23.85",		CVAR_ARCHIVE_ND, "Render scene, r_sceneMoon: its path, latitude, declination (degrees) and its transit's hour on r_sceneClock (CP2077's, from ref09)" );
 	r_sceneMoonLight	= ri.Cvar_Get( "r_sceneMoonLight",		"0",					CVAR_ARCHIVE_ND, "Render scene: 1: at night the map's sun (the moon: its shadows, its light in the haze) comes from the moon's disc (r_sceneMoonPath at r_sceneClock; with r_sceneFogMoon 0.4 to keep ref09's haze); 0 the map's q3gl2_sun" );
 	r_sceneMoonImage	= ri.Cvar_Get( "r_sceneMoonImage",		"textures/skies/moon",	CVAR_ARCHIVE_ND, "Render scene, r_sceneMoon: the moon's image (alpha its disc), at the map's load; none found: no moon" );
+	r_sceneSkySunSide	= ri.Cvar_Get( "r_sceneSkySunSide",		"0 0 0 0",				CVAR_ARCHIVE_ND, "Render scene, r_sceneSky: the horizon's colour toward a low sun (linear rgb) and its share 0..1 (The Witcher 3's sunColorHorizon; w3env.py's cycle keyframes set it); 0 none" );
+	r_sceneSkyGlow		= ri.Cvar_Get( "r_sceneSkyGlow",			"0 0 0 0",				CVAR_ARCHIVE_ND, "Render scene, r_sceneSky: a glow round the scene's light (linear rgb) and its falloff, the power of the angle's cosine (The Witcher 3's moon glow by night); 0 none" );
+	r_sceneWindSpeed	= ri.Cvar_Get( "r_sceneWindSpeed",		"13.3",					CVAR_ARCHIVE_ND, "Render scene: metres per second of wind cloth and hair feel at r_sceneTreeWind 1 (The Witcher 3's clear weather, 0.3, gives 4 m/s; r_simWind scales it)" );
+	r_sceneSunSmooth	= ri.Cvar_Get( "r_sceneSunSmooth",		"1",					CVAR_ARCHIVE_ND, "Render scene, a day/night cycle: the sun shadow cascades drawn every frame follow the sun continuously, the kept ones (r_sunShadowFarCache, r_sunShadowMidCache) its whole game minute; 0: all step each game minute" );
+	r_sceneHour			= ri.Cvar_Get( "r_sceneHour",			"",						CVAR_ROM, "Render scene: the day/night cycle's hour now 0..24, written by the renderer each game minute (r_sceneCycle; empty without a cycle); the client's ambience reads it" );
+	r_sceneCycle		= ri.Cvar_Get( "r_sceneCycle",			"0",					CVAR_ARCHIVE_ND, "Render scene, a day/night cycle (maps/<map>.xenv hour keyframes): the real minutes a game day takes; 0 the clock stays at the environment's hour (r_sceneClock 0..24 sets one)" );
 	r_sceneClock		= ri.Cvar_Get( "r_sceneClock",			"-1",					CVAR_ARCHIVE_ND, "Render scene: the hour on the game's clock (0..24) the moon's place and colour follow; -1 the scene's own (01:00 at night, 13:00 by day)" );
 	r_sceneHoloBloom	= ri.Cvar_Get( "r_sceneHoloBloom",		"0.3",					CVAR_ARCHIVE_ND, "Render scene: the share of the holograms' light (a blend material with a masked glow: CP2077's particles_hologram) that goes into the bloom pass, so their bright strokes halo as neons do; 0 none, as before" );
 	r_sceneHoloGain		= ri.Cvar_Get( "r_sceneHoloGain",		"1",					CVAR_ARCHIVE_ND, "Render scene: multiplies the holograms' glow (lit and bloom alike); a calibration aid, 1 as the data says" );
@@ -9610,13 +10917,46 @@ void R_SceneRegister( void )
 	r_sceneFxSoft		= ri.Cvar_Get( "r_sceneFxSoft",			"1",					CVAR_ARCHIVE_ND, "Render scene, r_sceneFx: scales the particles' soft fade where they meet the world (0 none)" );
 	r_sceneFxColumns	= ri.Cvar_Get( "r_sceneFxColumns",		"0",					CVAR_ARCHIVE_ND, "Render scene: with an .xfx's particles, 1 keeps the .xfog's steam columns (kind 1, their stand-ins) too; read at map load" );
 	r_sceneFxAlpha		= ri.Cvar_Get( "r_sceneFxAlpha",		"0.5",					CVAR_ARCHIVE_ND, "Render scene, r_sceneFx: scales the particles' opacity (CP2077's steam at ref05 and ref12 is a few faint plumes)" );
+	r_sceneFxEmissive	= ri.Cvar_Get( "r_sceneFxEmissive",		"1",					CVAR_ARCHIVE_ND, "Render scene, r_sceneFx: scales the emissive particles (Witcher 3's fire: its flames and embers) over the scene's emissive scale; a look value the map's env can set" );
 	r_sceneFxOnly		= ri.Cvar_Get( "r_sceneFxOnly",			"-1",					CVAR_TEMP, "Render scene, r_sceneFx: a look check: only the placements of this system index of maps/<map>.xfx drawn (-1: every one)" );
 	r_sceneFxAccelDrag	= ri.Cvar_Get( "r_sceneFxAccelDrag",	"1",					CVAR_ARCHIVE_ND, "Render scene, r_sceneFx: a particle's acceleration moves it under the same drag as its velocity (it settles at the acceleration over the drag), as CP2077's steam rises and slows; 0: undamped (a vent's puffs can coast hundreds of metres in a straight line)" );
 	r_sceneFxDebug		= ri.Cvar_Get( "r_sceneFxDebug",		"0",					CVAR_TEMP, "Render scene, r_sceneFx: 1 prints the effects and particle slots drawn every 60 frames" );
 	r_sceneAutoExposure	= ri.Cvar_Get( "r_sceneAutoExposure",	"1",					CVAR_ARCHIVE_ND, "Render scene: eye adaptation: the frame metered (a log2 luminance histogram) and r_sceneExposure moved inside the hour's window (r_sceneExposureWindow) toward r_sceneExposureMeter's key, as CP2077 does; 0 the fixed r_sceneExposure" );
 	r_sceneExposureWindow = ri.Cvar_Get( "r_sceneExposureWindow", "-1.2 1",				CVAR_ARCHIVE_ND, "Render scene, r_sceneAutoExposure: the EV range around r_sceneExposure (CP2077's exposureMin and exposureMax for the hour; an environment sets it: 06:05 -1.2 4.44, 13:00 -1.2 5.38)" );
-	r_sceneExposureMeter = ri.Cvar_Get( "r_sceneExposureMeter", "-5.175 0.325",			CVAR_ARCHIVE_ND, "Render scene, r_sceneAutoExposure: the key (log2 luminance at r_sceneExposure) and the share of the way toward it the exposure moves, fitted to CP2077's matched views" );
+	r_sceneExposureMeter = ri.Cvar_Get( "r_sceneExposureMeter", "-5.175 0.325",			CVAR_ARCHIVE_ND, "Render scene, r_sceneAutoExposure: the key (log2 luminance at r_sceneExposure) and the share of the way toward it the exposure moves, fitted to CP2077's matched views. A look value (.xenv)" );
 	r_sceneExposureSpeed = ri.Cvar_Get( "r_sceneExposureSpeed", "4 7.5",				CVAR_ARCHIVE_ND, "Render scene, r_sceneAutoExposure: how fast the exposure adapts up and down, per second (CP2077's exposureAdaptationSpeedUp, Down)" );
+	r_sceneBounce		= ri.Cvar_Get( "r_sceneBounce",			"0",					CVAR_ARCHIVE_ND, "Render scene: screen-space bounce light: r_sceneAO's hidden samples bring back the light the frame shows there, times the surface's colour, after the occlusion (ShaderInjector's SSGI bounce light); its strength (0 off; needs r_sceneAO). A look value (.xenv)" );
+	r_sceneSsrGlossy	= ri.Cvar_Get( "r_sceneSsrGlossy",		"0",					CVAR_ARCHIVE_ND, "Render scene: \"share roughness\": screen-space reflections on dry glossy surfaces too, traced at that roughness (GGX importance sampled, one ray a texel, settled over frames), over the probes' reflection where a ray hits, fading out toward that roughness (ShaderInjector's stochastic SSR); 0 off. A look value (.xenv)" );
+	r_sceneExactSkips	= ri.Cvar_Get( "r_sceneExactSkips",	"1",					0, "Render scene: reads that weigh 0 skipped (terrain layers its slope blend leaves out, the near-reach shadow lookup on a fully shadowed point, the W3 fog nearer than it appears): the same image, less work; 0 every read (A/B)" );
+	r_sceneSkyCuts		= ri.Cvar_Get( "r_sceneSkyCuts",		"1",					0, "Render scene, r_sceneW3Clouds: the sky's work that changes nothing skipped (the sprites' cells whose cards all lie outside their ring, a card's frame hashed only where it is hit, the cirrus' fog where it is clear): the same image, less work; 0 all of it (A/B)" );
+	r_sceneSkyTime		= ri.Cvar_Get( "r_sceneSkyTime",		"-1",					0, "Render scene: the clouds' and water's clock pinned at this many seconds (frame-identical comparisons); negative: the game's" );
+	r_sceneSkyCards		= ri.Cvar_Get( "r_sceneSkyCards",		"1",					0, "Render scene, r_sceneW3Clouds: the cumulus cards found once a frame and binned by direction, instead of every sky pixel searching nine cells of their grid: the same image, less work; 0 the search (A/B)" );
+	r_sceneWaterMirror	= ri.Cvar_Get( "r_sceneWaterMirror",	"0",					0, "Render scene: models with a water-mirror proxy (<model>.mirror, tools/mirror_proxy.py: the Star Destroyer) in the water's reflection where it misses the screen; 0 off" );
+	r_sceneWaterChars	= ri.Cvar_Get( "r_sceneWaterChars",	"0",					0, "Render scene: the characters near the water mirrored in it (tr_watermirror.cpp: the nearest few drawn again from the eye mirrored in the largest flat water below it, cropped to their reflections; the screen's reflection leaves them out); 2 shows the mirror alone on the water, 3 its coverage, 4 its coverage with the crop printed each frame; 0 off" );
+	r_sceneWaterCharsSize	= ri.Cvar_Get( "r_sceneWaterCharsSize",	"1536",				CVAR_ARCHIVE_ND | CVAR_LATCH, "Render scene: r_sceneWaterChars' target, its side in texels (the mirror view is cropped to the reflections' rectangle on screen and drawn over up to this much of it; vid_restart)" );
+	r_sceneWaterCharsSamples	= ri.Cvar_Get( "r_sceneWaterCharsSamples",	"4",				CVAR_ARCHIVE_ND | CVAR_LATCH, "Render scene: r_sceneWaterChars' samples per texel (1, 2, 4 or 8; resolved into its mipmapped image; vid_restart)" );
+	r_sceneWaterCharsScale	= ri.Cvar_Get( "r_sceneWaterCharsScale",	"1",				CVAR_ARCHIVE_ND, "Render scene: r_sceneWaterChars' texels per screen pixel of the reflections' rectangle at most (above 1 supersampled; the target's size caps it)" );
+	r_sceneWaterCharsRipple	= ri.Cvar_Get( "r_sceneWaterCharsRipple",	"0.25",				CVAR_ARCHIVE_ND, "Render scene: r_sceneWaterChars' ripples: the share of the rippled normal the reflected ray is bent by (traced to a vertical plane through the nearest figure); 1 as the water bends it (the ripples are strong: a figure breaks up), 0.25 a figure readable at every distance, 0 a still mirror" );
+	r_sceneWaterCharsOcclude	= ri.Cvar_Get( "r_sceneWaterCharsOcclude",	"1",				CVAR_ARCHIVE_ND, "Render scene: the world's opaque depth drawn from r_sceneWaterChars' mirrored eye first (its own culled view of the scene, cropped as the mirror is), so what stands behind a wall or a ship does not mirror past it; 0 off; 2 without the far plane past the farthest figure (all the cropped view)" );
+	r_sceneWaterCharsSoft	= ri.Cvar_Get( "r_sceneWaterCharsSoft",	"1",				CVAR_ARCHIVE_ND, "Render scene: r_sceneWaterChars' softening with the reflected ray's length from the water to the figure (mip levels: this x log2(1 + length / 64 u)); 0 sharp throughout" );
+	r_sceneWaterCharsBlur	= ri.Cvar_Get( "r_sceneWaterCharsBlur",	"0",				CVAR_ARCHIVE_ND, "Render scene: r_sceneWaterChars' mip bias (positive softer)" );
+	r_sceneFogSteps		= ri.Cvar_Get( "r_sceneFogSteps",		"1",					0, "Render scene, r_sceneW3Fog: the fog's steps along a ray that stay under its offset height (each the density's full share) taken in one power instead of one by one: the same image, less work; 0 every step (A/B)" );
+	r_sceneToneAdjust	= ri.Cvar_Get( "r_sceneToneAdjust",		"0 1",					CVAR_ARCHIVE_ND, "Render scene: \"EV gamma\": the light after exposure scaled by 2^EV and raised to 1 / gamma before the tone curve (ShaderInjector's AdjustImage: -0.45 1.15; gamma over 1 lifts the midtones; the meter and the reflections take it back out). A look value (.xenv)" );
+	r_scenePleRadiance	= ri.Cvar_Get( "r_scenePleRadiance",	"0",					CVAR_ARCHIVE_ND, "Render scene: an FF7 Rebirth probe's reflected light as its deconvolved spherical harmonics blurred by roughness, with its dominant light's occlusion and highlight (ShaderInjector's SampleGI), in place of its irradiance along the mirrored ray; the share (0 off). A look value (.xenv)" );
+	r_sceneCameraFill	= ri.Cvar_Get( "r_sceneCameraFill",		"0",					CVAR_ARCHIVE_ND, "Render scene: the ambient light again from the eye, full within 5 m, by the inverse square past it, on what faces the eye (ShaderInjector's camera ambient light); its brightness (0 off). A look value (.xenv)" );
+	r_sceneFogFarDensity = ri.Cvar_Get( "r_sceneFogFarDensity", "0 1",					CVAR_ARCHIVE_ND, "Render scene: \"metres multiple\": the haze's density that many times past that eye distance (ShaderInjector's far field fog x2; 1 off). A look value (.xenv)" );
+	r_sceneOrenNayar	= ri.Cvar_Get( "r_sceneOrenNayar",		"0",					CVAR_ARCHIVE_ND, "Render scene: Oren-Nayar diffuse for the sun and the lamps (Gotanda 2012, as FF7 Rebirth's ShaderInjector): rough matte surfaces flatter and lit toward the eye with the light behind it; the share (0 Lambert). A look value (.xenv)" );
+	r_sceneAOMultiBounce = ri.Cvar_Get( "r_sceneAOMultiBounce", "0",					CVAR_ARCHIVE_ND, "Render scene: the ambient occlusion lightened and tinted by the surface's own colour (GTAO multi-bounce, Jimenez 2016; ShaderInjector's); the share (0 off). A look value (.xenv)" );
+	r_sceneMicroShadow	= ri.Cvar_Get( "r_sceneMicroShadow",	"0",					CVAR_ARCHIVE_ND, "Render scene: the material's ambient occlusion as a cone of visibility on the sun (Uncharted 4's micro shadows, as FF7 Rebirth's ShaderInjector: saturate(NdotL + 2 ao^2 - 1)); the share (0 off). A look value (.xenv)" );
+	r_sceneSpecOcclusion = ri.Cvar_Get( "r_sceneSpecOcclusion", "0",					CVAR_ARCHIVE_ND, "Render scene: the ambient's mirrored light occluded by view angle and roughness (Lagarde's specular occlusion) in place of the plain occlusion; the share (0 off). A look value (.xenv)" );
+	r_sceneSpecDirect	= ri.Cvar_Get( "r_sceneSpecDirect",		"0",					CVAR_ARCHIVE_ND, "Render scene: the ambient's mirrored light scaled by the direct light the surface takes (after exposure): no bright sky mirrored in shade (ShaderInjector's cubemap occlusion by direct light); the share (0 off). A look value (.xenv)" );
+	r_sceneContactShadow = ri.Cvar_Get( "r_sceneContactShadow", "0",					CVAR_ARCHIVE_ND, "Render scene: contact shadows, a short ray toward the sun marched through the half-size depth with r_sceneAO's pass (the small shadows the cascades miss: a step's lip, a pot's foot, a character's feet; ShaderInjector's); the share (0 off; needs r_sceneAO). A look value (.xenv)" );
+	r_sceneContactLength = ri.Cvar_Get( "r_sceneContactLength", "0.75",				CVAR_ARCHIVE_ND, "Render scene: r_sceneContactShadow's ray length (metres). A look value (.xenv)" );
+	r_sceneContactThickness = ri.Cvar_Get( "r_sceneContactThickness", "0.00325",	CVAR_ARCHIVE_ND, "Render scene: the depth a surface is taken to have for r_sceneContactShadow past the half-float depth's rounding (metres; ShaderInjector's 0.325 cm: a ray step's span is tested, so a thin one still catches thin things). A look value (.xenv)" );
+	r_sceneContactSteps	= ri.Cvar_Get( "r_sceneContactSteps",	"16",					CVAR_ARCHIVE_ND, "Render scene: r_sceneContactShadow's steps (jittered each frame and settled with r_sceneAOBlend)" );
+	r_sceneContactFar	= ri.Cvar_Get( "r_sceneContactFar",		"60",					CVAR_ARCHIVE_ND, "Render scene: the eye distance r_sceneContactShadow fades out by (metres; the half-size depths are too coarse past it)" );
+	r_sceneToneHue		= ri.Cvar_Get( "r_sceneToneHue",		"0",					CVAR_ARCHIVE_ND, "Render scene, filmic tone curve: the share of its toe taken on the luminance with the colour's ratios kept (0 per channel: a dim warm colour's small channels crushed, beige walls drawn orange; 1 hue kept in the darks; the shoulder stays per channel). A look value (.xenv)" );
+	r_sceneExposureVolumes = ri.Cvar_Get( "r_sceneExposureVolumes", "1",				CVAR_ARCHIVE_ND, "Render scene: a map's exposure volumes (maps/<map>.xexp: FF7 Rebirth's post-process volumes' exposure bias, a room's own exposure) move the base exposure by where the eye is, at this share of the source's EV (1 the game's own; 0 off). A look value (.xenv)" );
 	r_sceneExposureDebug = ri.Cvar_Get( "r_sceneExposureDebug", "0",					CVAR_TEMP, "Render scene: 1 prints the exposure's meter, target and state every 60 frames (and meters with r_sceneAutoExposure 0)" );
 	r_sceneLightTubes	= ri.Cvar_Get( "r_sceneLightTubes",		"2",					CVAR_ARCHIVE_ND, "Render scene: CP2077's area lights (a version 6 scene's shapes) lit as line sources at their size: 2 the haze-only lights alone (the ring's halo; surfaces keep points), 1 every light, 0 none; read at map load" );
 	r_sceneLightTubeScale = ri.Cvar_Get( "r_sceneLightTubeScale", "1",					CVAR_ARCHIVE_ND, "Render scene: multiplies the power of the lights with a shape (a version 6 scene's tubes: CP2077's area lights), tubes or points; read at map load (an A/B of their level)" );
@@ -9634,9 +10974,13 @@ void R_SceneRegister( void )
 	r_sceneGrade		= ri.Cvar_Get( "r_sceneGrade",			"1",					CVAR_ARCHIVE_ND, "Render scene: the map's colour grade (maps/<name>.xlut, the source game's LUT) over the frame, before the HUD (0 off .. 1 full; needs MSAA)" );
 	r_sceneGradeCompute	= ri.Cvar_Get( "r_sceneGradeCompute",	"1",					CVAR_ARCHIVE_ND | CVAR_LATCH, SCENE_GRADE_COMPUTE_HELP );
 	r_sceneGradeExposure = ri.Cvar_Get( "r_sceneGradeExposure",	"1.5",					CVAR_ARCHIVE_ND, "Render scene: scales the light the colour grade is given (the tone curve's input, after r_sceneExposure; 1.5 matches Kabuki's reference brightness)" );
+	r_sceneGradeHueCap	= ri.Cvar_Get( "r_sceneGradeHueCap",	"0",					CVAR_ARCHIVE_ND, "Render scene: the most light (the grade's input, after r_sceneGradeExposure) a pixel's brightest channel gives the colour grade; a brighter pixel is scaled down whole, keeping its colour, instead of each channel climbing to white (stacked additive effects, dynamic lights' pools); 0 off" );
+	r_sceneGradeHueWhite = ri.Cvar_Get( "r_sceneGradeHueWhite",	"0",					CVAR_ARCHIVE_ND, "Render scene: with r_sceneGradeHueCap, over this many stops past the cap a pixel's colour fades to white (a saber's or a bolt's hottest core white inside its coloured glow); 0: the colour holds" );
 	r_sceneHdr			= ri.Cvar_Get( "r_sceneHdr",			"1",					CVAR_ARCHIVE_ND, "Render scene: a map with a colour grade turns r_hdr 0's 8-bit colour target into r_hdr 2's float one at load, so its highlights reach the grade unclipped (0 keeps r_hdr's; read at map load)" );
 	r_sceneAsync		= ri.Cvar_Get( "r_sceneAsync",			"1",					CVAR_ARCHIVE_ND, "Render scene: the wet ground's reflections traced on the compute queue beside the frame's post passes (a device with a compute-only queue; 0: in the frame)" );
+	r_sceneEarlySubmit	= ri.Cvar_Get( "r_sceneEarlySubmit",	"1",					CVAR_ARCHIVE_ND, "Render scene, r_sceneAsync: the frame up to the lit pass (shadows, prepass, occlusion) submitted first, beside the last frame's trace on the compute queue; only the lit pass, which reads it, waits for it (0: the whole first part waits)" );
 	r_sceneInvocations	= ri.Cvar_Get( "r_sceneInvocations",	"0",					CVAR_TEMP, "Render scene (bench): print each frame the eye view's lit pass's vertex and fragment shader invocations and clipped primitives (SCENEINV lines)" );
+	r_sceneShadowNearReach = ri.Cvar_Get( "r_sceneShadowNearReach", "0",				CVAR_ARCHIVE_ND, "Render scene: the nearest sun cascade (drawn every frame) draws only casters within this many units toward the light past its box; the farther ones shade its receivers from the kept middle cascade (r_sunShadowMidCache) at its coarser texels. A low sun or moon's caster column otherwise runs through whole hillsides of buildings and trees every frame. 0 off" );
 	r_sceneShadowReceivers = ri.Cvar_Get( "r_sceneShadowReceivers", "1",				CVAR_ARCHIVE_ND, "Render scene: the near sun cascades leave out casters outside the eye's view whose shadows fall away from it (0: every caster in the cascade)" );
 	r_sceneFogLightMax	= ri.Cvar_Get( "r_sceneFogLightMax",	"0.3",					CVAR_ARCHIVE_ND, "Render scene: a soft ceiling on the source's light the haze sends the eye (linear, before exposure), x / (1 + x / max) by its luminance, for the few lights of millions (signs, floodlights) that wash the view out; dim glows are hardly changed (0: none)" );
 	r_sceneFogSegment	= ri.Cvar_Get( "r_sceneFogSegment",		"1",					CVAR_ARCHIVE_ND, "Render scene: each light's haze light averaged exactly along the eye's ray through each froxel (far lights at their full energy, near ones as before; r_sceneFogNearSamples no longer applies); 0 taken at the froxel's centre" );
@@ -9647,9 +10991,10 @@ void R_SceneRegister( void )
 	r_sceneViewCull		= ri.Cvar_Get( "r_sceneViewCull",		"1",						CVAR_ARCHIVE_ND, "Render scene: the haze volumes that may reach the eye's view found once a frame, so the haze walks only those (0: every one, in order; the same image)" );
 	r_sceneShaderStats	= ri.Cvar_Get( "r_sceneShaderStats",	"0",					CVAR_TEMP, "Render scene: print the driver's statistics (registers, occupancy) of its pipelines as they are made at map load" );
 	r_sceneGpuDriven	= ri.Cvar_Get( "r_sceneGpuDriven",		"1",					CVAR_ARCHIVE_ND, "Render scene: GPU-driven draws (a Vulkan 1.2 device): each view's culled commands packed into lists drawn with one call each, every image in one array (0: a call per material)" );
-	r_sceneDebug		= ri.Cvar_Get( "r_sceneDebug",			"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene: 1 albedo, 2 normals, 3 lights per cell, 4 sun shadow; lighting shares 5 ambient, 6 the source's lights, 7 sun; 8 material index (4 bits per channel); 9 wet (red) and puddles (yellow); 10 reflections; 11 window rooms (dim: unlit), 12 window instances; 17 roughness dry (red) and wet (green), porosity (blue); 13 and 14 the world position modulo 256 and 65536 game units, 8 exact bits a channel; 15 the instance index, 16 the material index, 24 exact bits; 18 the albedo UV (fraction; blue outside [0, 1]), 19 the albedo texel as sampled, 20 the albedo's GPU-driven image index (24 bits; sceneimage names it)" );
+	r_sceneDebug		= ri.Cvar_Get( "r_sceneDebug",			"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene: 1 albedo, 2 normals, 3 lights per cell, 4 sun shadow; lighting shares 5 ambient, 6 the source's lights, 7 sun; 8 material index (4 bits per channel); 9 wet (red) and puddles (yellow); 10 reflections; 11 window rooms (dim: unlit), 12 window instances; 17 roughness dry (red) and wet (green), porosity (blue); 13 and 14 the world position modulo 256 and 65536 game units, 8 exact bits a channel; 15 the instance index, 16 the material index, 24 exact bits; 18 the albedo UV (fraction; blue outside [0, 1]), 19 the albedo texel as sampled, 20 the albedo's GPU-driven image index (24 bits; sceneimage names it); 21 quad occupancy (GPU-driven lit pass: 63, 127, 191, 255 for 1-4 of the 2x2 quad's lanes doing real work)" );
 	r_sceneVrs			= ri.Cvar_Get( "r_sceneVrs",			"0 0 0",				CVAR_ARCHIVE_ND, "Render scene: coarse shading of far surfaces, the distances in metres past which they shade once per 2 x 2 pixels: terrain, SpeedTree leaves, every other surface (0: never). The output stays at full resolution: edges and depth per pixel, only the colour within a block shared. Needs VK_KHR_fragment_shading_rate's primitive rates and the GPU-driven draws" );
 	r_sceneTerrainFlat	= ri.Cvar_Get( "r_sceneTerrainFlat",	"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene (bench): 1 draws Witcher 3 terrain in one colour, no texture reads (its geometry unchanged), to time its shading" );
+	r_sceneTerrainFar	= ri.Cvar_Get( "r_sceneTerrainFar",	"0",					CVAR_ARCHIVE_ND, "Render scene: metres past which Witcher 3 terrain shades without its normal maps, in its facing's main projection only (faded in over the next quarter); 0 never" );
 	r_sceneSkip			= ri.Cvar_Get( "r_sceneSkip",			"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene (bench): classes of materials not drawn in any view, a sum of 1 terrain (flag 0x1000), 2 SpeedTree leaves (0x800), 4 other cutouts, 8 other opaque, 16 the rest (blends, glass, water, emissives, decals); for timing what each costs" );
 	ri.Cmd_AddCommand( "sceneinfo", R_SceneInfo_f, "Print the loaded render scene's counts" );
 	ri.Cmd_AddCommand( "sceneimage", R_SceneImage_f, "Print a scene image by its GPU-driven index (r_sceneDebug 20), or a material's images (m <material>)" );

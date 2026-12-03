@@ -2250,10 +2250,30 @@ static inline bool G2_NeedRetransform(CGhoul2Info *g2, int frameNum)
 	return needTrans;
 }
 
+// r_g2TransformHeapMB: the scratch heap a Ghoul2 trace or gore mark transforms a model's vertices into (20 bytes a
+// vertex at the trace LOD). The engine hands the renderer 8 MB ones (client G2_VERT_SPACE_CLIENT_SIZE, server
+// G2_VERT_SPACE_SERVER_SIZE), about 420k vertices: a converted model past that dropped the game with "Ran out of
+// transform space" when a hit or splash marked it. Every use (the two collision traces and the gore pass) resets the
+// heap and finishes inside the renderer, so they share one renderer-owned heap of this size; 0 uses the engine's.
+extern cvar_t *r_g2TransformHeapMB;
+static IHeapAllocator *G2_TransformHeap( IHeapAllocator *given )
+{
+	static CMiniHeap *heap = NULL;
+	static int heapMB = -1;
+	if ( heapMB < 0 ) {
+		heapMB = r_g2TransformHeapMB ? r_g2TransformHeapMB->integer : 0;
+		if ( heapMB > 0 ) {
+			heap = new CMiniHeap( heapMB * 1024 * 1024 );
+		}
+	}
+	return heap ? heap : given;
+}
+
 void G2API_CollisionDetectCache(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
 										  int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, IHeapAllocator *G2VertSpace, int traceFlags, int useLod, float fRadius)
 { //this will store off the transformed verts for the next trace - this is slower, but for models that do not animate
 	//frequently it is much much faster. -rww
+	G2VertSpace = G2_TransformHeap( G2VertSpace );
 #if 0 // UNUSED
 	int *test = ghoul2[0].mTransformedVertsArray;
 #endif
@@ -2345,6 +2365,7 @@ void G2API_CollisionDetectCache(CollisionRecord_t *collRecMap, CGhoul2Info_v &gh
 void G2API_CollisionDetect(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
 										  int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, IHeapAllocator *G2VertSpace, int traceFlags, int useLod, float fRadius)
 {
+	G2VertSpace = G2_TransformHeap( G2VertSpace );
 	/*
 	if (1)
 	{
@@ -2821,9 +2842,10 @@ void G2API_AddSkinGore(CGhoul2Info_v &ghoul2,SSkinGoreData &gore)
 	for(lod=lodbias;lod<maxLod;lod++)
 	{
 		// now having done that, time to build the model
-		ri.GetG2VertSpaceServer()->ResetHeap();
+		IHeapAllocator *goreHeap = G2_TransformHeap( ri.GetG2VertSpaceServer() );
+		goreHeap->ResetHeap();
 
-		G2_TransformModel(ghoul2, gore.currentTime, gore.scale,ri.GetG2VertSpaceServer(),lod,true);
+		G2_TransformModel(ghoul2, gore.currentTime, gore.scale,goreHeap,lod,true);
 
 		// now walk each model and compute new texture coordinates
 		G2_TraceModels(ghoul2, transHitLocation, transRayDirection, 0, gore.entNum, 0,lod,0.0f,gore.SSize,gore.TSize,gore.theta,gore.shader,&gore,qtrue);

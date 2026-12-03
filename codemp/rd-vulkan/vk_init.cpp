@@ -144,7 +144,12 @@ void get_viewport( VkViewport *viewport, Vk_Depth_Range depth_range ) {
 
 void get_scissor_rect( VkRect2D *r ) {
 
-	if (backEnd.viewParms.portalView != PV_NONE)
+	if (vk.renderPassIndex == RENDER_PASS_WATER_MIRROR)
+	{
+		// r_sceneWaterChars: its target's used part (the view's viewport, in the target's texels)
+		get_viewport_rect(r);
+	}
+	else if (backEnd.viewParms.portalView != PV_NONE)
 	{
 		r->offset.x = backEnd.viewParms.scissorX;
 		r->offset.y = glConfig.vidHeight - backEnd.viewParms.scissorY - backEnd.viewParms.scissorHeight;
@@ -790,6 +795,7 @@ void vk_initialize( void )
 	vk_create_render_passes();
 	vk_create_framebuffers();
 	vk_create_sun_shadow();
+	vk_create_water_mirror();
 
 #ifdef VK_CUBEMAP
 	vk_create_cubemap_prefilter();
@@ -816,6 +822,7 @@ void vk_shutdown( void )
 	vk_video_shutdown();
 	vk_destroy_framebuffers();
 	vk_destroy_pipelines( qtrue ); // reset counter
+	vk_destroy_water_mirror();
 	vk_destroy_sun_shadow();
 	vk_destroy_render_passes();
 	vk_destroy_attachments();

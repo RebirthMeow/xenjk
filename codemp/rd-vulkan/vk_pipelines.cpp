@@ -1514,8 +1514,11 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
     multisample_state.rasterizationSamples = (renderPassIndex == RENDER_PASS_SCREENMAP) ? (VkSampleCountFlagBits)vk.screenMapSamples : (VkSampleCountFlagBits)vkSamples;
     
     if ( renderPassIndex == RENDER_PASS_CUBEMAP || renderPassIndex == RENDER_PASS_POST_1X || renderPassIndex == RENDER_PASS_SUN_SHADOW
-        || renderPassIndex == RENDER_PASS_CHAR_OCCLUDER || renderPassIndex == RENDER_PASS_CHAR_HAIRMAP )
+        || renderPassIndex == RENDER_PASS_CHAR_OCCLUDER || renderPassIndex == RENDER_PASS_CHAR_HAIRMAP
+        )
         multisample_state.rasterizationSamples = (VkSampleCountFlagBits)VK_SAMPLE_COUNT_1_BIT;
+    if ( renderPassIndex == RENDER_PASS_WATER_MIRROR )	// r_sceneWaterCharsSamples
+        multisample_state.rasterizationSamples = (VkSampleCountFlagBits)MAX( vk.waterMirror.samples, 1 );
     
     // r_g2SampleShading: alpha-tested character surfaces evaluate every sample (texture and alpha test at the sample)
     multisample_state.sampleShadingEnable = ( vk.sampleRateShading && S->g2SampleShading && def->vbo_ghoul2
@@ -1635,6 +1638,17 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
         attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
 
+        if ( renderPassIndex == RENDER_PASS_WATER_MIRROR ) {
+            // r_sceneWaterChars' target keeps coverage in alpha (scene.frag composites it premultiplied): an additive
+            // surface (a saber's glow) adds light and covers nothing; a blended one covers by its alpha
+            if ( attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE ) {
+                attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+                attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            } else if ( attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) {
+                attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            }
+        }
+
         if ( def->allow_discard && vkSamples != VK_SAMPLE_COUNT_1_BIT && depth_stencil_state.depthWriteEnable == VK_FALSE ) {
             // try to reduce pixel fillrate for transparent surfaces, this yields 1..10% fps increase when multisampling in enabled
             if ( attachment_blend_state.srcColorBlendFactor == VK_BLEND_FACTOR_SRC_ALPHA && attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) {
@@ -1738,6 +1752,24 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         depthOnlyVertex = qtrue;
     }
 
+    // clamp_white: the stage's own vertex shader (the same positions), color.frag's white, colour MIN: what the stage's
+    // blend left past white comes back to white, as an 8-bit target clipped it; alpha and depth untouched
+    if ( def->clamp_white && !depthOnlyVertex ) {
+        shader_stages[1].module = vk.shaders.color_fs;
+        frag_spec_data.color_mode = 0;	// white
+        depth_stencil_state.depthWriteEnable = VK_FALSE;
+        attachment_blend_state.blendEnable = VK_TRUE;
+        attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.colorBlendOp = VK_BLEND_OP_MIN;
+        attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
+        attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+        multisample_state.alphaToCoverageEnable = VK_FALSE;
+        multisample_state.sampleShadingEnable = VK_FALSE;
+    }
+
     // combine pipeline info
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     create_info.pNext = NULL;
@@ -1781,6 +1813,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         create_info.renderPass = vk.render_pass.char_occluder.handle;
     else if ( renderPassIndex == RENDER_PASS_CHAR_HAIRMAP )
         create_info.renderPass = vk.hairMap.render_pass;
+    else if ( renderPassIndex == RENDER_PASS_WATER_MIRROR )
+        create_info.renderPass = vk.waterMirror.render_pass;
     else
         create_info.renderPass = vk.render_pass.main.handle;
 

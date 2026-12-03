@@ -18,6 +18,9 @@ v8): not yet. Normal maps are DirectX (green down) and are turned to OpenGL.
 SpeedTree billboards (w3trees.py): a material record with a `card` (type 1 the vertical card, type 2 the
 top card) gets a billboard record in maps/<map>.xw3b, version 3 then (the renderer turns the card and picks its view, scene.vert -9 / -10;
 --bb-fade the pitch band of the top card's fade, 30 to 50 degrees).
+SpeedTree wind (w3trees.py): a tree whose index entry carries `wind` gets its record in maps/<map>.xw3b version 4 (the
+meshes made from it name it); its vertices' wind words are already in the stream (TEXCOORD_1, COLOR_0). --no-wind leaves
+the section out.
 
 Hide distances: the game hides a mesh past its autohide distance; <work>/autohide.json (w3autohide.py)
 holds the depot's values, and each layer placement gets one as its instance hide distance: the component's or sector
@@ -28,6 +31,9 @@ graphics.xml; that it scales these distances is read from its name) plus the ins
 from the sphere's centre; the game's measuring point is not known, so never earlier than either). Terrain foliage and
 SpeedTree trees keep theirs; a proxy's members keep the proxy's near distance (mesh and shell must swap at one distance);
 a proxy takes its own only past its near distance. --no-autohide: none (A/B).
+A proxy's near distance is its mesh's first LOD distance times --lod-scale (1.5: MeshLODDistanceScale at the ultra+
+level-of-detail preset of graphics.xml, 1.3 at uber; unscaled, the shells took over at two thirds of the game's
+distance: the city hall at 87 m from the b14 tower view). Within a mesh, LOD changes follow r_sceneLodBias at run time.
 """
 import argparse
 import json
@@ -126,6 +132,15 @@ class Tex:
 
 GRASS_HIDE = 60.0   # (m: terrain foliage's grass and flowers, drawn to here)
 GRASS_RE = re.compile(r'[\\/](grass|grass_w3|grass_common\w*)[\\/]', re.I)
+WIND_RECORD = 320   # floats a SpeedTree's wind record (w3trees.WIND_RECORD)
+# the .xw3b's XEXT section (after the cards and the wind): per material EXT_FLOATS floats ([0] 1: present) and EXT_PATHS
+# 64 B image paths. Layer blend: 1 DiffuseOverride, 2-4 DiffuseOverrideColor (raw), 5 MaskSharpness, 6 UseOldMask,
+# 7 LowMask, 8 HighMask, 9 BottomMaskRange, 10 TopMaskRange, 11 BlendingShift, 12 MaskTile, 13 Mask_Black_Point,
+# 14 Mask_White_Point, 15 MaskFill, 16 ScalarRoughness, 17 RoughnessOverride; path 0 the Mask. Wear-paint: 1 GlobalWear,
+# 2 GlobalWearBlur, 3 GlobalWearMax, 4 the wear masks' roughness share, 5 InvertMaskForGlobalWear,
+# 6 UseRoughnessForPaintMask; path 0 the base roughness (the base normal's alpha, raw)
+EXT_FLOATS = 24
+EXT_PATHS = 2
 BLOCKOUT = chr(92) + 'blockout_base' + chr(92)    # (lower case: the game's hidden placeholder meshes)
 
 
@@ -199,6 +214,31 @@ def rgb(v, default):
     return [float(x) for x in (v if isinstance(v, (list, tuple)) else default)[:3]]
 
 
+def raw_rgb(v, default):
+    """A colour parameter as the game's shader receives it: the byte / 255 numbers, used there as linear multipliers
+    (the game's shader cache: pbr_vert_blend_colorize's TextureColor, DiffuseOverrideColor, AO_Tint and pbr_std_wear_paint's
+    tints reach the maths unconverted; only SpecularColor is raised to 2.2 in the shader). The Blender add-on hands them
+    over sRGB-decoded (TextureColor 255 137 67 as 1.0 0.25 0.056), so this encodes them back. `default` is raw."""
+    if not isinstance(src_value(v, None), (list, tuple)):
+        return list(default)
+
+    def enc(c):
+        c = min(max(float(c), 0.0), 1.0)
+        return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+    return [enc(c) for c in rgb(v, default)]
+
+
+def gl_normal_height(t):
+    """A layer-blend normal array slice for the renderer: x, y as OpenGL normals (green flipped), the game's blue (the
+    layer's height: pbr_vert_blend_colorize blends its layers by it, not a normal component; uncorrelated with the
+    normal's z) kept in blue, the roughness alpha kept."""
+    x = t[..., 0].astype(np.float32)
+    y = 255.0 - t[..., 1].astype(np.float32)
+    b = t[..., 2].astype(np.float32) if t.shape[-1] >= 3 else np.full(x.shape, 255.0, np.float32)
+    a = t[..., 3].astype(np.float32) if t.shape[-1] == 4 else np.full(x.shape, 255.0, np.float32)
+    return np.uint8(np.round(np.clip(np.stack([x, y, b, a], -1), 0, 255)))
+
+
 # ---------------------------------------------------------------------------------------------------- materials
 
 class Materials:
@@ -212,6 +252,8 @@ class Materials:
         self.kind = {}      # material index -> its .xw3b record's kind (float 23): 0 layer blend or F0 alone, 1 wear-paint,
                             # 2 a slope layer (snow.w2mg)
         self.card = {}      # material index -> its SpeedTree billboard card (w3trees.py: type 1 vertical, 2 top; .xw3b v3)
+        self.ext = {}       # material index -> (EXT_FLOATS floats, EXT_PATHS paths): the .xw3b's XEXT section (the game's
+                            # exact layer-blend and wear-paint terms, read from its shader cache)
 
     def slope_layer(self, ins):
         """environment/shaders/special/snow.w2mg (a Witcher3_Main material with SnowDiffuse wired; the castle's rocks
@@ -254,15 +296,29 @@ class Materials:
             paths[1] = self.images.add(np.ascontiguousarray(m[..., :3]), 'o')
         t = self.tex.get(pat_p)
         if t is not None:
-            paths[2] = self.images.add(np.ascontiguousarray(t[..., :3]), 'a')
-        wt = rgb(ins.get('WearTint'), [1.0, 1.0, 1.0])
+            # (RGBA: the game's paint mask is the pattern's alpha times the vertex blue)
+            paths[2] = self.images.add(np.ascontiguousarray(t if t.shape[-1] == 4 else t[..., :3]), 'a',
+                                       alpha=t.shape[-1] == 4)
+        wt = raw_rgb(ins.get('WearTint'), [1.0, 1.0, 1.0])
         wt8 = [int(round(min(max(c, 0.0), 1.0) * 255)) for c in wt]
         v = [0.0, f('PaintOpacity', 0.0), f('Paint_0', 0.0), f('Paint_1', 1.0), f('PaintBlendSharpness', 0.0),
-             f('InvertPaintMask', 0.0)] + rgb(ins.get('PaintTint'), [1.0, 1.0, 1.0]) + [f('PaintTiling', 1.0)]
+             f('InvertPaintMask', 0.0)] + raw_rgb(ins.get('PaintTint'), [1.0, 1.0, 1.0]) + [f('PaintTiling', 1.0)]
         v += [f('WearOpacity', 0.0), f('Wear_0', 0.0), f('Wear_1', 1.0), f('WearBlendSharpness', 0.0),
               f('InvertWearMask', 0.0), f('WearBrightness', 1.0), f('WearSaturation', 1.0), f('UseAO', 0.0),
               f('BlendingMasksTiling', 1.0), float(wt8[0] | (wt8[1] << 8) | (wt8[2] << 16))]  # (the wear tint, rgb8)
+        # XEXT: the game's global wear (strips paint, adds wear over the whole surface) and its masks' roughness
+        # selection (shadercache/FORMULAS.md); the raw base roughness (the base normal's alpha) as its image
+        nrm_p, _ = src_image(ins.get('BaseNormal'))
+        n = self.tex.get(nrm_p)
+        ext_paths = [''] * EXT_PATHS
+        if n is not None and n.shape[-1] == 4:
+            ext_paths[0] = self.images.add(np.ascontiguousarray(np.repeat(n[..., 3:4], 3, -1)), 'o')
+        e = [1.0, f('GlobalWear', 0.0), f('GlobalWearBlur', 0.0), f('GlobalWearMax', 1.0),
+             max(f('UseRoughnessForWearMask', 0.0), f('UseRoughnessForGlobalWear', 0.0)),
+             f('InvertMaskForGlobalWear', 0.0), f('UseRoughnessForPaintMask', 0.0)]
+        self.ext[self._wear_index] = (e + [0.0] * (EXT_FLOATS - len(e)), ext_paths)
         self.stats['wear_paint_layers'] += 1
+        self.stats['wear_paint_global_wear'] += 1 if f('GlobalWear', 0.0) > 0.0 else 0
         return v, paths
 
     def layer_blend(self, ins):
@@ -277,7 +333,8 @@ class Materials:
             paths.append(self.images.add(np.ascontiguousarray(t[..., :3]), 'a') if t is not None else '')
         for k in range(8):
             t = self.tex.get(nrms[k]) if k < n and k < len(nrms) else None
-            paths.append(self.images.add(dx_to_gl_normal(t, keep_alpha=True), 'n', alpha=True) if t is not None else '')
+            # (x, y, the game's height in blue, roughness: the renderer rebuilds the normal from x and y)
+            paths.append(self.images.add(gl_normal_height(t), 'n', alpha=True) if t is not None else '')
         pat_p, _ = src_image(ins.get('PatternTexture'))
         mask_p, _ = src_image(ins.get('PatternMask'))
         pat = self.tex.get(pat_p)
@@ -285,15 +342,31 @@ class Materials:
         paths.append(self.images.add(np.ascontiguousarray(pat), 'a', alpha=True) if pat is not None else '')
         paths.append(self.images.add(np.ascontiguousarray(mask[..., :3]), 'o') if mask is not None else '')
         off = combxyz(ins.get('PatternUVOffset'))
-        p = [float(n), float(src_value(ins.get('ColoredTextureBottom'), 0.0)),
-             float(src_value(ins.get('ColoredTextureTop'), -1.0)), float(src_value(ins.get('AOPower'), 0.0))]
-        p += rgb(ins.get('AO_Tint'), [1.0, 1.0, 1.0]) + [float(src_value(ins.get('RSpecScale'), 1.0))]
-        p += rgb(ins.get('TextureColor'), [1.0, 1.0, 1.0]) + [float(src_value(ins.get('RSpecBase'), 0.0))]
-        p += [float(src_value(ins.get('PatternBottomLayer'), 0.0)), float(src_value(ins.get('PatternTopLayer'), -1.0)),
-              float(src_value(ins.get('UsePattern'), 0.0)) if pat is not None else 0.0,
-              float(src_value(ins.get('PatternUVScale'), 1.0))]
+
+        def f(k, d):
+            return float(src_value(ins.get(k), d))
+        p = [float(n), f('ColoredTextureBottom', 0.0), f('ColoredTextureTop', -1.0), f('AOPower', 0.0)]
+        p += raw_rgb(ins.get('AO_Tint'), [1.0, 1.0, 1.0]) + [f('RSpecScale', 1.0)]
+        p += raw_rgb(ins.get('TextureColor'), [1.0, 1.0, 1.0]) + [f('RSpecBase', 0.0)]
+        p += [f('PatternBottomLayer', 0.0), f('PatternTopLayer', -1.0), f('UsePattern', 0.0) if pat is not None else 0.0,
+              f('PatternUVScale', 1.0)]
         p += [off[0], off[1], 0.0, 0.0]
+        # XEXT: the game's exact blend (shadercache/FORMULAS.md): the diffuse override, the layer mask (the upper
+        # layer's height or the Mask noise, sharpened), the blending shift, the pattern mask's levels and fill
+        m_p, _ = src_image(ins.get('Mask'))
+        mt = self.tex.get(m_p)
+        ext_paths = [''] * EXT_PATHS
+        if mt is not None:
+            ext_paths[0] = self.images.add(np.ascontiguousarray(mt[..., :3] if mt.ndim == 3 else np.repeat(mt[..., None], 3, -1)), 'o')
+        tile = combxyz(ins.get('MaskTile'), (1.0, 1.0))[0]
+        e =[1.0, f('DiffuseOverride', 0.0)] + raw_rgb(ins.get('DiffuseOverrideColor'), [1.0, 1.0, 1.0])
+        e += [f('MaskSharpness', 1.0), f('UseOldMask', 0.0), f('LowMask', 0.0), f('HighMask', 1.0),
+              f('BottomMaskRange', 0.0), f('TopMaskRange', 1.0), f('BlendingShift', 0.0), tile,
+              f('Mask_Black_Point', 0.0), f('Mask_White_Point', 1.0), f('MaskFill', 0.0),
+              f('ScalarRoughness', 0.5), f('RoughnessOverride', 0.0)]
+        self._blend_ext = (e + [0.0] * (EXT_FLOATS - len(e)), ext_paths)
         self.stats['blend_layers_%d' % n] += 1
+        self.stats['blend_diffuse_override'] += 1 if f('DiffuseOverride', 0.0) > 0.0 else 0
         return p, paths
 
     def main_group(self, rec):
@@ -359,15 +432,18 @@ class Materials:
         nrm = self.tex.get(nrm_p)
         raw_base = None     # (wear-paint: the base before its tint, which the wear shows)
         if tree == 'pbr_std_wear_paint' and alb is not None:
-            # the base as the game draws it before paint and wear: BaseDiffuse x BaseDiffuseTint x BaseDiffuseTintScale
-            # (linear; the Blender tools' "W3 Wear Tinted Base"). The palace's roofs are green copper tinted red (0.88,
-            # 0.007, 0.007 x 0.6): without it they drew green where the game's are terracotta (a reference shot)
-            tint = rgb(ins.get('BaseDiffuseTint'), [1.0, 1.0, 1.0])
+            # the base as the game draws it before paint and wear (its shader cache, shadercache/FORMULAS.md):
+            # lerp(BaseDiffuse, BaseDiffuse x BaseDiffuseTint, BaseDiffuseTintScale), the tint raw (byte / 255). The
+            # Blender tools' "W3 Wear Tinted Base" multiplied by the decoded tint and the scale: a roof tinted (255, 25,
+            # 30) at 0.2 drew at a fifth of its brightness, deep red, where the game's keeps 82-100 %
+            tint = raw_rgb(ins.get('BaseDiffuseTint'), [1.0, 1.0, 1.0])
             scale = float(src_value(ins.get('BaseDiffuseTintScale'), 1.0))
-            if tint != [1.0, 1.0, 1.0] or scale != 1.0:
+            if tint != [1.0, 1.0, 1.0] and scale != 0.0:
                 raw_base = alb
-                lin = (alb[..., :3].astype(np.float32) / 255.0) ** 2.2 * np.array(tint, np.float32) * scale
-                alb = np.concatenate([np.uint8(np.round(np.clip(lin, 0, 1) ** (1 / 2.2) * 255)), alb[..., 3:]], -1)
+                # (on the sRGB numbers, as the game's G-buffer holds them gamma-encoded)
+                srgb = alb[..., :3].astype(np.float32) / 255.0
+                srgb = srgb * (1.0 + scale * (np.array(tint, np.float32) - 1.0))
+                alb = np.concatenate([np.uint8(np.round(np.clip(srgb, 0, 1) * 255)), alb[..., 3:]], -1)
                 self.stats['wear_paint_base_tinted'] += 1
         var = ins.get('VarianceColor')
         if tree == 'Witcher3_Main' and isinstance(var, dict) and alb is not None and rec.get('cloth'):
@@ -426,7 +502,8 @@ class Materials:
             got = self.layer_blend(ins)
             if got:
                 self.blend[i] = got
-                self.names[-1]['layer_blend'] = {'values': got[0], 'images': got[1]}
+                self.ext[i] = self._blend_ext
+                self.names[-1]['layer_blend'] = {'values': got[0], 'images': got[1], 'ext': self._blend_ext}
         if tree == 'Witcher3_Main' and self.layers and 'snow.w2mg' in (rec.get('base') or '').lower() \
                 and isinstance(ins.get('SnowDiffuse'), dict):
             got = self.slope_layer(ins)
@@ -435,6 +512,7 @@ class Materials:
                 self.kind[i] = 2
                 self.names[-1]['slope_layer'] = {'values': got[0], 'images': got[1]}
         if tree == 'pbr_std_wear_paint' and self.layers:
+            self._wear_index = i
             got = self.wear_paint(ins, raw_base)
             self.blend[i] = got
             self.kind[i] = 1
@@ -536,13 +614,20 @@ def main():
     ap.add_argument('--light-scale', type=float, default=1.0, help='times the game brightness')
     ap.add_argument('--light-fog', type=float, default=0.3, help="each light's share in the haze")
     ap.add_argument('--terrain-step', type=int, default=1)
+    ap.add_argument('--keep-layers', nargs='*', default=[],
+                    help="layer path parts whose placements are kept outside the build box ('/background/': the game's "
+                         "horizon backdrop, painted panoramas that stand as a wall at the horizon here; not by default)")
     ap.add_argument('--far-step', type=int, default=8, help='the far terrain ring: every Nth vertex')
     ap.add_argument('--version', type=int, default=5, choices=(5, 6), help='scene version (the installed renderer: 5)')
+    ap.add_argument('--no-wind', action='store_true', help="no SpeedTree wind section in maps/<map>.xw3b (the trees "
+                    "stay still whatever r_sceneTreeWind says)")
     ap.add_argument('--no-layers', action='store_true', help='no maps/<map>.xw3b (layer blends): first layers only')
     ap.add_argument('--no-water', action='store_true', help='no sea or lake surfaces (w3water.py)')
     ap.add_argument('--no-vcache', action='store_true', help='triangles in the source order (vcache.py off; A/B)')
     ap.add_argument('--no-autohide', action='store_true', help="no hide distances from the game's (autohide.json; A/B)")
     ap.add_argument('--autohide-scale', type=float, default=1.5, help="times the game's autohide distances")
+    ap.add_argument('--lod-scale', type=float, default=1.5, help="times a far proxy's near distance (its first LOD's: "
+                    "the game's MeshLODDistanceScale, 1.5 at ultra+)")
     ap.add_argument('--card-match', help="cardmatch.py's match.json: each billboard card's match to its 3D tree")
     ap.add_argument('--bb-fade', type=float, nargs=2, default=(30.0, 50.0), metavar=('START', 'END'),
                     help="billboards: the view's pitch (degrees) where the top card starts / finishes replacing the "
@@ -572,6 +657,7 @@ def main():
     count = {'v': 0, 'i': 0}
     meshes, lods, parts = [], [], []
     mesh_of = {}
+    wind_of = {}        # mesh index -> its SpeedTree's depot path, where the tree carries wind (w3trees.py)
     mesh_near = {}      # mesh index -> where its first LOD starts (m): the game's entity proxies start at 50-200 m
     mesh_box = {}       # mesh index -> its LOD 0's local box (lo, hi), metres
     docs = {}
@@ -668,10 +754,12 @@ def main():
         meshes.append(((lo + hi) / 2, radius, first_lod, len(lods) - first_lod))
         mesh_box[len(meshes) - 1] = box0     # (LOD 0's: the proxies' and walls' tests)
         mesh_of[key] = len(meshes) - 1
+        if rec.get('wind') and not a.no_wind:
+            wind_of[len(meshes) - 1] = path      # (a SpeedTree's wind: maps/<map>.xw3b version 4)
         # a mesh whose first LOD starts away from the eye (the game's entity_proxy shells: one LOD from 50-200 m) is
         # drawn only past it, the instance's near distance (scene version 5); drawn everywhere, the castle's walls and
         # stairs showed the proxies' 2-33 px/m atlases
-        mesh_near[mesh_of[key]] = float(by_lod[levels[0]][0][1] or 0.0)
+        mesh_near[mesh_of[key]] = a.lod_scale * float(by_lod[levels[0]][0][1] or 0.0)
         return mesh_of[key]
 
     # the game's hide distances (w3autohide.py): sector blocks by layer, mesh and position (10 cm, the neighbours too),
@@ -726,8 +814,12 @@ def main():
         M = np.array(p['matrix'], dtype=np.float64)
         t = M[:3, 3]
         if not (x0 - 50 <= t[0] <= x1 + 50 and y0 - 50 <= t[1] <= y1 + 50):
-            stats['placements_outside'] += 1
-            continue
+            # (the game's horizon backdrop, levels/bob/background/horizon.w2l: hills 4-9 km out, placed outside any box)
+            if any(k in (p.get('layer') or '') for k in a.keep_layers):
+                stats['placements_backdrop'] += 1
+            else:
+                stats['placements_outside'] += 1
+                continue
         # exact twins: a sector's packed copy beside its layer component (4,377 pairs within 2 cm,
         # 396 of them glass blended twice, reading darker than their neighbours); the first is kept
         twin = (p['mesh'], json.dumps(p['slots']), tuple(np.round(t * 50).astype(int)), tuple(np.round(M[:3, :3] * 100).astype(int).ravel()))
@@ -839,6 +931,63 @@ def main():
     # box clip; the horizon the fly-through's aerials showed as a flat colour
     tiles += [t + (True,) for t in terrain_tiles(work, 'terrain_far') if t[0] not in near_keys]
     stats['terrain_far_tiles'] = sum(1 for t in tiles if t[-1])
+    # the meshes' grids (w3tmesh.py): near tiles' cells over a hole split finely and cut there; the far ring uncut (the
+    # meshes that fill its holes are not placed out there: the sky showed through the distant hills); edges shared
+    # vertex for vertex across tiles, the far ring's against the near tiles' full ones
+    import w3tmesh
+    assert a.far_step % a.terrain_step == 0
+    tgrid, tsize = {}, None
+    # hand cuts (<work>/terrain_cuts.json: {"cuts": [{"box": [x0, y0, x1, y1] game metres, "note": why}]}): one-off
+    # spots where the game's own hole is narrower than the terrain left showing in front of a mesh (the inner ring's
+    # wall foot by the harbour stair, a ramp corner the hole line misses: report 20261126-142210_trianglehole)
+    # An entry with "max_z" lowers the ground's vertices in its box to that height instead (where nothing lies under
+    # the ground, a cut opens the sky)
+    cut_boxes, hand = [], []
+    if (Path(work) / 'terrain_cuts.json').exists():
+        hand = json.load(open(Path(work) / 'terrain_cuts.json', encoding='utf-8'))['cuts']
+        cut_boxes = [tuple(c['box']) for c in hand if 'max_z' not in c]
+    stats['terrain_hand_cuts'] = len(cut_boxes)
+    stats['terrain_hand_lowered'] = 0
+    for c in hand:
+        if 'max_z' in c:
+            bx0, by0, bx1, by1 = c['box']
+            for t in tiles:
+                G = t[1]
+                m = (G[..., 0] >= bx0) & (G[..., 0] <= bx1) & (G[..., 1] >= by0) & (G[..., 1] <= by1) & (G[..., 2] > c['max_z'])
+                G[..., 2][m] = c['max_z']
+                stats['terrain_hand_lowered'] += int(m.sum())
+    raw = {(round(t[4][0]), round(t[4][1])): t[1] for t in tiles}
+    for key, G, props, lattice, bounds, far in tiles:
+        s = a.far_step if far else a.terrain_step
+        x, y, size = round(bounds[0]), round(bounds[1]), round(bounds[2] - bounds[0])
+        G = G[::s, ::s]
+        # normals by central differences across the tile's borders too (the neighbour's line one step past the
+        # shared edge; one-sided at the world's edge): one-sided borders shaded every tile edge as a line
+        P = np.pad(G, ((1, 1), (1, 1), (0, 0)), mode='reflect', reflect_type='odd')
+        for (dx, dy), dst, src in (((0, -size), (0, slice(1, -1)), (-1 - s, slice(None, None, s))),
+                                   ((0, size), (-1, slice(1, -1)), (s, slice(None, None, s))),
+                                   ((-size, 0), (slice(1, -1), 0), (slice(None, None, s), -1 - s)),
+                                   ((size, 0), (slice(1, -1), -1), (slice(None, None, s), s))):
+            O = raw.get((x + dx, y + dy))
+            if O is not None:
+                P[dst] = O[src]
+        GN = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))[1:-1, 1:-1]
+        GN /= np.maximum(np.linalg.norm(GN, axis=-1, keepdims=True), 1e-12)
+        sub = w3tmesh.hole_cells(lattice, G.shape[0]) if (lattice is not None and not far) else None
+        if sub is not None:
+            for bx0, by0, bx1, by1 in cut_boxes:     # (hand cuts: split the cells they touch, cut like holes)
+                cx = (G[:-1, :-1, 0] + G[1:, 1:, 0]) / 2
+                cy = (G[:-1, :-1, 1] + G[1:, 1:, 1]) / 2
+                half = abs(float(G[0, 1, 0] - G[0, 0, 0])) / 2
+                sub |= (cx + half > bx0) & (cx - half < bx1) & (cy + half > by0) & (cy - half < by1)
+        tgrid[key] = w3tmesh.Tile(key, G, GN, sub)
+        tsize = round(bounds[2] - bounds[0])
+    at = {(round(t[4][0]), round(t[4][1])): tgrid[t[0]] for t in tiles}
+    w3tmesh.link({k: v for k, v in at.items() if v.key in near_keys},
+                 {k: v for k, v in at.items() if v.key not in near_keys}, tsize, a.far_step // a.terrain_step)
+    near_at = {k for k, v in at.items() if v.key in near_keys}
+    stats['terrain_split_cells'] = int(sum(int(T.sub.sum()) for T in tgrid.values()))
+    stats['terrain_far_cells_stitched'] = int(sum(int(T.special().sum()) for T in tgrid.values() if T.key not in near_keys))
     xw3t_tiles, layer_meta = [], None
     for key, G, props, lattice, bounds, far in tiles:
         if layer_meta is None and props.get('witcher_terrain_layer_metadata'):
@@ -847,33 +996,32 @@ def main():
         # 37.5 u/m and D24 they lost to it past 200-300 m in the fly-through's aerials)
         tm = mats.flat('terrain_tile_' + key, (0.20, 0.19, 0.13), 0.9, flags=0x1000)
         if lattice is not None:
-            if far:     # (the far ring's control map every 8th entry: 400 tiles at 513^2 would add ~200 MB)
+            # (the far ring's control map every 8th entry: 400 tiles at 513^2 would add ~200 MB; whole on the far
+            # tiles beside the near box, ~0.5 MB each: the thinned layers changed at the box's edge, a line on the hills)
+            bx, by = round(bounds[0]), round(bounds[1])
+            if far and not any((bx + dx, by + dy) in near_at for dx in (-tsize, 0, tsize) for dy in (-tsize, 0, tsize)):
                 lattice = np.ascontiguousarray(lattice[::8, ::8])
             xw3t_tiles.append((tm, key, lattice, props))
-        G = G[::a.far_step, ::a.far_step] if far else G[::a.terrain_step, ::a.terrain_step]
-        n_, m_ = G.shape[:2]
+        T = tgrid[key]
+        n_, m_ = T.G.shape[:2]
         tx0, ty0, tx1, ty1 = bounds
         step = 64
-        # normals from the whole tile's grid (central differences; the triangles' winding: cross(along j, along i)),
-        # not each chunk's own faces: chunk borders took one-sided normals, a lighting seam every 62.5 m near and 250 m
-        # on the far ring
-        GN = np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0))
-        GN /= np.maximum(np.linalg.norm(GN, axis=-1, keepdims=True), 1e-12)
+        # (normals from the whole tile's grid, w3tmesh's GN: central differences, the triangles' winding cross(along
+        # j, along i); each chunk's own faces gave one-sided normals at chunk borders, a lighting seam every 62.5 m
+        # near and 250 m on the far ring)
         for i0 in range(0, n_ - 1, step):
             for j0 in range(0, m_ - 1, step):
-                S = G[i0:i0 + step + 1, j0:j0 + step + 1]
-                SN = GN[i0:i0 + step + 1, j0:j0 + step + 1].reshape(-1, 3)
                 # (every chunk of a near tile: the far ring leaves the near tiles out, so the chunks past the box drew
                 # nothing, a 62.5 m x 1 km strip without ground north of the castle)
-                sn, sm = S.shape[:2]
-                V = S.reshape(-1, 3)
-                c = V.mean(0)
+                V, SN, tri, fine = w3tmesh.chunk(T, i0, min(i0 + step, n_ - 1), j0, min(j0 + step, m_ - 1))
+                c = V[:(min(i0 + step, n_ - 1) - i0 + 1) * (min(j0 + step, m_ - 1) - j0 + 1)].mean(0)
                 pos = V - c
-                ii, jj = np.meshgrid(np.arange(sn - 1), np.arange(sm - 1), indexing='ij')
-                q = (ii * sm + jj).ravel()
-                tri = np.concatenate([np.stack([q, q + 1, q + sm + 1], 1), np.stack([q, q + sm + 1, q + sm], 1)])
-                if lattice is not None:
-                    keep = solid_share(lattice, bounds, V[tri].mean(1)[:, :2]) >= 0.5
+                if lattice is not None and not far and fine.any():
+                    keep = ~fine
+                    cxy = V[tri[fine]].mean(1)[:, :2]
+                    keep[fine] = solid_share(lattice, bounds, cxy) >= 0.5
+                    for bx0, by0, bx1, by1 in cut_boxes:
+                        keep[np.flatnonzero(fine)[(cxy[:, 0] > bx0) & (cxy[:, 0] < bx1) & (cxy[:, 1] > by0) & (cxy[:, 1] < by1)]] = False
                     stats['terrain_hole_tris'] += int((~keep).sum())
                     tri = tri[keep]
                 if not len(tri):
@@ -1042,7 +1190,7 @@ def main():
     shards = []
     with pk3write.writing(pk3, allowZip64=False) as zf:
         zf.writestr(zipfile.ZipInfo('maps/%s.xscn' % a.map), blob, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
-        if mats.blend or mats.card or xw3t is not None:
+        if mats.blend or mats.card or xw3t is not None or wind_of:
             # maps/<map>.xw3b (vk_scene.cpp Scene_LoadW3Blend): header, the stream (12 B a vertex), 1248 B a material;
             # version 3 (with billboard cards) then the card records
             import struct
@@ -1054,9 +1202,9 @@ def main():
                 f0 = mats.f0.get(i, [0.0, 0.0, 0.0])     # (version 2: 0 keeps the renderer's default 0.04)
                 recs.append(struct.pack('<24f', *(list(vals) + list(f0) + [float(mats.kind.get(i, 0))])) +
                             b''.join(name64(q) for q in paths))
-            xw3b = (struct.pack('<4s3I', b'XW3B', 3 if mats.card else 2, len(mats.recs), len(V)) +
+            xw3b = (struct.pack('<4s3I', b'XW3B', 4 if wind_of else 3 if mats.card else 2, len(mats.recs), len(V)) +
                     S.astype('<u4').tobytes() + b''.join(recs))
-            if mats.card:
+            if mats.card or wind_of:
                 # version 3: u32 count, then 416 B a card: u32 type
                 # (1 vertical, 2 top), material, views (0 for a top card); f32 a0 (rad), fade0, fade1 (degrees of pitch);
                 # u32 pad[2]; f32 uv[16][6] (per view the card's (s, t) to the atlas: u = m0 s + m1 t + m2,
@@ -1079,6 +1227,31 @@ def main():
                                             float(a.bb_fade[0]), float(a.bb_fade[1]), *pads, *uv))
                 xw3b += b''.join(body)
                 stats['billboard_cards'] = len(mats.card)
+            if wind_of:
+                # version 4: the SpeedTree wind (w3trees.py's wind section; vk_scene_w3.cpp Scene_LoadW3Wind): u32 trees,
+                # u32 meshes, then per tree its record (w3trees.WIND_RECORD f32, [0] the options' bits), then per mesh
+                # u32 mesh index, u32 tree. Each vertex's wind is in the stream above (its second UV's bits, its colour)
+                trees = sorted(set(wind_of.values()))
+                tid = {t: k for k, t in enumerate(trees)}
+                body = [struct.pack('<2I', len(trees), len(wind_of))]
+                for t in trees:
+                    r = index[t]['wind']
+                    assert len(r) == WIND_RECORD, (t, len(r))
+                    body.append(struct.pack('<%df' % WIND_RECORD, *r))
+                body += [struct.pack('<2I', m, tid[t]) for m, t in sorted(wind_of.items())]
+                xw3b += b''.join(body)
+                stats['wind_trees'] = len(trees)
+                stats['wind_meshes'] = len(wind_of)
+            if mats.ext:
+                # XEXT (any version; after the cards and the wind; a renderer without it ignores the file's tail):
+                # 'XEXT', u32 materials, u32 EXT_FLOATS, u32 EXT_PATHS, then per material its floats and 64 B paths
+                # (all zero: none)
+                body = [struct.pack('<4s3I', b'XEXT', len(mats.recs), EXT_FLOATS, EXT_PATHS)]
+                for i in range(len(mats.recs)):
+                    ev, ep = mats.ext.get(i, ([0.0] * EXT_FLOATS, [''] * EXT_PATHS))
+                    body.append(struct.pack('<%df' % EXT_FLOATS, *ev) + b''.join(name64(q) for q in ep))
+                xw3b += b''.join(body)
+                stats['ext_materials'] = len(mats.ext)
             zf.writestr(zipfile.ZipInfo('maps/%s.xw3b' % a.map), xw3b, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
             stats['layer_blend_materials'] = len(mats.blend)
         if xw3t is not None:

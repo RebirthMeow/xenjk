@@ -22,6 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include <map>
+#include <mutex>
+#include <vector>
 
 #ifdef _G2_GORE
 #include "G2_gore_r2.h"
@@ -1085,11 +1088,12 @@ void R_PackMDXMLod( const mdxmHeader_t *mdxm, int lodIndex, const float *tangent
 		// Positions and normals
 		const mdxmVertex_t *v = (const mdxmVertex_t *)((const byte *)surf + surf->ofsVerts);
 		const int *boneRef = (const int *)((const byte *)surf + surf->ofsBoneReferences);
+		const byte *occ = R_MdxmOcc( mdxm, lodIndex, n, surf->numVerts );
 
 		for ( k = 0; k < surf->numVerts; k++ )
 		{
 			VectorCopy( v[k].vertCoords, *attr.verts );
-			R_PackSnorm16x4( v[k].normal, 0.0f, *attr.normals );
+			R_PackSnorm16x4( v[k].normal, R_MdxmOccW( occ, k ), *attr.normals );
 
 			attr.verts = (vec3_t *)((byte *)attr.verts + stride);
 			attr.normals = (snorm16x4_t *)((byte *)attr.normals + stride);
@@ -1209,21 +1213,85 @@ void R_UploadMDXMLod( const mdxmHeader_t *mdxm, int lodIndex, const mdxmLodPack_
 	vboModel->ibo = ibo;
 }
 
+/*
+R_MdxmOccLoad: <model>.vocc ("XOCC", int version 1, int count, then count x { int lod, int surf, int numVerts,
+numVerts bytes of occlusion 0..255 }). A test input for r_charHairOcc (Rebirth's hair occlusion baked per vertex).
+*/
+struct mdxmOccSurf_t { int lod, surf; std::vector<byte> occ; };
+static std::mutex mdxmOccLock;
+static std::map<const mdxmHeader_t *, std::vector<mdxmOccSurf_t>> mdxmOcc;
+
+void R_MdxmOccLoad( const char *modelName, const mdxmHeader_t *mdxm )
+{
+	char path[MAX_QPATH];
+	Q_strncpyz( path, modelName, sizeof( path ) );
+	COM_StripExtension( path, path, sizeof( path ) );
+	Q_strcat( path, sizeof( path ), ".vocc" );
+	void *buf = NULL;
+	const int len = ri.FS_ReadFile( path, &buf );
+	std::vector<mdxmOccSurf_t> list;
+	if ( buf && len >= 12 && !memcmp( buf, "XOCC", 4 ) ) {
+		const byte *p = (const byte *)buf + 12, *end = (const byte *)buf + len;
+		int count;
+		memcpy( &count, (const byte *)buf + 8, 4 );
+		for ( int i = 0; i < count && p + 12 <= end; i++ ) {
+			int h[3];
+			memcpy( h, p, 12 );
+			p += 12;
+			if ( h[2] < 0 || p + h[2] > end )
+				break;
+			list.push_back( { h[0], h[1], std::vector<byte>( p, p + h[2] ) } );
+			p += h[2];
+		}
+		ri.Printf( PRINT_DEVELOPER, "%s: occlusion for %d surfaces\n", path, (int)list.size() );
+	}
+	if ( buf )
+		ri.FS_FreeFile( buf );
+	std::lock_guard<std::mutex> lock( mdxmOccLock );
+	if ( list.empty() )
+		mdxmOcc.erase( mdxm );
+	else
+		mdxmOcc[mdxm] = std::move( list );
+}
+
+const byte *R_MdxmOcc( const mdxmHeader_t *mdxm, int lodIndex, int surfIndex, int numVerts )
+{
+	std::lock_guard<std::mutex> lock( mdxmOccLock );
+	auto it = mdxmOcc.find( mdxm );
+	if ( it == mdxmOcc.end() )
+		return NULL;
+	for ( const mdxmOccSurf_t &o : it->second )
+		if ( o.lod == lodIndex && o.surf == surfIndex && (int)o.occ.size() == numVerts )
+			return o.occ.data();
+	return NULL;
+}
+
+static void R_BuildMDXMPacked( model_t *mod, mdxmHeader_t *mdxm );
+
 void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 {
 	if ( !vk.vboGhoul2Active )
 		return;
 
+	R_MdxmOccLoad( mod->name, mdxm );
+
 	// a player model warm-up's GLM: packed on the mesh worker, uploaded in later steps (vk_mesh_jobs.cpp)
 	if ( R_MeshJobQueue( mod, mdxm ) )
 		return;
-	R_BuildMDXMNow( mod, mdxm );
+	R_BuildMDXMPacked( mod, mdxm );
 }
 
+// (the rebuild paths come here directly: the occlusion sidecar is read here too)
 void R_BuildMDXMNow( model_t *mod, mdxmHeader_t *mdxm )
 {
 	if ( !vk.vboGhoul2Active )
 		return;
+	R_MdxmOccLoad( mod->name, mdxm );
+	R_BuildMDXMPacked( mod, mdxm );
+}
+
+static void R_BuildMDXMPacked( model_t *mod, mdxmHeader_t *mdxm )
+{
 
 	const double tBuild = R_SunProfNow();
 	double tTangents = 0.0;

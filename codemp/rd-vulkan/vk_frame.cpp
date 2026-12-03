@@ -623,6 +623,7 @@ _retry:
             if ( tSec > 0.0 )
                 vk_cputime_section( VK_SEC_CASCADES, R_SunProfNow() - tSec );
         }
+    RB_RenderWaterMirror();	// r_sceneWaterChars: the characters mirrored in the water, after the shadows they read
     vk_scene_haze();	// the render scene's light in the haze, after the cascades it reads
 
     if (vk_find_screenmap_drawsurfs()) {
@@ -841,6 +842,7 @@ void vk_end_frame( void )
     if ( ( backEnd.screenshotMask & SCREENSHOT_AVI ) && vk_video_record() )
         backEnd.screenshotMask &= ~SCREENSHOT_AVI;
 
+    vk_gputime_end_frame();
     VK_CHECK( qvkEndCommandBuffer( vk.cmd->command_buffer ) );
 
     // Queue submission and synchronization

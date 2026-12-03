@@ -209,10 +209,11 @@ static bool Hair_VkBuildLod( const hairModelAsset_t *as, const hairVkAsset_t *va
 			checked++;
 			if ( !R_TangentCheckSurface( surf, prepared + (size_t)baseVertex[n] * 4 ) ) differ++;
 		}
+		const byte *occ = R_MdxmOcc( mdxm, lodIndex, n, surf->numVerts );
 		for ( int k = 0; k < surf->numVerts; k++ ) {
 			byte *o = &data[(size_t)( baseVertex[n] + k ) * stride];
 			VectorCopy( v[k].vertCoords, (float *)o );
-			R_PackSnorm16x4( v[k].normal, 0.0f, (short *)( o + G2_VERT_OFS_NRM ) );
+			R_PackSnorm16x4( v[k].normal, R_MdxmOccW( occ, k ), (short *)( o + G2_VERT_OFS_NRM ) );
 			( (float *)( o + G2_VERT_OFS_ST ) )[0] = tc[k].texCoords[0];
 			( (float *)( o + G2_VERT_OFS_ST ) )[1] = tc[k].texCoords[1];
 			byte *refs = o + G2_VERT_OFS_BONES, *wts = o + G2_VERT_OFS_WEIGHTS;

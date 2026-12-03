@@ -78,6 +78,7 @@ layout(location = 3) centroid in vec2 frag_tex_coord2;
 #ifdef USE_FOG
 layout(location = 4) in vec3 fog_tex_coord;
 #endif
+layout(location = 7) in vec3 var_ModelPos;
 
 #ifdef USE_DF
 layout(depth_less) out float gl_FragDepth;
@@ -123,7 +124,10 @@ layout (constant_id = 31) const int debug_views = 0;
 	float DebugSelfShadow() { return debug_views != 0 ? u_camera.selfShadowParams.w : 0.0; }	// r_charSelfShadowDebug
 	float DebugOcclusion() { return debug_views != 0 ? u_camera.charOccInfo.x : 0.0; }		// r_charOcclusionDebug
 	float DebugCharShadow() { return debug_views != 0 ? u_camera.charShadowParams.w : 0.0; }	// r_charShadowDebug
-	float DebugSun() { return debug_views != 0 ? u_camera.sunCol.w : 0.0; }					// r_sunShadowDebug
+	float DebugSun() { return debug_views != 0 ? u_camera.sunCol.w : 0.0; }
+	// the sun a model adds: r_charLinear 3's linear form for the characters the scene lights and tones (mode 3), else
+	// the display form
+	vec3 SunColour() { return mod( u_entity.ambientLight.w, 10.0 ) > 2.5 ? u_camera.charSunLinear.rgb : u_camera.sunCol.rgb; }					// r_sunShadowDebug
 	float DebugCubeMap() { return debug_views != 0 ? u_global.cubeParams.y : 0.0; }			// r_cubeMapDebug
 	// the values packed into floats, one decoder each
 	// u_entity.directedLight.w: the grid light's contact-shadow screen-mask channel (0 none)
@@ -268,6 +272,10 @@ layout (constant_id = 31) const int debug_views = 0;
 		return smoothstep( -1.0, 0.0, TH ) * pow( sinTH, exponent );
 	}
 
+	// a Ghoul2 vertex's baked occlusion (a .vocc sidecar, var_ViewDir.w = 0.5 + 0.5 x occlusion), 1 without one;
+	// r_charHairOcc / r_charHairOccAmbient (r_charLinear 3: camera charSky.w, charGround.w) apply it to hair
+	float HairOccVertex() { return var_ViewDir.w > 0.25 ? clamp( var_ViewDir.w * 2.0 - 1.0, 0.0, 1.0 ) : 1.0; }
+
 	vec3 HairSpecular( in vec3 N, in vec3 H, in vec3 albedo, in vec3 specular, in float mask )
 	{
 		vec3 T = u_global.hairParams.x < 0.5 ? var_Tangent.xyz : var_Tangent.w * cross( var_Normal.xyz, var_Tangent.xyz );
@@ -276,8 +284,13 @@ layout (constant_id = 31) const int debug_views = 0;
 		const vec3 T1 = normalize( T + N * ( shift - 0.05 ) );
 		const vec3 T2 = normalize( T + N * ( shift + 0.1 ) );
 		const float e1 = u_global.hairParams.z, e2 = u_global.hairParams.w;
-		return specular * ( StrandSpecular( T1, H, e1 ) * ( e1 + 2.0 ) / ( 2.0 * M_PI ) )
-			+ albedo * ( specular.g * StrandSpecular( T2, H, e2 ) * ( e2 + 2.0 ) / ( 2.0 * M_PI ) );
+		// the round lobe's normalisation, or (r_charHairNorm, bit 4096) a strand lobe's: it spreads along the strand's cone,
+		// so it grows as sqrt(e) (the same at wide lobes; at 80, x0.28)
+		const bool strand = ReviewFix( 4096u );
+		const float n1 = strand ? sqrt( ( e1 + 1.0 ) / ( 2.0 * M_PI ) ) : ( e1 + 2.0 ) / ( 2.0 * M_PI );
+		const float n2 = strand ? sqrt( ( e2 + 1.0 ) / ( 2.0 * M_PI ) ) : ( e2 + 2.0 ) / ( 2.0 * M_PI );
+		return specular * ( StrandSpecular( T1, H, e1 ) * n1 )
+			+ albedo * ( specular.g * StrandSpecular( T2, H, e2 ) * n2 );
 	}
 
 	// toon (material_mode 16, r_toon): the main light (the grid's directed and ambient light together, toonMain)
@@ -457,6 +470,88 @@ layout (constant_id = 31) const int debug_views = 0;
 		color *= newPeak / peak;
 		const float g = 1.0 - 1.0 / ( desaturation * ( peak - newPeak ) + 1.0 );
 		return mix( color, vec3( newPeak ), g );
+	}
+
+	// r_charLinear 3 (camera charTone, R_SceneCharTone): a render scene's tone curve as scene.frag's toDisplay gives it
+	// (r_sceneToneAdjust, the curve, the headroom past its top, gamma 2.2), so its grade (scene_grade.frag, which takes
+	// the curve back off every pixel) gets back the light the character was lit with; the light came after exposure
+	const float SC_TONE_TOP = 0.999, SC_TONE_LOG = 0.1;
+	vec3 scAcesFit( vec3 c ) { return clamp( ( c * ( 2.51 * c + 0.03 ) ) / ( c * ( 2.43 * c + 0.59 ) + 0.14 ), 0.0, 1.0 ); }
+	float scGt7Curve( const float x )
+	{
+		if ( x <= 0.0 )
+			return 0.0;
+		if ( x < 0.444 ) {
+			const float wl = smoothstep( 0.0, 0.538, x );
+			return ( 1.0 - wl ) * 0.538 * pow( x / 0.538, 1.28 ) + wl * x;
+		}
+		return min( 1.185333 - 1.349340 * exp( x * -1.348921 ), 1.0 );
+	}
+	float scGt7PQ( const float v )
+	{
+		const float ym = pow( max( v * 0.01, 0.0 ), 0.1593017578125 );
+		return pow( ( 0.8359375 + 18.8515625 * ym ) / ( 1.0 + 18.6875 * ym ), 78.84375 );
+	}
+	float scGt7PQInverse( const float n )
+	{
+		const float np = pow( clamp( n, 0.0, 1.0 ), 1.0 / 78.84375 );
+		return pow( max( np - 0.8359375, 0.0 ) / ( 18.8515625 - 18.6875 * np ), 1.0 / 0.1593017578125 ) * 100.0;
+	}
+	vec3 scGt7ICtCp( const vec3 c )
+	{
+		const float l = scGt7PQ( dot( c, vec3( 1688.0, 2146.0, 262.0 ) ) / 4096.0 );
+		const float m = scGt7PQ( dot( c, vec3( 683.0, 2951.0, 462.0 ) ) / 4096.0 );
+		const float s = scGt7PQ( dot( c, vec3( 99.0, 309.0, 3688.0 ) ) / 4096.0 );
+		return vec3( 0.5 * ( l + m ), ( 6610.0 * l - 13613.0 * m + 7003.0 * s ) / 4096.0, ( 17933.0 * l - 17390.0 * m - 543.0 * s ) / 4096.0 );
+	}
+	vec3 scGt7ICtCpInverse( const vec3 i )
+	{
+		const float l = scGt7PQInverse( i.x + 0.00860904 * i.y + 0.11103 * i.z );
+		const float m = scGt7PQInverse( i.x - 0.00860904 * i.y - 0.11103 * i.z );
+		const float s = scGt7PQInverse( i.x + 0.560031 * i.y - 0.320627 * i.z );
+		return max( vec3( 3.43661 * l - 2.50645 * m + 0.0698454 * s, -0.79133 * l + 1.9836 * m - 0.192271 * s,
+			-0.0259499 * l - 0.0989137 * m + 1.12486 * s ), vec3( 0.0 ) );
+	}
+	vec3 scToneCurve( vec3 c, const float mode )
+	{
+		if ( mode > 2.5 ) {
+			const vec3 skew = vec3( scGt7Curve( c.r ), scGt7Curve( c.g ), scGt7Curve( c.b ) );
+			const vec3 u = scGt7ICtCp( max( c, vec3( 0.0 ) ) ), su = scGt7ICtCp( skew );
+			const float chroma = 1.0 - smoothstep( 0.98, 1.16, u.x / scGt7ICtCp( vec3( 1.0 ) ).x );
+			c = min( mix( skew, scGt7ICtCpInverse( vec3( su.x, u.yz * chroma ) ), 0.6 ), vec3( 1.0 ) );
+		} else if ( mode > 0.5 ) {
+			const vec3 p = scAcesFit( c );
+			const float share = clamp( ( mode - 1.0 ) * 2.0, 0.0, 1.0 );
+			if ( share > 0.0 ) {
+				const float L = max( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-6 );
+				const vec3 h = clamp( c * ( scAcesFit( vec3( L ) ).x / L ), 0.0, 1.0 );
+				c = mix( p, h, share * ( 1.0 - smoothstep( 0.1, 0.8, L ) ) );
+			} else {
+				c = p;
+			}
+		} else {
+			c = vec3( 1.0 ) - exp( -c );
+		}
+		return pow( c, vec3( 1.0 / 2.2 ) );
+	}
+	float scToneTop( const float mode )	// toneInverse( TONE_TOP )
+	{
+		const float y = pow( SC_TONE_TOP, 2.2 );
+		if ( mode > 2.5 )
+			return log( max( ( min( y, 0.99999 ) - 1.185333 ) / -1.349340, 1e-6 ) ) / -1.348921;
+		if ( mode > 0.5 ) {
+			const float a = 2.51 - 2.43 * y, b = 0.03 - 0.59 * y, c = -0.14 * y;
+			return ( -b + sqrt( b * b - 4.0 * a * c ) ) / ( 2.0 * a );
+		}
+		return -log( 1.0 - y );
+	}
+	vec3 SceneToneDisplay( vec3 c )
+	{
+		const float mode = u_camera.charTone.x - 1.0;
+		if ( u_camera.charTone.z > 0.0 )
+			c = pow( max( c * u_camera.charTone.y, vec3( 0.0 ) ), vec3( 1.0 / u_camera.charTone.z ) );
+		const float top = scToneTop( mode );
+		return mix( scToneCurve( c, mode ), SC_TONE_TOP + SC_TONE_LOG * log( max( c, vec3( 1e-6 ) ) / top ), greaterThan( c, vec3( top ) ) );
 	}
 
 	// character occlusion (r_charAO, r_charContactShadows; vk_charocc.cpp RB_CharOcclusion): the opaque depth prepass's
@@ -1054,6 +1149,20 @@ layout (constant_id = 31) const int debug_views = 0;
 #endif
 
 void main() {
+#if defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR)
+	float sliceMinDist = 1e6;
+	if ( u_entity.sliceParams.w > 0.5 ) {
+		const int nPlanes = int( u_entity.sliceParams.z + 0.5 );
+		for ( int sp = 0; sp < 6; sp++ ) {
+			if ( sp >= nPlanes ) break;
+			const float sd = dot( var_ModelPos, u_entity.slicePlanes[sp].xyz ) - u_entity.slicePlanes[sp].w;
+			if ( sd < 0.0 ) {
+				discard;
+			}
+			sliceMinDist = min( sliceMinDist, sd );
+		}
+	}
+#endif
 	vec4 diffuse;
 	float attenuation;
 	vec3 viewDir, lightColor, ambientColor;
@@ -1501,6 +1610,14 @@ void main() {
 					fmaShadow *= 1.0 - ( 1.0 - charHairTransmittance( P, fmaStrand ) ) * u_camera.selfShadowTile[0].w;
 			}
 		#endif
+			// r_charLinear 3: the scene's light came linear (after exposure, sRGB-encoded); FMA works in the display's
+			// encoding, so it gets the light as R_SceneLightPoint gives it otherwise (the ambient, and the directed light's
+			// share above it, through the scene's tone curve)
+			if ( mod( u_entity.ambientLight.w, 10.0 ) > 2.5 && u_camera.charTone.x > 0.5 ) {
+				const vec3 aL = SRGBToLinear( ambientColor ), dL = SRGBToLinear( lightColor );
+				ambientColor = SceneToneDisplay( aL );
+				lightColor = max( SceneToneDisplay( aL + dL ) - ambientColor, 0.0 );
+			}
 			out_color = vec4( FmaColor( diffuse, texCoord0, normalize( var_Normal.xyz ), L, E, lightColor, ambientColor, fmaShadow ), base.a );
 		} else {
 		const bool linearLight = u_entity.ambientLight.w > 0.5;
@@ -1739,6 +1856,9 @@ void main() {
 		// subsurface fills the occluded cavities back in
 		if ( ( material_mode & 1 ) != 0 )
 			AO = mix( AO, 1.0, 0.5 * clamp( u_global.subsurfaceParams.w * matMask.r, 0.0, 1.0 ) );
+		// r_charHairOccAmbient (test): hair's baked per-vertex occlusion on its ambient and reflections
+		if ( ( material_mode & 2 ) != 0 && u_camera.charGround.w > 0.0 )
+			AO *= mix( 1.0, HairOccVertex(), u_camera.charGround.w );
 
 		// r_charAO: the prepass's ambient occlusion on models' ambient and reflections (not their direct light);
 		// alpha-tested stages (hair) are not in the prepass, so they take none (single-texture variants all carry
@@ -1899,27 +2019,48 @@ void main() {
 			float L2H2 = clamp( dot( sunL, H2 ), 0.0, 1.0 );
 			float NH2  = clamp( dot( N, H2 ), 0.0, 1.0 );
 			float VH2  = clamp( dot( E, H ), 0.0, 1.0 );
-			vec3 sunReflectance = CalcDiffuse( diffuse.rgb, NE, NL2, L2H2, roughness )
-				+ CalcSpecular( specular.rgb, NH2, NL2, NE, L2H2, VH2, roughness );
+			// (r_charTerms 1 drops its specular too: the sun is the direct light of a character in a render scene)
+			const vec3 sunSpec = ( CharTerms() & 1 ) != 0 ? vec3( 0.0 ) : CalcSpecular( specular.rgb, NH2, NL2, NE, L2H2, VH2, roughness );
+			vec3 sunReflectance = CalcDiffuse( diffuse.rgb, NE, NL2, L2H2, roughness ) + sunSpec;
 			if ( ( material_mode & 16 ) != 0 ) {
 				// toon: the cascades' shadow moves the step (sunShadowValue carries N.L, divided out); the sun lights both sides
 				toonShadow = NL2 > 0.0 ? clamp( sunShadowValue / NL2, 0.0, 1.0 ) : 1.0;
-				out_color.rgb += ToonLightColor( u_camera.sunCol.rgb ) * MaterialLight( N, sunL, E, NE, vec3( 0.0 ), vec3( 0.0 ), diffuse.rgb, specular.rgb, matMask );
+				out_color.rgb += ToonLightColor( SunColour() ) * MaterialLight( N, sunL, E, NE, vec3( 0.0 ), vec3( 0.0 ), diffuse.rgb, specular.rgb, matMask );
 				toonShadow = 1.0;
 			}
 			else if ( material_mode != 0 )
-				out_color.rgb += u_camera.sunCol.rgb * sunShadowValue * MaterialLight( N, sunL, E, NE, CalcDiffuse( diffuse.rgb, NE, NL2, L2H2, roughness ),
-					CalcSpecular( specular.rgb, NH2, NL2, NE, L2H2, VH2, roughness ), diffuse.rgb, specular.rgb, matMask );
+				out_color.rgb += SunColour() * sunShadowValue * ( ( material_mode & 2 ) != 0 ? mix( 1.0, HairOccVertex(), u_camera.charSky.w ) : 1.0 )
+					* MaterialLight( N, sunL, E, NE, CalcDiffuse( diffuse.rgb, NE, NL2, L2H2, roughness ),
+					sunSpec, diffuse.rgb, specular.rgb, matMask );
 			else
-			out_color.rgb += u_camera.sunCol.rgb * sunShadowValue * sunReflectance * NL2;
+			out_color.rgb += SunColour() * sunShadowValue * sunReflectance * NL2;
 		}
 
 		if ( ( material_mode & 16 ) != 0 && !stylePass )
 			out_color.rgb = ToonExposure( out_color.rgb, diffuse.rgb );
 
 		// r_charLinear: back to the sRGB-encoded target (reflections and the sun stay as they were added)
-		if ( linearLight )
-			out_color.rgb = LinearToSRGB( mod( u_entity.ambientLight.w, 10.0 ) > 1.5 ? PBRNeutral( max( out_color.rgb, 0.0 ) ) : clamp( out_color.rgb, 0.0, 1.0 ) );
+		// (3, in a render scene: its own tone curve, R_SceneCharTone)
+		if ( linearLight ) {
+			const float lm = mod( u_entity.ambientLight.w, 10.0 );
+			// r_charToe (test, charTone.w = pivot x 1000 + strength): darks pulled down before the scene's curve
+			if ( lm > 2.5 && u_camera.charTone.w > 0.0 ) {
+				const float L = dot( max( out_color.rgb, 0.0 ), vec3( 0.2126, 0.7152, 0.0722 ) );
+				out_color.rgb *= mix( 1.0 - fract( u_camera.charTone.w ), 1.0, smoothstep( 0.0, floor( u_camera.charTone.w ) * 0.001, L ) );
+			}
+			// 4, 5 (r_stageCharLinear, test): the ACES fit per channel; 5 blends from PBR Neutral in the darks to it in the
+			// brights over the luminance range charTone.y..z
+			if ( lm > 4.5 ) {
+				const vec3 c = max( out_color.rgb, 0.0 );
+				const float w = smoothstep( u_camera.charTone.y, u_camera.charTone.z, dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+				out_color.rgb = LinearToSRGB( mix( PBRNeutral( c ), scAcesFit( c ), w ) );
+			}
+			else if ( lm > 3.5 )
+				out_color.rgb = LinearToSRGB( scAcesFit( max( out_color.rgb, 0.0 ) ) );
+			else
+			out_color.rgb = lm > 2.5 && u_camera.charTone.x > 0.5 ? SceneToneDisplay( max( out_color.rgb, 0.0 ) )
+				: LinearToSRGB( lm > 1.5 ? PBRNeutral( max( out_color.rgb, 0.0 ) ) : clamp( out_color.rgb, 0.0, 1.0 ) );
+		}
 
 		if ( selfDbgColor.x >= 0.0 )
 			out_color.rgb = selfDbgColor;
@@ -2043,6 +2184,44 @@ void main() {
 		if ( color_mode > 0 )
 			out_color.rgb *= float( color_mode ) * 0.001;
 	#endif
+
+	// xenjk blade mode (RF_SLICE_PLANE): exposed raw crimson interior and wet bloody blade-cut rim (up to 6 planes)
+#if defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR)
+	if ( u_entity.sliceParams.w > 0.5 && u_entity.sliceParams.x > 0.0 ) {
+		const float rimWidth = u_entity.sliceParams.x;
+		const float edge = 1.0 - smoothstep( 0.0, rimWidth, sliceMinDist );
+		const float wet = clamp( u_entity.sliceParams.y, 0.0, 1.0 );
+		#if defined(PER_PIXEL_LIGHTING)
+			#ifdef USE_ATEST
+				const bool sliceOpaque = ( alpha_test_func == 0 );
+			#else
+				const bool sliceOpaque = true;
+			#endif
+			const bool sliceBack = ( two_sided == 2 ) ? gl_FrontFacing : !gl_FrontFacing;
+			const float litLuma = clamp( dot( u_entity.ambientLight.rgb + u_entity.directedLight.rgb, vec3( 0.333 ) ), 0.15, 2.0 );
+			const vec3 viewN = normalize( var_ViewDir.xyz );
+			const vec3 halfV = normalize( viewN + normalize( var_LightDir.xyz ) );
+			const float wetSpec = pow( clamp( abs( dot( normalize( var_Normal.xyz ), halfV ) ), 0.0, 1.0 ), 36.0 ) * ( 0.28 * wet ) * litLuma;
+			if ( sliceOpaque && sliceBack && var_Normal.w < 0.5 ) {
+				// Deep raw crimson flesh cross-section, darker deeper inside, glistening wet near any cut plane
+				const float lip = smoothstep( rimWidth * 3.0, 0.0, sliceMinDist );
+				const vec3 meatCol = mix( vec3( 0.07, 0.004, 0.004 ), vec3( 0.24, 0.012, 0.010 ), lip );
+				out_color.rgb = meatCol * litLuma + vec3( 0.45, 0.14, 0.12 ) * wetSpec;
+			}
+			if ( edge > 0.0 ) {
+				// Wet arterial blood stain along every razor cut edge
+				const float stain = smoothstep( 0.0, 0.85, edge );
+				const vec3 bloodTint = out_color.rgb * vec3( 0.38, 0.025, 0.020 ) + vec3( 0.16, 0.007, 0.006 ) * litLuma;
+				out_color.rgb = mix( out_color.rgb, bloodTint, stain * 0.92 ) + vec3( 0.35, 0.10, 0.08 ) * ( wetSpec * stain );
+			}
+		#else
+			if ( edge > 0.0 ) {
+				const float stain = smoothstep( 0.0, 0.85, edge );
+				out_color.rgb = mix( out_color.rgb, out_color.rgb * vec3( 0.35, 0.02, 0.02 ) + vec3( 0.14, 0.006, 0.006 ), stain * 0.9 );
+			}
+		#endif
+	}
+#endif
 
 	#if defined(USE_FOG)
 		if ( hw_fog == 1 ) {

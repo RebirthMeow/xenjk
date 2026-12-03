@@ -280,10 +280,14 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 				(const mdxmSurface_t *)((CRenderableSurface*)drawSurf->surface)->surfaceData ) )
 			continue;
 
-		// the depth prepass draws opaque world surfaces and models, not first-person or depth-hack ones
+		// the depth prepass draws opaque world surfaces and models, not first-person, depth-hack or sliced ones
 		if ( backEnd.isDepthPrepass && ( !shader->depthPrepass || ( entityNum != REFENTITYNUM_WORLD
 			&& ( backEnd.refdef.entities[entityNum].e.reType != RT_MODEL
-				|| ( backEnd.refdef.entities[entityNum].e.renderfx & ( RF_DEPTHHACK | RF_FIRST_PERSON ) ) ) ) ) )
+				|| ( backEnd.refdef.entities[entityNum].e.renderfx & ( RF_DEPTHHACK | RF_FIRST_PERSON | RF_SLICE_PLANE ) ) ) ) ) )
+			continue;
+		// sliced halves clip in the fragment shader; skip depth-only sun shadow passes so the discarded half casts no ghost shadow
+		if ( vk.renderPassIndex == RENDER_PASS_SUN_SHADOW && entityNum != REFENTITYNUM_WORLD
+			&& ( backEnd.refdef.entities[entityNum].e.renderfx & RF_SLICE_PLANE ) )
 			continue;
 
 		if ( *drawSurf->surface == SF_MDX )
@@ -393,6 +397,7 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 	Com_Memcpy( uniform.sunDir, refdef->sunDir, sizeof( vec4_t ) );
 	Com_Memcpy( uniform.sunCol, refdef->sunCol, sizeof( vec4_t ) );
 	Com_Memcpy( uniform.sunAmbCol, refdef->sunAmbCol, sizeof( vec4_t ) );
+	Com_Memcpy( uniform.charSunLinear, refdef->charSunLinear, sizeof( vec4_t ) );
 	Com_Memcpy( uniform.sunShadowMvp0, refdef->sunShadowMvp[0], sizeof( float ) * 16 );
 	Com_Memcpy( uniform.sunShadowMvp1, refdef->sunShadowMvp[1], sizeof( float ) * 16 );
 	Com_Memcpy( uniform.sunShadowMvp2, refdef->sunShadowMvp[2], sizeof( float ) * 16 );
@@ -437,12 +442,24 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 	uniform.a2cDiscard = r_a2cDiscard->integer ? 1.0f : 0.0f;
 	uniform.charFastBits = (float)( r_charFast->integer & 3 );
 	uniform.charAmbientFloor = Q_max( r_charAmbientFloor->value, 0.0f );
+	R_SceneCharTone( uniform.charTone, uniform.charSky, uniform.charGround );
+	// a stage has none of a render scene's character terms; r_stageCharLinear 5 (the default) puts its blend's luminance
+	// range in charTone.y, z (x stays 0: no scene curve)
+	if ( R_IS_STAGE( refdef->rdflags ) ) {
+		for ( int k = 0; k < 4; k++ )
+			uniform.charTone[k] = uniform.charSky[k] = uniform.charGround[k] = 0.0f;
+		if ( r_stageCharLinear->integer == 5 && sscanf( r_stageToneBlend->string, "%f %f", &uniform.charTone[1], &uniform.charTone[2] ) != 2 ) {
+			uniform.charTone[1] = 0.08f;
+			uniform.charTone[2] = 0.3f;
+		}
+	}
 	// shading switches (global.h charReviewFix)
 	uniform.charReviewFix = (float)( 0
 		// the RGBA16F hair map holds normalised depth (r_charHairMap16 2: the old world units, to show the overflow)
 		| ( vk.hairMap.format == VK_FORMAT_R16G16B16A16_SFLOAT && r_charHairMap16->integer != 2 ? 64 : 0 )
 		| ( r_fixFmaShadows->integer ? 128 : 0 ) | ( r_fixFmaShadows->integer >= 2 ? 256 : 0 )
-		| ( ( r_fmaDebug->integer & 7 ) << 9 ) );
+		| ( ( r_fmaDebug->integer & 7 ) << 9 )
+		| ( r_charHairNorm->integer ? 4096 : 0 ) );
 
 	RB_CharOccCameraConstants( uniform, refdef, viewParms );	// vk_charocc.cpp
 
@@ -516,9 +533,11 @@ static void vk_update_entity_light_constants( vkUniformEntity_t &uniform, const 
 	// r_charTerms (linear only) rides in the tens: w = mode + 10 x bits. A stage (RDF_STAGE) is always 2, the mode its
 	// rig was matched to the Cycles renders in, whatever the play setting.
 	if ( refEntity->e.ghoul2 && refdef && ( refdef->rdflags & RDF_STAGE ) )
-		uniform.ambientLight[3] = 2.0f + 10.0f * (float)( r_charTerms->integer & 15 );
+		uniform.ambientLight[3] = (float)( r_stageCharLinear->integer == 1 || r_stageCharLinear->integer == 4 || r_stageCharLinear->integer == 5 ? r_stageCharLinear->integer : 2 )
+			+ 10.0f * (float)( r_charTerms->integer & 15 );
 	else
-		uniform.ambientLight[3] = ( refEntity->e.ghoul2 && r_charLinear->integer > 0 ) ? ( r_charLinear->integer >= 2 ? 2.0f : 1.0f )
+		uniform.ambientLight[3] = ( refEntity->e.ghoul2 && r_charLinear->integer > 0 ) ? ( r_charLinear->integer >= 3 && refEntity->sceneLit && R_SceneCharToneOn() ? 3.0f
+			: r_charLinear->integer >= 2 ? 2.0f : 1.0f )
 			+ 10.0f * (float)( r_charTerms->integer & 15 ) : 0.0f;
 
 	uniform.localLightOrigin[3] = 0.0f;
@@ -582,6 +601,34 @@ static void vk_update_entity_matrix_constants( vkUniformEntity_t &uniform, const
 	Com_Memcpy( &uniform.localViewOrigin, ori.viewOrigin, sizeof( vec3_t) );
 	// r_charSelfShadow: 1 + the entity's self-shadow tile (camera selfShadow*), 0 = none
 	uniform.localViewOrigin[3] = (float)refEntity->selfShadow;
+
+	// xenjk blade mode (RF_SLICE_PLANE): upload up to MAX_SLICE_PLANES posed model-space clip planes
+	{
+		const uintptr_t slicePtr = ( (uintptr_t)refEntity->e.data.slice.planesHi << 32 ) | (uintptr_t)refEntity->e.data.slice.planesLo;
+		const float *slicePlanes = (const float *)slicePtr;
+		if ( refEntity->e.reType == RT_MODEL && ( refEntity->e.renderfx & RF_SLICE_PLANE )
+			&& slicePlanes && refEntity->e.data.slice.planeCount > 0 ) {
+			int count = refEntity->e.data.slice.planeCount;
+			if ( count > MAX_SLICE_PLANES ) count = MAX_SLICE_PLANES;
+			for ( int p = 0; p < count; p++ ) {
+				const float *src = slicePlanes + p * 4;
+				uniform.slicePlanes[p][0] = src[0];
+				uniform.slicePlanes[p][1] = src[1];
+				uniform.slicePlanes[p][2] = src[2];
+				uniform.slicePlanes[p][3] = src[3];
+			}
+			for ( int p = count; p < MAX_SLICE_PLANES; p++ ) {
+				uniform.slicePlanes[p][0] = uniform.slicePlanes[p][1] = uniform.slicePlanes[p][2] = uniform.slicePlanes[p][3] = 0.0f;
+			}
+			uniform.sliceParams[0] = refEntity->e.data.slice.searWidth;
+			uniform.sliceParams[1] = refEntity->e.data.slice.searHeat;
+			uniform.sliceParams[2] = (float)count;
+			uniform.sliceParams[3] = 1.0f;
+		} else {
+			Com_Memset( uniform.slicePlanes, 0, sizeof( uniform.slicePlanes ) );
+			uniform.sliceParams[0] = uniform.sliceParams[1] = uniform.sliceParams[2] = uniform.sliceParams[3] = 0.0f;
+		}
+	}
 }
 
 static void vk_update_entity_constants( const trRefdef_t *refdef ) {
@@ -1636,6 +1683,45 @@ void RB_RenderSunShadowCascades( void )
 }
 
 /*
+================
+RB_RenderWaterMirror
+
+vk_begin_frame, before any pass of the frame (after the shadow tiles the characters' shading reads)
+================
+*/
+void RB_RenderWaterMirror( void )
+{
+	const drawSurfsCommand_t *cmd = backEndData->waterMirrorCmd;
+
+	backEndData->waterMirrorCmd = NULL;
+	if ( !cmd || !vk.waterMirror.framebuffer )
+		return;
+
+	const qboolean timed = vk_gputime_section_begin( "water chars" );
+	backEnd.refdef = cmd->refdef;
+	backEnd.viewParms = cmd->viewParms;
+	backEnd.hasGlowSurfaces = qfalse;
+	backEnd.isGlowPass = qfalse;
+	backEnd.hasRefractionSurfaces = qfalse;
+	backEnd.projection2D = qfalse;
+	RB_UpdateUniformConstants( &backEnd.refdef, &backEnd.viewParms, cmd->drawSurfs, cmd->numDrawSurfs );
+
+	vk_begin_water_mirror_render_pass();
+	vk.cmd->depth_range = DEPTH_RANGE_COUNT;	// force the target's viewport/scissor
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	vk_scene_draw_water_chars();	// (r_sceneWaterCharsOcclude: the world's depth first)
+	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64 );
+	RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
+	vk_end_render_pass();
+	vk_water_mirror_mips( backEndData->waterMirrorUsed[0], backEndData->waterMirrorUsed[1] );
+
+	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	vk.renderPassIndex = RENDER_PASS_MAIN;
+	vk_gputime_section_end( timed );
+}
+
+/*
 =============
 RB_DrawSurfs
 
@@ -1648,8 +1734,8 @@ const void	*RB_DrawSurfs( const void *data ) {
 
 	cmd = (const drawSurfsCommand_t *)data;
 
-	// sun cascades and character shadow tiles were drawn before the main render pass began
-	if ( R_IS_SHADOW_VIEW( cmd->viewParms ) )
+	// sun cascades, character shadow tiles and the characters mirrored in the water were drawn before the main render pass began
+	if ( R_IS_SHADOW_VIEW( cmd->viewParms ) || cmd->viewParms.waterMirror )
 		return (const void*)(cmd + 1);
 
 	backEnd.refdef = cmd->refdef;
@@ -1715,8 +1801,12 @@ const void	*RB_DrawSurfs( const void *data ) {
 		vk.cmd->last_pipeline = VK_NULL_HANDLE;
 		// render scene occlusion (r_sceneOcclusion): the pass split for its second phase, which draws the depth of what it
 		// finds visible; the scene's mesh decals (r_sceneDecals) go into their DBuffer in that split, or in one of their own
+		// (and, without character occlusion, the hair's depth for the water's bed in that split: RB_WaterHairBed)
+		backEnd.hairBedSurfs = backEnd.charOcclusion ? NULL : cmd->drawSurfs;
+		backEnd.hairBedNum = cmd->numDrawSurfs;
 		if ( vk_scene_occlusion() || vk_scene_decals() )
 			vk.cmd->last_pipeline = VK_NULL_HANDLE;
+		backEnd.hairBedSurfs = NULL;
 
 		if ( backEnd.charOcclusion )
 		{

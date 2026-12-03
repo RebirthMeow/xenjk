@@ -10,6 +10,16 @@ layout (binding = 0) uniform samplerCube samplerEnv;
 
 #define PI 3.1415926535897932384626433832795
 
+// a probe's capture is drawn in the main colour format: half float on a map with a render scene (r_sceneHdr), where
+// an overflowed or undefined pixel (Inf, NaN) would spread through every filtered texel and from there into each
+// reflection as NaN (black specks and mottling on characters on Kejim X). Such samples count as none, and every
+// sample is capped, as the 8-bit capture of other maps caps them at 1
+#define PROBE_SAMPLE_MAX 64.0
+vec3 ProbeSample( in vec3 c )
+{
+	return min( mix( c, vec3( 0.0 ), isnan( c ) ), vec3( PROBE_SAMPLE_MAX ) );
+}
+
 const float deltaPhi = (2.0f * float(PI)) / 180.0f;
 const float deltaTheta = (0.5f * float(PI)) / 64.0f;
 
@@ -27,7 +37,7 @@ vec3 irradiance( vec3 N ) {
 		for (float theta = 0.0; theta < HALF_PI; theta += deltaTheta) {
 			vec3 tempVec = cos(phi) * right + sin(phi) * up;
 			vec3 sampleVector = cos(theta) * N + sin(theta) * tempVec;
-			color += texture(samplerEnv, sampleVector).rgb * cos(theta) * sin(theta);
+			color += ProbeSample( texture(samplerEnv, sampleVector).rgb ) * cos(theta) * sin(theta);
 			sampleCount++;
 		}
 	}

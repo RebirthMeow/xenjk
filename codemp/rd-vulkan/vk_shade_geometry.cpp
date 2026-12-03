@@ -2857,6 +2857,22 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 	}
 }
 
+// whether the stage just drawn with `pipeline` gets a clamp_white draw after it (its def in *def): the main view's lit
+// pass on a float colour target, a Ghoul2 surface, a blend that can leave the target past white (adds to it, or doubles
+// it with GL_DST_COLOR GL_SRC_COLOR)
+static qboolean vk_stage_clamps_white( uint32_t pipeline, Vk_Pipeline_Def *def )
+{
+	if ( vk.color_format != VK_FORMAT_R16G16B16A16_SFLOAT || tess.surfType != SF_MDX || backEnd.projection2D
+		|| vk.renderPassIndex != RENDER_PASS_MAIN || backEnd.isGlowPass || backEnd.refractionFill || backEnd.isDepthPrepass
+		|| backEnd.isCharOccluderPass || backEnd.isHairMapPass || R_IS_SHADOW_VIEW( backEnd.viewParms ) )
+		return qfalse;
+	vk_get_pipeline_def( pipeline, def );
+	const uint32_t src = def->state_bits & GLS_SRCBLEND_BITS, dst = def->state_bits & GLS_DSTBLEND_BITS;
+	if ( def->clamp_white || def->shader_type == TYPE_REFRACTION )
+		return qfalse;
+	return ( dst == GLS_DSTBLEND_ONE || ( src == GLS_SRCBLEND_DST_COLOR && dst == GLS_DSTBLEND_SRC_COLOR ) ) ? qtrue : qfalse;
+}
+
 static ss_input ssInput;
 void RB_StageIteratorGeneric( void )
 {
@@ -3079,6 +3095,19 @@ void RB_StageIteratorGeneric( void )
 				if ( backEnd.currentEntity->e.renderfx & RF_ALPHA_DEPTH ) 
 					def.state_bits |= GLS_DEPTHMASK_TRUE;
 #endif
+			}
+
+			if ( backEnd.currentEntity->e.renderfx & RF_SLICE_PLANE ) {
+				// The plane discard is compiled only into the lit generic fragment shaders (PER_PIXEL_LIGHTING or
+				// USE_LIGHT_VECTOR); any other stage would draw the whole uncut model over each half, so it is left out
+				const int lightType = def.vk_light_flags & ( LIGHTDEF_USE_LIGHTMAP | LIGHTDEF_USE_LIGHT_VECTOR | LIGHTDEF_USE_LIGHT_VERTEX );
+				const bool clips =( def.shader_type >= TYPE_GENERIC_BEGIN && def.shader_type <= TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV )
+					&& ( ( lightType & LIGHTDEF_USE_LIGHT_VECTOR ) || ( lightType && !vk.useFastLight ) );
+				if ( !clips )
+					continue;
+				// expose solid interior faces of a sliced model
+				if ( !( def.state_bits & ( GLS_ATEST_BITS | GLS_SRCBLEND_BITS ) ) )
+					def.face_culling = CT_TWO_SIDED;
 			}
 
 			def.vbo_ghoul2 = is_ghoul2_vbo;
@@ -3371,6 +3400,17 @@ void RB_StageIteratorGeneric( void )
 			RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
 
 			RB_AddDrawItem( backEndData->currentPass, item );
+
+			// a render scene's float colour target (r_sceneHdr) keeps what a blend adds past white, and the scene's grade
+			// and reflections read past white as e-folds of light. A Ghoul2 stage that adds (a force shell: GL_ONE GL_ONE,
+			// GL_DST_COLOR GL_ONE, layered over every surface of the model) took the figure to several times white, which
+			// the grade turned into a white silhouette: clip it back to white as the 8-bit target did, after each stage
+			Vk_Pipeline_Def clampDef;
+			if ( vk_stage_clamps_white( pipeline, &clampDef ) ) {
+				clampDef.clamp_white = 1;
+				item.pipeline = vk_find_pipeline_ext( 0, &clampDef, qfalse );
+				RB_AddDrawItem( backEndData->currentPass, item );
+			}
 		}
 
 		// a sun cascade and the depth prepass only need the first stage's depth
@@ -3388,7 +3428,9 @@ void RB_StageIteratorGeneric( void )
 		vk_bind_geometry(tess_flags);
 
 	// now do fog
-	if ( tr.world && r_drawfog->value && tess.fogNum && tess.shader->fogPass && !fogCollapse && !R_IS_SHADOW_VIEW( backEnd.viewParms ) && !backEnd.isDepthPrepass && !backEnd.isCharOccluderPass ) {
+	// a sliced model (RF_SLICE_PLANE) skips it: the fog-only shader would fog the whole uncut outline
+	if ( tr.world && r_drawfog->value && tess.fogNum && tess.shader->fogPass && !fogCollapse && !R_IS_SHADOW_VIEW( backEnd.viewParms ) && !backEnd.isDepthPrepass && !backEnd.isCharOccluderPass
+		&& !( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_SLICE_PLANE ) ) ) {
 		RB_FogPass();
 	}
 

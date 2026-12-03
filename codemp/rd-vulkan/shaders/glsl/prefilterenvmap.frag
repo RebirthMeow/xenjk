@@ -11,6 +11,16 @@ layout(push_constant) uniform PushConsts {
 	layout (offset = 0) float roughness;
 } consts;
 
+// a probe's capture is drawn in the main colour format: half float on a map with a render scene (r_sceneHdr), where
+// an overflowed or undefined pixel (Inf, NaN) would spread through every filtered texel and from there into each
+// reflection as NaN (black specks and mottling on characters on Kejim X). Such samples count as none, and every
+// sample is capped, as the 8-bit capture of other maps caps them at 1
+#define PROBE_SAMPLE_MAX 64.0
+vec3 ProbeSample( in vec3 c )
+{
+	return min( mix( c, vec3( 0.0 ), isnan( c ) ), vec3( PROBE_SAMPLE_MAX ) );
+}
+
 const uint numSamples = 256u;
 const float PI = 3.1415926536;
 
@@ -91,7 +101,7 @@ vec3 prefilterEnvMap(vec3 R, float roughness)
 			float omegaP = 4.0 * PI / (6.0 * envMapDim * envMapDim);
 			// Biased (+1.0) mip level for better result
 			float mipLevel = roughness == 0.0 ? 0.0 : max(0.5 * log2(omegaS / omegaP) + 1.0, 0.0f);
-			color += textureLod(samplerEnv, L, mipLevel).rgb * dotNL;
+			color += ProbeSample( textureLod(samplerEnv, L, mipLevel).rgb ) * dotNL;
 			totalWeight += dotNL;
 
 		}
@@ -116,7 +126,7 @@ void main()
 		normal = normalize( vec3( frag_tex_coord.x, -frag_tex_coord.y, 1.0 ) ); 
 	
 	if ( consts.roughness == 0.0 )
-		out_color = vec4( textureLod( samplerEnv, normal, 0.0 ).rgb, 1.0 );
+		out_color = vec4( ProbeSample( textureLod( samplerEnv, normal, 0.0 ).rgb ), 1.0 );
 	else
 		out_color = vec4( prefilterEnvMap( normal, consts.roughness ), 1.0 );
 }

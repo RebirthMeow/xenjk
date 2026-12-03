@@ -161,6 +161,9 @@ STRUCT (
     // two extra directional lights, coloured as a share of the grid's whole light (ambient + directed)
     VEC4	( charFill )    // xyz = toward the fill (world), w = 1 + level; 0 = not a character (no fill, rim or ambient floor)
     VEC4	( charRim )     // xyz = toward the rim (world), w = level
+    // xenjk blade mode (RF_SLICE_PLANE): up to 6 posed model-space clip planes and bloody cut rim
+    VEC4	( slicePlanes[6] ) // xyz = model-space normal (world-unit scaled), w = dist (discard dot(pos, xyz) < w)
+    VEC4	( sliceParams )    // x = rim width (world units), y = wetness (0..1), z = plane count (0..6), w = 1 when active
 , vkUniformEntity_t )
 
 // non-vbo entity fallback
@@ -203,7 +206,8 @@ STRUCT(
     FLOAT( charOccGridShare )   // r_charContactGridShare
     FLOAT( charReviewFix )      // shading switches, bits (1 to 32 unused: those fixes are always on now):
                                 // 64 the hair map holds depth as -1..1 of the tile's depth range (its RGBA16F
-                                // fallback: world-unit moments overflow half floats), 128 FMA stages take the
+                                // fallback: world-unit moments overflow half floats), 4096 hair strands take a strand
+                                // lobe's normalisation (r_charHairNorm), 128 FMA stages take the
                                 // grid light's shadows, 256 FMA faces take them too
     // character self-shadows (tr_charshadow.cpp R_SetupCharSelfShadows): each nearby character's own grid light, one
     // atlas tile each (layer 3, the half below the character shadow tiles); u_entity.localViewOrigin.w = 1 + tile
@@ -229,6 +233,12 @@ STRUCT(
     FLOAT( a2cDiscard )         // r_a2cDiscard: alpha-to-coverage fragments with zero coverage discard before lighting
     FLOAT( charFastBits )       // r_charFast bits
     FLOAT( charAmbientFloor )   // r_charAmbientFloor: characters' ambient at least this share of the grid's light
+    VEC4( charTone )            // r_charLinear 3 (R_SceneCharTone): x the render scene's tone curve + 1 (0 off), y, z
+                                // r_sceneToneAdjust's gain and gamma (0 none)
+    VEC4( charSky )             // r_charLinear 3: the scene's sky and ground ambient after exposure (linear), what its
+    VEC4( charGround )          // own surfaces mirror (scene.frag hemiR); the characters' reflections in place of the probes
+    VEC4( charSunLinear )       // r_charLinear 3: the sun for characters lit by the scene and toned by the shader (linear,
+                                // after exposure); sunCol keeps the display form every other model adds
 , vkUniformCamera_t)
 
 // fog

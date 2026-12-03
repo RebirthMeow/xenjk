@@ -21,7 +21,8 @@ Mapping (the game's units are not this renderer's; the scales are the calibratio
 - the analytic sky (r_sceneSky 1): m_sky.skyColor / skyColorHorizon, linear, x --sky (the scene's units); by default
   the game's own ratio of the sky to the sun: --sun x m_sky.globalSkyBrightness / m_globalLight.sunColor's scale
   (6 x 7.62 / 182 = 0.25; the hand-set 0.6 drew it pale). Clouds: the game's are particle systems (the
-  weather table's WT_Clear: bob_mid_clouds_small_1.w2p), not converted; --clouds turns on the renderer's own cumulus as
+  weather table's WT_Clear: bob_mid_clouds_small_1.w2p): --game-clouds draws them (r_sceneW3Clouds: scene.frag w3Clouds
+  reads the system's values; its images from w3clouds.py's pack); else --clouds turns on the renderer's own cumulus as
   a stand-in. Under the horizon, where the map's ground ends: --ground (sRGB 0-255 at the sky's scale; the valley's
   hazed blue-green in the wiki's palace shot; clouds 0.5 at 3 km, curve 2), a stand-in until the valley's terrain is converted.
 - exposure: m_toneMapping.exposureScale x --exposure (r_sceneExposure).
@@ -55,6 +56,41 @@ def hue(rgb255):
     return [srgb_to_linear(c / m) for c in rgb255[:3]]
 
 
+def game_fog_lines(curve_at, h, sky, fog=1.0, aerial=False):
+    """--game-fog: The Witcher 3's global fog as its shader computes it (static shader 00356,
+    shadercache/FOG_SKY.md), for the renderer's r_sceneW3Fog*. How the engine packs the env into the shader's registers
+    is not read from its code; this reading was chosen by looking (fog-20261126, b14/b15/b22 at 14:00):
+    - the fog colours linear at the sky's scale, without their curves' fourth value (x12-34: with it the far land
+      vanished into a cyan brighter than the sky)
+    - the vertical density negated (fogVertDensity x LightFront / LightBack, -0.005 x 10.6 at 14:00): full density up
+      to fogVertOffset's height (2184 m), thinning above it, so the land hazes and the zenith stays clear; as written
+      the fog thinned toward the ground
+    - the aerial perspective off unless --game-aerial (its colours, linear x their fourth value, darkened and browned
+      the city: luminance x 0.26 0.22 0.13 at f^0.13)"""
+    def sc(name, default):
+        return curve_at(name, (0, 0, 0, default), h)[3]
+    def col(name, scale, bright):
+        c = curve_at('m_globalFog.' + name, (180, 185, 190, 1), h)
+        return [srgb_to_linear(max(0.0, min(255.0, x)) / 255.0) * (max(c[3], 0.0) if bright else 1.0) * scale
+                for x in c[:3]]
+    g = 'm_globalFog.'
+    k = -sc(g + 'fogVertDensity', 0.0)
+    ff, fm, fb = (col(n, sky, False) for n in ('fogColorFront', 'fogColorMiddle', 'fogColorBack'))
+    af, am, ab = (col(n, 1.0, True) for n in ('aerialColorFront', 'aerialColorMiddle', 'aerialColorBack'))
+    return ['r_sceneW3Fog %.6f %.3f %.3f %.0f' % (sc(g + 'fogDensity', 0.0006) * fog, sc(g + 'fogFinalExp', 1.0),
+                                                   sc(g + 'aerialFinalExp', 1.0) if aerial else 0.0,
+                                                   sc(g + 'fogDistClamp', 5000.0)),
+            'r_sceneW3FogRamp %.2f %.2f %.6f %.6f' % (sc(g + 'fogAppearDistance', 0.0), sc(g + 'fogAppearRange', 1.0),
+                                                      k * sc(g + 'fogVertDensityLightFront', 1.0),
+                                                      k * sc(g + 'fogVertDensityLightBack', 1.0)),
+            'r_sceneW3FogFront %.5f %.5f %.5f %.1f' % tuple(ff + [sc(g + 'fogVertOffset', 0.0)]),
+            'r_sceneW3FogMiddle %.5f %.5f %.5f %.4f' % tuple(fm + [sc(g + 'fogVertDensityRimRange', 0.0)]),
+            'r_sceneW3FogBack %.5f %.5f %.5f %.4f' % tuple(fb + [sc(g + 'fogSkyDensityScale', 1.0)]),
+            'r_sceneW3AerialFront %.4f %.4f %.4f %.4f' % tuple(af + [sc('m_sky.horizonVerticalAttenuation', 0.0)]),
+            'r_sceneW3AerialMiddle %.4f %.4f %.4f %.4f' % tuple(am + [sc(g + 'fogSkyVertDensityLightFrontScale', 1.0)]),
+            'r_sceneW3AerialBack %.4f %.4f %.4f %.4f' % tuple(ab + [sc(g + 'fogSkyVertDensityLightBackScale', 1.0)])]
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
@@ -71,6 +107,16 @@ def main():
     ap.add_argument('--ground', default='haze:0.85', help="the land under the horizon, sRGB 0-255 at the sky's scale ('' none)")
     ap.add_argument('--exposure', type=float, default=1.0)
     ap.add_argument('--fog', type=float, default=1.0, help="times the game's fog density")
+    ap.add_argument('--game-fog', action='store_true',
+                    help="also the game's own fog (r_sceneW3Fog*), in place of the haze's")
+    ap.add_argument('--game-aerial', action='store_true', help="--game-fog with its aerial perspective too")
+    ap.add_argument('--game-clouds', default='',
+                    help="r_sceneW3Clouds: the game's clouds (their light, the cirrus' and the panorama's alpha, the share "
+                         "of the sprites in use; needs w3clouds.py's pack); in place of --clouds' stand-in")
+    ap.add_argument('--game-water', default='',
+                    help="'fresnel own reflect': the game's water reflectance for this map only (r_sceneWaterFresnel, "
+                         "the env's waterFresnel, sunny_bob -0.24; r_sceneWaterOwn; r_sceneWaterReflect); Beauclair "
+                         "takes '-0.24 0.25 3'. (In the bat they were archived and reached every map's water)")
     ap.add_argument('--grade', action='store_true', help="the game's grade (w3grade.py's .xlut) does the exposure")
     ap.add_argument('--grade-exposure', type=float, default=8.0,
                     help="the light handed to the game's grade (this renderer's light units to the game's)")
@@ -174,6 +220,13 @@ def main():
              'r_sceneAO %.2f' % a.ao, 'r_sceneAORadius %.2f' % a.ao_radius] + (
                  ['r_sceneShadowFar %.0f' % a.shadow_far] if a.shadow_far > 0 else []) + (
                  ['r_sceneFoliage %.2f' % a.foliage] if a.foliage > 0 else [])
+    if a.game_fog:
+        lines += game_fog_lines(curve_at, a.hour, a.sky, a.fog, a.game_aerial)
+    if a.game_clouds:
+        lines += ['r_sceneW3Clouds %s' % a.game_clouds]  # (scene.frag leaves --clouds' stand-in out then)
+    if a.game_water:
+        fresnel, own, reflect = a.game_water.split()
+        lines += ['r_sceneWaterFresnel %s' % fresnel, 'r_sceneWaterOwn %s' % own, 'r_sceneWaterReflect %s' % reflect]
     if a.hours > 0:
         lines += cycle_lines(a, world, curve_at, sky_given)
     os.makedirs(os.path.join(a.out, 'maps'), exist_ok=True)
@@ -333,6 +386,8 @@ def cycle_lines(a, world, curve_at, sky_given):
                 'r_sceneSkySunSide %.5f %.5f %.5f %.4f' % (side[0], side[1], side[2], side_w),
                 'r_sceneSkyGlow %.6f %.6f %.6f %.2f' % (glow[0], glow[1], glow[2], glow_pow),
                 'r_sceneTreeTint %.4f %.4f %.4f 1' % tuple(tree_tint(h))]
+        if a.game_fog:
+            out += game_fog_lines(curve_at, h, sky, a.fog, a.game_aerial)
     return out
 
 

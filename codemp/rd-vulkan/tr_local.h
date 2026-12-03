@@ -224,6 +224,7 @@ typedef struct trRefEntity_s {
 
 	float		axisLength;		// compensate for non-normalized axis
 	qboolean	lightingCalculated;
+	qboolean	sceneLit;		// lit by the render scene (R_SceneLightPoint), linear when R_SceneCharToneOn
 	vec3_t		lightDir;			// normalized direction towards light, original
 	vec3_t		modelLightDir;  // normalized direction towards light, in model space
 	vec3_t		ambientLight;	// color normalized to 0-255
@@ -923,6 +924,7 @@ typedef struct trRefdef_s {
 	float				sunDir[4];
 	float				sunCol[4];
 	float				sunAmbCol[4];
+	float				charSunLinear[4];	// r_charLinear 3: the sun for scene-lit characters (linear, after exposure)
 	float				colorScale;
 
 	// sun shadow cascades (rend2 R_GatherFrameViews): world to cascade clip space as the cascade views draw it,
@@ -1029,6 +1031,8 @@ typedef struct viewParms_s {
 	int				charShadow;				// 1..MAX_CHAR_SHADOWS: a character shadow tile (one caster, depth only), else 0
 	int				selfShadowSlot;			// 1 + the self-shadow tile (R_SetupCharSelfShadows) this view draws, else 0
 	int				sceneView;				// 1 + this frame's render scene view (R_SceneAddView), else 0
+	int				waterMirror;			// 1: the characters mirrored in the water (r_sceneWaterChars, tr_watermirror.cpp)
+	float			waterMirrorReach;		// its farthest caster's reach along ori.axis[0] (nothing past it hides one)
 } viewParms_t;
 
 // a depth-only shadow view: opaque casters, first stage only, no fog, drawn before the main render pass
@@ -1830,6 +1834,8 @@ typedef struct backEndState_s {
 	qboolean charOcclusion;						// r_charAO / r_charContactShadows: this view computes them after its depth prepass
 	qboolean charOccMark;						// r_charOccMask: the depth prepass marks model pixels (VK_STENCIL_AO_MASK) for it
 	qboolean charOccExtracted;					// RB_CharOcclusion filled the depth extract this view (r_ssaoReuseExtract)
+	drawSurf_t *hairBedSurfs;					// the view's surfaces while the scene's occlusion splits the main pass after
+	int		hairBedNum;							// the prepass (RB_WaterHairBed: the hair under the water)
 	// r_charContactShadows' screen masks (RB_SetupCharOccLights): up to 3 lights, world position (w 10 + its size in
 	// radians) or direction to the light (w = size, 0 = r_charContactSoftness); source -1 = the light grid of the Ghoul2 instance charOccGhoul2, else a dlight index
 	int		charOccNumLights;
@@ -2355,6 +2361,14 @@ extern cvar_t	*r_portraitRigWorld;
 extern cvar_t	*r_portraitRigSide;
 extern cvar_t	*r_charLinear;
 extern cvar_t	*r_charTerms;
+extern cvar_t	*r_charHairNorm;
+extern cvar_t	*r_charToe;
+extern cvar_t	*r_charToePivot;
+extern cvar_t	*r_charHairOcc;
+extern cvar_t	*r_charHairOccAmbient;
+extern cvar_t	*r_charHairOccElev;
+extern cvar_t	*r_stageCharLinear;
+extern cvar_t	*r_stageToneBlend;
 extern cvar_t	*r_charSelfShadow;
 extern cvar_t	*r_charShadowCull;
 extern cvar_t	*r_charSelfShadowRays;
@@ -2440,6 +2454,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs );
 // vk_charocc.cpp: character occlusion (r_charAO, r_charContactShadows)
 void RB_SetupCharOccLights( void );
 void RB_CharOcclusion( drawSurf_t *drawSurfs, int numDrawSurfs );
+qboolean RB_WaterHairBed( void );
 void RB_CharOccCameraConstants( vkUniformCamera_t &uniform, const trRefdef_t *refdef, const viewParms_t *viewParms );
 void R_RenderSunShadowCascades( void );
 qboolean R_SetupCharShadows( qboolean sunCascades );
@@ -2460,6 +2475,14 @@ void R_CharShadowDump_f( void );
 // tr_main.cpp's view helpers the character shadow views (tr_charshadow.cpp) share
 void R_RotateForViewer( orientationr_t *ori, viewParms_t *viewParms );
 void R_SetupProjectionOrthoZ01( viewParms_t *dest, const vec3_t viewBounds[2] );
+void R_SetupProjection( viewParms_t *dest, float zProj, qboolean computeFrustum );
+void R_SetupProjectionZ( viewParms_t *dest );
+// r_sceneWaterChars (tr_watermirror.cpp)
+void R_RenderWaterMirror( const viewParms_t *eye );
+void RB_RenderWaterMirror( void );
+qboolean R_SceneWaterPlane( const vec3_t eye, float *z );	// vk_scene.cpp
+extern cvar_t *r_sceneWaterChars;
+extern cvar_t *r_sceneWaterCharsOcclude, *r_sceneWaterCharsSoft, *r_sceneWaterCharsSize, *r_sceneWaterCharsSamples, *r_sceneWaterCharsScale, *r_sceneWaterCharsRipple, *r_sceneWaterCharsBlur;
 void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, int entityNum );
 void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs );
 void R_LightGridSample( const vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir );
@@ -3191,6 +3214,12 @@ typedef struct backEndData_s {
 	// tile after a full world atlas)
 	struct drawSurfsCommand_s	*charShadowCmds[MAX_CHAR_SHADOWS + MAX_CHAR_SELF_SHADOWS + 1];
 	int					numCharShadowCmds;
+	// r_sceneWaterChars: this frame's characters mirrored in the water (RB_RenderWaterMirror) and the water's height
+	struct drawSurfsCommand_s	*waterMirrorCmd;
+	float				waterMirrorZ;
+	float				waterMirrorRect[4];	// the window's rectangle the mirror view is cropped to (pixels from the top left)
+	int					waterMirrorUsed[2];	// the target's part it is drawn over (from the top left)
+	float				waterMirrorCasters[8][4];	// the casters' x, y (the water's ripples bend their reflection by the distance)
 } backEndData_t;
 
 extern int max_polys;
@@ -3348,6 +3377,12 @@ void		vk_mikkt_mdv_generate( int numSurfaces, mdvVertex_t *verts, vec4_t *tangen
 // cache/tangents files or computed once; NULL with r_tangentCache 0 or when numVerts disagrees (compute your own)
 extern cvar_t	*r_tangentCache;
 const float	*R_MdxmTangents( const mdxmHeader_t *mdxm, int lodIndex, int numVerts );
+// a GLM's per-vertex occlusion sidecar (<model>.vocc beside model.glm, r_charHairOcc): loaded on the main thread by
+// R_BuildMDXM, read by the packs (any thread); NULL when the surface has none
+void		R_MdxmOccLoad( const char *modelName, const mdxmHeader_t *mdxm );
+const byte	*R_MdxmOcc( const mdxmHeader_t *mdxm, int lodIndex, int surfIndex, int numVerts );
+// the normal's w as packed: 0 none, else 0.5 + 0.5 x occlusion
+static inline float R_MdxmOccW( const byte *occ, int k ) { return occ ? 0.5f + 0.5f * (float)occ[k] / 255.0f : 0.0f; }
 void		R_TangentCacheForgetPointers( void );	// the model cache may have freed GLMs
 void		R_TangentCacheClear( void );	// RE_Shutdown: a map change frees the models
 // r_tangentCache 2: a surface's own MikkTSpace tangents against the prepared ones; true when equal byte for byte

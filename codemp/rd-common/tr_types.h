@@ -75,6 +75,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define RF_FORCEPOST		0x200000 //force it to post-render -rww
 #define RF_G2MINLOD			0x400000 // force Lowest lod on g2
+#define RF_G2KEEPCUTOUTS	0x800000 // xenjk: the custom shader stands in for the skin (a hologram), not a shell over a
+									// drawn body: r_g2ShellCutouts 0 keeps the cutout/blended surfaces (hair cards)
+#define RF_SLICE_PLANE		0x1000000 // xenjk: clip model geometry by refEntity_t.data.slice (Blade Mode)
+#define MAX_SLICE_PLANES	6
 
 // refdef flags
 #define RDF_NOWORLDMODEL	1		// used for player configuration screen
@@ -261,6 +265,15 @@ typedef struct refEntity_s {
 			qboolean wrap;
 			qboolean taper;
 		} electricity;
+		struct
+		{
+			// Split 64-bit pointer into two 32-bit words so union data stays 4-byte aligned (exact xenjk.x86_64.exe ABI!)
+			unsigned int planesLo;
+			unsigned int planesHi;
+			int   planeCount;		// 1..MAX_SLICE_PLANES (0 = disabled)
+			float searWidth;		// bloody cut rim thickness (world units; 0 = clip only)
+			float searHeat;			// wetness / intensity (0..1)
+		} slice;
 	} data;
 
 	float		endTime;

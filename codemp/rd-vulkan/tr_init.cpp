@@ -314,6 +314,14 @@ cvar_t	*r_portraitRigWorld;
 cvar_t	*r_portraitRigSide;
 cvar_t	*r_charLinear;
 cvar_t	*r_charTerms;
+cvar_t	*r_charHairNorm;
+cvar_t	*r_charToe;
+cvar_t	*r_charToePivot;
+cvar_t	*r_charHairOcc;
+cvar_t	*r_charHairOccAmbient;
+cvar_t	*r_charHairOccElev;
+cvar_t	*r_stageCharLinear;
+cvar_t	*r_stageToneBlend;
 cvar_t	*r_charSelfShadow;
 cvar_t	*r_charShadowCull;
 cvar_t	*r_charSelfShadowRays;
@@ -386,8 +394,8 @@ cvar_t	*r_showLightgrid;
 
 // the limits apply to the sum of all scenes in a frame --
 // the main view, all the 3D icons, etc
-#define	DEFAULT_MAX_POLYS		600
-#define	DEFAULT_MAX_POLYVERTS	3000
+#define	DEFAULT_MAX_POLYS		4096	// xenjk: 600 before; blood marks are polys (cgame cg_gore.c)
+#define	DEFAULT_MAX_POLYVERTS	20480
 static cvar_t	*r_maxpolys;
 static cvar_t	*r_maxpolyverts;
 int		max_polys;
@@ -408,6 +416,8 @@ cvar_t	*r_Ghoul2UnSqashAfterSmooth=0;
 cvar_t	*r_g2Blend;			// xenjk: draw-only rotation-space Ghoul2 blending (rd-common/tr_g2blend.cpp)
 cvar_t	*r_g2BlendCurve;
 cvar_t	*r_g2SmoothFix;
+cvar_t	*r_g2ShellCutouts;
+cvar_t	*r_g2TransformHeapMB;
 cvar_t	*r_g2Joints;		// xenjk: Ghoul2 models bent about their own joints (rd-common/tr_g2joints.cpp)
 cvar_t	*r_g2BlendStats;
 cvar_t	*r_g2BlendStatsModel;
@@ -1140,7 +1150,7 @@ void R_Register( void )
 	ri.Cvar_CheckRange(r_presentBits, 16, 30, qtrue);
 	r_maxFrameLatency					= ri.Cvar_Get("r_maxFrameLatency",					"1",						CVAR_ARCHIVE_ND, "Frames the GPU may still be drawing when the next frame reads input (0-2; 2 = old behaviour)");
 	ri.Cvar_CheckRange(r_maxFrameLatency, 0, NUM_COMMAND_BUFFERS, qtrue);
-	r_gpuTimes							= ri.Cvar_Get("r_gpuTimes",							"0",						CVAR_NONE, "Print GPU milliseconds per render pass every frame (bench)");
+	r_gpuTimes							= ri.Cvar_Get("r_gpuTimes",							"0",						CVAR_NONE, "Print GPU milliseconds per render pass every frame (bench); 2 also the time between passes (VKGAP lines)");
 	r_cpuTimes							= ri.Cvar_Get("r_cpuTimes",							"0",						CVAR_NONE, "Print the renderer's CPU milliseconds per frame: frontend, backend recording and its waits (fence, acquire, submit, present, frame latency), the rest of the frame (bench)");
 	r_g2LazyBones						= ri.Cvar_Get("r_g2LazyBones",						"1",						CVAR_NONE, "Ghoul2 skeletons are transformed and uploaded only for entities a view draws (each model once a frame); 0 = every Ghoul2 entity of the scene, drawn or not" );
 	r_swapchainImages					= ri.Cvar_Get("r_swapchainImages",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Swapchain images without vsync (immediate/mailbox): 0 = default (3), 2 = shortest presentation queue");
@@ -1291,7 +1301,7 @@ void R_Register( void )
 	r_portraitRigLevel					= ri.Cvar_Get("r_portraitRigLevel",					"1",						CVAR_NONE, "Portrait rig: scale on all four lights");
 	r_portraitRigWorld					= ri.Cvar_Get("r_portraitRigWorld",					"0.4",						CVAR_NONE, "Portrait rig: flat ambient on characters (Cycles world 0.8 x 0.5 grey); linear when r_charLinear is on");
 	r_portraitRigSide					= ri.Cvar_Get("r_portraitRigSide",					"1",						CVAR_NONE, "Portrait rig: 1 = key on the camera's left, -1 = on its right");
-	r_charLinear						= ri.Cvar_Get("r_charLinear",						"0",						CVAR_NONE, "Characters (Ghoul2 models): 1 = light in linear space (albedo, light and dynamic light colours decoded from sRGB, result encoded back), 2 = also the Khronos PBR Neutral tonemap, as the research Cycles renders; 0 = gamma-space lighting");
+	r_charLinear						= ri.Cvar_Get("r_charLinear",						"0",						CVAR_NONE, "Characters (Ghoul2 models): 1 = light in linear space (albedo, light and dynamic light colours decoded from sRGB, result encoded back), 2 = also the Khronos PBR Neutral tonemap, as the research Cycles renders; 3 = in a render scene, its light before its tone curve (after exposure) and its own tone curve after lighting, as its surfaces are toned (elsewhere 2); 0 = gamma-space lighting");
 	r_charSelfShadow					= ri.Cvar_Get("r_charSelfShadow",					"0",							CVAR_NONE, "Characters shadow themselves from their light-grid light (hair, nose, brows, arms): a depth view of each nearby character along its own grid light, alpha-tested stages included, in the sun shadow image's atlas layer; the lit shader takes it off the grid's directed light. Value = strength (0 = off); needs r_shadowMapSize" );
 	ri.Cvar_CheckRange( r_charSelfShadow, 0, 1, qfalse );
 	r_charShadowCull					= ri.Cvar_Get("r_charShadowCull",					"0",							CVAR_ARCHIVE | CVAR_LATCH, "Test: 1 = characters keep their own face culling in the shadow maps (light-facing surfaces stored; needs the self-shadow normal offset), 0 = flipped as for the world" );
@@ -1316,6 +1326,14 @@ void R_Register( void )
 	r_charSelfShadowDistance			= ri.Cvar_Get("r_charSelfShadowDistance",		"1024",						CVAR_ARCHIVE, "r_charSelfShadow: characters within this distance of the camera (faded over its last quarter)" );
 	r_charSelfShadowDebug				= ri.Cvar_Get("r_charSelfShadowDebug",			"0",							CVAR_CHEAT, "r_charSelfShadow debug: 1 = the light kept (white lit, black blocked) on the characters, 2 = print each tile once a second" );
 	r_charTerms							= ri.Cvar_Get("r_charTerms",						"0",							CVAR_CHEAT, "Test (characters lit in linear space, r_charLinear): bits drop lighting terms to compare against reference renders: 1 direct specular (GGX, hair strands, sheen, cornea), 2 reflections (cube maps), 4 skin wrap (plain N.L); 8 adds the reflections without decoding them from sRGB (the old behaviour)" );
+	r_charHairNorm						= ri.Cvar_Get("r_charHairNorm",					"0",							CVAR_CHEAT, "Test: hair strand highlights (hairAnisotropy) scaled by sqrt((e + 1) / 2pi), a strand lobe's normalisation, in place of the round lobe's (e + 2) / 2pi: the same at wide lobes, a narrow lobe no longer taller (e 80: x0.28)" );
+	r_charToe							= ri.Cvar_Get("r_charToe",						"0",							CVAR_CHEAT, "Test (r_charLinear 3): characters' darks pulled down before the scene's tone curve and grade, by up to this share (0..0.99) below r_charToePivot's luminance (smoothstep); 0 = off" );
+	r_charToePivot						= ri.Cvar_Get("r_charToePivot",					"0.2",							CVAR_CHEAT, "r_charToe: linear luminance (after exposure) at and above which nothing changes" );
+	r_charHairOcc						= ri.Cvar_Get("r_charHairOcc",						"0",							CVAR_CHEAT, "Test (r_charLinear 3): hair's per-vertex occlusion (a <model>.vocc beside the GLM) on the sun's light, this much (0..1); 0 = off" );
+	r_charHairOccAmbient				= ri.Cvar_Get("r_charHairOccAmbient",				"0",							CVAR_CHEAT, "Test (r_charLinear 3): the same occlusion on hair's ambient and reflections, this much (0..1); 0 = off" );
+	r_charHairOccElev					= ri.Cvar_Get("r_charHairOccElev",					"0 0",							CVAR_CHEAT, "r_charHairOcc: \"lo hi\", the sun's occlusion fades in as its height (the z of its direction) goes from lo to hi (smoothstep); \"0 0\" = always full" );
+	r_stageCharLinear					= ri.Cvar_Get("r_stageCharLinear",					"5",							CVAR_CHEAT, "The stage's (menus') character tone: 5 PBR Neutral in the darks blended into the ACES fit in the brights over r_stageToneBlend (dark hair, pale skin), 2 PBR Neutral alone, 1 none (clipped), 4 the ACES fit per channel alone (bright warm tones go pale and yellow, as in Unreal's filmic curve)" );
+	r_stageToneBlend					= ri.Cvar_Get("r_stageToneBlend",					"0.08 0.3",						CVAR_CHEAT, "r_stageCharLinear 5: \"lo hi\", the linear luminance range over which PBR Neutral (below) gives way to the ACES fit (above), smoothstep" );
 	r_charAO							= ri.Cvar_Get("r_charAO",							"0",						CVAR_NONE, "Characters and models (light-grid lit): ambient occlusion computed from the opaque depth prepass before the lit pass, applied to their ambient light and reflections only (not their direct light); alpha-tested stages such as hair neither cast nor receive it. Value = strength (0 = off). Needs r_ssao and r_depthPrepass; keep r_ssao_character 0" );
 	ri.Cvar_CheckRange( r_charAO, 0, 1, qfalse );
 	r_charAORadius						= ri.Cvar_Get("r_charAORadius",						"8",						CVAR_NONE, "r_charAO: horizon search radius, game units (GTAO over the depth prepass)" );
@@ -1379,6 +1397,8 @@ Ghoul2 Insert Start
 	r_Ghoul2UnSqashAfterSmooth			= ri.Cvar_Get( "r_ghoul2unsqashaftersmooth",		"1",						CVAR_NONE, "" );
 	r_g2Blend							= ri.Cvar_Get( "r_g2Blend",						"1",						CVAR_ARCHIVE, "xenjk: Ghoul2 bone blends drawn in rotation space (slerp about each joint); 0 = stock matrix lerp. Draw only: bolts, collision and the server are unchanged" );
 	r_g2Joints							= ri.Cvar_Get( "r_g2Joints",						"1",						CVAR_ARCHIVE, "xenjk: Ghoul2 models that ship <model>.joints are bent about their own joints instead of the skeleton's (Kyle's); 0 = stock. Client side: drawing, bolts and client traces; the server is unchanged" );
+	r_g2ShellCutouts					= ri.Cvar_Get( "r_g2ShellCutouts",				"0",							CVAR_ARCHIVE_ND, "xenjk: 0 an additive custom shader on a Ghoul2 model (force shells) skips the surfaces whose own shader is a cutout or blended (hair cards: the shell replaced their alpha mask, and stacked layers summed it to white); 1 lays it over every surface, as before" );
+	r_g2TransformHeapMB					= ri.Cvar_Get( "r_g2TransformHeapMB",			"64",							CVAR_ARCHIVE_ND | CVAR_LATCH, "xenjk: MB of the scratch heap Ghoul2 hit traces and gore marks transform a model into (20 bytes a vertex); the engine's are 8 MB, which converted models overflowed (\"Ran out of transform space\", the game dropped); 0 uses the engine's" );
 	r_g2SmoothFix						= ri.Cvar_Get( "r_g2SmoothFix",					"1",							CVAR_NONE, "xenjk: 1 the back end reuses the front end's bone transform of the same frame, scene, time and root (one smoothing pass a frame for every drawn bone, as rd-vanilla; r_ghoul2animsmooth and the ragdoll factors work again), and the render-traversal flag is cleared after the back end (listen-server and cgame bolt queries evaluate as non-render, as rd-vanilla); 2 as 1 and -1 as 0, and both print G2SMOOTH (bones the smoothing blended and copied) every 120 frames" );
 	r_g2BlendCurve						= ri.Cvar_Get( "r_g2BlendCurve",					"2",						CVAR_ARCHIVE, "xenjk: animation-to-animation blend curve with r_g2Blend 1: 0 linear (stock), 1 ease out, 2 smoothstep into looping animations and ease out otherwise; blend lengths unchanged" );
 	r_g2BlendStats						= ri.Cvar_Get( "r_g2BlendStats",					"0",						CVAR_NONE, "xenjk: print G2BS lines (stock vs rotation-space orthonormality, pelvis and right hand) per drawn humanoid" );

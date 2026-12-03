@@ -320,6 +320,7 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	// (vk_scene.cpp; q3map2's grid of a converted map is near white everywhere), without the minimum add below
 	const qboolean sceneLit = ( ent->e.ghoul2 && !( refdef->rdflags & RDF_NOWORLDMODEL )
 		&& R_SceneLightPoint( lightOrigin, ent->ambientLight, ent->directedLight, ent->lightDir ) ) ? qtrue : qfalse;
+	ent->sceneLit = sceneLit;	// r_charLinear 3 tones only these (their light is linear); the rest keep mode 2
 
 	// if NOWORLDMODEL, only use dynamic lights (menu system, etc)
 	if ( sceneLit ) {
@@ -392,6 +393,12 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	//
 	d = VectorLength(ent->directedLight);
 	VectorScale(ent->lightDir, d, lightDir);
+	// the unit direction, for when the light weighs nothing (no directed light and no dynamic lights: a render
+	// scene's all-ambient spots): a zero lightDir normalizes to NaN in every shader that lights by it
+	vec3_t baseLightDir;
+	VectorCopy( ent->lightDir, baseLightDir );
+	if ( VectorNormalize( baseLightDir ) == 0.0f )
+		VectorSet( baseLightDir, 0.0f, 0.0f, 1.0f );
 
 #ifdef USE_PMLIGHT
 	// the GPU light path lights entities per pixel whatever r_dlightMode says; merging the lights into
@@ -453,7 +460,8 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	((byte *)&ent->ambientLightInt)[3] = 0xff;
 
 	// transform the direction to local space
-	VectorNormalize( lightDir );
+	if ( VectorNormalize( lightDir ) == 0.0f )
+		VectorCopy( baseLightDir, lightDir );
 	VectorCopy(lightDir, ent->lightDir);
 
 	ent->modelLightDir[0] = DotProduct( lightDir, ent->e.axis[0] );
