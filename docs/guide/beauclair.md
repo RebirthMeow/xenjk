@@ -534,8 +534,6 @@ BC7/BC1 textures).
   dead ends (decision A, terrain, daylight calibration, billboards, timing). Its "Resume here" header predates the
   merge into `master`.
 - [levelport-scene.md](../levelport-scene.md): the render scene design and the `.xscn` format.
-- renderer-vulkan-in-xenjk.md, Installs 85, 88, 89, 91 and 94: what each Beauclair
-  install changed and how it was checked.
 - [levelport-collision.md](../levelport-collision.md): the q3map2 patches and tiled compiles the city map relies on.
 - [xenjk-cvars.md](../xenjk-cvars.md): every `r_scene*` cvar with its default.
 - [levelport.md](levelport.md), [night-city.md](night-city.md): the shared pipeline and the city techniques this

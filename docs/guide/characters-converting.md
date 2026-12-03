@@ -90,7 +90,7 @@ Hero converts are built at source quality first and cut back with numbers; stock
 - Without explicit maps, a lit stage looks beside its albedo `X` for `X_rmo`, `_rmos`, `_moxr`, `_mosr`, `_orm`,
   `_orms` (physical) and `X_n`, `X_nh` (normal). Explicit keywords (`ormMap`, `normalMap`, `detailNormalMap`,
   `materialMask`, `subsurface`, `sheen`, `hairAnisotropy`, `layer`, the `eye` mode, `toon`/`toonLight`) are listed in
-  renderer-vulkan-in-xenjk.md, section "Material masks, combined modes ...".
+  [renderer.md](renderer.md#materials-pbr-sidecars-keywords-roughness) and parsed by `ParseStage` in [`tr_shader.cpp`](../../codemp/rd-vulkan/tr_shader.cpp).
 - **Roughness is perceptual** (UE / glTF convention; GGX alpha = r^2). Store the source value. Packs baked under the
   older convention carry `roughnessEncoding alpha` or `metalpow` on their stages.
 - **Normal maps:** DirectX green (UE, Stellar, FF7R, CP2077, W3) needs G flipped; OpenGL sources (FFXVI) do not.
@@ -192,7 +192,7 @@ Everything else: [xenjk-cvars.md](../xenjk-cvars.md).
 | `model.chains` (HCH1 v2) | `models/players/<m>/` | [hair/FORMAT.md](../hair/FORMAT.md) |
 | `model.cloth` (SKA1 v1/v2) | `models/players/<m>/` | [cloth/FORMAT.md](../cloth/FORMAT.md) |
 | `<model>.joints` | beside the GLM | [g2-joints.md](../g2-joints.md) |
-| `.shader` + `.mtr` | `shaders/` | rd-vulkan keywords: renderer-vulkan-in-xenjk.md |
+| `.shader` + `.mtr` | `shaders/` | rd-vulkan keywords: [renderer.md](renderer.md#materials-pbr-sidecars-keywords-roughness) |
 | `character.cfg` | `models/players/<m>/` | comment block at the top of `codemp/ui/ui_roster.c` |
 | `animation.cfg`, `animevents.cfg`, `glas.txt` | `models/players/_humanoid_xen/` | the comment above `XEN_ANIM_DIR` in `codemp/cgame/cg_xenanims.c` |
 | `sounds.cfg` | `models/players/<m>/` | stock JKA |
@@ -255,7 +255,7 @@ Fix these before any conversion; each one cost us a rebuild:
 ### 3. Extract and build the GLM
 
 The repo's stage 1 and 2 scripts were written for one model and hard-code its object names, bone tables, materials and
-surface limits; `tools/cloth/pipeline/README.md`, section "Eve-specific: change these for a new model", lists every
+surface limits; [`tools/cloth/pipeline/README.md`](../../tools/cloth/pipeline/README.md), section "Eve-specific: change these for a new model", lists every
 line to change. The research builders generalise them with a per-character JSON config. What either has to do:
 
 1. Read mesh, normals, one UV set, top-4 skin weights (renormalised) and the skeleton.
@@ -325,8 +325,6 @@ template's colour detail, levels tables for roughness and metal read as `[value 
 breakup, normal detail by strength. Engine placeholder textures (`grey.xbm`) are values (0.5), not white. Decal
 textures whose RGB equals alpha are coverage masks. Skin tone is `TintColor x TintScale x TintColorMask` over a shared
 albedo. Template suffixes (`_30`, `_300`) are not sizes: calibrate each template's world period across the cast.
-character-conversions.md section 4 has the full list; the transfer of CP2077 layers onto
-other games' garments is there too.
 
 **Toon sources:** `toonLight 0.3 0.85 0.2` on every toon material; cel games' `_shadow` textures are multipliers, not
 shade colours; outline hulls need per-region width rules and winding fixes (section 8 of the same doc).
@@ -449,8 +447,7 @@ Offline, before any game launch:
 - Sidecars: palette at most 256, vertex counts match the GLM.
 
 The cross-model audit that runs all of these over every installed pack (`audit_check.py`, `spring_audit.py`,
-`hull_audit.py`, `voice_audit.py`) is local research; character-conversions.md section
-9 has what it checks and found.
+`hull_audit.py`, `voice_audit.py`) is local research and not in this repository.
 
 In game, once, over everything that changed: a hidden, muted client (`s_volume 0`, `s_mute 1`) with a private home path, the look shots in the
 same order for each variant, then a motion clip with physics off beside on (stills never showed a hip pop, a twisted
@@ -510,8 +507,7 @@ and monster pack builders in [the giants docs](../gameplay/GIANT_PILOT.md) follo
   `.npz`, a bone-mapping table onto the 53 `_humanoid` bones, the rest fit, a material reader for that game's graph,
   and a pack writer. A separate bulk converter repository (`xen_conversion`, Blender-based, targeting stock JKA
   limits) also exists outside this tree and writes `.joints` files; it is not needed for hero converts.
-- No morph targets, one UV set, 4 weights: faces are baked calm, expressions and multi-UV detail are lost
-  (wishlist/character-format.md plans a face sidecar).
+- No morph targets, one UV set, 4 weights: faces are baked calm, expressions and multi-UV detail are lost.
 - JKA's 53-bone skeleton has 2 joints on 3 digits; finger detail is merged.
 - A springs-only `.chains` is rejected (no body motion without particles).
 - The repo's `make_gla_np.py` still needs `--smooth-loops` passed explicitly.
@@ -519,20 +515,11 @@ and monster pack builders in [the giants docs](../gameplay/GIANT_PILOT.md) follo
 
 ## Further reading
 
-- character-conversions.md: every lesson by topic, the pipelines table, the 2026-10-31
-  audit and the Witcher 3 batch.
-- stellar-blade-characters.md: one pipeline end to end, with its trap table.
-- converter-feature-gap.md: what each source game's materials need vs what rd-vulkan
-  draws.
 - [tools/cloth/pipeline/README.md](../../tools/cloth/pipeline/README.md): the repo's model / skeleton / cloth stages and
   every model-specific line.
 - [hair/README.md](../hair/README.md), [hair/FORMAT.md](../hair/FORMAT.md), [hair/PRESETS.md](../hair/PRESETS.md):
   hair runtime, sidecar format, generic builder.
 - [cloth/FORMAT.md](../cloth/FORMAT.md): SKA1 / SKP1 and the harness.
 - [g2-joints.md](../g2-joints.md): bending about the model's own joints.
-- wishlist/character-format.md: GLM/GLA limits table and the planned face sidecar.
-- wishlist/animation-retarget-handoff.md: how the `_humanoid_xen` set
-  was built and installed.
-- wishlist/MODELS_HANDOFF.md: a large batch's state and the in-game look runners.
-- renderer-vulkan-in-xenjk.md: material keywords and the install log.
+- [renderer.md](renderer.md#materials-pbr-sidecars-keywords-roughness): the material keywords.
 - [characters-rendering.md](characters-rendering.md): how the renderer draws what this chapter produces.

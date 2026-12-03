@@ -280,13 +280,13 @@ colour target, and the DDS/BC7 loader. The pipeline alone needs none of it.
 
 | Path | Role |
 |---|---|
-| `tools/levelport/README.md` | node convention, material extras, tool list |
+| [`tools/levelport/README.md`](../../tools/levelport/README.md) | node convention, material extras, tool list |
 | `tools/levelport/paths.py` | every location the tools use (`REPO`, `RESEARCH`, `GAMEDATA`) and the variables for tools outside the repo, with no machine defaults (see *Environment* below) |
 | `tools/levelport/levelport.py`, `gltfio.py`, `mapio.py`, `q3bsp.py`, `presets.py` | units and axes; a numpy-only glTF reader/writer; `.map` writer; Q3/QL/JKA BSP reader; entity presets |
 | `tools/levelport/gltf2map.py`, `slabwriter.py` | the compiler; mesh-collision slabs |
 | `tools/levelport/colbsp.py`, `colmerge.py` | plane slimming and stats; split a huge `.map` into q3map2 tiles and merge them under one tree |
 | `tools/levelport/colcook.py`, `colpack.py`, `colexpand.py`, `colzbsp.py` | brush records to and from q3map2 `-brushbin`, slab packages, zstd-compressed BSPs (city chunks) |
-| `tools/levelport/q3map2/*.patch`, `README.md` | the q3map2 patches and build line |
+| `tools/levelport/q3map2/*.patch`, [`README.md`](../../tools/levelport/q3map2/README.md) | the q3map2 patches and build line |
 | `tools/levelport/stage.py`, `relight.py`, `lighttransfer.py` | staged compiles, relighting, Quake light transfer |
 | `tools/levelport/look.py` (+ `tools/renderer_bench.py`), `look_stats.py`, `blender_preview.py` | screenshots and their statistics |
 | `tools/levelport/levelcheck.py`, `codemp/game/g_levelcheck.c` | offline checks; the game command that traces in the engine |

@@ -22,10 +22,10 @@ The records in `docs/` keep the full history, the measurements and the dead ends
 |---|---|---|
 | [renderer.md](renderer.md) | rd-vulkan as xenjk builds it: shader generation, the 32- and 64-bit builds, the renderer API additions, and the upgrades every map gets (sun cascades, reflection probes, SSAO, bloom, PBR material sidecars, DDS/BC7, MSAA with alpha to coverage) | an OpenJK tree |
 | [characters-converting.md](characters-converting.md) | taking a character from another game you own to an installed JKA player model: skeleton fit, GLM/GLA, materials, hair chains, cloth, packs, the model menu, voices | Blender; the renderer for the PBR and hair parts |
-| [characters-rendering.md](characters-rendering.md) | how xenjk draws and animates characters: Ghoul2 blending and joints, hair and cloth at run time, character shadows, self-shadow, contact shadows and AO, the texture pool, loading players without a hitch | renderer.md |
-| [levelport.md](levelport.md) | the level pipeline every port uses (glTF to `.map` to our q3map2 to a pk3), and the render scene (`.xscn`) that draws dense levels beside a gameplay BSP | renderer.md |
-| [night-city.md](night-city.md) | converting Cyberpunk 2077's Night City from your own copy, and what the engine, renderer and cgame needed for a city: streamed collision chunks, the 64-bit client, CP lights, grade, haze, traffic signals | levelport.md |
-| [beauclair.md](beauclair.md) | extracting Beauclair from The Witcher 3: Blood and Wine from your own copy, and how xenjk renders it: vertex-blend materials, foliage, sun, distance shading | levelport.md |
+| [characters-rendering.md](characters-rendering.md) | how xenjk draws and animates characters: Ghoul2 blending and joints, hair and cloth at run time, character shadows, self-shadow, contact shadows and AO, the texture pool, loading players without a hitch | [renderer.md](renderer.md) |
+| [levelport.md](levelport.md) | the level pipeline every port uses (glTF to `.map` to our q3map2 to a pk3), and the render scene (`.xscn`) that draws dense levels beside a gameplay BSP | [renderer.md](renderer.md) |
+| [night-city.md](night-city.md) | converting Cyberpunk 2077's Night City from your own copy, and what the engine, renderer and cgame needed for a city: streamed collision chunks, the 64-bit client, CP lights, grade, haze, traffic signals | [levelport.md](levelport.md) |
+| [beauclair.md](beauclair.md) | extracting Beauclair from The Witcher 3: Blood and Wine from your own copy, and how xenjk renders it: vertex-blend materials, foliage, sun, distance shading | [levelport.md](levelport.md) |
 
 ```
              renderer.md
@@ -75,7 +75,7 @@ These conventions run through the code. They are how you find the edges of a pie
 - **Generated files are generated.** Don't edit them by hand; edit their sources and rerun the generator:
   - `codemp/rd-vulkan/shaders/spirv/shader_data.c` (SPIR-V, `tools/renderer_spirv.py`);
   - the scene and cloth shaders (`tools/scene_spirv.py`, `tools/cloth_spirv.py`);
-  - `docs/xenjk-cvars.md` (`tools/cvar_list.py`).
+  - [`docs/xenjk-cvars.md`](../xenjk-cvars.md) (`tools/cvar_list.py`).
 
 ## Building
 
@@ -115,7 +115,7 @@ The following pieces are outside these chapters. Each has its own document:
 | Movement styles: `g_moveStyle` 1 = CPM, 2 = freestyle (CPM plus JKA acrobatics, Force costs nothing), human players only | `bg_pmove.c`, `bg_saber.c`, `g_active.c` (`STAT_MOVEMENTSTYLE`) | [xenjk-cvars.md](../xenjk-cvars.md) |
 | Tick independence: game results the same at any `sv_fps`, one `g_tick*` switch per area | `codemp/game/g_tick.c`, `g_tick.h` | [TICK_INDEPENDENCE.md](../gameplay/TICK_INDEPENDENCE.md), [SABER_LAB.md](../gameplay/SABER_LAB.md) |
 | Bot2: CTF runner and defender bots | `codemp/game/ai_bot2*`, `bot2_*` | [Bot2 map](../../codemp/game/ai_bot2_README.md), [movement](../movement/HANDOFF.md) |
-| xenui: RmlUi beside the stock menus; the player screen | `codemp/ui/ui_xenui*`, `lib/rmlui` | ui-system.md, player-screen.md, [xenui-agents.md](../xenui-agents.md) |
+| xenui: RmlUi beside the stock menus; the player screen | `codemp/ui/ui_xenui*`, `lib/rmlui` | [xenui-agents.md](../xenui-agents.md) |
 | Gore: blood drops and decals, pools, dismemberment, gibs, blade drip, footprints (`cg_gore`, `g_gore`) | `codemp/cgame/cg_gore*.c`, `codemp/game/g_combat.c` | [gore.md](../gore.md) |
 | Blade Mode: slow-motion plane cuts that slice characters into pieces, clipped in the renderer | `bg_blademode.h`, `g_blademode.c`, `cg_blademode.c`, `RF_SLICE_PLANE` in rd-vulkan | [BLADE_MODE.md](../gameplay/BLADE_MODE.md) |
 | A pilotable giant: board it, drive it, cut with it | `bg_eva.h`, `g_eva.c`, `cg_eva.c` | [GIANT_PILOT.md](../gameplay/GIANT_PILOT.md) |
@@ -125,15 +125,11 @@ The following pieces are outside these chapters. Each has its own document:
 | DLSS Super Resolution and FSR 1 upscaling, and single-sample hair coverage (all opt-in) | `codemp/rd-vulkan/vk_dlss*`, `shaders/glsl/fsr*` | [dlss-super-resolution.md](dlss-super-resolution.md) |
 | Movie mode for recorded demos: kill cams, per-player models, name cards (`cg_movie`) | `codemp/cgame/cg_movie.c` | [xenjk-cvars.md](../xenjk-cvars.md) |
 | Video capture through ffmpeg | `codemp/client/cl_video.cpp` (`cl_video*`) | [xenjk-cvars.md](../xenjk-cvars.md) |
-| Ports from base_enhanced and newjk, with their upstream snapshots | `docs/ports/*.json` | INTEGRATION.md |
+| Ports from base_enhanced and newjk, with their upstream snapshots | `docs/ports/*.json` | [base_enhanced.json](../ports/base_enhanced.json), [newjk.json](../ports/newjk.json) |
 | Library loading (stock OpenJK) | | [libraries.md](../libraries.md) |
 
 ## Where the history is
 
-- INTEGRATION.md and the
-  [2026-11-19 integration audit](../integration-audit-2026-11-19.md): how every branch came together into `master`.
+- The [2026-11-19 integration audit](../integration-audit-2026-11-19.md): how every branch came together into `master`.
 - [docs/review/2026-11-19/](../review/2026-11-19/): the lane reviews (engine, game, cgame/ui, scene, shading,
   characters, resources, level-port tools) with each finding's status and the Liftability notes.
-- renderer-vulkan-in-xenjk.md: the install log, newest first. Each install lists
-  what changed in the playable game and how it was checked.
-- WISHLIST.md: what is planned and not built.

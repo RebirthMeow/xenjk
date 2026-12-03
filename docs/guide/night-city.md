@@ -195,11 +195,11 @@ New files (copy whole):
 | `tools/levelport/levelcheck.py`, `engine_trace_ded.py`, `probe.py`, `scene_pick.py`, `look.py`, `look_stats.py` | offline and in-engine checks, screenshots |
 | `tools/levelport/memgate.py`, `stagekey.py`, `jobguard.py`, `scene_parity.py`, `tag_verdict.py` | the build's memory gate, stage keys, kill-on-close, parity and verdict |
 | `tools/levelport/areas/*.json` | Watson's and Night City's cells, the hub's pocket and spawns (hand-made, no game data) |
-| `tools/levelport/q3map2/*.patch` | patches to netradiant-custom's q3map2 (see its `README.md`) |
+| `tools/levelport/q3map2/*.patch` | patches to netradiant-custom's q3map2 (see its [`README.md`](../../tools/levelport/q3map2/README.md)) |
 | `codemp/qcommon/cm_chunk.cpp`, `cm_chunk.h` | the whole collision-chunk system: manifest, worker thread, zip reader, validation, slots, residency, grid, commands and counters (the calls it shares with `cm_load.cpp` are in `cm_chunk.h`) |
 | `codemp/server/sv_chunk.cpp` | the server's side: `SV_ChunkFrame` (residency around the clients), `SV_ChunkHeld`, `SV_ChunkHoldEnabled` |
 | `codemp/qcommon/cm_zbsp.cpp`, `cm_zbsp.h` | XBSZ (zstd per lump) chunk decoding |
-| `lib/zstd/` | zstd 1.5.7's decoder, vendored (`lib/VENDORED.md`) |
+| `lib/zstd/` | zstd 1.5.7's decoder, vendored ([`lib/VENDORED.md`](../../lib/VENDORED.md)) |
 | `codemp/cgame/cg_signals.c` | crossing-signal sounds from `maps/<map>.signals` |
 | `codemp/rd-vulkan/vk_stream.cpp`, `shaders/glsl/scene/*` | scene streaming and the scene shaders (general: [levelport.md](levelport.md)) |
 | `codemp/rd-vulkan/vk_scene_cp77.cpp` | the CP2077 side-file readers: `.xfog`, `.signals`, `.xrot` (and its compute pass), `.xscr` |
@@ -323,7 +323,7 @@ Commands:
   serialises them, in the layout the readers take. A later patch or WolvenKit build may need reader fixes: compare its
   build with the last one (Limits below).
 - **q3map2**, netradiant-custom at be3b369 with the patches in `tools/levelport/q3map2/` (build steps in its
-  `README.md`). You need two builds:
+  [`README.md`](../../tools/levelport/q3map2/README.md)). You need two builds:
   - the hub build: all patches, including `world_coords`;
   - the chunk build: `plane_hash`, `cullsides_sweep`, `large_maps`, `exact_planes`, `brush_cook`, `brush_bin`.
 
@@ -665,7 +665,6 @@ The scene format, tiles, streaming, GPU cull and LOD are general. See [levelport
   - The model is built by `tools/bike/ct3x_model.py`. Its sounds are rendered from CP2077's recorded layers by
     `tools/bike/ct3x_audio.py`: the player bike's engine is a Wwise plugin model with no recordings.
 
-  Design and status: ../wishlist/vehicles.md.
 - **No city ambience yet.** Crowds and traffic are not converted.
 
 ### Performance: targets and what was measured
@@ -750,6 +749,4 @@ The scene format, tiles, streaming, GPU cull and LOD are general. See [levelport
   that bit".
 - [../../tools/levelport/q3map2/README.md](../../tools/levelport/q3map2/README.md): the q3map2 patches and how to
   build them.
-- ../wishlist/levels.md, ../wishlist/vehicles.md: the level and
-  vehicle wishlists.
 - [levelport.md](levelport.md), [beauclair.md](beauclair.md): the general pipeline, and the other city port.

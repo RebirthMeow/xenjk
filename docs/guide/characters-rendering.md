@@ -238,7 +238,7 @@ Cycles renders. A menu scene with `RDF_NOWORLDMODEL | RDF_STAGE` (`rd-common/tr_
 the `r_stageRig*` levels. It also gets the owner's play set of AO, contact shadows and self-shadow at full rays
 (`STAGE_CHAR_*` in `tr_local.h`, `STAGE_SELF_SHADOW_*` in `tr_charshadow.cpp`), whatever the play cvars say, plus
 per-sample shading of the figure (`r_stageSampleShading`). This is how the player screen and picker draw their
-character; the screen itself is in wishlist/player-screen.md.
+character.
 
 ### Character texture pool and VRAM (`r_stream*`, `r_vram*`)
 
@@ -519,7 +519,3 @@ This chapter is runtime code, not a pipeline. To bring one piece over and check 
 - [character-loading-plan.md](../character-loading-plan.md) and
   [character-loading-and-picker.md](../character-loading-and-picker.md): the load-path measurements, warm-up
   milestones and picker.
-- wishlist/player-screen.md: the player screen and its stage lighting.
-- stellar-blade-characters.md: spring bones and cloth on a full port.
-- renderer-vulkan-in-xenjk.md: the install log; Installs 11 (character shadows),
-  19-28 (look, hair, occlusion pass), 37 (fill and rim), 58-61 (loading), 62 (xen animation set).

@@ -38,7 +38,7 @@ ffbabfee  wired into xenjk's build and client; Vulkan window entries in refimpor
   own `rd-common` (fonts, image loaders), `qcommon` and shared headers. The cgame/ui ABI is therefore xenjk's by
   construction. Where JKSunny's headers differed (`RF_FULLBRIGHT` against xenjk's `RF_G2MINLOD` on bit 0x400000,
   the skin surface count, `SHADER_MAX_VERTEXES`), the renderer's uses were already `#ifdef`'d or sized from the
-  shared headers. renderer-vulkan-in-xenjk.md, "API/ABI", has the table.
+  shared headers.
 - **After the import.** About 230 commits. `git diff e4fe75812 --stat -- codemp/rd-vulkan` sizes them. Most of the
   line count belongs to the render scene (`vk_scene*.cpp`, `shaders/glsl/scene/`) and to the character work, which
   have their own chapters (see "What lives where" below).
@@ -141,8 +141,7 @@ last-cascade fixes: [renderer-vulkan-sun-shadow-investigation.md](../renderer-vu
 
 - **Roughness is perceptual everywhere.** Since 2026-10-31, every shading term takes perceptual r and uses GGX
   alpha = r^2. Before that, direct light read the stored value as alpha while probes read it as r, a split rend2
-  also has. `roughnessEncoding alpha` reproduces the old direct light. Full table:
-  renderer-vulkan-in-xenjk.md, "Perceptual roughness".
+  also has. `roughnessEncoding alpha` reproduces the old direct light.
 - **Descriptor layout.** Under review SH-21 (f1098abf), every material and screen map moved into one
   push-descriptor set (`VK_KHR_push_descriptor`). The lit shaders now bind 7 sets (`VK_DESC_PHYSICAL_COUNT`,
   `global.h`). A device without push descriptors, or with fewer than 7 bound sets, runs the fast-light path
@@ -160,9 +159,7 @@ last-cascade fixes: [renderer-vulkan-sun-shadow-investigation.md](../renderer-vu
     default) and `r_fixG2SceneTime`/`r_fixG2SceneLod` ([characters-rendering.md](characters-rendering.md)) are
     still switches.
 
-Content-side keyword reference and the history of each: renderer-vulkan-in-xenjk.md,
-sections "Stage material features" and "Material masks, combined modes, detail/emissive/tint maps, eyes, layers".
-Why these exist (what converts used to bake): converter-feature-gap.md.
+Every keyword's exact syntax is in `ParseStage` in [`tr_shader.cpp`](../../codemp/rd-vulkan/tr_shader.cpp).
 
 ### Textures: DDS/BC7 and the VRAM budget
 
@@ -249,8 +246,8 @@ Not measured at 4K. Cvars: `r_smoke` (1: draws once spawned), `r_smokeDensity`, 
 instead of idling the GPU. The engine's `client/cl_video.cpp` pipes the frames to ffmpeg
 (`cl_videoCodec h264|hevc|av1|ffv1|prores|avi`, `cl_videoGPU`, `cl_videoQuality`, `cl_videoFFmpeg`). With
 `r_renderScale`, the recording is made at the render size rather than the window size. Engine and renderer
-negotiate through the `CL_SetVideoCaptureHooks` import (below). Details:
-renderer-vulkan-in-xenjk.md, "Video recording".
+negotiate through the `CL_SetVideoCaptureHooks` import (below); the engine side is
+[`cl_video.cpp`](../../codemp/client/cl_video.cpp).
 
 ### Renderer selection and fallback (engine)
 
@@ -405,7 +402,7 @@ Commands: `loadprofile`, `vkmem`, `vkinfo`, `gfxinfo`, `imagelist`, `smoke`, `sm
 ### Data formats
 
 - **Shaders.** `.shader` plus the stage keywords above; `.mtr` only where it replaces a `.shader` of the same name.
-  The keyword reference is renderer-vulkan-in-xenjk.md.
+  The keyword reference is [Materials](#materials-pbr-sidecars-keywords-roughness) above.
 - **Textures.** `<name>.dds`: BC1/3/4/5/7, stored mips, power-of-two sides. The PBR sidecars `<albedo>_n`, `_nh`,
   `_orm`, `_orms`, `_rmo`, `_rmos`, `_moxr` and `_mosr` take any image format.
 - **Map entities.** `misc_cubemap` with `radius`, or `cubemaps/<map>/env.json` (JKSunny's format, `R_LoadEnvironmentJson`), which is tried first.
@@ -547,8 +544,6 @@ python tools/renderer_latency.py run --candidates a,b --map siege_urban_pbr --pr
 
 ## Further reading
 
-- renderer-vulkan-in-xenjk.md: the port, API/ABI table, defaults, and every install
-  since (newest first); the material keyword reference lives in its 2026-10-13/14 sections.
 - [renderer-bench.md](../renderer-bench.md): the bench protocol and the perf/vulkan work before the import (latency,
   one resolve, SSAO, sun parity, styles), with numbers.
 - [renderer-vulkan-sun-port.md](../renderer-vulkan-sun-port.md): how rend2's sun and cascades were mapped onto
@@ -558,8 +553,6 @@ python tools/renderer_latency.py run --candidates a,b --map siege_urban_pbr --pr
 - [renderer-map-load.md](../renderer-map-load.md): where map load time goes, and the options.
 - [renderer-character-shadows.md](../renderer-character-shadows.md): the off-sun character shadows built on this
   renderer's lights.
-- converter-feature-gap.md: which material features converts needed at runtime, and why
-  the keywords exist.
 - [xenjk-cvars.md](../xenjk-cvars.md): every cvar since the import, generated from source.
 - [THEORA.md](../THEORA.md): the Theora video path (`RE_StretchRaw` with NPOT frames is ported to rd-vulkan).
 - [libraries.md](../libraries.md): how the client loads the renderer and game libraries (`GetRefAPI`, module APIs).
