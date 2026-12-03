@@ -110,6 +110,46 @@ XCVAR_DEF( cg_forceModel,					"0",					CG_ForceModelChange,			CVAR_ARCHIVE )
 XCVAR_DEF( cg_modelWarm,					"1",					NULL,							CVAR_ARCHIVE )	// xenjk: another player's new model loads over several frames while their old one stays (the engine's R_WarmModel); 0 = all at once
 XCVAR_DEF( cg_modelWarmTimeout,				"10000",				NULL,							CVAR_ARCHIVE )	// xenjk: ms a model warm-up may take before the model registers anyway
 XCVAR_DEF( cg_enemyModel,					"",						CG_ForceModelChange,			CVAR_ARCHIVE )
+XCVAR_DEF( cg_movie,						"0",					CG_ForceModelChange,			CVAR_ARCHIVE )	// cg_movie.c: recording mode: no HUD (kill feed, chat, centre prints), cg_movieModels, cg_movieMapRemap, kill beep
+XCVAR_DEF( cg_movieModels,					"",						CG_ForceModelChange,			CVAR_ARCHIVE )	// cg_movie: text file of "model[/skin]" lines; stock or missing player models are drawn as one of them, picked by player name
+XCVAR_DEF( cg_movieMapRemap,				"",						NULL,							CVAR_ARCHIVE )	// cg_movie: "map=other ..." loads other in place of map (same collision); read at map load
+XCVAR_DEF( cg_movieKillSound,				"sound/xen_movie/killbeep",	NULL,						CVAR_ARCHIVE )	// cg_movie: played when the viewed player kills someone ("" = none)
+XCVAR_DEF( cg_movieAnnouncer,				"1",					NULL,							CVAR_ARCHIVE )	// cg_movie: 0 = the announcer channel is silent (CTF flag calls, countdowns, rewards); other sounds play
+XCVAR_DEF( cg_movieFeedTime,				"0",					NULL,							CVAR_ARCHIVE )	// cg_movie: ms a kill feed line stays at the top left (0 = no feed)
+XCVAR_DEF( cg_movieGore,					"1",					NULL,							CVAR_ARCHIVE )	// cg_movie: demos lack the server's g_gore parts: explosive kills throw 1-3 limbs and meat, saber kills cut a limb (client-made)
+XCVAR_DEF( cg_movieGibScale,				"1.8",					NULL,							CVAR_ARCHIVE )	// cg_movie: size of the meat chunks an explosive kill throws (1 = as in play)
+XCVAR_DEF( cg_movieGibSpeed,				"1.5",					NULL,							CVAR_ARCHIVE )	// cg_movie: launch speed of a kill's chunks and limbs (clear of the explosion)
+XCVAR_DEF( cg_movieAirHeight,			"24",					NULL,							CVAR_ARCHIVE )	// cg_movie: an air (a projectile's direct hit on a victim off the ground) needs this much clear space under the feet; only airs burst into pieces, and the kill reads "You aired X"
+XCVAR_DEF( cg_movieAbsorb,				"1",					NULL,							CVAR_ARCHIVE )	// cg_movie: force absorb, protect and team heal/energize drawn as a plain sheen in their colour (xen_movie/absorb), not the swirling or mottled stock shells
+XCVAR_DEF( cg_movieKillCam,				"1",					NULL,							CVAR_ARCHIVE )	// cg_movie: around each kill in cg_movieKills the camera goes to the victim (0 = off)
+XCVAR_DEF( cg_movieKills,					"",						NULL,							CVAR_TEMP )		// cg_movie: the clip's kills, "time:victim:air[:missile:fired] ..." (cg.time ms; air 1: stay on the point of impact; the killing projectile's entity and launch time), from a cg_movieKillLog pass
+XCVAR_DEF( cg_movieKillLog,				"0",					NULL,							CVAR_TEMP )		// cg_movie: print "movie kill: time victim attacker mod air" for the viewed player's kills and "movie hit: time victim missile fired" for projectile hits on players
+XCVAR_DEF( cg_movieKillLead,				"900",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: ms on the victim before the kill
+XCVAR_DEF( cg_movieKillHold,				"1600",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: ms on the victim after the kill
+XCVAR_DEF( cg_movieKillSlow,				"0.35",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: time scale across the hit (1 = no slow motion)
+XCVAR_DEF( cg_movieKillFov,				"70",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: the shot's horizontal fov
+XCVAR_DEF( cg_movieKillDist,				"140",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: the camera's distance from the victim (units)
+XCVAR_DEF( cg_movieKillChase,				"1",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: ride behind the killing projectile from the shot to the hit (0 = victim only)
+XCVAR_DEF( cg_movieKillChaseSlow,			"0.5",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: time scale while riding the projectile
+XCVAR_DEF( cg_movieIconSize,				"28",					NULL,							CVAR_ARCHIVE )	// cg_movie: team icons keep this height on screen (pixels at 1080p; 0 = the stock size in the world)
+XCVAR_DEF( cg_movieTeamIcons,			"0",					NULL,							CVAR_ARCHIVE )	// cg_movie: 1 = the team icon (red, blue) over every player in team games; 0 = over teammates only, as in play (owner 2026-11-29: no icons on the enemy)
+XCVAR_DEF( cg_movieChatScale,				"0.5",					NULL,							CVAR_ARCHIVE )	// cg_movie: chat text scale (play: 0.65)
+XCVAR_DEF( cg_movieChatAlpha,				"0.75",					NULL,							CVAR_ARCHIVE )	// cg_movie: chat text opacity, drawn with a shadow instead of an outline
+XCVAR_DEF( cg_movieShellDebug,			"0",					NULL,							CVAR_NONE )	// cg_movie: 1 prints each extra body pass (team power, protect, absorb, rage...) as it draws, 2 also skips them all
+XCVAR_DEF( cg_movieGlow,					"0",						NULL,							CVAR_ARCHIVE )	// cg_movie: team-coloured outline on other players (strength; 0 = off, the default; past ~0.5 the grade turns the additive rim white)
+XCVAR_DEF( cg_movieGlowTeam,				"1",  					NULL,							CVAR_ARCHIVE )	// cg_movie: teammates' outline strength, as a part of cg_movieGlow (1: both teams read alike)
+XCVAR_DEF( cg_movieGlowSize,				"0.03",					NULL,							CVAR_ARCHIVE )	// cg_movie: outline growth per 1000 u of distance (0.015..0.08 of the model)
+XCVAR_DEF( cg_movieGlowPush,				"12",					NULL,							CVAR_ARCHIVE )	// cg_movie: the outline drawn two-sided this many units behind the body (only its rim shows); 0 = the old back-face hull
+XCVAR_DEF( cg_movieFlag,					"1",					NULL,							CVAR_ARCHIVE )	// cg_movie: carried flags are the cloth banner models/flags/xen_flag (lit, simulated); 0 = the stock flag
+XCVAR_DEF( cg_movieFlagLight,				"0",					NULL,							CVAR_ARCHIVE )	// cg_movie: 1 = the team-coloured light every flag carrier casts (stock); 0 = none
+XCVAR_DEF( cg_movieFlagLean,				"12",					NULL,							CVAR_ARCHIVE )	// cg_movie flag: degrees the pole leans back
+XCVAR_DEF( cg_movieFlagBack,				"6",					NULL,							CVAR_ARCHIVE )	// cg_movie flag: pole foot this far behind the lower back (u)
+XCVAR_DEF( cg_movieFlagRight,				"0",					NULL,							CVAR_ARCHIVE )	// cg_movie flag: pole foot this far to the carrier's right (u)
+XCVAR_DEF( cg_movieFlagDrop,				"10",					NULL,							CVAR_ARCHIVE )	// cg_movie flag: pole foot this far under the lumbar bolt (u)
+XCVAR_DEF( cg_movieFlagYaw,				"0",					NULL,							CVAR_ARCHIVE )	// cg_movie flag: model yaw correction (deg)
+XCVAR_DEF( cg_movieFlagNear,				"30",					NULL,							CVAR_ARCHIVE )	// cg_movie flag: not drawn while the banner's middle is this close to the camera (u)
+XCVAR_DEF( cg_movieFlagLog,				"0",					NULL,							CVAR_TEMP )		// cg_movie flag: print "movie flag: time client team distance [viewed]" twice a second per drawn carrier
+XCVAR_DEF( cg_movieFlagDebug,				"0",					NULL,							CVAR_TEMP )		// cg_movie flag test: the viewed player carries a flag (1 red, 2 blue)
 XCVAR_DEF( cg_enemyColors,					"",						NULL,							CVAR_ARCHIVE )
 XCVAR_DEF( cg_fov,								"80",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_fovAspectAdjust,					"0",					NULL,					CVAR_ARCHIVE )
@@ -127,7 +167,7 @@ XCVAR_DEF( cg_hudCharAspect,					"1",					NULL,					CVAR_ARCHIVE )	// xenjk: cha
 XCVAR_DEF( cg_loadingFit,						"1",					NULL,					CVAR_ARCHIVE )	// xenjk: loading-screen levelshot on wide windows: 1 crop to fill, 2 fit with bars, 0 stretched
 XCVAR_DEF( cg_hudCharset,						"gfx/2d/charsgrid_hd",	NULL,					CVAR_ARCHIVE|CVAR_LATCH )	// xenjk: high-resolution charset with the stock layout; stock gfx/2d/charsgrid_med when missing or ""
 XCVAR_DEF( cg_hudFiles,							"ui/jahud.txt",			NULL,					CVAR_ARCHIVE )
-XCVAR_DEF( cg_jumpSounds,						"0",					NULL,					CVAR_ARCHIVE )
+XCVAR_DEF( cg_jumpSounds,						"0",					NULL,					CVAR_ARCHIVE )	// 1 jump sounds for everyone, 2 for other players only
 XCVAR_DEF( cg_lagometer,						"0",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_marks,							"1",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_noPlayerAnims,					"0",					NULL,					CVAR_CHEAT )

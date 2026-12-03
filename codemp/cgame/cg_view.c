@@ -2839,6 +2839,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	CG_Eva_Camera(); // xenjk: Beat A/C EVA boarding hero cameras & stomp shake (cg_eva.c)
 	CG_Bench_Camera(); // renderer bench fixed camera, idle unless benchcam is set (cg_bench.c)
 	CG_Director_Camera(); // a shot file's camera, idle unless director play runs (cg_director.c)
+	CG_Movie_KillCam(); // cg_movie: the close shot on a victim around each logged kill (cg_movie.c)
 	CG_SetupFrustum();
 
 	if (cg_linearFogOverride)

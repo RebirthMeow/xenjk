@@ -234,6 +234,9 @@ void CG_DrawMiscG2Models( void ) {
 		ent.reType = RT_MODEL;
 		ent.ghoul2 = g->ghoul2;
 		ent.renderfx = g->renderfx;
+		if ( g->shader ) {	// a hologram: its shader is the whole look, so the hair cards stay under it (renderer r_g2ShellCutouts)
+			ent.renderfx |= RF_G2KEEPCUTOUTS;
+		}
 		ent.customShader = g->shader;
 		ent.customSkin = g->skin;
 		ent.radius = g->radius;

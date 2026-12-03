@@ -7495,6 +7495,15 @@ static QINLINE void CG_ChatBox_DrawStrings(void)
 	int x = 30;
 	float y = cg.scoreBoardShowing ? 475 : cg_chatBoxHeight.integer;
 	float fontScale = 0.65f;
+	vec4_t chatColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+	int chatStyle = ITEM_TEXTSTYLE_OUTLINED;
+
+	if (cg_movie.integer)
+	{ // xenjk movie mode: smaller, dimmer chat with a soft shadow, not a heavy outline (owner 2026-11-29: "too bright, chonky")
+		fontScale = Com_Clamp( 0.3f, 1.0f, cg_movieChatScale.value );
+		chatColor[3] = Com_Clamp( 0.1f, 1.0f, cg_movieChatAlpha.value );
+		chatStyle = ITEM_TEXTSTYLE_SHADOWED;
+	}
 
 	if (!cg_chatBox.integer)
 	{
@@ -7538,7 +7547,7 @@ static QINLINE void CG_ChatBox_DrawStrings(void)
 	i = 0;
 	while (i < numToDraw)
 	{
-		CG_Text_Paint(x, y, fontScale, colorWhite, drawThese[i]->string, 0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_SMALL );
+		CG_Text_Paint(x, y, fontScale, chatColor, drawThese[i]->string, 0, 0, chatStyle, FONT_SMALL );
 		y += ((CHATBOX_FONT_HEIGHT*fontScale)*drawThese[i]->lines);
 		i++;
 	}
@@ -7961,6 +7970,29 @@ static void CG_Draw2DScreenTints( void )
 	}
 }
 
+// cg_movie: the movie overlay (no HUD): the pit/fall fade, the kill feed, centre prints and chat.
+static void CG_Draw2DMovie( void ) {
+	if ( cg.snap->ps.fallingToDeath ) {
+		vec4_t hcolor = { 0, 0, 0, 0 };
+		float fallTime = (float)( cg.time - cg.snap->ps.fallingToDeath ) / ( FALL_FADE_TIME / 2 );
+		if ( CG_PitDeath_Fade() >= 0.0f ) {
+			fallTime = CG_PitDeath_Fade();
+		}
+		hcolor[3] = Com_Clamp( 0.0f, 1.0f, fallTime );
+		CG_FillRect( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, hcolor );
+		if ( !gCGHasFallVector ) {	// the fall camera (cg_view.c) holds here, as in CG_Draw2D
+			VectorCopy( cg.snap->ps.origin, gCGFallVector );
+			gCGHasFallVector = qtrue;
+		}
+	} else if ( gCGHasFallVector ) {
+		gCGHasFallVector = qfalse;
+		VectorClear( gCGFallVector );
+	}
+	CG_Movie_Draw2D();
+	CG_DrawCenterString();
+	CG_ChatBox_DrawStrings();
+}
+
 static void CG_Draw2D( void ) {
 	float			inTime = cg.invenSelectTime+WEAPON_SELECT_TIME;
 	float			wpTime = cg.weaponSelectTime+WEAPON_SELECT_TIME;
@@ -8012,6 +8044,11 @@ static void CG_Draw2D( void ) {
 	if ( cg.snap->ps.pm_type == PM_INTERMISSION ) {
 		CG_DrawIntermission();
 		CG_ChatBox_DrawStrings();
+		return;
+	}
+
+	if ( cg_movie.integer ) {	// cg_movie.c: kill feed, chat, centre prints and the fall fade only
+		CG_Draw2DMovie();
 		return;
 	}
 

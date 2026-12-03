@@ -2709,6 +2709,7 @@ void CG_DestroyAllGhoul2(void)
 
 	// a shot file's actors (cg_director.c)
 	CG_Director_Shutdown();
+	CG_Movie_FlagShutdown(); // cg_movie cloth flags
 }
 
 /*
@@ -2987,7 +2988,12 @@ Q_EXPORT cgameExport_t* QDECL GetModuleAPI( int apiVersion, cgameImport_t *impor
 	static cgameExport_t cge = {0};
 
 	assert( import );
-	trap = import;
+	{	// a copy the module owns, so cg_movie can filter calls (cg_movieAnnouncer)
+		static cgameImport_t cgImport;
+		cgImport = *import;
+		CG_Movie_HookImports( &cgImport );
+		trap = &cgImport;
+	}
 	Com_Printf	= trap->Print;
 	Com_Error	= trap->Error;
 

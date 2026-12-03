@@ -859,6 +859,12 @@ void CG_G2ServerBoneAngles(centity_t *cent);
 
 extern qboolean BG_GetRootSurfNameWithVariant( void *ghoul2, const char *rootSurfName, char *returnSurfName, int returnSize );
 
+static void CG_General( centity_t *cent );
+// cg_movie.c draws its client-made limbs through the same path as the server's playerlimb entities.
+void CG_DrawGeneralEntity( centity_t *cent ) {
+	CG_General( cent );
+}
+
 static void CG_General( centity_t *cent ) {
 	refEntity_t			ent;
 	entityState_t		*s1;
@@ -2472,6 +2478,7 @@ static void CG_Missile( centity_t *cent ) {
 	if ( s1->weapon > WP_NUM_WEAPONS && s1->weapon != G2_MODEL_PART ) {
 		s1->weapon = 0;
 	}
+	CG_Movie_MissileSeen( cent );
 
 	if (cent->ghoul2 && s1->weapon == G2_MODEL_PART)
 	{
@@ -3559,6 +3566,9 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 		{
 			CG_AddCEntity( cent );
 		}
+	}
+	if ( !isPortal ) {
+		CG_Movie_AddLimbs();	// cg_movie.c: client-made limbs in demos
 	}
 }
 

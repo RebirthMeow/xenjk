@@ -266,6 +266,7 @@ static void CG_Obituary( entityState_t *ent ) {
 		message = (char *)CG_GetStringEdString("MP_INGAME", message);
 
 		trap->Print( "%s %s\n", targetName, message);
+		CG_Movie_Obituary( va( "%s %s", targetName, message ), target, attacker, mod );
 		return;
 	}
 
@@ -323,6 +324,9 @@ clientkilled:
 			char sKilledStr[256];
 			trap->SE_GetStringTextString("MP_INGAME_KILLED_MESSAGE", sKilledStr, sizeof(sKilledStr));
 			s = va("%s %s", sKilledStr, targetName );
+		}
+		if ( CG_Movie_Air( target, attacker, mod ) ) {	// cg_movie.c: a direct hit in the air
+			s = va( "You aired %s", targetName );
 		}
 		//if (!(cg_singlePlayerActive.integer && cg_cameraOrbit.integer)) {
 			CG_CenterPrint( s, SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
@@ -445,12 +449,14 @@ clientkilled:
 
 			trap->Print( "%s %s %s\n",
 				targetName, message, attackerName);
+			CG_Movie_Obituary( va( "%s %s %s", targetName, message, attackerName ), target, attacker, mod );
 			return;
 		}
 	}
 
 	// we don't know what it was
 	trap->Print( "%s %s\n", targetName, (char *)CG_GetStringEdString("MP_INGAME", "DIED_GENERIC") );
+	CG_Movie_Obituary( va( "%s %s", targetName, (char *)CG_GetStringEdString("MP_INGAME", "DIED_GENERIC") ), target, attacker, mod );
 }
 
 //==========================================================================
@@ -1563,8 +1569,8 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_JUMP:
 		DEBUGNAME("EV_JUMP");
-		if (cg_jumpSounds.integer)
-		{
+		if (cg_jumpSounds.integer == 1 || (cg_jumpSounds.integer == 2 && es->number != cg.snap->ps.clientNum))
+		{ // 1 everyone, 2 other players only (not the viewed player)
 			trap->S_StartSound (NULL, es->number, CHAN_VOICE, CG_CustomSound( es->number, "*jump1.wav" ) );
 		}
 		break;
@@ -2897,6 +2903,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_MISSILE_HIT:
 		DEBUGNAME("EV_MISSILE_HIT");
+		CG_Movie_MissileHit( es->number, es->otherEntityNum );
 		ByteToDir( es->eventParm, dir );
 		if ( es->emplacedOwner )
 		{//hack: this is an index to a custom effect to use

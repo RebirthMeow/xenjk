@@ -829,7 +829,13 @@ static void Gore_Burst( const vec3_t org ) {
 	Gore_Spray( org, up, 10, 90.0f, 1.0f, 16.0f );
 }
 
+static void Gore_ChunksEx( const vec3_t org, int count, float scale, float speedScale );
 static void Gore_Chunks( const vec3_t org, int count ) {
+	Gore_ChunksEx( org, count, 1.0f, 1.0f );
+}
+
+// scale: the chunks' model scale; speedScale: their launch speed (movie kills throw them clear of the explosion)
+static void Gore_ChunksEx( const vec3_t org, int count, float scale, float speedScale ) {
 	int i;
 
 	if ( !goreNumChunks || !Gore_Look()->numSplats || Gore_Level() <= 0.0f ) {
@@ -842,7 +848,7 @@ static void Gore_Chunks( const vec3_t org, int count ) {
 		localEntity_t *le = CG_AllocLocalEntity();
 		refEntity_t *re = &le->refEntity;
 		vec3_t vel, angles;
-		float speed = flrand( 160.0f, 380.0f );
+		float speed = flrand( 160.0f, 380.0f ) * speedScale;
 
 		VectorSet( vel, flrand( -1.0f, 1.0f ), flrand( -1.0f, 1.0f ), flrand( 0.3f, 1.4f ) );
 		VectorNormalize( vel );
@@ -864,6 +870,9 @@ static void Gore_Chunks( const vec3_t org, int count ) {
 		VectorCopy( re->origin, le->pos.trBase );
 		VectorCopy( vel, le->pos.trDelta );
 
+		if ( scale != 1.0f ) {	// CG_AddFragment applies it after each tumble (ScaleModelAxis)
+			VectorSet( re->modelScale, scale, scale, scale );
+		}
 		VectorSet( angles, flrand( 0.0f, 360.0f ), flrand( 0.0f, 360.0f ), flrand( 0.0f, 360.0f ) );
 		le->angles.trType = TR_LINEAR;
 		le->angles.trTime = cg.time;
@@ -972,6 +981,23 @@ void CG_Gore_Gib( int victim, const vec3_t origin, int limbs ) {
 	}
 	count = 3 + 2 * Com_Clampi( 1, 4, limbs ) + Q_irand( 0, 2 );
 	Gore_Chunks( org, cg_gore.integer >= 2 ? count * 3 / 2 : count );
+}
+
+// CG_Gore_Gib with bigger, faster chunks and a count multiplier (cg_movie kills: the gibs read over the explosion).
+void CG_Gore_GibEx( int victim, const vec3_t origin, int limbs, float countScale, float scale, float speedScale ) {
+	vec3_t org;
+	int count;
+
+	if ( !cg_gore.integer || !Gore_Bleeds( victim ) ) {
+		return;
+	}
+	VectorCopy( origin, org );
+	org[2] += 8.0f;
+	count = 3 + 2 * Com_Clampi( 1, 4, limbs ) + Q_irand( 0, 2 );
+	if ( cg_gore.integer >= 2 ) {
+		count = count * 3 / 2;
+	}
+	Gore_ChunksEx( org, (int)( count * countScale + 0.5f ), scale, speedScale );
 }
 
 /*

@@ -89,6 +89,7 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_drawtools.c"
 	"${MPDir}/cgame/cg_effects.c"
 	"${MPDir}/cgame/cg_enemy.c"
+	"${MPDir}/cgame/cg_movie.c"
 	"${MPDir}/cgame/cg_ents.c"
 	"${MPDir}/cgame/cg_event.c"
 	"${MPDir}/cgame/cg_info.c"

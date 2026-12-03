@@ -1663,7 +1663,8 @@ void CG_NewClientInfo( int clientNum, qboolean entitiesInitialized ) {
 
 	isEnemy = CG_IsEnemyClient( clientNum, newInfo.team );
 
-	if ( isEnemy && cg_enemyModel.string[0] ) {
+	if ( CG_Movie_PickModel( clientNum, &newInfo, v ) ) {	// cg_movie.c: stock models drawn as ours
+	} else if ( isEnemy && cg_enemyModel.string[0] ) {
 		CG_Enemy_PickModel( &newInfo, v );	// cg_enemy.c
 	} else if ( cg_forceModel.integer ) {
 		// forcemodel makes everyone use a single model
@@ -4619,6 +4620,11 @@ static void CG_PlayerFlag( centity_t *cent, qhandle_t hModel ) {
 		return;
 	}
 
+	if ( CG_Movie_Flag( cent, hModel == cgs.media.blueFlagModel ) )
+	{ // cg_movie: the cloth banner
+		return;
+	}
+
 	if (cent->currentState.eType == ET_NPC)
 	{
 		ci = cent->npcClient;
@@ -4686,6 +4692,9 @@ static void CG_PlayerPowerups( centity_t *cent, refEntity_t *torso ) {
 	int		powerups;
 
 	powerups = cent->currentState.powerups;
+	if ( cg_movie.integer && cg_movieFlagDebug.integer && cg.snap && cent->currentState.number == cg.snap->ps.clientNum ) {
+		powerups |= 1 << ( cg_movieFlagDebug.integer == 2 ? PW_BLUEFLAG : PW_REDFLAG );	// test: the viewed player carries
+	}
 	if ( !powerups ) {
 		return;
 	}
@@ -4700,13 +4709,15 @@ static void CG_PlayerPowerups( centity_t *cent, refEntity_t *torso ) {
 	// redflag
 	if ( powerups & ( 1 << PW_REDFLAG ) ) {
 		CG_PlayerFlag( cent, cgs.media.redFlagModel );
-		trap->R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 1.0, 0.2f, 0.2f );
+		if ( !cg_movie.integer || cg_movieFlagLight.integer )
+			trap->R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 1.0, 0.2f, 0.2f );
 	}
 
 	// blueflag
 	if ( powerups & ( 1 << PW_BLUEFLAG ) ) {
 		CG_PlayerFlag( cent, cgs.media.blueFlagModel );
-		trap->R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 0.2f, 0.2f, 1.0 );
+		if ( !cg_movie.integer || cg_movieFlagLight.integer )
+			trap->R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 0.2f, 0.2f, 1.0 );
 	}
 
 	// neutralflag
@@ -4734,6 +4745,9 @@ static void CG_PlayerFloatSprite( centity_t *cent, qhandle_t shader ) {
 	int				rf;
 	refEntity_t		ent;
 
+	if ( CG_Movie_KillCamShot() ) {
+		return;	// xenjk movie mode: the kill cam's close shot shows the victim, not the icon
+	}
 	if ( cent->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson ) {
 		rf = RF_THIRD_PERSON;		// only show in mirrors
 	} else {
@@ -4746,6 +4760,17 @@ static void CG_PlayerFloatSprite( centity_t *cent, qhandle_t shader ) {
 	ent.reType = RT_SPRITE;
 	ent.customShader = shader;
 	ent.radius = 10;
+	// xenjk movie mode (cg_movieIconSize): the icon keeps its size on screen (pixels at 1080p, scaled with the frame), so a
+	// far player still shows their team; it rises above the head as it grows
+	if ( cg_movie.integer && cg_movieIconSize.value > 0.0f && cg.refdef.width > 0 && cg.refdef.height > 0 ) {
+		const float dist = Distance( cg.refdef.vieworg, ent.origin );
+		const float halfPx = 0.5f * cg_movieIconSize.value * cg.refdef.height / 1080.0f;
+		const float r = halfPx * dist * tan( DEG2RAD( cg.refdef.fov_x * 0.5f ) ) / ( cg.refdef.width * 0.5f );
+		if ( r > ent.radius ) {
+			ent.origin[2] += 2.0f * ( r - ent.radius );	// its lower edge climbs with it, clear of the head
+			ent.radius = r;
+		}
+	}
 	ent.renderfx = rf;
 	ent.shaderRGBA[0] = 255;
 	ent.shaderRGBA[1] = 255;
@@ -9274,7 +9299,8 @@ void CG_Player( centity_t *cent ) {
 		cent->currentState.number != cg.snap->ps.clientNum &&
 		cent->currentState.eType != ET_NPC)
 	{	// If the view is either a spectator or on the same team as this character, show a symbol above their head.
-		if ((cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR || cg.snap->ps.persistant[PERS_TEAM] == team) &&
+		if ((cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR || cg.snap->ps.persistant[PERS_TEAM] == team ||
+			( cg_movie.integer && cg_movieTeamIcons.integer )) &&	// xenjk movie mode: every player's team, not only ours
 			!(cent->currentState.eFlags & EF_DEAD))
 		{
 			if (cgs.gametype == GT_SIEGE)
@@ -9962,7 +9988,11 @@ void CG_Player( centity_t *cent ) {
 			legs.shaderRGBA[3] = CG_BE_ShellAlpha(cent->teamPowerEffectTime - cg.time); // base_enhanced protocol: clamped for the drain debuff, stock /8 (cg_be.c)
 
 			legs.customShader = trap->R_RegisterShader( "powerups/ysalimarishell" );
-			trap->R_AddRefEntityToScene(&legs);
+			if ( cg_movie.integer && cg_movieAbsorb.integer ) {	// xenjk movie mode: a plain sheen, not the mottled shell
+				legs.customShader = trap->R_RegisterShader( "xen_movie/absorb" );
+			}
+			if ( !CG_Movie_SkipShell( cent, "teampower" ) )
+				trap->R_AddRefEntityToScene(&legs);
 
 			legs.customShader = 0;
 			legs.renderfx = preRFX;
@@ -11037,7 +11067,7 @@ stillDoSaber:
 		trap->R_AddRefEntityToScene(&legs);
 		CG_BladeMode_CachePlayerRef( cent->currentState.number, &legs );
 		CG_ChuteAddPlayer( cent, legs.axis, renderfx );	// xenjk: pack and canopy (cg_chute.c)
-		if ( cg_enemyColors.string[0] ) {	// the brightskin pass copies the model as drawn
+		if ( cg_enemyColors.string[0] || cg_movie.integer ) {	// the brightskin pass (and movie glow) copies the model as drawn
 			brightLegs = legs;
 			brightLegsSet = qtrue;
 		}
@@ -11138,7 +11168,8 @@ stillDoSaber:
 			legs.customShader = cgs.media.electricBody2Shader;
 		}
 
-		trap->R_AddRefEntityToScene(&legs);
+		if ( !CG_Movie_SkipShell( cent, "rage" ) )
+			trap->R_AddRefEntityToScene(&legs);
 	}
 
 	if (!cg.snap->ps.duelInProgress && cent->currentState.bolt1 && !(cent->currentState.eFlags & EF_DEAD) && cent->currentState.number != cg.snap->ps.clientNum && (!cg.snap->ps.duelInProgress || cg.snap->ps.duelIndex != cent->currentState.number))
@@ -11151,7 +11182,8 @@ stillDoSaber:
 		legs.renderfx &= ~RF_FORCE_ENT_ALPHA;
 		legs.customShader = cgs.media.forceSightBubble;
 
-		trap->R_AddRefEntityToScene( &legs );
+		if ( !CG_Movie_SkipShell( cent, "sightbubble" ) )
+			trap->R_AddRefEntityToScene( &legs );
 	}
 
 	if ( CG_VehicleShouldDrawShields( cent ) //vehicle
@@ -11181,7 +11213,8 @@ stillDoSaber:
 			legs.customShader = cgs.media.playerShieldDamage;
 		}
 
-		trap->R_AddRefEntityToScene( &legs );
+		if ( !CG_Movie_SkipShell( cent, "shieldveh" ) )
+			trap->R_AddRefEntityToScene( &legs );
 	}
 	//For now, these two are using the old shield shader. This is just so that you
 	//can tell it apart from the JM/duel shaders, but it's still very obvious.
@@ -11199,6 +11232,9 @@ stillDoSaber:
 		prot.renderfx &= ~RF_RGB_TINT;
 		prot.renderfx &= ~RF_FORCE_ENT_ALPHA;
 		prot.customShader = cgs.media.protectShader;
+		if ( cg_movie.integer && cg_movieAbsorb.integer ) {	// xenjk movie mode: a plain sheen
+			prot.customShader = trap->R_RegisterShader( "xen_movie/absorb" );
+		}
 
 		/*
 		if (!prot.modelScale[0] && !prot.modelScale[1] && !prot.modelScale[2])
@@ -11210,7 +11246,8 @@ stillDoSaber:
 		ScaleModelAxis(&prot);
 		*/
 
-		trap->R_AddRefEntityToScene( &prot );
+		if ( !CG_Movie_SkipShell( cent, "protect" ) )
+			trap->R_AddRefEntityToScene( &prot );
 	}
 	//if (cent->currentState.forcePowersActive & (1 << FP_ABSORB))
 	//Showing only when the power has been active (absorbed something) recently now, instead of always.
@@ -11227,8 +11264,12 @@ stillDoSaber:
 		legs.renderfx &= ~RF_RGB_TINT;
 		legs.renderfx &= ~RF_FORCE_ENT_ALPHA;
 		legs.customShader = cgs.media.playerShieldDamage;
+		if ( cg_movie.integer && cg_movieAbsorb.integer ) {	// xenjk movie mode: a plain sheen, not the swirl
+			legs.customShader = trap->R_RegisterShader( "xen_movie/absorb" );
+		}
 
-		trap->R_AddRefEntityToScene( &legs );
+		if ( !CG_Movie_SkipShell( cent, "absorb" ) )
+			trap->R_AddRefEntityToScene( &legs );
 	}
 
 	if (cent->currentState.isJediMaster && cg.snap->ps.clientNum != cent->currentState.number)
@@ -11242,7 +11283,8 @@ stillDoSaber:
 		legs.renderfx |= RF_NODEPTH;
 		legs.customShader = cgs.media.forceShell;
 
-		trap->R_AddRefEntityToScene( &legs );
+		if ( !CG_Movie_SkipShell( cent, "jedimaster" ) )
+			trap->R_AddRefEntityToScene( &legs );
 
 		legs.renderfx &= ~RF_NODEPTH;
 	}
@@ -11317,7 +11359,8 @@ stillDoSaber:
 		legs.renderfx &= ~RF_FORCE_ENT_ALPHA;
 		legs.customShader = cgs.media.sightShell;
 
-		trap->R_AddRefEntityToScene( &legs );
+		if ( !CG_Movie_SkipShell( cent, "sightshell" ) )
+			trap->R_AddRefEntityToScene( &legs );
 	}
 
 	// Electricity
@@ -11353,7 +11396,8 @@ stillDoSaber:
 				legs.customShader = cgs.media.electricBody2Shader;
 			}
 
-			trap->R_AddRefEntityToScene( &legs );
+			if ( !CG_Movie_SkipShell( cent, "electric" ) )
+				trap->R_AddRefEntityToScene( &legs );
 
 			if ( Q_flrand(0.0f, 1.0f) > 0.9f )
 				trap->S_StartSound ( NULL, cent->currentState.number, CHAN_AUTO, cgs.media.crackleSound );
@@ -11379,12 +11423,16 @@ stillDoSaber:
 		legs.renderfx &= ~RF_RGB_TINT;
 		legs.customShader = cgs.media.playerShieldDamage;
 
-		trap->R_AddRefEntityToScene( &legs );
+		if ( !CG_Movie_SkipShell( cent, "shieldhit" ) )
+			trap->R_AddRefEntityToScene( &legs );
 	}
 
 	// xenjk: enemy brightskins (cg_enemy.c)
 	if ( brightLegsSet ) {
-		CG_Enemy_AddBrightskin( cent, ci, &brightLegs );
+		CG_Movie_AddGlow( cent, ci, &brightLegs );	// cg_movie.c; reads the model as drawn, before the brightskin edits it
+		if ( cg_enemyColors.string[0] ) {
+			CG_Enemy_AddBrightskin( cent, ci, &brightLegs );
+		}
 	}
 
 #if 0
