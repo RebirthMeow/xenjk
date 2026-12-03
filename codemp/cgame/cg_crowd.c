@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_crowdMax at once, made where the view does not reach (cg_crowdHidden), and given back past cg_crowdDespawnDist.
 // Characters are Ghoul2 instances kept per look and reused, so a spot that comes into range costs no model load.
 // (The Witcher 3's Beauclair: a pool of 75-160 out of thousands of action points, spawned out of view, stub to NPC at
-// 60 m and back at 80 m; Cyberpunk's crowd the same shape: research in .codex-research/crowds-20261126/.)
+// 60 m and back at 80 m; Cyberpunk's crowd the same shape.)
 //
 // maps/<map>.crowd, a text file (# comments):
 //   look <name> <model.glm> <skin|-> <scale> [<root bone> [<yaw offset> [<lift>]]]   (model_root, 0 and 0 when left

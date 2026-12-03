@@ -671,7 +671,7 @@ static void CG_Movie_Gore( int target, int attacker, int mod ) {
 		parts[j] = t;
 	}
 	if ( CG_Movie_Air( target, attacker, mod ) ) {
-		// an air (owner 2026-11-29: gibs only on airs) takes the body apart: head, arms and torso, then both legs (the hips stay as the last piece),
+		// an air (gibs only on airs) takes the body apart: head, arms and torso, then both legs (the hips stay as the last piece),
 		// each thrown out from the blast; the chunks are the flesh between them. Cut in this order, each piece copies
 		// the body with the earlier ones gone, so no part is drawn twice.
 		static const int blast[6] = { G2_MODELPART_HEAD, G2_MODELPART_LARM, G2_MODELPART_RARM, G2_MODELPART_WAIST,
@@ -860,7 +860,7 @@ void CG_Movie_Draw2D( void ) {
 // cg_movieGlow: every other player gets an outline in their team's colour (red, blue; enemies red outside team games),
 // so a fighter far down a corridor still reads against a busy map. The model is drawn again a little larger with
 // xen_movie/outline (two-sided, additive), pushed behind the body (cg_movieGlowPush) so only a rim past its silhouette
-// shows; at full strength the grade turned that rim white, so 0.4 keeps the team colour (2026-11-30). The
+// shows; at full strength the grade turned that rim white, so 0.4 keeps the team colour. The
 // growth scales with distance (cg_movieGlowSize per 1000 u) so a far player keeps a visible rim; teammates take
 // cg_movieGlowTeam of the strength. The renderer skips the model's hair cards under it (r_g2ShellCutouts 0).
 void CG_Movie_AddGlow( const centity_t *cent, const clientInfo_t *ci, const refEntity_t *body ) {
@@ -902,14 +902,14 @@ void CG_Movie_AddGlow( const centity_t *cent, const clientInfo_t *ci, const refE
 	g.shaderRGBA[2] = (byte)Com_Clamp( 0, 255, col[2] * strength );
 	g.shaderRGBA[3] = 255;
 	dist = Distance( cg.refdef.vieworg, g.origin );
-	s = 1.0f + Com_Clamp( 0.015f, 0.08f, cg_movieGlowSize.value * dist / 1000.0f );	// a thin rim: past 8% a far player read as a halo, a blob (owner 2026-11-29)
+	s = 1.0f + Com_Clamp( 0.015f, 0.08f, cg_movieGlowSize.value * dist / 1000.0f );	// a thin rim: past 8% a far player read as a halo, a blob
 	if ( !g.modelScale[0] && !g.modelScale[1] && !g.modelScale[2] ) {
 		g.modelScale[0] = g.modelScale[1] = g.modelScale[2] = 1.0f;
 	}
 	if ( cg_movieGlowPush.value > 0.0f ) {
 		// two-sided and pushed behind the body along the view, grown to keep its size on screen: the body hides it
 		// everywhere but a rim past the silhouette. The back-face hull alone lit whole surfaces of converted models
-		// (single-sided cloth, flipped windings) white: Lucy, Yor's cape, a leg of 2B (owner 2026-11-29, f0625)
+		// (single-sided cloth, flipped windings) white (cloaks, capes, single legs)
 		static qhandle_t outlineShader;
 		vec3_t away;
 		const float push = cg_movieGlowPush.value;
@@ -1133,7 +1133,7 @@ void CG_Movie_KillCam( void ) {
 		tracking = qtrue;
 	} else if ( ( cg.time <= k->time || ( !k->air && ( cent->currentState.eFlags & EF_DEAD ) ) ) && Distance( P, movieKcPoint ) < 200.0f ) {
 		// the lag led by the body's velocity: a flying victim (600 u/s) otherwise leaves the point ~70 u behind, and
-		// an air's shot then froze short of the burst (owner 2026-11-29: "left of the epicenter")
+		// an air's shot then froze short of the burst
 		const float f = Com_Clamp( 0.0f, 1.0f, cg.frametime / 120.0f );
 		for ( i = 0; i < 3; i++ ) {
 			movieKcPoint[i] += ( P[i] + cent->currentState.pos.trDelta[i] * 0.12f - movieKcPoint[i] ) * f;

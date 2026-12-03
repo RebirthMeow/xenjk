@@ -144,7 +144,7 @@ static void G_DestroyerAutoPath( char *out, size_t outSize )
 	}
 	if ( !n )
 		return;
-	// 16,500 u over the highest spawn (Beauclair, owner 2026-11-27: the hull's underside at about twice the height from
+	// 16,500 u over the highest spawn (on Beauclair the hull's underside sits at about twice the height from
 	// the water to the tallest steeple), and 600 u under any sky over it
 	deck = Q_min( maxs[2] + 16500.0f, ceiling - 600.0f );
 	if ( deck < maxs[2] + 3000.0f )
@@ -159,7 +159,7 @@ static void G_DestroyerAutoPath( char *out, size_t outSize )
 }
 
 // "auto" on a map with maps/<map>.destroyer: its place, "x y z [yaw]" (// comments). Beauclair's parks the ship far out
-// past the north lake, low enough that the town's roofs see it mirrored in the lake (owner 2026-11-27)
+// past the north lake, low enough that the town's roofs see it mirrored in the lake
 static qboolean G_DestroyerMapPath( char *out, size_t outSize )
 {
 	char			name[MAX_QPATH], buf[512];

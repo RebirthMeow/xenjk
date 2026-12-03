@@ -7499,7 +7499,7 @@ static QINLINE void CG_ChatBox_DrawStrings(void)
 	int chatStyle = ITEM_TEXTSTYLE_OUTLINED;
 
 	if (cg_movie.integer)
-	{ // xenjk movie mode: smaller, dimmer chat with a soft shadow, not a heavy outline (owner 2026-11-29: "too bright, chonky")
+	{ // xenjk movie mode: smaller, dimmer chat with a soft shadow, not a heavy outline
 		fontScale = Com_Clamp( 0.3f, 1.0f, cg_movieChatScale.value );
 		chatColor[3] = Com_Clamp( 0.1f, 1.0f, cg_movieChatAlpha.value );
 		chatStyle = ITEM_TEXTSTYLE_SHADOWED;

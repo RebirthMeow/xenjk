@@ -106,7 +106,7 @@ void G_BladeMode_ClientDisconnect( int clientNum ) {
 
 // The slow-motion ramp writes the engine's global timescale, so it runs only where it slows no one else:
 // with cheats on, or with at most one human client connected (bots don't count).
-// g_bladeMode 1: Blade Mode is the EVA's (the owner's fiction, 2026-11-30); 2: also on foot with a saber
+// g_bladeMode 1: Blade Mode is the EVA's; 2: also on foot with a saber
 // (the on-foot tools: blademode_test.py, blademode_video.py)
 extern qboolean G_EvaIsPiloting( const gentity_t *ent );
 static qboolean BM_CanUse( const gentity_t *ent ) {

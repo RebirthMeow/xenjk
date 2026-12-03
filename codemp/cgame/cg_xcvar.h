@@ -132,7 +132,7 @@ XCVAR_DEF( cg_movieKillDist,				"140",					NULL,							CVAR_ARCHIVE )	// cg_movi
 XCVAR_DEF( cg_movieKillChase,				"1",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: ride behind the killing projectile from the shot to the hit (0 = victim only)
 XCVAR_DEF( cg_movieKillChaseSlow,			"0.5",					NULL,							CVAR_ARCHIVE )	// cg_movie kill cam: time scale while riding the projectile
 XCVAR_DEF( cg_movieIconSize,				"28",					NULL,							CVAR_ARCHIVE )	// cg_movie: team icons keep this height on screen (pixels at 1080p; 0 = the stock size in the world)
-XCVAR_DEF( cg_movieTeamIcons,			"0",					NULL,							CVAR_ARCHIVE )	// cg_movie: 1 = the team icon (red, blue) over every player in team games; 0 = over teammates only, as in play (owner 2026-11-29: no icons on the enemy)
+XCVAR_DEF( cg_movieTeamIcons,			"0",					NULL,							CVAR_ARCHIVE )	// cg_movie: 1 = the team icon (red, blue) over every player in team games; 0 = over teammates only, as in play
 XCVAR_DEF( cg_movieChatScale,				"0.5",					NULL,							CVAR_ARCHIVE )	// cg_movie: chat text scale (play: 0.65)
 XCVAR_DEF( cg_movieChatAlpha,				"0.75",					NULL,							CVAR_ARCHIVE )	// cg_movie: chat text opacity, drawn with a shadow instead of an outline
 XCVAR_DEF( cg_movieShellDebug,			"0",					NULL,							CVAR_NONE )	// cg_movie: 1 prints each extra body pass (team power, protect, absorb, rage...) as it draws, 2 also skips them all
