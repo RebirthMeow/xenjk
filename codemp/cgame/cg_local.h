@@ -2037,8 +2037,9 @@ void	CG_Gore_Pool_f( void );
 void	CG_Gore_Spray_f( void );
 qboolean CG_Gore_Severed( void );
 void	CG_Gore_LimbCut( int limbEnt, const vec3_t org, const vec3_t dir );
+void	CG_Gore_HeadBurst( int victim, const vec3_t org, const vec3_t dir );
 void	CG_Gore_LimbTrail( int limbEnt, const vec3_t org, const vec3_t dir );
-void	CG_Gore_Stump( int owner, int bolt, const vec3_t org, const vec3_t dir );
+void	CG_Gore_Stump( int owner, int bolt, const vec3_t org, const vec3_t dir, qboolean neck );
 void	CG_Gore_ImpactMarkAxis( qhandle_t markShader, qhandle_t wetShader, const vec3_t origin, const vec3_t normal,
 				const vec3_t down, float halfWidth, float halfHeight, int lifeTime );
 

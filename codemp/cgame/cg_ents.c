@@ -1236,7 +1236,11 @@ static void CG_General( centity_t *cent ) {
 				BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, boltOrg);
 				BG_GiveMeVectorFromMatrix(&matrix, NEGATIVE_Y, boltAng);
 
-				if (CG_Gore_Severed())
+				if (CG_Gore_Severed() && (cent->currentState.eFlags & EF_NODRAW))
+				{ //xenjk gore: a head that burst (g_goreGrip) is never drawn; blood and meat fly from where it was
+					CG_Gore_HeadBurst(clEnt->currentState.number, boltOrg, boltAng);
+				}
+				else if (CG_Gore_Severed())
 				{ //xenjk gore: the cut end bleeds instead of smoking
 					CG_Gore_LimbCut(cent->currentState.number, boltOrg, boltAng);
 				}
@@ -1269,7 +1273,7 @@ static void CG_General( centity_t *cent ) {
 
 				if (CG_Gore_Severed())
 				{ //xenjk gore: the stump bleeds in pulses instead of smoking
-					CG_Gore_Stump(clEnt->currentState.number, newBolt, boltOrg, boltAng);
+					CG_Gore_Stump(clEnt->currentState.number, newBolt, boltOrg, boltAng, cent->currentState.modelGhoul2 == G2_MODELPART_HEAD);
 				}
 				else
 				{
@@ -1319,7 +1323,7 @@ static void CG_General( centity_t *cent ) {
 			cent->lerpOrigin[k]=cent->turAngles[k];
 		}
 
-		if (cent->ghoul2 && cent->bolt4 != -1 && cent->trailTime < cg.time)
+		if (cent->ghoul2 && cent->bolt4 != -1 && cent->trailTime < cg.time && !(cent->currentState.eFlags & EF_NODRAW))
 		{
 			if ( cent->bolt4 != -1 &&
 				(cent->currentState.pos.trDelta[0] || cent->currentState.pos.trDelta[1] || cent->currentState.pos.trDelta[2]) )

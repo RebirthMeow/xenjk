@@ -72,6 +72,7 @@ typedef struct {
 	int		bolt;		// the stump cap's bolt on its ghoul2
 	int		start;
 	int		nextPulse, nextDrip;
+	qboolean	neck;		// a neck: a jet first, then stronger pulses
 } goreStump_t;
 static goreStump_t	goreStumps[GORE_STUMPS];
 static int			goreLimbStart[MAX_GENTITIES];	// when each severed limb was cut
@@ -115,10 +116,10 @@ typedef struct goreLook_s {
 	int			numSlants;
 	qhandle_t	body;
 	float		wallScale;	// size of a wall run against the drop's radius
-	float		decalSize;	// > 0: one spaced decal of this half size per spot, not one per drop (reference art)
+	float		decalSize;	// > 0: one spaced decal of this half size per spot, not one per drop
 } goreLook_t;
 
-#define GORE_LOOKS	3	// 1 v1, 2 v2, 3 a slot for local reference art (gfx/xen_gore/ref_*)
+#define GORE_LOOKS	2	// 1 v1, 2 v2
 static goreLook_t	goreLooks[GORE_LOOKS];
 static qhandle_t	goreDropShader;
 
@@ -157,18 +158,18 @@ void CG_Gore_Register( void ) {
 	memset( goreLooks, 0, sizeof( goreLooks ) );
 	for ( l = 0; l < GORE_LOOKS; l++ ) {
 		goreLook_t *look = &goreLooks[l];
-		const char *prefix = l == 2 ? "ref_" : l ? "v2_" : "";
+		const char *prefix = l ? "v2_" : "";
 
 		look->numSplats = Gore_RegisterKind( prefix, "splat", GORE_SPLATS, l, look->splat, look->splatWet );
 		look->numStreaks = Gore_RegisterKind( prefix, "streak", GORE_STREAKS, l, look->streak, look->streakWet );
 		if ( l ) {
 			look->numSlants = Gore_RegisterKind( prefix, "slant", GORE_SLANTS, l, look->slant, look->slantWet );
 		}
-		look->body = trap->R_RegisterShader( va( "gfx/xen_gore/%sbody", l == 2 ? "v2_" : prefix ) );	// reference art has world marks only
+		look->body = trap->R_RegisterShader( va( "gfx/xen_gore/%sbody", prefix ) );
 		look->wallScale = 1.0f;
-		// v2 and the reference art are whole spots painted as one decal: floor half size in units
-		// (v2 ~1 m across for an average drop, scaled by the drop; reference ~1.5 m, fixed)
-		look->decalSize = l == 2 ? 27.0f : l == 1 ? 18.0f : 0.0f;	// owner 2026-11-26 tried 1.7 for v2 and liked the smaller size
+		// v2 paints each spot as one decal: floor half size in units (~1 m across for an
+		// average drop, scaled by the drop)
+		look->decalSize = l ? 18.0f : 0.0f;
 	}
 	goreDropShader = trap->R_RegisterShader( "gfx/xen_gore/drop" );
 	CG_Gore_PoolRegister();
@@ -488,8 +489,8 @@ A drop hit the world: leave a splat, or a run down a wall.
 ===============
 Gore_DecalMark
 
-Reference placement for art painted as large decals (cg_goreLook 3): one decal per
-spot at the art's own size, spaced so a spray does not stack them.
+One decal per spot (cg_goreLook 2), sized by the drop and spaced so a spray does not
+stack them.
 ===============
 */
 static void Gore_DecalMark( const trace_t *tr, const vec3_t velocity, float radius, const goreLook_t *look, int life ) {
@@ -498,9 +499,7 @@ static void Gore_DecalMark( const trace_t *tr, const vec3_t velocity, float radi
 	vec3_t dir, origin;
 	int k;
 
-	if ( look != &goreLooks[2] ) {
-		size *= Com_Clamp( 0.6f, 1.5f, radius / 7.0f );	// bigger hits, bigger spots
-	}
+	size *= Com_Clamp( 0.6f, 1.5f, radius / 7.0f );	// bigger hits, bigger spots
 	{
 		// a wall spot is wide and its drips long, so walls keep spots further apart
 		float spacing = ( n[2] > -0.35f && n[2] < 0.6f ) ? size * 0.6f : size * 0.5f;
@@ -829,13 +828,8 @@ static void Gore_Burst( const vec3_t org ) {
 	Gore_Spray( org, up, 10, 90.0f, 1.0f, 16.0f );
 }
 
-static void Gore_ChunksEx( const vec3_t org, int count, float scale, float speedScale );
-static void Gore_Chunks( const vec3_t org, int count ) {
-	Gore_ChunksEx( org, count, 1.0f, 1.0f );
-}
-
-// scale: the chunks' model scale; speedScale: their launch speed (movie kills throw them clear of the explosion)
-static void Gore_ChunksEx( const vec3_t org, int count, float scale, float speedScale ) {
+// speeds in units a second; big: the first two are the biggest lumps; scale sizes the models
+static void Gore_Chunks( const vec3_t org, int count, float speedMin, float speedMax, qboolean big, float scale ) {
 	int i;
 
 	if ( !goreNumChunks || !Gore_Look()->numSplats || Gore_Level() <= 0.0f ) {
@@ -848,7 +842,7 @@ static void Gore_ChunksEx( const vec3_t org, int count, float scale, float speed
 		localEntity_t *le = CG_AllocLocalEntity();
 		refEntity_t *re = &le->refEntity;
 		vec3_t vel, angles;
-		float speed = flrand( 160.0f, 380.0f ) * speedScale;
+		float speed = flrand( speedMin, speedMax );
 
 		VectorSet( vel, flrand( -1.0f, 1.0f ), flrand( -1.0f, 1.0f ), flrand( 0.3f, 1.4f ) );
 		VectorNormalize( vel );
@@ -864,21 +858,20 @@ static void Gore_ChunksEx( const vec3_t org, int count, float scale, float speed
 		le->leBounceSoundType = LEBS_NONE;
 		le->leMarkType = LEMT_BLOOD;
 
-		re->hModel = goreChunk[i < 2 ? goreNumChunks - 1 - i : rand() % goreNumChunks];	// a couple of big ones
+		re->hModel = goreChunk[big && i < 2 ? goreNumChunks - 1 - i : rand() % goreNumChunks];	// a couple of big ones
 		le->pos.trType = TR_GRAVITY;
 		le->pos.trTime = cg.time;
 		VectorCopy( re->origin, le->pos.trBase );
 		VectorCopy( vel, le->pos.trDelta );
 
-		if ( scale != 1.0f ) {	// CG_AddFragment applies it after each tumble (ScaleModelAxis)
-			VectorSet( re->modelScale, scale, scale, scale );
-		}
 		VectorSet( angles, flrand( 0.0f, 360.0f ), flrand( 0.0f, 360.0f ), flrand( 0.0f, 360.0f ) );
 		le->angles.trType = TR_LINEAR;
 		le->angles.trTime = cg.time;
 		VectorCopy( angles, le->angles.trBase );
 		VectorSet( le->angles.trDelta, flrand( -540.0f, 540.0f ), flrand( -540.0f, 540.0f ), flrand( -540.0f, 540.0f ) );
 		AnglesToAxis( angles, re->axis );
+		VectorSet( re->modelScale, scale, scale, scale );	// CG_AddFragment keeps it while tumbling
+		ScaleModelAxis( re );
 	}
 }
 
@@ -980,7 +973,33 @@ void CG_Gore_Gib( int victim, const vec3_t origin, int limbs ) {
 		Gore_Burst( org );
 	}
 	count = 3 + 2 * Com_Clampi( 1, 4, limbs ) + Q_irand( 0, 2 );
-	Gore_Chunks( org, cg_gore.integer >= 2 ? count * 3 / 2 : count );
+	Gore_Chunks( org, cg_gore.integer >= 2 ? count * 3 / 2 : count, 160.0f, 380.0f, qtrue, 1.0f );
+}
+
+/*
+===============
+CG_Gore_HeadBurst
+
+A Force grip kill burst the head (g_goreGrip; its limb is never drawn).
+org is the neck cut on the head and dir points out of it, so the head was
+behind org along -dir. Blood every way, a mist, and small lumps.
+===============
+*/
+void CG_Gore_HeadBurst( int victim, const vec3_t org, const vec3_t dir ) {
+	vec3_t head, up = { 0.0f, 0.0f, 1.0f };
+	int count;
+
+	if ( !Gore_Bleeds( victim ) ) {
+		return;
+	}
+	VectorMA( org, -6.0f, dir, head );	// the middle of the head
+	if ( cg_goreDebug.integer ) {
+		Com_Printf( "gore: head burst for %d at (%.0f %.0f %.0f)\n", victim, head[0], head[1], head[2] );
+	}
+	Gore_Spray( head, up, 34, 300.0f, 1.0f, 9.0f );
+	Gore_Spray( head, up, 12, 110.0f, 1.0f, 13.0f );
+	count = 10 + Q_irand( 0, 4 );	// small lumps: a head is a fist or two of meat, not a body's worth
+	Gore_Chunks( head, cg_gore.integer >= 2 ? count * 3 / 2 : count, 110.0f, 300.0f, qfalse, 0.45f );
 }
 
 // CG_Gore_Gib with bigger, faster chunks and a count multiplier (cg_movie kills: the gibs read over the explosion).
@@ -997,7 +1016,7 @@ void CG_Gore_GibEx( int victim, const vec3_t origin, int limbs, float countScale
 	if ( cg_gore.integer >= 2 ) {
 		count = count * 3 / 2;
 	}
-	Gore_ChunksEx( org, (int)( count * countScale + 0.5f ), scale, speedScale );
+	Gore_Chunks( org, (int)( count * countScale + 0.5f ), 160.0f * speedScale, 380.0f * speedScale, qtrue, scale );
 }
 
 /*
@@ -1057,14 +1076,16 @@ that weaken over GORE_STUMP_LIFE (Gore_UpdateStumps). bolt is the stump
 cap's bolt on the owner's ghoul2; dir points out of the stump.
 ===============
 */
-void CG_Gore_Stump( int owner, int bolt, const vec3_t org, const vec3_t dir ) {
+#define GORE_NECK_JET	900		// ms a neck jets before it falls to pulses
+
+void CG_Gore_Stump( int owner, int bolt, const vec3_t org, const vec3_t dir, qboolean neck ) {
 	int i, oldest = 0;
 	vec3_t into;
 
 	if ( !Gore_Bleeds( owner ) ) {
 		return;
 	}
-	Gore_Spray( org, dir, 16, 190.0f, 0.45f, 7.0f );
+	Gore_Spray( org, dir, neck ? 26 : 16, neck ? 230.0f : 190.0f, neck ? 0.35f : 0.45f, 7.0f );
 	VectorScale( dir, -1.0f, into );
 	Gore_BodyMark( owner, org, into, 7.0f );
 	if ( bolt < 0 ) {
@@ -1085,7 +1106,8 @@ void CG_Gore_Stump( int owner, int bolt, const vec3_t org, const vec3_t dir ) {
 	goreStumps[i].bolt = bolt;
 	goreStumps[i].start = cg.time;
 	goreStumps[i].nextPulse = cg.time + 250;
-	goreStumps[i].nextDrip = cg.time + 120;
+	goreStumps[i].nextDrip = cg.time + ( neck ? 40 : 120 );
+	goreStumps[i].neck = neck;
 }
 
 // pulses like a heartbeat that slows and weakens, with a dribble between
@@ -1122,10 +1144,18 @@ static void Gore_UpdateStumps( void ) {
 		left = 1.0f - (float)age / GORE_STUMP_LIFE;
 		if ( cg.time >= st->nextPulse ) {
 			float strength = left * left;
-			Gore_Spray( org, dir, 2 + (int)( 6.0f * strength ), 40.0f + 170.0f * strength, 0.3f, 3.5f + 3.0f * strength );
+			int n = 2 + (int)( 6.0f * strength );
+
+			Gore_Spray( org, dir, st->neck ? n * 3 / 2 : n, 40.0f + 170.0f * strength, 0.3f, 3.5f + 3.0f * strength );
 			st->nextPulse = cg.time + 420 + (int)( 300.0f * ( 1.0f - left ) );
 		}
-		if ( cg.time >= st->nextDrip ) {
+		if ( cg.time >= st->nextDrip && st->neck && age < GORE_NECK_JET ) {
+			float jet = 1.0f - (float)age / GORE_NECK_JET;	// the heart is still going
+
+			Gore_Spray( org, dir, 2, 90.0f + 150.0f * jet, 0.18f, 4.0f + 2.0f * jet );
+			st->nextDrip = cg.time + 45;
+		}
+		else if ( cg.time >= st->nextDrip ) {
 			Gore_Spray( org, dir, 1, 15.0f, 1.0f, 3.0f );
 			st->nextDrip = cg.time + 140 + (int)( 200.0f * ( 1.0f - left ) );
 		}
@@ -1294,6 +1324,6 @@ void CG_Gore_Spray_f( void ) {
 	VectorScale( tr.plane.normal, -1.0f, into );
 	Gore_Spray( org, into, count, 380.0f, 0.35f, 8.0f );
 	if ( trap->Cmd_Argc() > 2 ) {	// gore_spray <drops> <chunks>
-		Gore_Chunks( org, Com_Clampi( 0, 40, atoi( CG_Argv( 2 ) ) ) );
+		Gore_Chunks( org, Com_Clampi( 0, 40, atoi( CG_Argv( 2 ) ) ), 160.0f, 380.0f, qtrue, 1.0f );
 	}
 }

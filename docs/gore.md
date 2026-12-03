@@ -55,13 +55,12 @@ each mark has a second, additive pass for the wet shine: a faint highlight of th
 and a grazing-angle reflection. That pass doubles the polys of fresh marks, and its highlight is
 per vertex, so it stays faint (a strong one turned whole drops pink).
 
-`cg_goreLook 3` is a slot for local reference art (`gfx/xen_gore/ref_*`, placed at the art's own
-size); nothing we ship fills it.
-
 Art: `zz_xenjk_gore.pk3` comes from `python tools/gore/make_gore_assets.py [--preview]` (output in
 `build/gore/`). It is procedural, so we own it. It holds the v1 set (4 splats, 3 wall runs, a body
-mark, a drop sprite) and the v2 set from `tools/gore/gore_v2.py` (4 floor mists, 3 wall drips, 3
-directional sprays, a body mark, each world mark with a `_wet` shader). Without the pack the shaders don't register and the blood is skipped.
+mark, a drop sprite), the v2 set from `tools/gore/gore_v2.py` (4 floor mists, 3 wall drips, 3
+directional sprays, a body mark, each world mark with a `_wet` shader), the raw-flesh stump cap,
+six meat-chunk models and their texture, the pool texture and its reflected room, and six
+footprints (three loads per foot). No other art is used, and no reference art ships. Without the pack the shaders don't register and the blood is skipped.
 
 Verification (2026-11-26, local record `.codex-research/gore-20261126/`):
 
@@ -87,6 +86,13 @@ Server, `g_gore` (default 1, archived; the stock `g_dismember` keeps its meaning
   limbs, 2-4 at 100+, thrown away from the blast and upward, harder with more damage.
 - A disruptor headshot that kills takes the head. A fully charged shot still disintegrates the
   body as in stock, which reads better than a headless body that then vanishes.
+- `g_goreGrip` (default 1, archived, needs `g_gore`): a Force grip kill takes the head. 1 pops it
+  off at the neck, up 230-300 and 50-110 out to a random side, so it tumbles and lands somewhere.
+  2 bursts it: the head limb is sent with `EF_NODRAW`, so clients still take it off the body,
+  and throw blood every way and 10-14 small lumps (0.45 size) from where it was
+  (`CG_Gore_HeadBurst`). 0 is the stock grip death. Grip is told apart from lightning and drain
+  (all `MOD_FORCE_DARK`) by the attacker holding grip on the victim when it dies. The legs-up
+  flip as the body falls is the stock grip death animation (same with `g_goreGrip 0`).
 - Deaths only: live limbs are never cut, since that would change gameplay and the bots.
 
 Client, `cg_gore` with `cg_goreSaber` (both default 1):
@@ -95,7 +101,9 @@ Client, `cg_gore` with `cg_goreSaber` (both default 1):
   Set `cg_dismember 1` for less, or `cg_gore 0` for stock.
 - The cut and the stump spray blood instead of smoke, and the stump gets a blood mark. Stumps
   pulse like a slowing heartbeat for 5 s with a dribble between pulses (`GORE_STUMP_LIFE`); a
-  severed limb trails drops for 2.5 s of flight. All of it lands as phase 1 marks.
+  severed limb trails drops for 2.5 s of flight. All of it lands as phase 1 marks. A neck
+  (any decapitation) bursts harder, jets for 0.9 s while the heart is still going, then pulses
+  half as strong again as a limb stump.
 - The stock cap shader (`models/players/stormtrooper/caps`, which nearly every model's cap
   surfaces use) is remapped to `gfx/xen_gore/cap`, a tiling raw-flesh texture from
   `gore_v2.py`. The remap happens at map load, so changing the cvars needs a map reload or
@@ -193,6 +201,6 @@ with them.
 ## Later
 
 Pools fed by each wound rather than one per body, pools that merge, softer rounder specks in
-the spatter (owner, kept for later). Ideas for pools come only from `meow/BloodPoolSimulation`
-(look 3 took its thick wetting front and its light-through-thin-blood colour, both written anew)
-(all rights reserved, so no code or textures from it).
+the spatter (owner, kept for later). The pools took two ideas from a blood pool simulation we
+studied, a thick wetting front and light-through-thin-blood colour, both written anew: it is all
+rights reserved, so no code or textures come from it.

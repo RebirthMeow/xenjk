@@ -2098,7 +2098,8 @@ G_GoreDeath
 xenjk gore (g_gore): explosive kills tear limbs off and throw them away from
 the blast; disruptor headshots take the head. Deaths only, so nothing changes
 for the living. Saber kills go through G_CheckForDismemberment, which g_gore
-makes certain rather than a chance.
+makes certain rather than a chance. With g_goreGrip, a Force grip kill pops
+the head off (1) or bursts it (2).
 ==================
 */
 void G_GetDismemberLoc( gentity_t *self, vec3_t boltPoint, int limbType );
@@ -2159,7 +2160,18 @@ static void G_GoreCut( gentity_t *self, int part, int anim, const vec3_t blast, 
 	}
 }
 
-static void G_GoreDeath( gentity_t *self, gentity_t *inflictor, int damage, int mod, int anim )
+// the attacker was choking self with Force grip when the damage killed it
+static qboolean G_GoreGripped( gentity_t *self, gentity_t *attacker )
+{
+	if ( !attacker || attacker == self || !attacker->client )
+	{
+		return qfalse;
+	}
+	return ( ( attacker->client->ps.fd.forcePowersActive & ( 1 << FP_GRIP ) ) &&
+		attacker->client->ps.fd.forceGripEntityNum == self->s.number ) ? qtrue : qfalse;
+}
+
+static void G_GoreDeath( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod, int anim )
 {
 	if ( !g_gore.integer || !self->ghoul2 || self->localAnimIndex > 1 )
 	{
@@ -2167,6 +2179,31 @@ static void G_GoreDeath( gentity_t *self, gentity_t *inflictor, int damage, int 
 	}
 	if ( self->client && self->client->NPC_class == CLASS_PROTOCOL )
 	{
+		return;
+	}
+
+	if ( g_goreGrip.integer && mod == MOD_FORCE_DARK && G_GoreGripped( self, attacker ) )
+	{ //the head comes off at the neck. 1: it pops up and away and lands somewhere. 2: it bursts - a
+	  //limb that is never drawn, so clients still take it off the body and bleed the neck, and throw
+	  //blood and meat from where it was (cg_ents.c)
+		if ( self->client )
+		{
+			G_UpdateClientAnims( self, 1.0f );
+		}
+		G_GoreCut( self, G2_MODELPART_HEAD, anim, NULL, 0.0f );
+		if ( gGoreLastLimb && g_goreGrip.integer >= 2 )
+		{
+			gGoreLastLimb->s.eFlags |= EF_NODRAW;
+			gGoreLastLimb->speed = level.time + 3000;	// long enough for clients to see the owner dead
+		}
+		else if ( gGoreLastLimb )
+		{ //popped: up, and off to one side
+			float yaw = flrand( 0.0f, 2.0f * M_PI ), out = flrand( 50.0f, 110.0f );
+
+			gGoreLastLimb->epVelocity[0] += out * cosf( yaw );
+			gGoreLastLimb->epVelocity[1] += out * sinf( yaw );
+			gGoreLastLimb->epVelocity[2] += flrand( 230.0f, 300.0f );
+		}
 		return;
 	}
 
@@ -2914,7 +2951,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			}
 			else
 			{
-				G_GoreDeath( self, inflictor, damage, meansOfDeath, anim );
+				G_GoreDeath( self, inflictor, attacker, damage, meansOfDeath, anim );
 			}
 		}
 		else if (self->NPC && self->client && self->client->NPC_class != CLASS_MARK1 &&

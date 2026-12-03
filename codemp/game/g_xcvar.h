@@ -88,6 +88,7 @@ XCVAR_DEF( g_debugServerSkel,			"0",			NULL,						CVAR_CHEAT,										qfalse )
 XCVAR_DEF( g_disableServerG2,			"0",			NULL,						CVAR_NONE,										qtrue )
 #endif
 XCVAR_DEF( g_dismember,					"0",			NULL,						CVAR_ARCHIVE,									qtrue )
+XCVAR_DEF( g_goreGrip,						"1",			NULL,						CVAR_ARCHIVE,									qtrue )	// xenjk: with g_gore, a Force grip kill takes the head: 1 pops it off at the neck, 2 bursts it (blood and meat, cg_gore.c)
 XCVAR_DEF( g_gore,							"1",			NULL,						CVAR_ARCHIVE,									qtrue )	// xenjk: 1 saber kills cut where the blade hit, explosive kills tear limbs off, disruptor headshots take the head (deaths only; g_dismember keeps its chance meaning when 0)
 XCVAR_DEF( g_doWarmup,					"0",			NULL,						CVAR_NONE,										qtrue )
 //XCVAR_DEF( g_engineModifications,		"1",			NULL,						CVAR_ARCHIVE,									qfalse )
