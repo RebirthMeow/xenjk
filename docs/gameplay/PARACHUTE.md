@@ -113,7 +113,7 @@ sky, where the sky stops you.
 
 `tools/chute/make_destroyer.py SHIP.obj OUT --pk3 zz_xenjk_destroyer.pk3 --deck codemp/game/bg_destroyer_deck.h`
 converts the model: it splits the mesh into MD3 parts under the renderer's surface limits and raycasts the deck grid
-from the same triangles. The model is the owner's Rogue Leader rip, so the pack stays local and is not published.
+from the same triangles. No model ships with the repository: the pack is built from a model you supply.
 
 ## Files
 

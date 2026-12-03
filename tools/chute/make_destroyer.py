@@ -1,4 +1,4 @@
-"""Convert a Star Destroyer OBJ (the owner's Rogue Leader rip) into MD3 parts for cg_chute.c's destroyer drop.
+"""Convert a capital-ship OBJ you supply into MD3 parts for cg_chute.c's destroyer drop.
 
     python -I tools/chute/make_destroyer.py SHIP.obj OUT_DIR [--pk3 OUT.pk3] [--deck codemp/game/bg_destroyer_deck.h]
 
@@ -9,7 +9,7 @@ pmove clips against (bg_chute.c), raycast from the same triangles so the feet si
 
 The renderer draws at most 1000 vertices / 2000 triangles per surface and an MD3 holds 32 surfaces, so the mesh is
 split by material into chunks under those limits and the chunks are packed into models/xenjk/destroyer/partN.md3.
-Textures are copied as they are (PNG) and named by their shader path. The pack is local only: the model is a rip.
+Textures are copied as they are (PNG) and named by their shader path. The pack is built locally from your own model; no model ships with the repository.
 """
 import argparse
 import os

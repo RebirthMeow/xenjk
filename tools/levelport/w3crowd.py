@@ -48,6 +48,8 @@ SKIP = re.compile(r'(^|_)(boy|girl|child|kid)|guard|knight|bandit|thug|soldier|c
                   r'witcher|elf|dwarf|monster|vampire')
 # a cameo may take a guard's spot (no W3 guard look yet), never a child's, an animal's or a monster's
 CAST_SKIP = re.compile(r'(^|_)(boy|girl|child|kid)|cat|dog|horse|chicken|goat|pig|cow|witcher|elf|dwarf|monster|vampire')
+# nor any spot of the game's sex work (by template or job name): a cameo never stands in there, by cast rule or share
+NO_CAMEO = re.compile(r'prostitut|whore|brothel|courtesan|harlot|bordello|(^|_)(boy|girl|child|kid)')
 FEMALE = re.compile(r'woman|girl|waitress|prostitute|lady|wife|maid|nun|female|_f$')
 POOR = re.compile(r'poor|peasant|basket|beggar|drunk|worker|servant')
 TRADER = re.compile(r'merchant|trader|vendor|seller|shopkeeper|innkeeper|baker|butcher|smith')
@@ -608,6 +610,7 @@ def main():
         job = [j for j in jobs if j.startswith('stand')][0].rsplit('.', 1)[0].lower()
         job_key = [c.get('job') for c, j in zip(p.get('components', []), jobs) if j.startswith('stand')][0]
         chosen = None
+        no_cameo = bool(NO_CAMEO.search(job))
         for u in p['used_by']:
             conds = list(u.get('when') or []) or list(p.get('when') or [])
             if not facts_pass(conds):
@@ -615,8 +618,9 @@ def main():
             t = re.split(r'[\\/]', u.get('template') or '')[-1].rsplit('.', 1)[0].lower()
             sex = 'w' if FEMALE.search(t) else 'm'
             look = None
+            no_cameo = no_cameo or bool(NO_CAMEO.search(t))
             # cast rules first: a cameo can take a spot no W3 look covers (guards)
-            for i, r in enumerate(cast if not CAST_SKIP.search(t) else []):
+            for i, r in enumerate(cast if not (CAST_SKIP.search(t) or no_cameo) else []):
                 if r.get('sex') and r['sex'] != sex:
                     continue
                 if r['_job'] and not r['_job'].search(job):
@@ -637,7 +641,7 @@ def main():
         look, (on, off) = chosen
         # the same spots on every run: a hash of the spot's place, not a random draw
         h = spot_hash(p['q3'])
-        for m, l, f in cameos:
+        for m, l, f in ([] if no_cameo else cameos):
             if l == look:
                 if h < f:
                     look = m
