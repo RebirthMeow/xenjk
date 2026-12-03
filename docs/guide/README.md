@@ -116,6 +116,14 @@ The following pieces are outside these chapters. Each has its own document:
 | Tick independence: game results the same at any `sv_fps`, one `g_tick*` switch per area | `codemp/game/g_tick.c`, `g_tick.h` | [TICK_INDEPENDENCE.md](../gameplay/TICK_INDEPENDENCE.md), [SABER_LAB.md](../gameplay/SABER_LAB.md) |
 | Bot2: CTF runner and defender bots | `codemp/game/ai_bot2*`, `bot2_*` | [Bot2 map](../../codemp/game/ai_bot2_README.md), [movement](../movement/HANDOFF.md) |
 | xenui: RmlUi beside the stock menus; the player screen | `codemp/ui/ui_xenui*`, `lib/rmlui` | ui-system.md, player-screen.md, [xenui-agents.md](../xenui-agents.md) |
+| Gore: blood drops and decals, pools, dismemberment, gibs, blade drip, footprints (`cg_gore`, `g_gore`) | `codemp/cgame/cg_gore*.c`, `codemp/game/g_combat.c` | [gore.md](../gore.md) |
+| Blade Mode: slow-motion plane cuts that slice characters into pieces, clipped in the renderer | `bg_blademode.h`, `g_blademode.c`, `cg_blademode.c`, `RF_SLICE_PLANE` in rd-vulkan | [BLADE_MODE.md](../gameplay/BLADE_MODE.md) |
+| A pilotable giant: board it, drive it, cut with it | `bg_eva.h`, `g_eva.c`, `cg_eva.c` | [GIANT_PILOT.md](../gameplay/GIANT_PILOT.md) |
+| Giant monsters with a fight loop, and `maps/<map>.addents` for adding entities to any map | `bg_kaiju.h`, `g_kaiju.c`, `cg_kaiju.c`, `g_spawn.c` | [GIANTS.md](../gameplay/GIANTS.md) |
+| Spear saber throw that pins a kill to the wall | `g_saberspear.c`, `bg_saberspear.h` | [SABER_SPEAR.md](../gameplay/SABER_SPEAR.md) |
+| Skydive and parachute drops from an airship | `bg_chute.c`, `g_chute.c`, `cg_chute.c` | [PARACHUTE.md](../gameplay/PARACHUTE.md) |
+| DLSS Super Resolution and FSR 1 upscaling, and single-sample hair coverage (all opt-in) | `codemp/rd-vulkan/vk_dlss*`, `shaders/glsl/fsr*` | [dlss-super-resolution.md](dlss-super-resolution.md) |
+| Movie mode for recorded demos: kill cams, per-player models, name cards (`cg_movie`) | `codemp/cgame/cg_movie.c` | [xenjk-cvars.md](../xenjk-cvars.md) |
 | Video capture through ffmpeg | `codemp/client/cl_video.cpp` (`cl_video*`) | [xenjk-cvars.md](../xenjk-cvars.md) |
 | Ports from base_enhanced and newjk, with their upstream snapshots | `docs/ports/*.json` | INTEGRATION.md |
 | Library loading (stock OpenJK) | | [libraries.md](../libraries.md) |

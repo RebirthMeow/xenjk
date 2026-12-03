@@ -744,8 +744,8 @@ The scene format, tiles, streaming, GPU cull and LOD are general. See [levelport
 - [../levelport-scene.md](../levelport-scene.md): the render scene format, tiled scenes and `.xman`.
 - [../levelport-watson-renderer-20261109.md](../levelport-watson-renderer-20261109.md): the latest playtest reports
   and the renderer fixes they drove.
-- [../BASELINE.md](../BASELINE.md): the clean imports from committed tools (tag 12 from 2.31, tag 15 from 2.5), the kit
-  chain, stage timings and the 2.5 comparison.
+- [../../tools/levelport/build_watson.py](../../tools/levelport/build_watson.py): the clean import, the whole kit from
+  the extraction with committed tools, stage by stage.
 - [../../tools/levelport/README.md](../../tools/levelport/README.md): every tool's one-paragraph usage and "Things
   that bit".
 - [../../tools/levelport/q3map2/README.md](../../tools/levelport/q3map2/README.md): the q3map2 patches and how to

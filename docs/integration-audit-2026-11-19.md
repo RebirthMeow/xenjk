@@ -3,8 +3,8 @@
 The owner, 2026-11-19: "can we re-start that integration analysis then. any issues? i want to fully resolve all xenjk
 variants/branches". This is the measured state of every branch and worktree in this repository on 2026-11-19, with trial
 merges of everything still live, and the plan to reach one line. INTEGRATION.md (2026-10-26) predates
-`baseline/1` and is out of date in sections 1, 3 and 4; [BASELINE.md](BASELINE.md)
-(on `baseline/1`) last resumed on 2026-11-10. Nothing here was merged, built or installed. Method: `git merge-tree`
+`baseline/1` and is out of date in sections 1, 3 and 4; BASELINE.md (a local
+record, on `baseline/1`) last resumed on 2026-11-10. Nothing here was merged, built or installed. Method: `git merge-tree`
 (no ref or checkout changed), `git cherry`, and the share of each branch's added code lines found in the target's file.
 
 ## 1. What is where

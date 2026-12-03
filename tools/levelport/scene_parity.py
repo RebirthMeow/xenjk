@@ -1,5 +1,5 @@
-"""Compare two Watson scenes record by record, per class, for the tiles given: the baseline's check that every fix
-reaches every tile (docs/BASELINE.md, phase 2). Each side is a kit's home/base or a build folder: its pk3s are read in
+"""Compare two Watson scenes record by record, per class, for the tiles given: the check that every fix
+reaches every tile. Each side is a kit's home/base or a build folder: its pk3s are read in
 the engine's order (names uppercased, the last pack wins a file), so a kit compares as it is served, overlays and all.
 
 Records are matched by what they are, not by index (indices differ between builds):

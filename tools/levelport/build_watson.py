@@ -15,8 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, see <http://www.gnu.org/licenses/>.
 # ===========================================================================
-"""build_watson.py -- the whole Watson kit from the CP2077 extraction, every stage a committed tool (the baseline's
-driver, docs/BASELINE.md, phase 2). Nothing is built in place: a tiles
+"""build_watson.py -- the whole Watson kit from the CP2077 extraction, every stage a committed tool (the clean
+import's driver). Nothing is built in place: a tiles
 tag, scene, decals, fx, env and collision build of their own per run, and a new kit folder.
 
   python -I tools/levelport/build_watson.py <tag> --data <inputs.json> [--from STAGE] [--until STAGE] [--only STAGE]

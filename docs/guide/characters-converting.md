@@ -477,6 +477,32 @@ the job.
 - **Judge physics in motion and against in-game footage**, not the bind render: authored rests can be folded or
   flared in ways the game never shows.
 
+## Ghoul2 and MD3 conventions
+
+Engine facts a model or prop builder has to follow (they apply to any GLM, GLA or MD3, not only characters; the giant
+and monster pack builders in [the giants docs](../gameplay/GIANT_PILOT.md) follow them too):
+
+- **Ghoul2 turns every model 90 degrees.** `G2API_GetBoltMatrix` and the skeleton start from a root matrix that is a
+  +90 degree turn about Z, not the identity: model −Y becomes world forward (+X) and model +X becomes world left (+Y).
+  Author GLM/GLA in −Y forward, +X left, +Z up (UE4's own PSK/PSA axes) and do not pre-rotate; a pre-rotated model
+  draws sideways. MD3 models do not go through Ghoul2 and use Quake 3's +X forward, +Y left, +Z up.
+- **Multiplayer bolt matrices swap two columns.** Unless the caller asked for the SP method, `G2API_GetBoltMatrix`
+  returns column 0 as −(old column 1) and column 1 as the old column 0. That is why stock saber and muzzle code reads
+  `NEGATIVE_Y` for the blade direction. Build a hand bolt so its direction comes out on `NEGATIVE_Y`, and read it
+  that way.
+- **Bolt surfaces are read from fixed corners.** `G2_ProcessSurfaceBolt2` puts the origin at vertex 2, takes the
+  second axis from vertex 0 − vertex 2, takes the first from vertex 1 − vertex 0 made perpendicular to the second, and
+  crosses them for the third. The `LONGEST`/`SHORTEST` names in `mdx_format.h` are fixed indices, not measured
+  lengths. Put the origin on vertex 2; an origin on vertex 0 shifts the bolt and turns it.
+- **Bolt axes come back scaled.** A bolt matrix asked for with a model scale returns basis vectors of that length.
+  Normalise them before using them as directions or in `refEntity_t.axis`, or offsets grow by the scale squared.
+- **MD3 surface limits.** `R_LoadMD3` refuses a model with a surface of 10,000 or more vertices, or as many triangle
+  indices (`SHADER_MAX_VERTEXES`, `SHADER_MAX_INDEXES`), with a warning; the whole model then fails to load. Split
+  large generated props into several surfaces.
+- **Do not anchor a weapon on an animated weapon bone without checking every clip.** Source rigs often flip a weapon
+  bone during combos (a backhand grip). Anchor on the wrist and trace the blade tip across every clip before
+  shipping.
+
 ## Limits and open issues
 
 - The repo has no general converter: the model and skeleton stages are written for one model, and every per-game reader

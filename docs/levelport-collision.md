@@ -2091,7 +2091,7 @@ world-128 commit (5be30d23), as every kit since night-2 runs it.
 
 ## 36. The kit's collision from committed tools (2026-11-06; built and checked, branch collision/kit-driver)
 
-The baseline (docs/BASELINE.md) rebuilds the Watson kit from the CP2077 extraction with committed tools only. A
+The baseline build (`tools/levelport/build_watson.py`) rebuilds the Watson kit from the CP2077 extraction with committed tools only. A
 provenance trace of dev-night-29 found its collision built entirely by uncommitted scripts: tag10b.sh's chunks step,
 tag10c.sh with tag10c_list.py and mem_ok.py, kit10.py chunks and patch_kit.py for the packs, and hub9/hub10.sh with
 hub_inject.py and spawn_corpus.py for the hub, whose El Coyote Cojo spawn was picked by hand. 26 of the kit's 195
