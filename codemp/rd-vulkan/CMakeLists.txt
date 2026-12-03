@@ -68,6 +68,7 @@ set(MPVulkanRendererFiles
 	"${MPDir}/rd-vulkan/tr_quicksprite.cpp"
 	"${MPDir}/rd-vulkan/tr_quicksprite.h"
 	"${MPDir}/rd-vulkan/tr_rig.cpp"
+	"${MPDir}/rd-vulkan/tr_portrait.cpp"
 	"${MPDir}/rd-vulkan/tr_scene.cpp"
 	"${MPDir}/rd-vulkan/tr_xenui.cpp"
 	"${MPDir}/rd-vulkan/tr_shade.cpp"

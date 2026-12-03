@@ -10171,6 +10171,7 @@ void UI_Refresh( int realtime )
 
 	XenUI_FrameMark( 0 );
 	if (Menu_Count() > 0) {
+		UI_PickerPrepass();	// a picker still taken under the menus (ui_picker.c)
 		// paint all the menus
 		Menu_PaintAll();
 		// refresh server browser list

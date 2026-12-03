@@ -602,6 +602,25 @@ static int R_StreamWantLevel( const streamImage_s *s ) {
 	return level < 0 ? 0 : level > s->tailLevel ? s->tailLevel : level;
 }
 
+// the character picker's stills (tr_portrait.cpp): every streamed image of the shader has the level it wants bound and
+// nothing building (one that failed for the map is as sharp as it will get)
+qboolean R_StreamShaderSharp( const shader_t *shader ) {
+	if ( st.images.empty() || !shader ) {
+		return qtrue;
+	}
+	const std::vector<streamImage_s *> &list = R_StreamShaderImages( shader->remappedShader ? shader->remappedShader : shader );
+	for ( size_t i = 0; i < list.size(); i++ ) {
+		const streamImage_s *s = list[i];
+		if ( s->failed ) {
+			continue;
+		}
+		if ( s->buildLevel >= 0 || s->residentLevel > R_StreamWantLevel( s ) ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 // not drawn lately: may go back to its tail to make room. A whole-loaded texture only after r_streamWholeIdle seconds
 // (coming back is a decode), or at once under the squeeze
 static bool R_StreamIdle( const streamImage_s *s, int now ) {

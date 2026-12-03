@@ -1444,6 +1444,7 @@ Ghoul2 Insert End
 
 	R_SmokeRegister();
 	R_SceneRegister();
+	R_PortraitInit();
 }
 
 /*
@@ -1600,6 +1601,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	R_MeshJobsShutdown();	// before the models they build go
 	R_TangentCacheClear();
 	R_WarmClear();
+	R_PortraitShutdown();
 	vk_save_pipeline_cache();	// every map change too: a crash keeps what the earlier maps compiled
 	R_SmokeShutdown();
 	vk_sun_shadow_cache_reset();

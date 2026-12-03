@@ -421,6 +421,7 @@ extern const char *saberStaffHiltInfo[MAX_SABER_HILTS];
 
 // the character picker screen (ui_picker.c; docs/character-loading-plan.md, M4c)
 void		UI_PickerLoadMenu( void );
+void		UI_PickerPrepass( void );
 qboolean	UI_PickerScript( const char *name, char **args );
 qboolean	UI_PickerOwnerDraw( const rectDef_t *rect, int ownerDraw, float scale, vec4_t color, int textStyle, int iMenuFont );
 qboolean	UI_PickerMenuKey( menuDef_t *menu, int key, qboolean down );
@@ -460,6 +461,7 @@ qboolean	UI_XenMenuKey( menuDef_t *menu, int key, qboolean down );
 void		UI_UpdateSaberCvars( void );
 void		UI_MenuItem_f( void );
 void		UI_Characters_f( void );
+void		UI_PickerSelect_f( void );
 
 qboolean	UI_ConsoleCommand( int realTime );
 void		UI_DrawHandlePic( float x, float y, float w, float h, qhandle_t hShader );

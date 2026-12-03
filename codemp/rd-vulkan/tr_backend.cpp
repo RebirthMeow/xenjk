@@ -2210,6 +2210,9 @@ void RB_ExecuteRenderCommands( const void *data ) {
 		case RC_XENUI:
 			data = RB_XenUI( data );
 			break;
+		case RC_PORTRAIT_GRAB:
+			data = RB_PortraitGrab( data );
+			break;
 		case RC_SET_COLOR:
 			data = RB_SetColor( data );
 			break;
@@ -2252,6 +2255,7 @@ void RB_ExecuteRenderCommands( const void *data ) {
 		default:
 			// stop rendering
 			vk_end_frame();
+			R_PortraitEndFrame();
 			t2 = ri.Milliseconds()*ri.Cvar_VariableValue( "timescale" );
 			backEnd.pc.msec = t2 - t1;
 			if ( tProf > 0.0 )

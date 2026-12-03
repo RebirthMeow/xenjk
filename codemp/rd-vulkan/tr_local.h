@@ -3103,7 +3103,8 @@ typedef enum {
 	RC_VIDEOFRAME,
 	RC_CLEARCOLOR,
 	RC_CONVOLVECUBEMAP,
-	RC_XENUI			// tr_xenui.cpp
+	RC_XENUI,			// tr_xenui.cpp
+	RC_PORTRAIT_GRAB	// tr_portrait.cpp
 } renderCommand_t;
 
 enum DrawCommandType
@@ -3440,6 +3441,15 @@ void		R_WarmModel_f( void );	// warmmodel <model[/skin]>: start one by hand (tes
 bool		R_SkinShaderNames( const char *skinPath, std::vector<std::string> &names );	// tr_skin.cpp
 bool		R_SkinRegistered( const char *name );	// RE_RegisterSkin has it (tr_skin.cpp)
 void		R_ShaderTextDirs( const char *shaderName, std::vector<std::string> &dirs );	// tr_shader.cpp
+uint64_t	R_ShaderSourceHash( const char *shaderName );	// tr_shader.cpp: its definition's text (0 none)
+qboolean	R_StreamShaderSharp( const shader_t *shader );	// vk_stream.cpp: its streamed images have the level wanted
+// tr_portrait.cpp: the character picker's stage stills
+void		R_PortraitInit( void );
+void		R_PortraitShutdown( void );
+void		R_PortraitBeginFrame( void );
+void		R_PortraitEndFrame( void );
+qboolean	R_PortraitKeepsMain( void );
+const void	*RB_PortraitGrab( const void *data );
 
 // character texture streaming (vk_stream.cpp; docs/character-loading-plan.md M3): DDS mip tails at load, the larger
 // levels built in slices from vk_begin_frame by on-screen size, under a VRAM pool

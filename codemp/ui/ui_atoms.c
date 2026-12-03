@@ -111,6 +111,7 @@ static consoleCommand_t	commands[] = {
 	{ "ui_menuitem",		UI_MenuItem_f },
 	{ "ui_openmenu",		UI_OpenMenu_f },
 	{ "ui_opensiegemenu",	UI_OpenSiegeMenu_f },
+	{ "ui_pickerselect",	UI_PickerSelect_f },
 	{ "ui_report",			UI_Report },
 	{ "ui_roster",			UI_Roster_f },
 };

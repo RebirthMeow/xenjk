@@ -541,6 +541,7 @@ void vk_begin_frame( void )
 
 	// this slot's previous frame is complete: hand its video capture to the client
 	vk_video_begin_frame();
+	R_PortraitBeginFrame();	// a picker still captured in this slot's last frame
 
 	if ( !ri.VK_IsMinimized() && !vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == NULL ) {
 		qboolean retry = qfalse;

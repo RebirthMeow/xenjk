@@ -3099,6 +3099,25 @@ static const char *FindShaderInShaderText( const char *shadername ) {
 	return NULL;
 }
 
+// the character picker's stills (tr_portrait.cpp): a hash of a shader's definition in the shader files (0 when it has
+// none: an image used as its own shader)
+uint64_t R_ShaderSourceHash( const char *shaderName ) {
+	char stripped[MAX_QPATH];
+	COM_StripExtension( shaderName, stripped, sizeof( stripped ) );
+	const char *p = FindShaderInShaderText( stripped );
+	if ( !p ) {
+		return 0;
+	}
+	const char *start = p;
+	SkipBracedSection( &p, 0 );
+	uint64_t h = 0xcbf29ce484222325ULL;
+	for ( const char *c = start; c < p; c++ ) {
+		h ^= (unsigned char)*c;
+		h *= 0x100000001b3ULL;
+	}
+	return h;
+}
+
 // model warm-up (vk_model_warm.cpp): the folders a shader's files live in, its own name's and every path its text
 // names (maps, normal maps, the physical maps)
 void R_ShaderTextDirs( const char *shaderName, std::vector<std::string> &dirs ) {

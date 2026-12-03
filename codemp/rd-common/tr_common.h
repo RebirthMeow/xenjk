@@ -68,6 +68,7 @@ void LoadJPG( const char *filename, byte **pic, int *width, int *height );
 
 // Load raw image data from PNG image.
 void LoadPNG( const char *filename, byte **data, int *width, int *height );
+void LoadPNGFromBuffer( char *buf, byte **data, int *width, int *height );	// xenjk: any size; frees buf
 
 
 /*
@@ -83,5 +84,8 @@ void RE_SaveJPG( const char * filename, int quality, int image_width, int image_
 
 // Save raw image data as PNG image file.
 int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, int byteDepth );
+int RE_SavePNGRGBA( const char *filename, const byte *buf, int width, int height );	// xenjk: RGBA, top row first
+byte *RE_EncodePNGRGBA( const byte *buf, int width, int height, int level, int *outLen );	// xenjk: in memory, any thread; free() it
+byte *RE_DecodePNGRGBA( const byte *data, int len, int *width, int *height );	// xenjk: any size, any thread; free() it
 
 #endif

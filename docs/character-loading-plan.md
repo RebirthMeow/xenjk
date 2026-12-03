@@ -328,16 +328,106 @@ Mouse and keyboard only; a gamepad maps onto the same actions later.
 
 | state | what the stage shows |
 |---|---|
-| browsing, model not requested yet | the variant's icon (the existing 64 px one) |
-| requested, reading/building | the icon with a progress ring |
-| ready (tail mips) | the live model fades in over 150 ms |
+| browsing, model not requested yet | the outfit's still at once (5.3.1); without one, its icon (the existing 64 px one) |
+| requested, reading/building | the still (or the icon with a progress ring) |
+| ready | over a still: held at its idle's first frame until sharp, then fades in over 150 ms; else fades in at once |
 | sharp | no indicator |
 | failed (missing file, bad model) | the icon, a one-line reason, Apply disabled for that variant |
 | applied | "Applied" under the button; in game the player switches with no pause |
 
 No portraits (owner, 2026-11-01): with the warm-up and streaming the live model is the point, and the gap before it
-(warm full detail 1.3-1.5 s, tails sooner) is short enough for the icon and the ring. Full-body stills would be ~131
-GPU shots tied to M4b's lighting. Bring them back only if the gap looks bad in game.
+(warm full detail 1.3-1.5 s, tails sooner) is short enough for the icon and the ring. **Brought back (owner,
+2026-12-03):** full-body stills that show at once while the live model loads, taken of the stage itself (5.3.1).
+
+### 5.3.1 Stills (2026-12-03)
+
+Built on `claude/picker-portraits-45933a`. The stills are of the stage the owner plays with: the **player screen**
+(`xen_player`, its Character section: the stage covers the screen, the figure is fitted left of the menu, hilts in
+hand and unlit). The picker's own menu (`xen_character`, `ui_characters`) has them too. No still for the other
+sections (a stance, a gesture, lit blades), the face view, a team preview or a framing still easing in.
+
+- **Taken at runtime.** The first time an outfit is live and sharp on the stage, the UI draws the same scene twice
+  more before the menu paints, over black and then over white, and the renderer copies both (`portrait grab`): the
+  difference is the coverage, so the still has exact alpha whatever the stage blends. The copy ends and resumes the
+  main pass (the pass keeps its MSAA colour only in the frames around a capture). The matte, the crop to the figure,
+  the size cap and the PNG run on a worker thread; the render thread copies the grab and writes the file, about
+  10 ms at 4K. Only out of game, or in game under the player screen (its backdrop covers the screen and the world is
+  not drawn). Nothing runs, and no GPU work is added, outside the picker.
+- **Shown.** Selecting an outfit looks its still up by name before anything loads (`portrait find`: the `.dep`'s
+  names and lengths, no pack read; the PNG is read on the render thread and decoded on a worker, so the stage shows
+  the icon for a frame or two and the still 16-72 ms after the selection) and draws it where the figure stood. A
+  still of another renderer build is shown too, then retaken once the model is live. **Without a still of its own name
+  the closest still of the same model and skin stands in** (owner, 2026-12-03: "it's a stand in while loading, not an
+  actual replacement ... use it everywhere"): the same framing first, then the same rig cvars, then the same hilts; a
+  team colour without one has the default colour's. It is shown, then retaken where a still can be taken, else faded
+  to the live model; the icon only for an outfit with no still at all (another outfit of the same folder is not used).
+  A stale still of the name (a file's length changed) stands in the same way, never as current. The stills are listed
+  from the home folder once (1 ms for 468; with `FS_ListFiles`, which walks every pack, the first finds took 0.5-3 s),
+  each written still added. A still is drawn at its height's scale: one of another aspect keeps its shape, one from
+  the other screen (the picker menu's from the player screen's) is centred in the stage; its pose and camera differ. A live model that comes in under
+  a still is held at its idle's first frame (the stage clock stands; hair and cloth step on it, so they stand too)
+  with the fit snapped, until its textures are sharp; then its loaded files are checked against the still
+  (`portrait verify`: content hashes), and the live model fades in over the still in 150 ms. A still that fails
+  the check is replaced from the live model at once. A still shorter than the stage shows it now (another
+  resolution) is shown, then taken again.
+- **Keyed** by the model's files and the stage: the name is `cache/portraits/<folder>__<skin>__<hash of GLM, skin,
+  stage key>.png` in the home path (beside the tangent cache), and the `.dep` beside it lists every file the figure
+  reads (the model folder, GLM, GLA, skin, every image of the skin's shaders, the hilts' folders) with its length and a
+  hash of its first and last 4 KB, plus a hash of the skin's surfaces and their shader definitions. The stage key has
+  the view's aspect, fov, framing, idle, and on the player screen the fit line and the hilts (so after a saber change
+  the closest stills stand in and each is taken again; the old ones stay). The name also has the rig's cvars,
+  those that change the figure (every `r_char*` cvar but the debug views, `r_toon`, `r_cloth`, `r_hair`, ...): a
+  launcher that sets one (Play_Tifa, Play_Beauclair) keeps its own stills beside the others'. This
+  renderer's build stamp is checked after the lookup: **after a renderer rebuild every still is shown, then retaken**
+  where a still can be taken (see below; so re-cook after a renderer install); the `.dep` records the rig's values and a
+  failed `verify` prints what changed (`r_portrait 1`). A change only in the middle of a texture (same length, same
+  head and tail) is not seen.
+- **Render-scene maps.** On a map with a render scene (cp_kabuki) the frame holds light until the scene's grade,
+  which runs after the menus, so the player screen is drawn darker and warmer than at the menu. A copy of that frame
+  would be the light before the grade (a still taken there came out far too dark), so no still is taken there
+  (`portrait cantake`); the menu's stills are shown and graded with the frame, as the live model is. Most Play bats
+  start on such a map (Kabuki, Watson, Kejim X, Beauclair), so there the stills come from the cooker or from the
+  player screen at the main menu.
+- **Size.** `r_portraitHeight` caps a still's height: 1024 (owner, 2026-12-03, for the files' size), so at 3840 x 2160,
+  where the figure is about 1900 pixels tall, the still is drawn at about twice its size and looks soft until the
+  live model fades in; 2048 (the most a slot holds) keeps it native. Four slot images of 1024 x 2048 (32 MB) exist
+  once the picker has shown a still, until the renderer restarts. Reads go through the home path only (`FS_ReadHomeFile`), so a pure server does not refuse them.
+- **Cooker.** `tools/characters/picker_portraits.py cook` walks every outfit once in a hidden, muted client with the
+  owner's `openjk.cfg` (and `--plus` for a launcher's `+set`s), in batches of 20 outfits per client, and leaves the
+  stills in its home; `ui_portraitCook` drives the walk inside the UI, skips an outfit whose still is this rig's and
+  full size, and quits once the last still is written (`portrait busy`). It waits while the owner is playing. Cooked
+  with `r_cloth 1`, the default team colour and the cfg's saber: the stills of the Play bats that set only `r_cloth 1`
+  (Kabuki, Watson Slice, Kejim X, Eve, Eve Showcase, Vincent Showcase; checked with Play_Kejim_X's line on its map).
+  Another configuration (Play_Tifa, both Beauclair bats, a bat without `r_cloth 1`) has these as the closest stills
+  until its own are taken at the main menu or on a map without a render scene, or cooked with its `+set`s (`--plus`,
+  more than 8 go to the run's autoexec.cfg); on the Beauclair maps (render scenes) the cooked ones stand in, then fade
+  to the live model. The same script has the checks (`time`, `pop`, `browse`, `change`, `ingame`, `leak`,
+  `fallback`).
+
+**Measured (2026-12-03, 3840 x 2160, `r_portraitHeight` 1024, the owner's `openjk.cfg` + `r_cloth 1`;
+`.codex-research/picker-portraits-20261203/`, NOTES.md there).** Build: the branch at that commit, or the install
+build (`install/picker-stills`, the branch's commits on Install 165's true-view renderer); the staged install is
+8a0a5e092's.
+
+| check | build | result |
+|---|---|---|
+| cook, 468 outfits | install, 8a0a5e092 | 410 s (6.8 min), all written; 128 MB, 267 KB each on average (86-678 KB); again: all 468 skipped in 219 s |
+| capture cost | 7dd47fff9 | render thread 4-10 ms + 3-6 ms per still; worker 350-900 ms |
+| pop, still to live (5 outfits) | install, 8a0a5e092 | screen diff in the still's box mean 2.6-5.2 / 255, p99 30-78: **fails** the mean 2 / p99 16 bar; the still is a 2x upscale, soft against the live model (owner chose 1024). At `r_portraitHeight` 2048 (an earlier build): mean 0.03-0.64, p99 1-25 (hair strands, 1 px edges) |
+| a launcher's stage cvars (Play_Tifa's `r_char*` sets) | install, a2f6c22ac / 8a0a5e092 | without them in the rig the default stills were shown and passed `verify`, swap diff 6.0-11.0; in the rig: its own stills, diff 2.6-5.3, the default set untouched |
+| cold browse (7 outfits) | 7dd47fff9 | still on screen 16-72 ms after the selection; under 1 ms of the frame per lookup (synchronous reads were 12-65 ms) |
+| select to live, stills on, first visit / again | 7dd47fff9 | 609-1061 / 501-504 ms (500 ms is the dwell); the still covers the gap |
+| changed texture, same length | 7dd47fff9 | still shown, `verify` fails, retaken |
+| changed texture, longer | 7dd47fff9 | stale at `find`: no still, the icon; a new one taken |
+| capture passes drawn every frame (`ui_portraitPrepassTest`) | c1fecfbd9 + async find | nothing shows: at the menu and in game the frame differs from a normal one no more than two normal frames do |
+| in game, mp/ffa3, player screen | 7dd47fff9; install, c829fc8e0 with `cg_trueView 1` | the menu's stills found and valid, the swap's diff the menu's; a still taken in game has a clean matte |
+| closest still (`fallback`): Play_Beauclair's `r_char*` sets at the menu, 5 outfits | branch, closest-still commit | the closest still on screen 9-137 ms after the selection, no icon; the live model under it, then retaken; the next visit finds its own ("rig ok") |
+| closest still: `saber1 single_1` (3 outfits); red and blue team colours (jan_hd, kyle); a still of another build | branch, closest-still commit | as above: the other hilts' still, the default colour's, the outfit's own of the old build; each retaken. A team change on an outfit already live takes no still (as before) |
+| closest still in game, cp_kabuki, Play_Beauclair's sets, an outfit with none of its own | branch, closest-still commit (before the folder listing) | shown 42 ms after the selection, faded to the live model ("stale"), nothing written |
+| an outfit with no still at all | branch, closest-still commit | the icon, as before |
+| closest still at 2560 x 1600 (the stills 16:9); on the picker menu (`ui_characters`) from the player screen's | branch, closest-still commit | 16:10: within a few pixels of the live model; picker menu: centred, the other screen's pose and camera; both retaken |
+| changed texture, longer, with closest stills | branch, closest-still commit | the stale still stands in ("rig other", never skipped by the cook), retaken |
+| in game, cp_kabuki (render scene), `cg_trueView 1` | install, 8a0a5e092 | the cooked stills found and valid, nothing retaken; the swap's diff mean 4.7 / 5.1 (the menu's 4.4 / 5.2), alike by eye; an outfit without a still takes none there (before c829fc8e0 it took one, far too dark) |
 
 ### 5.4 Data
 
@@ -359,7 +449,8 @@ GPU shots tied to M4b's lighting. Bring them back only if the gap looks bad in g
 - **Fallback** for folders without one (stock JKA, older converts): the character is the folder name up to the first
   `_` (the second for prefixed sources, `cp_judy_2yl` -> `cp_judy`); a stock model with several skins becomes one
   character whose skins are its outfits.
-- **Icons**: the roster and the stage's placeholder use the existing 64 px icons (`icon_<skin>`); no portraits (5.3).
+- **Icons**: the roster uses the existing 64 px icons (`icon_<skin>`); the stage shows the outfit's still (5.3.1), the
+  icon where it has none.
 - Built once at UI start like `UI_BuildQ3Model_List` today, reading only the small files.
 - As built (2026-11-01, M4a): `codemp/ui/ui_roster.c` groups the grid's own entries (`uiInfo.q3HeadNames`, so the
   roster lists exactly what the grid lists) and reads each folder's `character.cfg`; its header documents the keys.
@@ -408,7 +499,7 @@ GPU shots tied to M4b's lighting. Bring them back only if the gap looks bad in g
   zoom, animation cycle, search, tabs, favourites (M4e). Owner 2026-11-01: the roster shows that it goes on: its
   last 3 rows before an edge with more characters past it fade (1, 0.7, 0.4, 0.15 towards the edge), and the
   selection stays 3 rows clear of the edges while it can.
-- Stage: the selected outfit's model once the cursor rests 0.5 s; until then its icon (no portraits, 5.3). With the
+- Stage: the selected outfit's model once the cursor rests 0.5 s; until then its icon (stills since 2026-12-03, 5.3.1). With the
   engine's appended UI imports (`R_WarmModel`/`R_WarmState`, ROM `cl_uiWarmApi`) the renderer warms it first
   (`WARMMODEL_OTHER_PLAYER`), so browsing is the M2 path, not "today's loader"; without them at most 4 distinct
   models per UI session register live (5.6's cap). Framing from `character.cfg` (`framing`, default 70 units),
@@ -433,6 +524,7 @@ GPU shots tied to M4b's lighting. Bring them back only if the gap looks bad in g
 | M4c screen | `ui/jamp/character.menu`, roster/variant/stage ownerdraws and feeder in `ui_main.c`, controls 5.2, states 5.3, dwell loading 5.6 | scripted check (cc.py harness): open, Down x3, Right x2, Enter applies the expected folder; screenshots per state |
 | M4d live browsing | M2 requests, M3 tails, prefetch/cancel | browsing 30 outfits: no frame over 50 ms, VRAM inside the pool |
 | M4e polish | animation cycle, favourites, search, source tabs, the old grid reachable from a "Classic" button | owner review |
+| M4f stills | 5.3.1: runtime stills of the player screen's stage, the cooker | the still-to-live swap shows no pop (screenshots); a still at once on a cold browse; a changed model retakes its still. **2026-12-03:** built and checked (5.3.1 table); the pop bar fails at the owner's 1024 cap (soft upscale), passes at 2048; staged, not installed |
 
 ## 6. Testing
 

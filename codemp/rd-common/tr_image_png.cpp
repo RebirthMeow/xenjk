@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_common.h"
+#include <stdlib.h>
 #include <png.h>
 
 void user_write_data( png_structp png_ptr, png_bytep data, png_size_t length ) {
@@ -144,7 +145,7 @@ struct PNGFileReader
 		png_destroy_read_struct (&png_ptr, &info_ptr, NULL);
 	}
 
-	int Read ( byte **data, int *width, int *height )
+	int Read ( byte **data, int *width, int *height, bool anySize = false )
 	{
 		// Setup the pointers
 		*data = NULL;
@@ -197,7 +198,7 @@ struct PNGFileReader
 
 		// While modern OpenGL can handle non-PoT textures, it's faster to handle only PoT
 		// so that the graphics driver doesn't have to fiddle about with the texture when uploading.
-		if ( !IsPowerOfTwo (width_) || !IsPowerOfTwo (height_) )
+		if ( !anySize && ( !IsPowerOfTwo (width_) || !IsPowerOfTwo (height_) ) )
 		{
 			ri.Printf (PRINT_ERROR, "Width or height is not a power-of-two.\n");
 			return 0;
@@ -302,3 +303,187 @@ void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 	reader.Read (data, width, height);
 }
 
+// xenjk: a PNG already in memory (from FS_ReadFile or FS_ReadHomeFile; the buffer is freed here), any size; RGBA,
+// top row first. *data is NULL on failure, else Z_Malloc'd.
+void LoadPNGFromBuffer( char *buf, byte **data, int *width, int *height )
+{
+	*data = NULL;
+	if ( !buf )
+	{
+		return;
+	}
+	PNGFileReader reader (buf);
+	reader.Read (data, width, height, true);
+}
+
+// xenjk: an RGBA image, top row first, as a PNG with alpha (the stage portraits, rd-vulkan tr_portrait.cpp).
+// 0 on success.
+struct pngMemOut_t {
+	byte	*data;
+	size_t	len, cap;
+	bool	failed;
+};
+
+static void PNGMemWrite( png_structp png_ptr, png_bytep data, png_size_t length ) {
+	pngMemOut_t *o = (pngMemOut_t *)png_get_io_ptr( png_ptr );
+	if ( o->failed ) return;
+	if ( o->len + length > o->cap ) {
+		size_t cap = o->cap ? o->cap * 2 : 65536;
+		while ( cap < o->len + length ) cap *= 2;
+		byte *d = (byte *)realloc( o->data, cap );
+		if ( !d ) {
+			o->failed = true;
+			return;
+		}
+		o->data = d;
+		o->cap = cap;
+	}
+	memcpy( o->data + o->len, data, length );
+	o->len += length;
+}
+
+static void PNGMemFlush( png_structp png_ptr ) {
+}
+
+struct pngMemIn_t {
+	const byte	*data;
+	size_t		len, pos;
+};
+
+static void PNGMemRead( png_structp png_ptr, png_bytep out, png_size_t length ) {
+	pngMemIn_t *in = (pngMemIn_t *)png_get_io_ptr( png_ptr );
+	if ( in->pos + length > in->len ) {
+		png_error( png_ptr, "read past the end" );
+	}
+	memcpy( out, in->data + in->pos, length );
+	in->pos += length;
+}
+
+// xenjk: PNG bytes as RGBA (top row first), any size, from any thread (malloc'd: the caller frees it with free());
+// NULL on failure
+byte *RE_DecodePNGRGBA( const byte *data, int len, int *width, int *height ) {
+	pngMemIn_t in = { data, (size_t)len, 0 };
+	png_structp png_ptr = NULL;
+	png_infop info_ptr = NULL;
+	byte *volatile pic = NULL;
+	png_bytep *volatile rows = NULL;
+	*width = *height = 0;
+	if ( len < 8 || png_sig_cmp( (png_const_bytep)data, 0, 8 ) ) {
+		return NULL;
+	}
+	png_ptr = png_create_read_struct( PNG_LIBPNG_VER_STRING, NULL, NULL, NULL );
+	info_ptr = png_ptr ? png_create_info_struct( png_ptr ) : NULL;
+	if ( !png_ptr || !info_ptr ) {
+		if ( png_ptr ) png_destroy_read_struct( &png_ptr, info_ptr ? &info_ptr : NULL, NULL );
+		return NULL;
+	}
+	if ( setjmp( png_jmpbuf( png_ptr ) ) ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		free( pic );
+		free( rows );
+		return NULL;
+	}
+	png_set_read_fn( png_ptr, &in, PNGMemRead );
+	png_read_info( png_ptr, info_ptr );
+	png_uint_32 w, h;
+	int depth, colour;
+	png_get_IHDR( png_ptr, info_ptr, &w, &h, &depth, &colour, NULL, NULL, NULL );
+	if ( depth == 16 ) png_set_strip_16( png_ptr );
+	if ( colour == PNG_COLOR_TYPE_PALETTE ) png_set_palette_to_rgb( png_ptr );
+	if ( colour == PNG_COLOR_TYPE_GRAY && depth < 8 ) png_set_expand_gray_1_2_4_to_8( png_ptr );
+	if ( png_get_valid( png_ptr, info_ptr, PNG_INFO_tRNS ) ) png_set_tRNS_to_alpha( png_ptr );
+	if ( colour == PNG_COLOR_TYPE_GRAY || colour == PNG_COLOR_TYPE_GRAY_ALPHA ) png_set_gray_to_rgb( png_ptr );
+	if ( !( colour & PNG_COLOR_MASK_ALPHA ) && !png_get_valid( png_ptr, info_ptr, PNG_INFO_tRNS ) ) png_set_add_alpha( png_ptr, 0xff, PNG_FILLER_AFTER );
+	png_read_update_info( png_ptr, info_ptr );
+	if ( w == 0 || h == 0 || w > 8192 || h > 8192 || png_get_rowbytes( png_ptr, info_ptr ) != w * 4 ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		return NULL;
+	}
+	pic = (byte *)malloc( (size_t)w * h * 4 );
+	rows = (png_bytep *)malloc( sizeof( png_bytep ) * h );
+	if ( !pic || !rows ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		free( pic );
+		free( rows );
+		return NULL;
+	}
+	for ( png_uint_32 y = 0; y < h; y++ ) {
+		rows[y] = pic + (size_t)y * w * 4;
+	}
+	png_read_image( png_ptr, rows );
+	png_read_end( png_ptr, NULL );
+	png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+	free( rows );
+	*width = (int)w;
+	*height = (int)h;
+	return pic;
+}
+
+// xenjk: an RGBA image (top row first) as PNG bytes in memory, from any thread (malloc'd: the caller frees them with
+// free()); NULL on failure
+byte *RE_EncodePNGRGBA( const byte *buf, int width, int height, int level, int *outLen ) {
+	pngMemOut_t o = { NULL, 0, 0, false };
+	png_structp png_ptr = png_create_write_struct( PNG_LIBPNG_VER_STRING, NULL, NULL, NULL );
+	png_infop info_ptr = png_ptr ? png_create_info_struct( png_ptr ) : NULL;
+	png_bytep *rows = (png_bytep *)malloc( sizeof( png_bytep ) * height );
+	bool ok = false;
+	*outLen = 0;
+	if ( png_ptr && info_ptr && rows ) {
+		if ( !setjmp( png_jmpbuf( png_ptr ) ) ) {
+			png_set_IHDR( png_ptr, info_ptr, width, height, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
+				PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT );
+			png_set_compression_level( png_ptr, level );
+			for ( int y = 0; y < height; y++ ) {
+				rows[y] = (png_bytep)( buf + (size_t)y * width * 4 );
+			}
+			png_set_write_fn( png_ptr, (png_voidp)&o, PNGMemWrite, PNGMemFlush );
+			png_set_rows( png_ptr, info_ptr, rows );
+			png_write_png( png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, NULL );
+			ok = !o.failed;
+		}
+	}
+	if ( png_ptr ) {
+		png_destroy_write_struct( &png_ptr, info_ptr ? &info_ptr : NULL );
+	}
+	free( rows );
+	if ( !ok ) {
+		free( o.data );
+		return NULL;
+	}
+	*outLen = (int)o.len;
+	return o.data;
+}
+
+int RE_SavePNGRGBA( const char *filename, const byte *buf, int width, int height )
+{
+	fileHandle_t fp = ri.FS_FOpenFileWrite( filename, qtrue );
+	if ( !fp ) {
+		return -1;
+	}
+	png_structp png_ptr = png_create_write_struct (PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+	png_infop info_ptr = png_ptr ? png_create_info_struct (png_ptr) : NULL;
+	png_bytep *rows = (png_bytep *)ri.Hunk_AllocateTempMemory( sizeof( png_bytep ) * height );
+	int status = -1;
+	if ( png_ptr && info_ptr && rows ) {
+		if ( !setjmp (png_jmpbuf (png_ptr)) ) {
+			png_set_IHDR (png_ptr, info_ptr, width, height, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
+				PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+			png_set_compression_level (png_ptr, 9);
+			for ( int y = 0; y < height; y++ ) {
+				rows[y] = (png_bytep)( buf + (size_t)y * width * 4 );
+			}
+			png_set_write_fn( png_ptr, (png_voidp)&fp, user_write_data, user_flush_data );
+			png_set_rows (png_ptr, info_ptr, rows);
+			png_write_png (png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, NULL);
+			status = 0;
+		}
+	}
+	if ( png_ptr ) {
+		png_destroy_write_struct (&png_ptr, info_ptr ? &info_ptr : NULL);
+	}
+	if ( rows ) {
+		ri.Hunk_FreeTempMemory( rows );
+	}
+	ri.FS_FCloseFile( fp );
+	return status;
+}

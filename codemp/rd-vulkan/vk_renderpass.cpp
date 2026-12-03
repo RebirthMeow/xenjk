@@ -1321,10 +1321,11 @@ void vk_begin_main_render_pass( void )
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     // r_charAO / r_charContactShadows may end this pass after the prepass and reload it (RB_CharOcclusion)
+    // (a picker still's capture splits it too, R_PortraitKeepsMain)
     // (a stage does so with its own values: any stage seen the frame before, not only a covering one; and
     // a loaded render scene, whose occlusion and decal passes split it after the prepass)
     const qboolean keep = ( vk.render_pass.main_keep.handle && ( r_charAO->value > 0.0f || r_charContactShadows->value > 0.0f
-        || ( tr.stageFrame && tr.stageFrame >= tr.frameCount - 1 ) || vk_scene_splits_main() ) ) ? qtrue : qfalse;
+        || ( tr.stageFrame && tr.stageFrame >= tr.frameCount - 1 ) || vk_scene_splits_main() || R_PortraitKeepsMain() ) ) ? qtrue : qfalse;
     vk_begin_render_pass( keep ? vk.render_pass.main_keep.handle : vk.render_pass.main.handle, frameBuffer, qtrue, vk.renderWidth, vk.renderHeight);
     // RB_CharOcclusion splits only a pass that keeps its colour (a stage's first frame begins plain main)
     vk.mainPassKeeps = ( keep || !vk.msaaActive || vk.render_pass.main.def.attachments[2].storeOp == VK_ATTACHMENT_STORE_OP_STORE ) ? qtrue : qfalse;
