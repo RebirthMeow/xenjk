@@ -293,10 +293,16 @@ int cmdcmp( const void *a, const void *b ) {
 }
 
 static consoleCommand_t	commands[] = {
+	{ "+blademode",					CG_BladeMode_Down_f }, // xenjk: MGR Blade Mode (cg_blademode.c)
 	{ "+scores",					CG_ScoresDown_f },
+	{ "-blademode",					CG_BladeMode_Up_f },
 	{ "-scores",					CG_ScoresUp_f },
 	{ "benchcam",					CG_Bench_Cam_f }, // renderer bench fixed camera (cg_bench.c)
 	{ "benchview",					CG_Bench_View_f }, // renderer bench frame times (cg_bench.c)
+	{ "blademode",					CG_BladeMode_Toggle_f },
+	{ "blademode_angle",			CG_BladeMode_Angle_f },
+	{ "blademode_cut",				CG_BladeMode_Cut_f },
+	{ "blademode_roll",				CG_BladeMode_Roll_f },
 	{ "briefing",					CG_SiegeBriefing_f },
 	{ "clientlist",					CG_ClientList_f },
 	{ "director",					CG_Director_f }, // shot files: camera path and actors (cg_director.c)

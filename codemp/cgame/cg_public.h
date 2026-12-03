@@ -721,6 +721,10 @@ typedef struct cgameImport_s {
 		// R_WarmState: 0 working, 1 ready, -1 failed or unknown
 		int				(*R_WarmModel)							( const char *modelAndSkin, int flags );
 		int				(*R_WarmState)							( int handle );
+		// ambient sound at a volume 0..255 (appended; an engine that has them sets cl_cgameSoundApi 1): a looping sound
+		// for this frame only (like S_AddLoopingSound) and a one-shot on the ambient channel
+		void			(*S_AddAmbientLoopingSound)				( const vec3_t origin, unsigned char volume, sfxHandle_t sfx );
+		void			(*S_StartAmbientSound)					( const vec3_t origin, int entityNum, unsigned char volume, sfxHandle_t sfx );
 	} ext;
 } cgameImport_t;
 

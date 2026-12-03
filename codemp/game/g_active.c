@@ -2844,6 +2844,11 @@ void ClientThink_real( gentity_t *ent ) {
 	//play/stop any looping sounds tied to controlled movement
 	G_CheckMovingLoopingSounds( ent, ucmd );
 
+	{
+		extern void G_Eva_ClientThink( gentity_t *ent, usercmd_t *ucmd );
+		G_Eva_ClientThink( ent, ucmd );
+	}
+
 	pmove.ps = &client->ps;
 	pmove.cmd = *ucmd;
 	if ( pmove.ps->pm_type == PM_DEAD ) {
@@ -2939,6 +2944,9 @@ void ClientThink_real( gentity_t *ent ) {
 	//Set up bg entity data
 	pmove.baseEnt = (bgEntity_t *)g_entities;
 	pmove.entSize = sizeof(gentity_t);
+
+	extern void G_ChuteRunLookAt( gentity_t *ent );
+	G_ChuteRunLookAt( ent );
 
 	if (ent->client->ps.saberLockTime > level.time)
 	{

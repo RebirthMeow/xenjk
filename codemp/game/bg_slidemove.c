@@ -916,6 +916,10 @@ void PM_StepSlideMove( qboolean gravity ) {
 			stepHeight = 22;
 		}
 	}
+	if ( pm->ps->eFlags2 & EF2_GIANT_PILOT )
+	{	// xenjk: a piloted EVA steps over what reaches its ankles (g_eva.c)
+		stepHeight = GIANT_PILOT_STEPSIZE;
+	}
 
 	VectorCopy (pm->ps->origin, start_o);
 	VectorCopy (pm->ps->velocity, start_v);

@@ -662,15 +662,15 @@ typedef enum {
 #define EF_ALT_FIRING			(1<<10)		// for alt-fires, mostly for lightning guns though
 #define	EF_JETPACK_ACTIVE		(1<<11)		//jetpack is activated
 
-#define EF_NOT_USED_1			(1<<12)		// not used
+#define EF_SWUNG				(1<<12)		// xenjk: airborne after a web swing; the landing is soft (bg_chute.c)
 
 #define	EF_TALK					(1<<13)		// draw a talk balloon
 #define	EF_CONNECTION			(1<<14)		// draw a connection trouble sprite
-#define	EF_NOT_USED_6			(1<<15)		// not used
+#define	EF_SWING				(1<<15)		// xenjk: web swinging; the anchor is ps.lastHitLoc / s.origin2 (bg_chute.c)
 
-#define	EF_NOT_USED_2			(1<<16)		// not used
-#define	EF_NOT_USED_3			(1<<17)		// not used
-#define	EF_NOT_USED_4			(1<<18)		// not used
+#define	EF_SKYDIVE				(1<<16)		// xenjk: skydiving (bg_chute.c)
+#define	EF_CHUTE				(1<<17)		// xenjk: under an open parachute (bg_chute.c)
+#define	EF_AIRSHIP				(1<<18)		// xenjk: aboard the drop airship (bg_chute.c)
 
 #define	EF_BODYPUSH				(1<<19)		//rww - claiming this for fullbody push effect
 
@@ -688,7 +688,7 @@ typedef enum {
 #define EF_JETPACK				(1<<29)		//rww - wearing a jetpack
 #define EF_JETPACK_FLAMING		(1<<30)		//rww - jetpack fire effect
 
-#define	EF_NOT_USED_5			(1<<31)		// not used
+#define	EF_BLADEMODE			(1<<31)		// xenjk: MGR Blade Mode active; packed roll angle in ps.generic1 (g_blademode.c)
 
 //These new EF2_??? flags were added for NPCs, they really should not be used often.
 //NOTE: we only allow 10 of these!
@@ -700,7 +700,9 @@ typedef enum {
 #define	EF2_HYPERSPACE			(1<<5)		// Used to both start the hyperspace effect on the predicted client and to let the vehicle know it can now jump into hyperspace (after turning to face the proper angle)
 #define	EF2_BRACKET_ENTITY		(1<<6)		// Draw as bracketed
 #define	EF2_SHIP_DEATH			(1<<7)		// "died in ship" mode
-#define	EF2_NOT_USED_1			(1<<8)		// not used
+#define	EF2_GIANT_PILOT			(1<<8)		// xenjk: piloting a giant (the EVA, g_eva.c): a giant's step-up and weight in pmove
+#define	GIANT_PILOT_STEPSIZE	240			// xenjk: steps over cars, kerbs and low walls
+#define	GIANT_PILOT_WEIGHT		0.3f		// xenjk: ground acceleration and friction, x the player's (slow to start and stop)
 
 
 typedef enum {
@@ -1058,6 +1060,7 @@ typedef enum {
 	EV_PUSHFAIL,
 
 	EV_SIEGESPEC,
+	EV_BLADEMODE_SLICE,		// xenjk: MGR Blade Mode arbitrary-plane slice (g_blademode.c / cg_blademode.c)
 
 	EV_NUM_ENTITY_EVENTS
 } entity_event_t;			// There is a maximum of 256 events (8 bits transmission, 2 high bits for uniqueness)

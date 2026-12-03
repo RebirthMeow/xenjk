@@ -179,7 +179,27 @@ XCVAR_DEF( g_maxGameClients,			"0",			NULL,						CVAR_SERVERINFO|CVAR_LATCH|CVAR
 XCVAR_DEF( g_maxHolocronCarry,			"3",			NULL,						CVAR_LATCH,										qfalse )
 XCVAR_DEF( g_motd,						"",				NULL,						CVAR_NONE,										qfalse )
 XCVAR_DEF( g_moveStyleDebug,			"0",			NULL,						CVAR_NONE,										qfalse )	// xenjk: ms between MOVE prints of human players' moves (g_active.c); 0 off
-XCVAR_DEF( g_moveStyle,					"0",			NULL,						CVAR_ARCHIVE,									qtrue )	// xenjk: human players' movement, 0 stock, 1 CPM (TaystJK/japro), 2 freestyle (CPM + JKA acrobatics + no force cost)
+XCVAR_DEF( g_chute,						"",				G_ChuteConfigChanged,		CVAR_SYSTEMINFO|CVAR_ARCHIVE,					qfalse )	// xenjk: "key value ..." skydive/parachute handling over bg_chute.c's defaults
+XCVAR_DEF( g_airship,					"0",				NULL,						CVAR_ARCHIVE|CVAR_LATCH,						qfalse )	// xenjk: drop airship path: auto, 0, or "cx cy cz radius lapSeconds" (next map)
+XCVAR_DEF( g_airshipPath,				"",				G_AirshipPathChanged,		CVAR_SYSTEMINFO|CVAR_ROM,						qfalse )	// xenjk: the path in use (set by the server)
+XCVAR_DEF( g_destroyer,					"auto",		NULL,						CVAR_ARCHIVE|CVAR_LATCH,						qfalse )	// xenjk: the drop destroyer: 0, auto, or "x y z [yaw]" (next map)
+XCVAR_DEF( g_bladeMode,					"1",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: MGR-style Blade Mode (g_blademode.c): 0 off, 1 in the EVA only, 2 also on foot with a saber
+XCVAR_DEF( g_bladeModeScale,			"0.15",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: timescale during Blade Mode slow-motion
+XCVAR_DEF( g_bladeModeRange,			"160",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: base cut reach in game units (scales with iModelScale)
+XCVAR_DEF( g_bladeModeDebug,			"0",		NULL,						CVAR_NONE,										qfalse )	// xenjk: log Blade Mode slice events
+XCVAR_DEF( g_evaScale,					"46.0",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: default EVA Unit-01 world scale (46.0 = 2,944 u / 80 m canon)
+XCVAR_DEF( g_evaSpeedScale,				"2.2",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: EVA Unit-01 run speed multiplier
+XCVAR_DEF( g_evaJumpScale,				"2.0",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: EVA Unit-01 jump impulse multiplier
+XCVAR_DEF( g_evaGiantMove,				"1",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: piloted EVA steps over 240 u and is slow to start and stop; holds giants apart (0: the pilot's own movement, older captures)
+XCVAR_DEF( g_evaBodyRadius,				"7.5",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: EVA body radius x its scale; a Kaiju keeps the piloted EVA this far outside its own body
+XCVAR_DEF( g_evaScaffold,				"1",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: spawn NERV maintenance scaffolding gantry around parked EVA
+XCVAR_DEF( g_evaCockpitCutin,			"1",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: include Beat B LCL cockpit cut-in during boarding (0 = jump straight from Entry Plug lock into EVA activation)
+XCVAR_DEF( g_kaijuScale,				"58.0",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: default Heisei Gojira world scale (58.0 = 3,712 u / 100 m canon)
+XCVAR_DEF( g_kaijuHealth,				"2500",		NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: default Heisei Gojira health
+XCVAR_DEF( g_kaijuAggroRange,			"60000",	NULL,						CVAR_ARCHIVE,									qfalse )	// xenjk: a fighting Kaiju goes for players this close (an EVA pilot first)
+XCVAR_DEF( g_kaijuDebug,				"0",		NULL,						CVAR_NONE,										qfalse )	// xenjk: log a fighting Kaiju's actions and walks
+XCVAR_DEF( g_destroyerPath,				"",				G_DestroyerPathChanged,		CVAR_SYSTEMINFO|CVAR_ROM,						qfalse )	// xenjk: where it is (set by the server)
+XCVAR_DEF( g_moveStyle,					"2",			NULL,						CVAR_ARCHIVE,									qtrue )	// xenjk: human players' movement, 0 stock, 1 CPM (TaystJK/japro), 2 freestyle (CPM + JKA acrobatics + no force cost)
 XCVAR_DEF( g_needpass,					"0",			NULL,						CVAR_SERVERINFO|CVAR_ROM,						qfalse )
 XCVAR_DEF( g_noSpecMove,				"0",			NULL,						CVAR_SERVERINFO,								qtrue )
 XCVAR_DEF( g_npcspskill,				"0",			NULL,						CVAR_ARCHIVE|CVAR_INTERNAL,						qfalse )

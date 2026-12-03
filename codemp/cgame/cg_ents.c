@@ -868,6 +868,15 @@ static void CG_General( centity_t *cent ) {
 	mdxaBone_t			matrix;
 	qboolean			doNotSetModel = qfalse;
 
+	if ( CG_Eva_DrawEntity( cent ) )
+	{ // xenjk: Playable EVA Unit-01 entity (cg_eva.c)
+		return;
+	}
+	if ( CG_Kaiju_DrawEntity( cent ) )
+	{ // xenjk: Giant Kaiju Heisei Gojira entity (cg_kaiju.c)
+		return;
+	}
+
 	if (cent->currentState.modelGhoul2 == 127)
 	{ //not ready to be drawn or initialized..
 		return;

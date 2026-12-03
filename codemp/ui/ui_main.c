@@ -9520,8 +9520,9 @@ static void UI_BuildQ3Model_List( void )
 {
 	int		numdirs;
 	int		numfiles;
-	// 2048 held about 170 model folder names; the rest were left out of the list (229 folders, 2718 bytes)
-	static char	dirlist[16384];
+	// 2048 held about 170 model folder names; the rest were left out of the list (229 folders, 2718 bytes; 405
+	// folders were 5.4 KB in 2026-11)
+	static char	dirlist[65536];
 	char	filelist[4096];
 	char	skinname[64];
 	char*	dirptr;
@@ -9531,6 +9532,8 @@ static void UI_BuildQ3Model_List( void )
 	int		j, k, p, s;
 	int		dirlen;
 	int		filelen;
+	char	entry[64];
+	int		dirFirst;	// the first entry of this folder: a duplicate can only be one of its own
 
 	uiInfo.q3HeadCount = 0;
 
@@ -9546,6 +9549,7 @@ static void UI_BuildQ3Model_List( void )
 		if (!strcmp(dirptr,".") || !strcmp(dirptr,".."))
 			continue;
 
+		dirFirst = uiInfo.q3HeadCount;
 
 		numfiles = trap->FS_GetFileList( va("models/players/%s",dirptr), "skin", filelist, sizeof( filelist ) );
 		fileptr  = filelist;
@@ -9595,11 +9599,12 @@ static void UI_BuildQ3Model_List( void )
 					skinname[0] = '/';
 				}
 
-				s = 0;
+				Com_sprintf( entry, sizeof( entry ), "%s%s", dirptr, skinname );
+				s = dirFirst;
 
 				while (s < uiInfo.q3HeadCount)
-				{ //check for dupes
-					if (!Q_stricmp(va("%s%s", dirptr, skinname), uiInfo.q3HeadNames[s]))
+				{ //check for dupes (the folder list holds each folder once, so only this folder's own entries)
+					if (!Q_stricmp(entry, uiInfo.q3HeadNames[s]))
 					{
 						iconExists = qtrue;
 						break;
@@ -9612,13 +9617,14 @@ static void UI_BuildQ3Model_List( void )
 					continue;
 				}
 
-				Com_sprintf( uiInfo.q3HeadNames[uiInfo.q3HeadCount], sizeof(uiInfo.q3HeadNames[uiInfo.q3HeadCount]), va("%s%s", dirptr, skinname));
+				Q_strncpyz( uiInfo.q3HeadNames[uiInfo.q3HeadCount], entry, sizeof(uiInfo.q3HeadNames[uiInfo.q3HeadCount]) );
 				uiInfo.q3HeadIcons[uiInfo.q3HeadCount++] = 0;//trap->R_RegisterShaderNoMip(fpath);
 				//rww - we are now registering them as they are drawn like the TA feeder, so as to decrease UI load time.
 			}
 
 			if (uiInfo.q3HeadCount >= MAX_Q3PLAYERMODELS)
 			{
+				Com_Printf( S_COLOR_YELLOW "WARNING: the model grid is full (%d entries): the rest are left out\n", MAX_Q3PLAYERMODELS );
 				return;
 			}
 		}

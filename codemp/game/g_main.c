@@ -60,6 +60,16 @@ gclient_t		g_clients[MAX_CLIENTS];
 qboolean gDuelExit = qfalse;
 
 void G_InitGame					( int levelTime, int randomSeed, int restart );
+void G_ChuteInitGame( void );
+void G_BladeMode_InitGame( void );
+void G_BladeMode_RunFrame( void );
+void G_BladeMode_Shutdown( void );
+void G_Eva_InitGame( void );
+void G_Eva_RunFrame( void );
+void G_Eva_Shutdown( void );
+void G_Kaiju_InitGame( void );
+void G_Kaiju_RunFrame( void );
+void G_Kaiju_Shutdown( void );
 void G_RunFrame					( int levelTime );
 void G_ShutdownGame				( int restart );
 void CheckExitRules				( void );
@@ -353,6 +363,10 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	// parse the key/value pairs and spawn gentities
 	G_SpawnEntitiesFromString(qfalse);
+	G_ChuteInitGame();	// xenjk: the drop airship's path over this map (g_chute.c)
+	G_BladeMode_InitGame();	// xenjk: MGR-style Blade Mode slicing (g_blademode.c)
+	G_Eva_InitGame();		// xenjk: Playable EVA Unit-01 (g_eva.c)
+	G_Kaiju_InitGame();		// xenjk: Giant Kaiju Heisei Gojira (g_kaiju.c)
 
 	// general initialization
 	G_FindTeams();
@@ -477,6 +491,9 @@ void G_ShutdownGame( int restart ) {
 	Bot2_RoutePlayShutdown();	// a run cut by the map change still reports DONE
 	Bot2_MoveCostShutdown();
 	RouteRecord_Shutdown();
+	G_BladeMode_Shutdown();
+	G_Eva_Shutdown();
+	G_Kaiju_Shutdown();
 	Move_DecisionTapeCensus();
 	// The graph cache's deferred write, if bot_moveGraphSaveDefer left one
 	// pending; nothing otherwise.
@@ -2970,6 +2987,9 @@ void G_RunFrame( int levelTime ) {
 	gentity_t	*ent;
 	// Wall time of this frame and of the Bot2 play dispatch, for [FRAME] slow below.
 	int			frameBegan = trap->Milliseconds(), botBegan, botMs = 0;
+	G_BladeMode_RunFrame();
+	G_Eva_RunFrame();
+	G_Kaiju_RunFrame();
 #ifdef _G_FRAME_PERFANAL
 	int			iTimer_ItemRun = 0;
 	int			iTimer_ROFF = 0;

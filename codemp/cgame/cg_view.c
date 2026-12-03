@@ -395,6 +395,14 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 			}
 		}
 		cameraIdealTarget[2] += vertOffset;
+		cameraIdealTarget[2] += CG_ChuteCamLift();	// xenjk: frame the canopy overhead (cg_chute.c)
+		cameraIdealTarget[2] += CG_Eva_CamLift();	// xenjk: frame EVA Unit-01 torso/head (cg_eva.c)
+		{
+			vec3_t bmRight;
+			CrossProduct( camerafwd, cameraup, bmRight );
+			VectorNormalize( bmRight );
+			CG_BladeModeCamOffset( cameraIdealTarget, bmRight );
+		}
 	}
 	//VectorMA(cameraFocusLoc, cg_thirdPersonVertOffset.value, cameraup, cameraIdealTarget);
 }
@@ -409,7 +417,7 @@ CG_CalcTargetThirdPersonViewLocation
 */
 static void CG_CalcIdealThirdPersonViewLocation(void)
 {
-	float thirdPersonRange = cg_thirdPersonRange.value;
+	float thirdPersonRange = CG_Eva_CamRange( CG_BladeModeCamRange( CG_ChuteCamRange( cg_thirdPersonRange.value ) ) );	// xenjk: chute / Blade Mode / EVA camera range
 
 	if (cg.snap && cg.snap->ps.m_iVehicleNum)
 	{
@@ -468,17 +476,21 @@ static void CG_ResetThirdPersonViewDamp(void)
 	VectorCopy(cameraIdealTarget, cameraPrevIdealTarget);
 
 	// First thing we do is trace from the first person viewpoint out to the new target location.
-	CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurTarget, cg.snap->ps.clientNum, MASK_CAMERACLIP);
-	if (trace.fraction <= 1.0)
+	// Giant canon-scale EVA (80m) towers above human-scale roofs & invisible playerclip fences!
+	if ( !CG_Eva_IsPiloting() || CG_Eva_GetScale() < 12.0f )
 	{
-		VectorCopy(trace.endpos, cameraCurTarget);
-	}
+		CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurTarget, cg.snap->ps.clientNum, MASK_CAMERACLIP);
+		if (trace.fraction <= 1.0)
+		{
+			VectorCopy(trace.endpos, cameraCurTarget);
+		}
 
-	// Now we trace from the new target location to the new view location, to make sure there is nothing in the way.
-	CG_Trace(&trace, cameraCurTarget, cameramins, cameramaxs, cameraCurLoc, cg.snap->ps.clientNum, MASK_CAMERACLIP);
-	if (trace.fraction <= 1.0)
-	{
-		VectorCopy(trace.endpos, cameraCurLoc);
+		// Now we trace from the new target location to the new view location, to make sure there is nothing in the way.
+		CG_Trace(&trace, cameraCurTarget, cameramins, cameramaxs, cameraCurLoc, cg.snap->ps.clientNum, MASK_CAMERACLIP);
+		if (trace.fraction <= 1.0)
+		{
+			VectorCopy(trace.endpos, cameraCurLoc);
+		}
 	}
 
 	cameraLastFrame = cg.time;
@@ -539,10 +551,13 @@ static void CG_UpdateThirdPersonTargetDamp(void)
 	// Now we trace to see if the new location is cool or not.
 
 	// First thing we do is trace from the first person viewpoint out to the new target location.
-	CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurTarget, cg.snap->ps.clientNum, MASK_CAMERACLIP);
-	if (trace.fraction < 1.0)
+	if ( !CG_Eva_IsPiloting() || CG_Eva_GetScale() < 12.0f )
 	{
-		VectorCopy(trace.endpos, cameraCurTarget);
+		CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurTarget, cg.snap->ps.clientNum, MASK_CAMERACLIP);
+		if (trace.fraction < 1.0)
+		{
+			VectorCopy(trace.endpos, cameraCurTarget);
+		}
 	}
 
 	// Note that previously there was an upper limit to the number of physics traces that are done through the world
@@ -633,6 +648,10 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 	VectorCopy( cameraIdealLoc, cameraPrevIdealLoc );	// xenjk (cg_cameraFPS): every branch, teleports included
 
 	// Now we trace from the new target location to the new view location, to make sure there is nothing in the way.
+	if ( CG_Eva_IsPiloting() && CG_Eva_GetScale() >= 12.0f )
+	{
+		return;
+	}
 	CG_Trace(&trace, cameraCurTarget, cameramins, cameramaxs, cameraCurLoc, cg.snap->ps.clientNum, MASK_CAMERACLIP);
 
 	if (trace.fraction < 1.0)
@@ -855,6 +874,9 @@ static void CG_OffsetThirdPersonView( void )
 	else
 	{	// Add in the third Person Angle.
 		cameraFocusAngles[YAW] += cg_thirdPersonAngle.value;
+		if ( CG_Eva_IsPiloting() ) {
+			cameraFocusAngles[YAW] += 22.0f; // Heroic over-the-shoulder giant EVA combat framing!
+		}
 		{
 			float pitchOffset = cg_thirdPersonPitchOffset.value;
 			if (cg.snap && cg.snap->ps.m_iVehicleNum)
@@ -2762,6 +2784,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// update cg.predictedPlayerState
 	CG_PredictPlayerState();
+	CG_Eva_Frame();	// xenjk: track EVA Unit-01 boarding/piloting state & SFX (cg_eva.c)
 
 	// decide on third person view
 	cg.renderingThirdPerson = cg_thirdPerson.integer || (cg.snap->ps.stats[STAT_HEALTH] <= 0);
@@ -2776,7 +2799,8 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		else if (cg.predictedPlayerState.weapon == WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE ||
 			BG_InGrappleMove(cg.predictedPlayerState.torsoAnim) || BG_InGrappleMove(cg.predictedPlayerState.legsAnim) ||
 			cg.predictedPlayerState.forceHandExtend == HANDEXTEND_KNOCKDOWN || cg.predictedPlayerState.fallingToDeath ||
-			cg.predictedPlayerState.m_iVehicleNum || PM_InKnockDown(&cg.predictedPlayerState))
+			cg.predictedPlayerState.m_iVehicleNum || PM_InKnockDown(&cg.predictedPlayerState) ||
+			CG_ChuteForceThirdPerson() || CG_BladeModeForceThirdPerson() || CG_Eva_ForceThirdPerson())
 		{
 #if 0
 			if (cg_fpls.integer && cg.predictedPlayerState.weapon == WP_SABER)
@@ -2805,8 +2829,14 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		cg.renderingThirdPerson = 0;
 	}
 
+	if (cg_thirdPerson.integer < 0)
+	{ // xenjk: pure cinematic first-person camera (hides player/saber during trailer captures)
+		cg.renderingThirdPerson = 0;
+	}
+
 	// build cg.refdef
 	inwater = CG_CalcViewValues();
+	CG_Eva_Camera(); // xenjk: Beat A/C EVA boarding hero cameras & stomp shake (cg_eva.c)
 	CG_Bench_Camera(); // renderer bench fixed camera, idle unless benchcam is set (cg_bench.c)
 	CG_Director_Camera(); // a shot file's camera, idle unless director play runs (cg_director.c)
 	CG_SetupFrustum();
@@ -2844,6 +2874,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	// build the render lists
 	if ( !cg.hyperspace ) {
 		CG_AddPacketEntities(qfalse);			// adter calcViewValues, so predicted player state is correct
+		CG_AddAirship();						// xenjk: the drop airship (cg_chute.c)
 		CG_AddMarks();
 		// Record demo aim-feedback paths after packet entities have their
 		// interpolated origins, independently of whether cg_draw2D is enabled.
@@ -2867,6 +2898,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	if ( !cg.hyperspace ) {
 		CG_AddLocalEntities();
 		CG_Gore_AddDrops();
+		CG_BladeMode_AddWorld();
 	}
 	CG_ConcTraceVisual_AddWorld();
 
@@ -2899,6 +2931,8 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	{
 		trap->S_UpdateAmbientSet( cstr, cg.refdef.vieworg );
 	}
+
+	CG_Ambience_Frame();	// the map's ambience (maps/<map>.amb): its loops this frame and its one-shots
 
 	// update audio positions
 	trap->S_Respatialize( cg.snap->ps.clientNum, cg.refdef.vieworg, cg.refdef.viewaxis, inwater );

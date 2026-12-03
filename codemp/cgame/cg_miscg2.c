@@ -38,6 +38,8 @@ A client-only animated Ghoul2 model: map decoration with no collision and no ser
 "light"		"r g b intensity": two stage lights on the figure, in front and above (for one standing where
 				the map's own light does not reach)
 "skin"			a .skin file (when no shader is given)
+"hours"		"on off": present only from hour on to hour off of the scene's day/night clock (r_sceneHour; wraps past
+				midnight; always without a clock), as townsfolk keep their working hours
 */
 void SP_misc_model_ghoul2( void ) {
 	char			*model, *shader, *skin;
@@ -80,6 +82,14 @@ void SP_misc_model_ghoul2( void ) {
 		trap->G2API_SetSkin( g->ghoul2, 0, g->skin, g->skin );
 	}
 	g->speed = speed > 0.0f ? speed : 1.0f;
+	{
+		char *hours;
+
+		CG_SpawnString( "hours", "", &hours );
+		if ( !hours[0] || sscanf( hours, "%f %f", &g->hourOn, &g->hourOff ) != 2 ) {
+			g->hourOn = g->hourOff = 0.0f;
+		}
+	}
 	{
 		int track;
 
@@ -144,6 +154,14 @@ void CG_DrawMiscG2Models( void ) {
 
 		if ( !g->ghoul2 ) {
 			continue;
+		}
+		if ( g->hourOn != g->hourOff ) {
+			const float hour = CG_SceneHour();
+
+			if ( hour >= 0.0f && ( g->hourOn < g->hourOff ? ( hour < g->hourOn || hour >= g->hourOff )
+				: ( hour < g->hourOn && hour >= g->hourOff ) ) ) {
+				continue;	// off duty
+			}
 		}
 		VectorCopy( g->org, mid );
 		mid[2] += 10.0f * g->scale;

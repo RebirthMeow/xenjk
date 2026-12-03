@@ -8670,6 +8670,10 @@ void CG_Player( centity_t *cent ) {
 	qboolean		drawPlayerSaber = qfalse;
 	qboolean		checkDroidShields = qfalse;
 
+	if ( cg_thirdPerson.integer < 0 && cg.snap && cent->currentState.number == cg.snap->ps.clientNum ) {
+		return;
+	}
+
 	//first if we are not an npc and we are using an emplaced gun then make sure our
 	//angles are visually capped to the constraints (otherwise it's possible to lerp
 	//a little outside and look kind of twitchy)
@@ -8706,6 +8710,10 @@ void CG_Player( centity_t *cent ) {
 	}
 	if ( CG_Director_HidesPlayer( cent->currentState.number ) )
 	{ // a shot file that leaves the local player out (cg_director.c)
+		return;
+	}
+	if ( CG_BladeMode_HidesBody( cent ) )
+	{ // sliced in Blade Mode (cg_blademode.c): two real physics halves replace the body
 		return;
 	}
 	if ( cent->currentState.eType == ET_PLAYER )
@@ -9450,6 +9458,11 @@ void CG_Player( centity_t *cent ) {
 	else if ( cent->currentState.m_iVehicleNum && cent->currentState.NPC_class != CLASS_VEHICLE )
 	{ //a bike's rider moves with it (no-op on other vehicles)
 		CG_BikeRiderPose( cent, &legs );
+	}
+	else if ( cent->localAnimIndex <= 1 && CG_ChutePose( cent, rootAngles ) )
+	{ //xenjk: skydiving or under the canopy (cg_chute.c); bolts follow the body
+		AnglesToAxis( rootAngles, legs.axis );
+		VectorCopy( rootAngles, cent->turAngles );
 	}
 	CG_G2PlayerHeadAnims( cent );
 
@@ -11022,6 +11035,8 @@ stillDoSaber:
 	{ //don't add the normal model if cloaked
 		CG_CheckThirdPersonAlpha( cent, &legs );
 		trap->R_AddRefEntityToScene(&legs);
+		CG_BladeMode_CachePlayerRef( cent->currentState.number, &legs );
+		CG_ChuteAddPlayer( cent, legs.axis, renderfx );	// xenjk: pack and canopy (cg_chute.c)
 		if ( cg_enemyColors.string[0] ) {	// the brightskin pass copies the model as drawn
 			brightLegs = legs;
 			brightLegsSet = qtrue;

@@ -1640,6 +1640,16 @@ void TryUse( gentity_t *ent )
 		return;
 	}
 
+	{
+		extern qboolean G_EvaTryUse( gentity_t *ent );
+		if ( G_EvaTryUse( ent ) )
+		{ // xenjk: board/eject EVA Unit-01 (g_eva.c)
+			ent->client->ps.useDelay = level.time + 500;
+			ent->client->pers.cmd.buttons &= ~BUTTON_USE;
+			return;
+		}
+	}
+
 	if (ent->s.number < MAX_CLIENTS && ent->client && ent->client->ps.m_iVehicleNum)
 	{
 		gentity_t *currentVeh = &g_entities[ent->client->ps.m_iVehicleNum];

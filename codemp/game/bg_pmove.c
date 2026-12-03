@@ -28,6 +28,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_public.h"
 #include "bg_local.h"
 #include "be_pmove.h" // base_enhanced movement, quarantined
+#define BG_CHUTE_PMOVE
+#include "bg_chute.h" // xenjk: skydive, parachute, airship
 #include "ghoul2/G2.h"
 
 #ifdef _GAME
@@ -1079,6 +1081,9 @@ static void PM_Friction( void ) {
 				if ( ! (pm->ps->pm_flags & PMF_TIME_KNOCKBACK) ) {
 					control = speed < pm_stopspeed ? pm_stopspeed : speed;
 					drop += control*( PM_StyleCPM() ? pm_vq3_friction : pm_friction )*pml.frametime;	// xenjk: CPM's VQ3 friction (TaystJK PM_Friction)
+					if ( pm->ps->eFlags2 & EF2_GIANT_PILOT ) {
+						drop *= GIANT_PILOT_WEIGHT;	// xenjk: a piloted EVA's weight (g_eva.c)
+					}
 				}
 			}
 		}
@@ -3540,6 +3545,9 @@ static void PM_WalkMove( void ) {
 	else
 	{
 		accelerate = PM_StyleCPM() ? pm_cpm_accelerate : pm_accelerate;	// xenjk: CPM ground acceleration (TaystJK PM_WalkMove)
+		if ( pm->ps->eFlags2 & EF2_GIANT_PILOT ) {
+			accelerate *= GIANT_PILOT_WEIGHT;	// xenjk: a piloted EVA's weight (g_eva.c)
+		}
 	}
 
 	PM_Accelerate (wishdir, wishspeed, accelerate);
@@ -3835,6 +3843,11 @@ static void PM_CrashLand( void ) {
 	float		t;
 	float		a, b, c, den;
 	qboolean	didRoll = qfalse;
+
+	if ( PM_ChuteLand() )
+	{	// xenjk: the canopy took the landing
+		return;
+	}
 
 	// calculate the exact velocity on landing
 	dist = pm->ps->origin[2] - pml.previous_origin[2];
@@ -4401,6 +4414,11 @@ static void PM_SetWaterLevel( void ) {
 	//
 	pm->waterlevel = 0;
 	pm->watertype = 0;
+
+	// An 80m giant EVA wades solidly through shallow lakes/bays instead of swimming
+	if ( pm->ps->eFlags2 & EF2_GIANT_PILOT ) {
+		return;
+	}
 
 	point[0] = pm->ps->origin[0];
 	point[1] = pm->ps->origin[1];
@@ -7140,6 +7158,13 @@ static void PM_Weapon( void )
 		}
 	}
 
+	if (pm->ps->eFlags2 & EF2_GIANT_PILOT)
+	{
+		pm->cmd.weapon = WP_SABER;
+		pm->ps->weapon = WP_SABER;
+		pm->ps->saberHolstered = 2;
+	}
+
 	if (pm->ps->duelInProgress)
 	{
 		pm->cmd.weapon = WP_SABER;
@@ -7310,7 +7335,7 @@ static void PM_Weapon( void )
 		PM_StartTorsoAnim( BOTH_GUNSIT1 );
 	}
 
-	if (pm->ps->isJediMaster || pm->ps->duelInProgress || pm->ps->trueJedi)
+	if (pm->ps->isJediMaster || pm->ps->duelInProgress || pm->ps->trueJedi || (pm->ps->eFlags2 & EF2_GIANT_PILOT))
 	{
 		pm->cmd.weapon = WP_SABER;
 		pm->ps->weapon = WP_SABER;
@@ -10899,6 +10924,12 @@ void PmoveSingle (pmove_t *pmove) {
 	// set mins, maxs, and viewheight
 	PM_CheckDuck ();
 
+	if ( PM_ChuteUpdate() )
+	{	// xenjk: aboard the airship, it carries us
+		PM_DropTimers();
+		return;
+	}
+
 	if (pm->ps->pm_type == PM_JETPACK)
 	{
 		gDist = PM_GroundDistance();
@@ -11253,7 +11284,10 @@ void PmoveSingle (pmove_t *pmove) {
 		}
 		else
 		{
-			if (pm->ps->pm_flags & PMF_TIME_WATERJUMP) {
+			if ( PM_ChuteFlying() ) {
+				// xenjk: skydive or canopy
+				PM_ChuteMove();
+			} else if (pm->ps->pm_flags & PMF_TIME_WATERJUMP) {
 				PM_WaterJumpMove();
 			} else if ( pm->waterlevel > 1 ) {
 				// swimming
@@ -11405,6 +11439,8 @@ void Pmove (pmove_t *pmove) {
 		pmove->ps->commandTime = finalTime - 1000;
 	}
 
+	BG_DestroyerPmoveBegin( pmove );	// xenjk: the destroyer's hangar ledge and walls (bg_chute.c)
+
 	if (pmove->ps->fallingToDeath)
 	{
 		pmove->cmd.forwardmove = 0;
@@ -11442,5 +11478,7 @@ void Pmove (pmove_t *pmove) {
 			pmove->cmd.upmove = 20;
 		}
 	}
+
+	BG_DestroyerPmoveEnd( pmove );
 }
 

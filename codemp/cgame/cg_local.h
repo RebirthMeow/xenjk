@@ -329,6 +329,16 @@ typedef struct cgLoopSound_s {
 
 // centity_t have a direct corespondence with gentity_t in the game, but
 // only the entityState_t is directly communicated to the cgame
+typedef struct cgChute_s {	// xenjk: cg_chute.c's per-player drop state
+	int			lastFrame, lastFlags;
+	int			openTime, stowTime;
+	float		yaw, bank, pitch, bodyPitch, bodyRoll;
+	vec3_t		canopyOrigin, canopyAngles;
+	vec3_t		stowOrigin, stowAngles, stowVel;
+	int			webTime;		// the current web fired (cg.time)
+	vec3_t		webAnchor;
+} cgChute_t;
+
 typedef struct centity_s {
 	// This comment below is correct, but now m_pVehicle is the first thing in bg shared entity, so it goes first. - AReis
 	//rww - entstate must be first, to correspond with the bg shared entity structure
@@ -469,6 +479,7 @@ typedef struct centity_s {
 	int				xenAnimSkel;
 	char			xenAnimGla[MAX_QPATH];	// the GLA the choice was made for (a new instance at a freed one's address)
 	int				xenAnimGlaTime;			// cg.time it was last read (once a frame)
+	cgChute_t		chute;			// xenjk: skydive/parachute drawing (cg_chute.c)
 } centity_t;
 
 
@@ -1565,12 +1576,23 @@ typedef struct cg_g2model_s {
 	qhandle_t		skin;			// "skin": its surfaces on/off and shaders (0: the model's own)
 	qboolean		track;			// "track" "1": the head turns to the nearest player
 	float			lookYaw, lookPitch;	// where the head is turned now, relative to the body (degrees)
+	float			hourOn, hourOff;	// "hours" "on off": drawn only then on the scene's clock (equal: always)
 } cg_g2model_t;
+float CG_SceneHour( void );	// the scene's clock 0..24 (the renderer's r_sceneHour), -1 without one (cg_ambience.c)
 
 // cg_miscg2.c: misc_model_ghoul2
 void SP_misc_model_ghoul2( void );
 void CG_DrawMiscG2Models( void );
 void CG_MiscG2_Shutdown( void );
+
+// cg_crowd.c: townsfolk from maps/<map>.crowd
+void CG_Crowd_Load( void );
+void CG_Crowd_Draw( void );
+void CG_Crowd_Shutdown( void );
+
+// cg_ambience.c
+void CG_Ambience_Init( void );
+void CG_Ambience_Frame( void );
 const cg_g2model_t *CG_MiscG2_Nearest( const vec3_t at, float minScale );
 
 // cg_pitdeath.c: a map's own look for dying in a trigger_hurt pit (display only)
@@ -2202,5 +2224,54 @@ qboolean CG_WorldCoordToScreenCoordFloat( vec3_t worldCoord, float *x, float *y 
 void CG_BikeRegisterSounds( void );
 void CG_BikeBones( centity_t *cent );
 void CG_BikePose( centity_t *cent, refEntity_t *ent );
+
+// cg_chute.c (xenjk): skydive, parachute and airship drawing
+void		CG_ChuteRegister( void );
+void		CG_ChuteConfigChanged( void );
+void		CG_AirshipPathChanged( void );
+void		CG_DestroyerPathChanged( void );
+qboolean	CG_ChutePose( centity_t *cent, vec3_t legsAngles );
+void		CG_ChuteAddPlayer( centity_t *cent, vec3_t legsAxis[3], int renderfx );
+void		CG_AddAirship( void );
+float		CG_ChuteCamRange( float range );
+float		CG_ChuteCamLift( void );
+qboolean	CG_ChuteForceThirdPerson( void );
+// cg_blademode.c (xenjk): MGR-style Blade Mode arbitrary-plane slicing
+void		CG_BladeMode_Init( void );
+void		CG_BladeMode_Shutdown( void );
+void		CG_BladeMode_CachePlayerRef( int entityNum, const refEntity_t *re );
+qboolean	CG_BladeMode_HidesBody( const centity_t *cent );
+void		CG_BladeMode_OnSlice( const entityState_t *es );
+void		CG_BladeMode_AddWorld( void );
+void		CG_BladeMode_Draw2D( void );
+qboolean	CG_BladeModeActive( void );
+qboolean	CG_BladeModeForceThirdPerson( void );
+float		CG_BladeModeCamRange( float defaultRange );
+void		CG_BladeModeCamOffset( vec3_t target, const vec3_t right );
+void		CG_BladeMode_Down_f( void );
+void		CG_BladeMode_Up_f( void );
+void		CG_BladeMode_Toggle_f( void );
+void		CG_BladeMode_Angle_f( void );
+void		CG_BladeMode_Roll_f( void );
+void		CG_BladeMode_Cut_f( void );
+// cg_eva.c (xenjk): Playable EVA Unit-01 + choreographed +use boarding/activation
+void		CG_Eva_Init( void );
+void		CG_Eva_Shutdown( void );
+void		CG_Eva_Frame( void );
+qboolean	CG_Eva_DrawEntity( centity_t *cent );
+qboolean	CG_Eva_ForceThirdPerson( void );
+qboolean	CG_Eva_IsPiloting( void );
+qboolean	CG_Eva_InCockpit( void );
+float		CG_Eva_GetScale( void );
+float		CG_Eva_CamRange( float baseRange );
+float		CG_Eva_CamLift( void );
+void		CG_Eva_Camera( void );
+qboolean	CG_Eva_RenderCockpitCutin( void );
+void		CG_Eva_DrawHUD( void );
+void		CG_Eva_DrawDamageFlash( void );
+// cg_kaiju.c (xenjk): Giant Kaiju ("Heisei Gojira")
+void		CG_Kaiju_Init( void );
+void		CG_Kaiju_Shutdown( void );
+qboolean	CG_Kaiju_DrawEntity( centity_t *cent );
 void CG_BikeRiderPose( centity_t *rider, refEntity_t *ent );
 qboolean CG_BikeRider( const centity_t *cent );

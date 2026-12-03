@@ -3429,9 +3429,38 @@ int cmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((command_t*)b)->name );
 }
 
+void Cmd_Airship_f( gentity_t *ent );	// g_chute.c
+void Cmd_Destroyer_f( gentity_t *ent );
+void Cmd_Skydive_f( gentity_t *ent );
+void Cmd_Grapple_f( gentity_t *ent );
+void Cmd_LookAt_f( gentity_t *ent );
+void Cmd_ProbeGrid_f( gentity_t *ent );
+void Cmd_BladeModeEnter_f( gentity_t *ent );	// g_blademode.c
+void Cmd_BladeModeExit_f( gentity_t *ent );
+void Cmd_BladeModeAngle_f( gentity_t *ent );
+void Cmd_BladeModeCut_f( gentity_t *ent );
+void Cmd_EvaSpawn_f( gentity_t *ent );			// g_eva.c
+void Cmd_EvaBoard_f( gentity_t *ent );
+void Cmd_EvaExit_f( gentity_t *ent );
+void Cmd_EvaClear_f( gentity_t *ent );
+void Cmd_EvaThrow_f( gentity_t *ent );
+void Cmd_KaijuSpawn_f( gentity_t *ent );		// g_kaiju.c
+void Cmd_MechaSpawn_f( gentity_t *ent );
+void Cmd_KaijuRoar_f( gentity_t *ent );
+void Cmd_KaijuWhip_f( gentity_t *ent );
+void Cmd_KaijuWake_f( gentity_t *ent );
+void Cmd_KaijuBreath_f( gentity_t *ent );
+void Cmd_KaijuClear_f( gentity_t *ent );
+
 command_t commands[] = {
 	{ "addbot",				Cmd_AddBot_f,				0 },
+	{ "airship",			Cmd_Airship_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
 	{ "bikeboard",			Cmd_BikeBoard_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },
+	{ "blademode_cut",		Cmd_BladeModeCut_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_angle",			Cmd_BladeModeAngle_f,		CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_cut",				Cmd_BladeModeCut_f,			CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_enter",			Cmd_BladeModeEnter_f,		CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_exit",			Cmd_BladeModeExit_f,		CMD_NOINTERMISSION },						// xenjk: g_blademode.c
 	{ "callteamvote",		Cmd_CallTeamVote_f,			CMD_NOINTERMISSION },
 	{ "callvote",			Cmd_CallVote_f,				CMD_NOINTERMISSION },
 	{ "ctfstats",			BE_Cmd_Stats_f,				0 }, // base_enhanced: stats (be_stats.c)
@@ -3440,7 +3469,13 @@ command_t commands[] = {
 	{ "debugBMove_Left",	Cmd_BotMoveLeft_f,			CMD_CHEAT|CMD_ALIVE },
 	{ "debugBMove_Right",	Cmd_BotMoveRight_f,			CMD_CHEAT|CMD_ALIVE },
 	{ "debugBMove_Up",		Cmd_BotMoveUp_f,			CMD_CHEAT|CMD_ALIVE },
+	{ "destroyer",			Cmd_Destroyer_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
 	{ "duelteam",			Cmd_DuelTeam_f,				CMD_NOINTERMISSION },
+	{ "eva",				Cmd_EvaSpawn_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_eva.c
+	{ "eva_board",			Cmd_EvaBoard_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_eva.c
+	{ "eva_clear",			Cmd_EvaClear_f,				CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_eva.c
+	{ "eva_exit",			Cmd_EvaExit_f,				CMD_NOINTERMISSION },						// xenjk: g_eva.c
+	{ "eva_throw",			Cmd_EvaThrow_f,				CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_eva.c (Giant Saber-Spear Throw)
 	{ "follow",				Cmd_Follow_f,				CMD_NOINTERMISSION },
 	{ "follownext",			Cmd_FollowNext_f,			CMD_NOINTERMISSION },
 	{ "followprev",			Cmd_FollowPrev_f,			CMD_NOINTERMISSION },
@@ -3449,11 +3484,21 @@ command_t commands[] = {
 	{ "give",				Cmd_Give_f,					CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },
 	{ "giveother",			Cmd_GiveOther_f,			CMD_CHEAT|CMD_NOINTERMISSION },
 	{ "god",				Cmd_God_f,					CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },
+	{ "grapple",			Cmd_Grapple_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
+	{ "lookat",				Cmd_LookAt_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
+	{ "probe_z",			Cmd_ProbeGrid_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
+	{ "kaiju",				Cmd_KaijuSpawn_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_kaiju.c
+	{ "kaiju_breath",		Cmd_KaijuBreath_f,			CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_kaiju.c
+	{ "kaiju_clear",		Cmd_KaijuClear_f,			CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_kaiju.c
+	{ "kaiju_roar",			Cmd_KaijuRoar_f,			CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_kaiju.c
+	{ "kaiju_wake",			Cmd_KaijuWake_f,			CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_kaiju.c
+	{ "kaiju_whip",			Cmd_KaijuWhip_f,			CMD_CHEAT|CMD_NOINTERMISSION },						// xenjk: g_kaiju.c
 	{ "kill",				Cmd_Kill_f,					CMD_ALIVE|CMD_NOINTERMISSION },
 	{ "killother",			Cmd_KillOther_f,			CMD_CHEAT|CMD_NOINTERMISSION },
 //	{ "kylesmash",			TryGrapple,					0 },
 	{ "levelshot",			Cmd_LevelShot_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },
 	{ "maplist",			Cmd_MapList_f,				CMD_NOINTERMISSION },
+	{ "mecha",				Cmd_MechaSpawn_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_kaiju.c (60m Kiryu)
 	{ "navinfo",			Cmd_NavInfo_f,				CMD_CHEAT|CMD_ALIVE },
 	{ "navtest",			Cmd_NavTest_f,				CMD_CHEAT|CMD_ALIVE },
 	{ "navcheck",			Cmd_NavCheck_f,				CMD_CHEAT|CMD_ALIVE },
@@ -3467,6 +3512,7 @@ command_t commands[] = {
 	{ "score",				Cmd_Score_f,				0 },
 	{ "setviewpos",			Cmd_SetViewpos_f,			CMD_CHEAT|CMD_NOINTERMISSION },
 	{ "siegeclass",			Cmd_SiegeClass_f,			CMD_NOINTERMISSION },
+	{ "skydive",			Cmd_Skydive_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
 	{ "stat",				BE_Cmd_Stats_f,				0 }, // base_enhanced: stats (be_stats.c)
 	{ "stats",				BE_Cmd_Stats_f,				0 }, // base_enhanced: stats (be_stats.c)
 	{ "team",				Cmd_Team_f,					CMD_NOINTERMISSION },

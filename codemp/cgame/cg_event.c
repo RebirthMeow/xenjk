@@ -3387,6 +3387,11 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		//CG_GibPlayer( cent->lerpOrigin );
 		break;
 
+	case EV_BLADEMODE_SLICE:
+		DEBUGNAME("EV_BLADEMODE_SLICE");
+		CG_BladeMode_OnSlice( es );
+		break;
+
 	case EV_STARTLOOPINGSOUND:
 		DEBUGNAME("EV_STARTLOOPINGSOUND");
 		if ( cgs.gameSounds[ es->eventParm ] )

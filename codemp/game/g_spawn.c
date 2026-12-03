@@ -298,6 +298,9 @@ void SP_misc_teleporter_dest (gentity_t *self);
 void SP_misc_model(gentity_t *ent);
 void SP_misc_model_static(gentity_t *ent);
 void SP_misc_model_breakable( gentity_t *ent ) ;
+void SP_misc_kaiju( gentity_t *ent );	// xenjk: g_kaiju.c
+void SP_target_kaiju( gentity_t *ent );	// xenjk: g_kaiju.c
+void SP_misc_eva( gentity_t *ent );	// xenjk: g_eva.c
 void SP_misc_G2model(gentity_t *ent);
 void SP_misc_portal_camera(gentity_t *ent);
 void SP_misc_portal_surface(gentity_t *ent);
@@ -541,7 +544,9 @@ spawn_t	spawns[] = {
 	{ "misc_cubemap",						SP_misc_cubemap },
 	{ "misc_faller",						SP_misc_faller },
 	{ "misc_G2model",						SP_misc_G2model },
+	{ "misc_eva",							SP_misc_eva },
 	{ "misc_holocron",						SP_misc_holocron },
+	{ "misc_kaiju",							SP_misc_kaiju },
 	{ "misc_maglock",						SP_misc_maglock },
 	{ "misc_model",							SP_misc_model },
 	{ "misc_model_ammo_power_converter",	SP_misc_model_ammo_power_converter },
@@ -652,6 +657,7 @@ spawn_t	spawns[] = {
 	{ "target_print",						SP_target_print },
 	{ "target_push",						SP_target_push },
 	{ "target_random",						SP_target_random },
+	{ "target_kaiju",						SP_target_kaiju },
 	{ "target_relay",						SP_target_relay },
 	{ "target_remove_powerups",				SP_target_remove_powerups },
 	{ "target_score",						SP_target_score },
@@ -1565,6 +1571,73 @@ void G_LinkLocations( void ) {
 }
 
 /*
+G_SpawnAddedEntities
+
+xenjk: maps/<map>.addents, entity blocks in the .map/.ent text form ({ "classname" "misc_kaiju" "origin" "x y z" ... }),
+spawned after the BSP's own: places things (giants, triggers, path_corners) on a built map without recompiling it
+*/
+static void G_SpawnAddedEntities( void ) {
+	char			mapname[MAX_QPATH], name[MAX_QPATH];
+	fileHandle_t	f;
+	int				len, count = 0;
+	char			*buf;
+	const char		*p;
+
+	trap->Cvar_VariableStringBuffer( "mapname", mapname, sizeof( mapname ) );
+	Com_sprintf( name, sizeof( name ), "maps/%s.addents", mapname );
+	len = trap->FS_Open( name, &f, FS_READ );
+	if ( len <= 0 || !f ) {
+		if ( f ) {
+			trap->FS_Close( f );
+		}
+		return;
+	}
+	buf = (char *)malloc( len + 1 );
+	if ( !buf ) {
+		trap->FS_Close( f );
+		return;
+	}
+	trap->FS_Read( buf, len, f );
+	trap->FS_Close( f );
+	buf[len] = 0;
+
+	p = buf;
+	while ( 1 ) {
+		char *tok = COM_ParseExt( &p, qtrue );
+		if ( !tok[0] ) {
+			break;
+		}
+		if ( tok[0] != '{' ) {
+			Com_Printf( S_COLOR_YELLOW "%s: expected { but found %s\n", name, tok );
+			break;
+		}
+		level.numSpawnVars = 0;
+		level.numSpawnVarChars = 0;
+		while ( 1 ) {
+			char key[MAX_TOKEN_CHARS];
+			tok = COM_ParseExt( &p, qtrue );
+			if ( !tok[0] || tok[0] == '}' ) {
+				break;
+			}
+			Q_strncpyz( key, tok, sizeof( key ) );
+			tok = COM_ParseExt( &p, qtrue );
+			if ( !tok[0] || tok[0] == '}' || level.numSpawnVars == MAX_SPAWN_VARS ) {
+				break;
+			}
+			level.spawnVars[level.numSpawnVars][0] = G_AddSpawnVarToken( key );
+			level.spawnVars[level.numSpawnVars][1] = G_AddSpawnVarToken( tok );
+			level.numSpawnVars++;
+		}
+		if ( level.numSpawnVars ) {
+			G_SpawnGEntityFromSpawnVars( qfalse );
+			count++;
+		}
+	}
+	free( buf );
+	Com_Printf( "%s: %i entities added\n", name, count );
+}
+
+/*
 ==============
 G_SpawnEntitiesFromString
 
@@ -1599,6 +1672,10 @@ void G_SpawnEntitiesFromString( qboolean inSubBSP ) {
 	// parse ents
 	while( G_ParseSpawnVars(inSubBSP) ) {
 		G_SpawnGEntityFromSpawnVars(inSubBSP);
+	}
+
+	if ( !inSubBSP ) {
+		G_SpawnAddedEntities();	// xenjk: maps/<map>.addents
 	}
 
 	if( g_entities[ENTITYNUM_WORLD].behaviorSet[BSET_SPAWN] && g_entities[ENTITYNUM_WORLD].behaviorSet[BSET_SPAWN][0] )

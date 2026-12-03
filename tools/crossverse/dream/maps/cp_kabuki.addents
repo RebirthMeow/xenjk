@@ -1,0 +1,25 @@
+// Crossverse dream chain on cp_kabuki (Night City Kabuki): giants placed on a built map by maps/<map>.addents.
+// The run: /exec dream_kabuki starts you in the streets. Kabuki's sky is about 1,250 u over them: too low for the
+// destroyer or a skydive (1,200 u of headroom), so the drop leg needs a map with a taller sky. A 12x Heisei Gojira patrols the main street
+// and wakes when you come within 2000 u (the spawns are about 2800 u off); the EVA waits in its gantry to the west. When Gojira falls, Kiryu walks in from
+// the east; when Kiryu falls, the way to 7th Heaven is announced.
+
+// Gojira's patrol, the long street (y 281)
+{ "classname" "path_corner" "targetname" "goj_a" "target" "goj_b" "origin" "-1800 281 34" }
+{ "classname" "path_corner" "targetname" "goj_b" "target" "goj_a" "origin" "986 281 34" }
+{ "classname" "misc_kaiju" "targetname" "gojira" "species" "gojira" "scale" "12" "origin" "986 281 34" "angle" "180"
+  "fight" "1" "wakerange" "2000" "path" "goj_a" "target" "gojira_down" }
+
+// EVA Unit-01 kneeling in its NERV gantry: +use near it to board (Blade Mode is the EVA's)
+{ "classname" "misc_eva" "scale" "12" "origin" "-1400 600 34" "angle" "0" "cage" "1" }
+
+// Gojira falls: Kiryu appears on the parallel street (y 900) and comes for you
+{ "classname" "target_print" "targetname" "gojira_down" "message" "Gojira is down. Something else is coming..." }
+{ "classname" "target_delay" "targetname" "gojira_down" "wait" "3" "target" "kiryu" }
+{ "classname" "path_corner" "targetname" "kir_a" "target" "kir_b" "origin" "1600 900 34" }
+{ "classname" "path_corner" "targetname" "kir_b" "target" "kir_a" "origin" "-1200 900 34" }
+{ "classname" "misc_kaiju" "targetname" "kiryu" "spawnflags" "1" "species" "kiryu" "scale" "12" "origin" "1600 900 34"
+  "angle" "180" "fight" "1" "wakerange" "6000" "path" "kir_a" "target" "kiryu_down" }
+
+// Kiryu falls: the party
+{ "classname" "target_print" "targetname" "kiryu_down" "message" "Kiryu is down. 7th Heaven is open - drinks are on Tifa." }

@@ -168,6 +168,24 @@ XCVAR_DEF( cg_thirdPersonAngle,					"0",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_thirdPersonCameraDamp,			"0.3",					NULL,					CVAR_NONE )
 XCVAR_DEF( cg_thirdPersonHorzOffset,			"0",					NULL,					CVAR_CHEAT )
 XCVAR_DEF( cg_thirdPersonPitchOffset,			"0",					NULL,					CVAR_ARCHIVE )
+XCVAR_DEF( cg_chuteCamRange,					"220",					NULL,					CVAR_ARCHIVE )	// xenjk: third-person range while skydiving / under canopy (cg_chute.c)
+XCVAR_DEF( cg_chuteDebug,					"0",					NULL,					CVAR_NONE )		// xenjk: ms between "chute" log lines (flags, origin, velocity); 0 off
+XCVAR_DEF( cg_chuteThirdPerson,				"1",					NULL,					CVAR_ARCHIVE )	// xenjk: third person for the whole drop
+XCVAR_DEF( g_chute,							"",						CG_ChuteConfigChanged,	CVAR_NONE )		// xenjk: the server's handling (systeminfo), for prediction
+XCVAR_DEF( g_airshipPath,					"",						CG_AirshipPathChanged,	CVAR_NONE )		// xenjk: the server's airship path (systeminfo)
+XCVAR_DEF( g_destroyerPath,					"",						CG_DestroyerPathChanged,	CVAR_NONE )		// xenjk: where the server's destroyer is (systeminfo)
+XCVAR_DEF( cg_bladeModeCamRange,			"78",					NULL,					CVAR_ARCHIVE )	// xenjk: third-person range while in Blade Mode (cg_blademode.c)
+XCVAR_DEF( cg_bladeModeCamSide,				"20",					NULL,					CVAR_ARCHIVE )	// xenjk: right-shoulder camera offset in Blade Mode
+XCVAR_DEF( cg_bladeModeTint,				"1",					NULL,					CVAR_ARCHIVE )	// xenjk: cool cyan tint & bars in Blade Mode
+XCVAR_DEF( cg_bladeModeGuide,				"1",					NULL,					CVAR_ARCHIVE )	// xenjk: 3D glowing cut-plane guide ribbon in Blade Mode
+XCVAR_DEF( cg_bladeModeSearWidth,			"2.4",					NULL,					CVAR_ARCHIVE )	// xenjk: bloody cut rim width on sliced halves (world units)
+XCVAR_DEF( cg_bladeModeDemoScale,			"0.22",					NULL,					CVAR_NONE )		// xenjk: timescale during demo playback (use ~4.5 for CL_VideoRecording slow-mo)
+XCVAR_DEF( cg_bladeModeDebug,				"0",					NULL,					CVAR_NONE )		// xenjk: log Blade Mode client slice info
+XCVAR_DEF( cg_evaCockpitCutin,				"1",					NULL,					CVAR_ARCHIVE )	// xenjk: Beat B Entry Plug cockpit cut-in during EVA boarding (cg_eva.c)
+XCVAR_DEF( cg_evaCamRange,					"460",					NULL,					CVAR_ARCHIVE )	// xenjk: third-person camera distance while piloting EVA at 8x scale
+XCVAR_DEF( cg_evaCamLift,					"240",					NULL,					CVAR_ARCHIVE )	// xenjk: third-person camera target height while piloting EVA at 8x scale
+XCVAR_DEF( cg_evaSaberColor,				"1",					NULL,					CVAR_ARCHIVE )	// xenjk: EVA giant lightsaber color (0=blue, 1=green, 2=red, 3=purple, 4=orange, 5=yellow)
+XCVAR_DEF( cg_evaSpearCam,					"1",					NULL,					CVAR_ARCHIVE )	// xenjk: cinematic tracking camera during giant EVA saber-spear throw & Star Destroyer pin
 XCVAR_DEF( cg_thirdPersonRange,					"80",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_thirdPersonSpecialCam,			"0",					NULL,					CVAR_NONE )
 XCVAR_DEF( cg_thirdPersonTargetDamp,			"0.5",					NULL,					CVAR_ARCHIVE )

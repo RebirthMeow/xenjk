@@ -7996,6 +7996,13 @@ static void CG_Draw2D( void ) {
 		cgYsalFadeVal = 0;
 	}
 
+	// Always render Blade Mode's MGR darkening, letterbox bars, cut-plane reticle, EVA tactical strip & beam damage flash!
+	CG_BladeMode_Draw2D();
+	CG_Eva_DrawDamageFlash();
+	if ( !cg_draw2D.integer && ( cg.predictedPlayerState.eFlags & EF_BLADEMODE ) ) {
+		CG_Eva_DrawHUD();
+	}
+
 	if ( !cg_draw2D.integer ) {
 		gCGHasFallVector = qfalse;
 		VectorClear( gCGFallVector );
@@ -8009,6 +8016,7 @@ static void CG_Draw2D( void ) {
 	}
 
 	CG_Draw2DScreenTints();
+	CG_Eva_DrawHUD();
 
 	if (cg.snap->ps.rocketLockIndex != ENTITYNUM_NONE && (cg.time - cg.snap->ps.rocketLockTime) > 0)
 	{
@@ -8484,11 +8492,14 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 
 	CG_DrawMiscStaticModels();
 	CG_DrawMiscG2Models();
+	CG_Crowd_Draw(); // the map's townsfolk (cg_crowd.c)
 	CG_Director_AddActors(); // a shot file's actors (cg_director.c)
 	CG_PitDeath_Frame();
 
-	// draw 3D view
-	trap->R_RenderScene( &cg.refdef );
+	// draw 3D view (or Beat B NERV Entry Plug cockpit cut-in when boarding EVA)
+	if ( !CG_Eva_RenderCockpitCutin() ) {
+		trap->R_RenderScene( &cg.refdef );
+	}
 
 	// restore original viewpoint if running stereo
 	if ( separation != 0 ) {

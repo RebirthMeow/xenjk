@@ -3908,7 +3908,11 @@ void ClientDisconnect( int clientNum ) {
 	gentity_t	*ent;
 	gentity_t	*tent;
 	int			i;
+	extern void G_BladeMode_ClientDisconnect( int clientNum );
+	extern void G_Eva_ClientDisconnect( int clientNum );
 	RouteRecord_Disconnect( clientNum );
+	G_BladeMode_ClientDisconnect( clientNum );
+	G_Eva_ClientDisconnect( clientNum );
 
 	// cleanup if we are kicking a bot that
 	// hasn't spawned yet

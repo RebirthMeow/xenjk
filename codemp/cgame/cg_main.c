@@ -2599,10 +2599,15 @@ Ghoul2 Insert End
 	CG_InitSiegeMode();
 
 	CG_RegisterSounds();
+	CG_Ambience_Init();		// maps/<map>.amb, if any
 
 //	CG_LoadingString( "graphics" );
 
 	CG_RegisterGraphics();
+	CG_ChuteRegister();	// xenjk: chute and airship models and sounds (cg_chute.c)
+	CG_BladeMode_Init();	// xenjk: MGR-style Blade Mode slicing (cg_blademode.c)
+	CG_Eva_Init();			// xenjk: Playable EVA Unit-01 (cg_eva.c)
+	CG_Kaiju_Init();		// xenjk: Giant Kaiju Heisei Gojira (cg_kaiju.c)
 
 //	CG_LoadingString( "clients" );
 
@@ -2642,6 +2647,7 @@ Ghoul2 Insert End
 	cg.distanceCull = trap->R_GetDistanceCull();
 
 	CG_ParseEntitiesFromString();
+	CG_Crowd_Load(); // maps/<map>.crowd (cg_crowd.c)
 
 	BG_FixSaberMoveData();
 	BG_FixWeaponAttackAnim();
@@ -2699,6 +2705,7 @@ void CG_DestroyAllGhoul2(void)
 
 	// the map's misc_model_ghoul2 instances (cg_miscg2.c)
 	CG_MiscG2_Shutdown();
+	CG_Crowd_Shutdown(); // the townsfolk's instances (cg_crowd.c)
 
 	// a shot file's actors (cg_director.c)
 	CG_Director_Shutdown();
@@ -2714,6 +2721,9 @@ Called before every level change or subsystem restart
 void CG_Shutdown( void )
 {
 	CG_ShutdownAimFeedback();
+	CG_BladeMode_Shutdown();
+	CG_Eva_Shutdown();
+	CG_Kaiju_Shutdown();
 
 	BG_ClearAnimsets(); //free all dynamic allocations made through the engine
 

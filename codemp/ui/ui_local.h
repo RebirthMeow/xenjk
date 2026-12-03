@@ -141,7 +141,8 @@ typedef struct playerInfo_s {
 #define MAX_MODS				64
 #define MAX_DEMOS				2048 // 256
 #define MAX_MOVIES				2048 // 256
-#define MAX_Q3PLAYERMODELS		1024 //256
+#define MAX_Q3PLAYERMODELS		4096	// the model grid's entries, one per folder skin with an icon (1024 was full by
+										// about a hundred entries in 2026-11)
 
 #define DEMO_DIRECTORY "demos"
 #define DEMO_EXTENSION "dm_"

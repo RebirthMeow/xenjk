@@ -59,6 +59,10 @@ static void CVU_FixWeaponAttackAnim(void) {
 	UpdateLegacyFixesConfigstring(LEGACYFIX_WEAPONATTACKANIM, g_fixWeaponAttackAnim.integer);
 }
 
+void G_ChuteConfigChanged( void );	// g_chute.c
+void G_AirshipPathChanged( void );
+void G_DestroyerPathChanged( void );
+
 //
 // Cvar table
 //
