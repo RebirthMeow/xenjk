@@ -455,6 +455,11 @@ static cvar_t *r_sceneFogSegment;
 cvar_t *r_sceneGrade;
 cvar_t *r_sceneGradeExposure;
 cvar_t *r_sceneGradeHueCap;
+cvar_t *r_sceneGradeEncode;
+cvar_t *r_sceneGradeFlag;
+cvar_t *r_sceneLinear;
+cvar_t *r_sceneDlightLevel;
+cvar_t *r_sceneEffectLight;
 cvar_t *r_sceneGradeHueWhite;
 cvar_t *r_sceneGradeCompute;
 cvar_t *r_sceneHdr;
@@ -776,6 +781,8 @@ static VkPipeline Scene_GraphicsPipeline( VkShaderModule vs, VkShaderModule fs, 
 		attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
 		attachment.alphaBlendOp = VK_BLEND_OP_ADD;
 	}
+	if ( !attachment.blendEnable && !shadow && vk_frame_alpha_flag( -1 ) )
+		attachment.colorWriteMask &= ~VK_COLOR_COMPONENT_A_BIT;	// r_sceneGradeFlag: the frame's alpha stays the grade's weight
 	if ( mode == 11 )
 		attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;	// an additive particle
 	if ( sky ) {	// added (alpha 0: the haze's light), or over what is there (alpha 1: r_sceneSky)
@@ -1191,7 +1198,7 @@ static qboolean Scene_CreatePipelines( void )
 	// GPU-driven draws: 14 each list slot's material, 15 the materials (written by Scene_CreateGpuDriven); 16 the light
 	// clusters; 17 the lights' fades (scene_lightfade.comp); 18 the stand-ins; 19 the meshes (scene.vert: the hide fade's centre);
 	// 20, 21, 22 the DBuffer (mesh decals: albedo, normal, the receiver's depth); 23 the occlusion pyramids (the water's bed)
-	static const VkDescriptorType drawTypes[37] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+	static const VkDescriptorType drawTypes[38] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -1207,16 +1214,17 @@ static qboolean Scene_CreatePipelines( void )
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 32, 33: r_sceneBounce's two images
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 34: the sky's cumulus cards this frame (r_sceneSkyCards)
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 35: the characters mirrored in the water (r_sceneWaterChars)
-		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 36: the depth extract (RB_CharOcclusion: the hair's depth, the water's bed)
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 36: the depth extract (RB_CharOcclusion: the hair's depth, the water's bed)
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 37: the grade's LUT (r_sceneGradeEncode; the haze volume until it loads)
 	// (2, 3, 4, 13 and 17 also the vertex stage's: the particles' light, records and light fades, scene_fx.vert)
-	static const VkShaderStageFlags drawStages[37] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+	static const VkShaderStageFlags drawStages[38] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
-		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
+		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
 	// the history's depth alone: ssr 4, capture 3
 	// 5, 6: r_sceneAO's image this frame and last frame's; 7: the area's baked reflection capture (maps/<map>_refl.dds,
 	// white when none): what a ray that misses takes
@@ -1255,7 +1263,7 @@ static qboolean Scene_CreatePipelines( void )
 	sc.groupCullLayout = Scene_SetLayout( cullTypes, cullStages, 2 );	// scene_groupcull.comp: the groups, the view's list
 	sc.sortLayout = Scene_SetLayout( sortTypes, sortStages, 5 );
 	sc.occLayout = Scene_SetLayout( occTypes, occStages, 2 );
-	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 37 );
+	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 38 );
 	sc.ssrLayout = Scene_SetLayout( ssrTypes, ssrStages, 11 );
 	sc.fogLayout = Scene_SetLayout( fogTypes, fogStages, 16 );
 	sc.captureLayout = Scene_SetLayout( captureTypes, captureStages, 4 );
@@ -1858,7 +1866,7 @@ static qboolean Scene_CreateViews( void )
 	ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 	ps[1].descriptorCount = sets + NUM_COMMAND_BUFFERS * 2 + 8;
 	ps[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	ps[2].descriptorCount = sets * 16 + NUM_COMMAND_BUFFERS * 15 + 16;	// (+1 a set: the depth extract)	// (+1 a set: the characters mirrored in the water)	// (+1 a slot: the water-mirror proxy)	// (+2 a set, +1 a slot: r_sceneBounce's)	// (+1 a slot: the reflection's capture)	// (+2 a set and a slot: r_sceneAO's)	// draw 8 (the DBuffer's 3 and the waves with them); per slot 10 (the decal pass's depth, the haze's last scatter)
+	ps[2].descriptorCount = sets * 17 + NUM_COMMAND_BUFFERS * 15 + 16;	// (+1 a set: the grade LUT)	// (+1 a set: the depth extract)	// (+1 a set: the characters mirrored in the water)	// (+1 a slot: the water-mirror proxy)	// (+2 a set, +1 a slot: r_sceneBounce's)	// (+1 a slot: the reflection's capture)	// (+2 a set and a slot: r_sceneAO's)	// draw 8 (the DBuffer's 3 and the waves with them); per slot 10 (the decal pass's depth, the haze's last scatter)
 	ps[3].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 	ps[3].descriptorCount = NUM_COMMAND_BUFFERS * 7 + 8;
 	Com_Memset( &dp, 0, sizeof( dp ) );
@@ -2201,6 +2209,11 @@ static qboolean Scene_CreateViews( void )
 			wr.dstBinding = 35;
 			qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
 			Scene_WriteCharBed( sc.drawSet[f][v] );	// 36: the depth extract
+			ii.sampler = sc.fogSampler;	// 37: the grade's LUT once Scene_LoadGrade has one (Scene_WriteGradeLut); a 3D image till then
+			ii.imageView = sc.fogView[1];
+			ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+			wr.dstBinding = 37;
+			qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
 			{
 				VkDescriptorBufferInfo bi = { sc.clusters[f].buf, 0, VK_WHOLE_SIZE };
 				VkWriteDescriptorSet w;
@@ -8263,6 +8276,7 @@ void R_SceneLoad( const char *mapBsp )
 	if ( sc.numHolograms )
 		ri.Printf( PRINT_ALL, "scene holograms: %u blend masked glows, blooming (r_sceneHoloBloom; the GPU-driven draws)\n", sc.numHolograms );
 	Scene_LoadGrade( name );
+	Scene_WriteGradeLut();
 }
 
 // R_SetupSunShadowCascades: the far cascade's reach from this map's look (r_sceneShadowFar; 0: none of its own)
@@ -8833,6 +8847,7 @@ void R_SceneVkBeginFrame( void )
 	sceneFrame_t *fr = (sceneFrame_t *)sc.framePtr[f];
 	Com_Memset( fr, 0, sizeof( *fr ) );
 	VectorCopy( sc.views[eyeView].origin, fr->eye );
+	Scene_GradeFrame( fr->grade, fr->grade2 );	// r_sceneGradeEncode
 	// r_sceneWaterChars: drawn this frame (RB_RenderWaterMirror, after this in vk_begin_frame)
 	if ( backEndData->waterMirrorCmd && vk.waterMirror.framebuffer ) {
 		const float *r = backEndData->waterMirrorRect;
@@ -9039,6 +9054,10 @@ void R_SceneVkBeginFrame( void )
 	fr->waterBed[3] = 0;	// (vk_scene_occlusion: the pyramid built after the eye's prepass)
 	fr->dlightCount[0] = r_sceneDlights->value > 0.0f ? (float)sc.numDlights : 0.0f;
 	fr->dlightCount[1] = MAX( r_sceneDlights->value, 0.0f );
+	// r_sceneDlightLevel, in a frame that holds light (r_sceneLinear, Scene_FrameLight): a game light's power set so
+	// that after this frame's exposure it gives that much light
+	if ( Scene_FrameLight() && r_sceneDlightLevel->value > 0.0f && r_sceneDlights->value > 0.0f )
+		fr->dlightCount[1] = r_sceneDlightLevel->value / MAX( fr->params[1], 1e-6f );
 	fr->dlightCount[2] = sc.cutoutCov ? (float)vkSamples : 0.0f;	// (scene.frag cutoutCoverage)
 	Com_Memcpy( fr->dlights, sc.dlights, sizeof( sc.dlights[0] ) * sc.numDlights );
 	Scene_SignalStates( fr->signals );
@@ -10975,6 +10994,11 @@ void R_SceneRegister( void )
 	r_sceneGradeCompute	= ri.Cvar_Get( "r_sceneGradeCompute",	"1",					CVAR_ARCHIVE_ND | CVAR_LATCH, SCENE_GRADE_COMPUTE_HELP );
 	r_sceneGradeExposure = ri.Cvar_Get( "r_sceneGradeExposure",	"1.5",					CVAR_ARCHIVE_ND, "Render scene: scales the light the colour grade is given (the tone curve's input, after r_sceneExposure; 1.5 matches Kabuki's reference brightness)" );
 	r_sceneGradeHueCap	= ri.Cvar_Get( "r_sceneGradeHueCap",	"0",					CVAR_ARCHIVE_ND, "Render scene: the most light (the grade's input, after r_sceneGradeExposure) a pixel's brightest channel gives the colour grade; a brighter pixel is scaled down whole, keeping its colour, instead of each channel climbing to white (stacked additive effects, dynamic lights' pools); 0 off" );
+	r_sceneGradeEncode	= ri.Cvar_Get( "r_sceneGradeEncode",	"0",					CVAR_ARCHIVE_ND, "Render scene: the colour grade applied where scene.frag writes its light, instead of over the resolved frame by reading every pixel back through the tone curve (which turns a bright effect's colour into light and grades it to white); the other models and the map are left ungraded (prototype)" );
+	r_sceneGradeFlag	= ri.Cvar_Get( "r_sceneGradeFlag",		"0",					CVAR_ARCHIVE_ND | CVAR_LATCH, "Render scene: the frame's alpha is the share of each pixel the colour grade reads as light; additive effects take theirs away, so they keep their colour (prototype; read when the pipelines are built); 2 shows the alpha (white 1, red over 1, blue under 0)" );
+	r_sceneLinear		= ri.Cvar_Get( "r_sceneLinear",		"1",					CVAR_ARCHIVE_ND, "Render scene: the main pass holds light, not the tone curve's encoding of it, and the colour grade tones and grades it once after the resolve; the map and models are taken back to light as they draw (as the grade did per pixel), effects (additive) are their colour as r_sceneEffectLight of light; 0: the frame holds the tone curve's encoding (effects wash out to white)" );
+	r_sceneEffectLight	= ri.Cvar_Get( "r_sceneEffectLight",	"3",					CVAR_ARCHIVE_ND, "Render scene, with r_sceneLinear: the light (after exposure; 1 about mid-grey's white) an additive effect's full colour adds" );
+	r_sceneDlightLevel	= ri.Cvar_Get( "r_sceneDlightLevel",	"10",					CVAR_ARCHIVE_ND, "Render scene: the light (after exposure) the game's dynamic lights (sabers, shots, effects) give at their source with r_sceneLinear, so they hold their look as the exposure changes; 0: r_sceneDlights' fixed power" );
 	r_sceneGradeHueWhite = ri.Cvar_Get( "r_sceneGradeHueWhite",	"0",					CVAR_ARCHIVE_ND, "Render scene: with r_sceneGradeHueCap, over this many stops past the cap a pixel's colour fades to white (a saber's or a bolt's hottest core white inside its coloured glow); 0: the colour holds" );
 	r_sceneHdr			= ri.Cvar_Get( "r_sceneHdr",			"1",					CVAR_ARCHIVE_ND, "Render scene: a map with a colour grade turns r_hdr 0's 8-bit colour target into r_hdr 2's float one at load, so its highlights reach the grade unclipped (0 keeps r_hdr's; read at map load)" );
 	r_sceneAsync		= ri.Cvar_Get( "r_sceneAsync",			"1",					CVAR_ARCHIVE_ND, "Render scene: the wet ground's reflections traced on the compute queue beside the frame's post passes (a device with a compute-only queue; 0: in the frame)" );

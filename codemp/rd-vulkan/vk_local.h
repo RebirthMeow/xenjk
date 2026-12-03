@@ -1547,6 +1547,7 @@ void		vk_set_depthrange( const Vk_Depth_Range depthRange );
 pushConst	*vk_get_push_constant();
 
 void		vk_update_mvp( const float *m );
+extern qboolean vk_frame_light_effect;
 
 void		vk_create_render_passes( void );
 void		vk_destroy_render_passes( void );
@@ -1752,6 +1753,10 @@ void		vk_scene_char_bed( void );
 void		vk_scene_char_bed_descriptors( void );
 qboolean	vk_scene_decals( void );
 void		vk_scene_grade( void );
+qboolean	vk_frame_alpha_flag( int renderPassIndex );
+void		vk_scene_frame_light( float *fl );
+int			vk_scene_frame_tone( void );
+void		vk_blend_push( qboolean beforeGrade );
 qboolean	R_SceneLightPoint( const vec3_t P, vec3_t ambient, vec3_t directed, vec3_t lightDir );
 qboolean	R_SceneCharToneOn( void );
 qboolean	R_SceneWaterNear( const vec3_t P );

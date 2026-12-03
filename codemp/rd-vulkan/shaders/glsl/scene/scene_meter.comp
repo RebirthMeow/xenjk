@@ -8,7 +8,7 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform sampler2D colorTex;	// the resolved frame
 layout(std430, set = 0, binding = 1) buffer Histogram { uint bins[]; };
-layout(push_constant) uniform Push { vec4 p; } pc;	// x: the tone curve (0 exponential, 1 filmic), y, z: the grid, w:
+layout(push_constant) uniform Push { vec4 p; vec4 q; } pc;	// q.x 1: the frame holds light (r_sceneLinear)	// x: the tone curve (0 exponential, 1 filmic), y, z: the grid, w:
 														// r_sceneToneAdjust's gamma (0 off; its gain the reader's)
 
 const float TONE_TOP = 0.999, TONE_LOG = 0.1;
@@ -55,7 +55,7 @@ float toneInverse( float y )
 }
 float linear( const float y )
 {
-	const float c = y > TONE_TOP ? toneInverse( TONE_TOP ) * exp( ( y - TONE_TOP ) / TONE_LOG ) : toneInverse( y );
+	const float c = pc.q.x > 0.5 ? max( y, 0.0 ) : y > TONE_TOP ? toneInverse( TONE_TOP ) * exp( ( y - TONE_TOP ) / TONE_LOG ) : toneInverse( y );
 	return pc.p.w > 0.0 ? pow( max( c, 0.0 ), pc.p.w ) : c;
 }
 

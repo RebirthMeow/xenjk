@@ -3153,6 +3153,7 @@ struct DrawCommand
 struct DrawItem 
 {
 	float				mvp[16];
+	qboolean			effect;				// r_sceneLinear: an entity's draw (vk_frame_light_effect), not the map's
 
 	int					vbo_world_index;	// world vbo/ibo
 	IBO_t				*ibo;				// model vbo/ibo

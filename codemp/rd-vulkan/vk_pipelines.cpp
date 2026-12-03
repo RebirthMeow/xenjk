@@ -220,10 +220,16 @@ void vk_create_pipeline_layout( void )
     VkDescriptorSetLayout set_layouts[VK_DESC_COUNT];
     VkPipelineLayoutCreateInfo desc;
     VkPushConstantRange push_range;
+    VkPushConstantRange push_ranges[2];
     
     push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     push_range.offset = 0;
     push_range.size = 64; // 16 mvp floats + 16
+    // and the fragment stage's frameLight (r_sceneLinear, gen_frag) after it
+    push_ranges[0] = push_range;
+    push_ranges[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    push_ranges[1].offset = 64;
+    push_ranges[1].size = 16;
 
     // Main pipeline layout
     set_layouts[0] = vk.set_layout_uniform; // fog/dlight parameters
@@ -242,8 +248,8 @@ void vk_create_pipeline_layout( void )
     desc.flags = 0;
     desc.setLayoutCount = ( vk.materialPushSet && vk.maxBoundDescriptorSets >= VK_DESC_PHYSICAL_COUNT ) ? VK_DESC_PHYSICAL_COUNT : 4;
     desc.pSetLayouts = set_layouts;
-    desc.pushConstantRangeCount = 1;
-    desc.pPushConstantRanges = &push_range;
+    desc.pushConstantRangeCount = 2;
+    desc.pPushConstantRanges = push_ranges;
     VK_CHECK(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout));
     VK_SET_OBJECT_NAME(vk.pipeline_layout, "pipeline layout - main", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 
@@ -289,6 +295,11 @@ void vk_create_pipeline_layout( void )
     VK_CHECK(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_post_process));
 
     desc.setLayoutCount = VK_NUM_BLUR_PASSES;
+    {   // blend.frag's push (vk_blend_push): r_sceneLinear's frame light for the glow it adds
+        static VkPushConstantRange blend_push = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16 };
+        desc.pushConstantRangeCount = 1;
+        desc.pPushConstantRanges = &blend_push;
+    }
 
     VK_CHECK(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_blend));
 
@@ -923,6 +934,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
 #ifdef USE_VK_PBR
         int32_t roughness_encoding; // gen_frag constant 30: roughnessEncoding, 0 perceptual, 1 alpha, 2 metalpow
         int32_t debug_views;        // gen_frag constant 31: 1 the debug views compiled in (vk.debugViews)
+        int32_t fx_alpha;           // gen_frag constant 32: 1 the output alpha is the colour's brightest channel (r_sceneGradeFlag)
+        int32_t blend_class;        // gen_frag constant 33: r_sceneLinear's light from the colour: 0 drawn over, 1 added, 2 multiplied, 3 screened
 #endif
 #ifdef USE_VBO_SS
         SurfaceSpritesData ss;      // last: dropped from the end of the data for pipelines without surface sprites
@@ -930,7 +943,7 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
     } frag_spec_data;
 
 #ifdef USE_VK_PBR
-    VkSpecializationMapEntry frag_spec_entries[32];
+    VkSpecializationMapEntry frag_spec_entries[34];
 #else
     VkSpecializationMapEntry frag_spec_entries[16];
 #endif
@@ -1318,6 +1331,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         INIT_SPEC_ENTRY_FRAG_AT( 23, 29, two_sided )
         INIT_SPEC_ENTRY_FRAG_AT( 24, 30, roughness_encoding )
         INIT_SPEC_ENTRY_FRAG_AT( 25, 31, debug_views )
+        INIT_SPEC_ENTRY_FRAG_AT( 26, 32, fx_alpha )
+        INIT_SPEC_ENTRY_FRAG_AT( 27, 33, blend_class )
         frag_spec_data.debug_views = vk.debugViews ? 1 : 0;
         // 2: characters' alpha-tested stages cast into the shadow maps by a hashed alpha test (partial strands)
         frag_spec_data.char_occluder = ( renderPassIndex == RENDER_PASS_CHAR_OCCLUDER ) ? 1
@@ -1394,12 +1409,12 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         INIT_SPEC_ENTRY_VERT( 6,   ss.kUseFog )
 
 #ifdef USE_VK_PBR
-        INIT_SPEC_ENTRY_FRAG_AT( 26, 15,   ss.kFaceCamera )
-        INIT_SPEC_ENTRY_FRAG_AT( 27, 16,   ss.kFaceUp )
-        INIT_SPEC_ENTRY_FRAG_AT( 28, 17,   ss.kFaceFlattened )
-        INIT_SPEC_ENTRY_FRAG_AT( 29, 18,   ss.kFxSprite )
-        INIT_SPEC_ENTRY_FRAG_AT( 30, 19,   ss.kAdditive )
-        INIT_SPEC_ENTRY_FRAG_AT( 31, 20,   ss.kUseFog )
+        INIT_SPEC_ENTRY_FRAG_AT( 28, 15,   ss.kFaceCamera )
+        INIT_SPEC_ENTRY_FRAG_AT( 29, 16,   ss.kFaceUp )
+        INIT_SPEC_ENTRY_FRAG_AT( 30, 17,   ss.kFaceFlattened )
+        INIT_SPEC_ENTRY_FRAG_AT( 31, 18,   ss.kFxSprite )
+        INIT_SPEC_ENTRY_FRAG_AT( 32, 19,   ss.kAdditive )
+        INIT_SPEC_ENTRY_FRAG_AT( 33, 20,   ss.kUseFog )
 #else
         INIT_SPEC_ENTRY_FRAG( 15,   ss.kFaceCamera )
         INIT_SPEC_ENTRY_FRAG( 16,   ss.kFaceUp )
@@ -1632,6 +1647,10 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
     }
 
+    // r_sceneGradeFlag: opaque surfaces leave the frame's alpha (cleared to 1: light, graded) as it is
+    if ( !attachment_blend_state.blendEnable && vk_frame_alpha_flag( renderPassIndex ) )
+        attachment_blend_state.colorWriteMask &= ~VK_COLOR_COMPONENT_A_BIT;
+
     if ( attachment_blend_state.blendEnable )
     {
         // set color blend factor.
@@ -1644,6 +1663,30 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
 
         if ( def->hair_fringe )
             attachment_blend_state.colorWriteMask &= ~VK_COLOR_COMPONENT_A_BIT;
+
+#ifdef USE_VK_PBR
+        {   // r_sceneLinear (gen_frag blend_class)
+            const VkBlendFactor sc = attachment_blend_state.srcColorBlendFactor, dc = attachment_blend_state.dstColorBlendFactor;
+            frag_spec_data.blend_class = ( dc == VK_BLEND_FACTOR_ONE && ( sc == VK_BLEND_FACTOR_ONE || sc == VK_BLEND_FACTOR_SRC_ALPHA ) ) ? 1
+                : ( sc == VK_BLEND_FACTOR_DST_COLOR || dc == VK_BLEND_FACTOR_SRC_COLOR ) ? 2
+                : ( dc == VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR ) ? 3 : 0;
+        }
+#endif
+        // r_sceneGradeFlag: the frame's alpha is the share the render scene's grade reads as light. An additive surface
+        // takes its own share away (its brightest channel, or its alpha when the alpha scales it); everything else
+        // blended leaves the alpha as it is
+        if ( vk_frame_alpha_flag( renderPassIndex ) ) {
+            const VkBlendFactor sc = attachment_blend_state.srcColorBlendFactor, dc = attachment_blend_state.dstColorBlendFactor;
+            attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            if ( dc == VK_BLEND_FACTOR_ONE && sc == VK_BLEND_FACTOR_ONE && def->shader_type >= TYPE_SINGLE_TEXTURE_DF ) {
+                attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+#ifdef USE_VK_PBR
+                frag_spec_data.fx_alpha = 1;
+#endif
+            } else if ( dc == VK_BLEND_FACTOR_ONE && sc == VK_BLEND_FACTOR_SRC_ALPHA && def->shader_type >= TYPE_SINGLE_TEXTURE_DF )
+                attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        }
 
         if ( renderPassIndex == RENDER_PASS_WATER_MIRROR ) {
             // r_sceneWaterChars' target keeps coverage in alpha (scene.frag composites it premultiplied): an additive
@@ -1832,6 +1875,14 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
     VK_CHECK( qvkCreateGraphicsPipelines( vk.device, vk.pipelineCache, 1, &create_info, NULL, &pipeline ) );
 
     return pipeline;
+}
+
+// r_sceneGradeFlag 1 (read when the pipelines are built): the main pass keeps the frame's alpha as the render scene's
+// grade weight (scene_grade.frag)
+extern cvar_t *r_sceneGradeFlag;
+qboolean vk_frame_alpha_flag( int renderPassIndex )
+{
+    return ( r_sceneGradeFlag && r_sceneGradeFlag->integer >= 1 && ( renderPassIndex < 0 || renderPassIndex == RENDER_PASS_MAIN ) ) ? qtrue : qfalse;
 }
 
 VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex, uint32_t def_index )
@@ -2217,6 +2268,13 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     else {
         attachment_blend_state.blendEnable = VK_FALSE;
     }
+
+    // r_sceneGradeFlag: the blends into the frame keep its alpha (the grade's weight)
+    if ( vk_frame_alpha_flag( -1 ) && ( program_index == VK_POSTFX_PIPELINE_BLOOM_BLEND || program_index == VK_POSTFX_PIPELINE_BLOOM_BLEND_1X
+        || program_index == VK_POSTFX_PIPELINE_DGLOW_BLEND || program_index == VK_POSTFX_PIPELINE_DGLOW_BLEND_1X
+        || program_index == VK_POSTFX_PIPELINE_SSAO_BLEND || program_index == VK_POSTFX_PIPELINE_SSAO_BLEND_1X
+        || program_index == VK_POSTFX_PIPELINE_SMOKE_1X ) )
+        attachment_blend_state.colorWriteMask &= ~VK_COLOR_COMPONENT_A_BIT;
 
     blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     blend_state.pNext = NULL;

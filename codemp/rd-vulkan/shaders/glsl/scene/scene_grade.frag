@@ -19,7 +19,8 @@ layout(set = 0, binding = 1) uniform sampler3D lutTex;		// r along x, g along y,
 layout(push_constant) uniform Push {
 	vec4 p;		// x: scene.frag's tone curve (0 exponential, 1 filmic), y: the LUT's input scale, z: strength (0 off .. 1),
 				// w: the hour blocks' blend (block floor(w) to the next by fract(w); 0 with one block)
-	vec4 q;		// x: r_sceneGradeHueCap, the most light a pixel's brightest channel gives the LUT, its ratios kept (0 off)
+	vec4 q;		// x: r_sceneGradeHueCap, the most light a pixel's brightest channel gives the LUT, its ratios kept (0 off);
+				// y r_sceneGradeHueWhite; z r_sceneGradeFlag; w 1: the frame holds light (r_sceneLinear), not its encoding
 } pc;
 
 #ifndef GRADE_COMPUTE
@@ -68,6 +69,18 @@ vec3 toneInverse( vec3 y )
 	}
 	return -log( 1.0 - y );
 }
+// r_sceneLinear: light -> the frame's encoding (scene.frag's toDisplay without its GT7 chroma blend), for a grade under 1
+vec3 toneForward( const vec3 c )
+{
+	vec3 y;
+	if ( pc.p.x > 1.5 )
+		y = vec3( gt7Curve( c.r ), gt7Curve( c.g ), gt7Curve( c.b ) );
+	else if ( pc.p.x > 0.5 )
+		y = clamp( ( c * ( 2.51 * c + 0.03 ) ) / ( c * ( 2.43 * c + 0.59 ) + 0.14 ), 0.0, 1.0 );
+	else
+		y = 1.0 - exp( -max( c, vec3( 0.0 ) ) );
+	return pow( y, vec3( 1.0 / 2.2 ) );
+}
 vec3 curveInput( const vec3 y )
 {
 	const float top = toneInverse( vec3( TONE_TOP ) ).x;
@@ -102,9 +115,21 @@ void main()
 #else
 	const vec4 src = texelFetch( frameTex, ivec2( gl_FragCoord.xy ), 0 );
 #endif
+	if ( pc.q.z > 1.5 ) {	// r_sceneGradeFlag 2: the alpha
+		const vec3 show = src.a > 1.001 ? vec3( 1.0, 0.0, 0.0 ) : src.a < -0.001 ? vec3( 0.0, 0.0, 1.0 ) : vec3( src.a );
+#ifdef GRADE_COMPUTE
+		imageStore( frameImg, at, vec4( show, src.a ) );
+#else
+		outColor = vec4( show, src.a );
+#endif
+		return;
+	}
+	// r_sceneGradeFlag 1: the alpha is the share of the pixel that is the scene's light (additive effects took theirs away)
+	const float weight = pc.q.z > 0.5 && pc.q.w < 0.5 ? clamp( src.a, 0.0, 1.0 ) : 1.0;
 	const ivec3 size = textureSize( lutTex, 0 );
 	const float n = float( size.x ), blocks = max( 1.0, floor( float( size.z ) / n + 0.5 ) );
-	vec3 x = curveInput( src.rgb ) * pc.p.y;
+	const bool light = pc.q.w > 0.5;
+	vec3 x = ( light ? max( src.rgb, vec3( 0.0 ) ) : curveInput( src.rgb ) ) * pc.p.y;
 	// r_sceneGradeHueCap: light past the cap scaled down whole, so a red blast or a green light's pool keeps its colour
 	// where each channel alone would climb the LUT's shoulder to white (additive effects stack far past white)
 	// (the extrapolation overflows to inf on stacked effects: capped, an inf channel turned the core black)
@@ -128,8 +153,10 @@ void main()
 	const vec3 g = clamp( graded, 0.0, 1.0 );
 	const vec3 display = mix( 1.055 * pow( g, vec3( 1.0 / 2.4 ) ) - 0.055, g * 12.92, lessThanEqual( g, vec3( 0.0031308 ) ) );
 #ifdef GRADE_COMPUTE
-	imageStore( frameImg, at, vec4( mix( src.rgb, display, pc.p.z ), src.a ) );
+	const vec3 base = light ? toneForward( src.rgb ) : src.rgb;	// (the frame ungraded: its light through the curve)
+	imageStore( frameImg, at, vec4( mix( base, display, pc.p.z * weight ), src.a ) );
 #else
-	outColor = vec4( mix( src.rgb, display, pc.p.z ), src.a );
+	const vec3 base = light ? toneForward( src.rgb ) : src.rgb;	// (the frame ungraded: its light through the curve)
+	outColor = vec4( mix( base, display, pc.p.z * weight ), src.a );
 #endif
 }

@@ -492,7 +492,7 @@ static qboolean Scene_MeterCreate( void )
 	sceneMeter.layout = Scene_SetLayout( types, stages, 2 );
 	if ( !sceneMeter.layout )
 		return qfalse;
-	VkPushConstantRange push = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 16 };
+	VkPushConstantRange push = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 32 };
 	VkPipelineLayoutCreateInfo pl;
 	Com_Memset( &pl, 0, sizeof( pl ) );
 	pl.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -820,7 +820,8 @@ static void Scene_Meter( void )
 	float adjGain, adjGamma;
 	Scene_ToneAdjust( &adjGain, &adjGamma );
 	sceneMeter.gain[f] = adjGamma > 0.0f ? adjGain : 1.0f;
-	const float push[4] = { (float)Env( r_sceneTonemap )->integer, (float)SCENE_METER_W, (float)SCENE_METER_H, adjGamma };
+	const float push[8] = { (float)Env( r_sceneTonemap )->integer, (float)SCENE_METER_W, (float)SCENE_METER_H, adjGamma,
+		Scene_FrameLight() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 	qvkCmdPushConstants( cb, sceneMeter.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof( push ), push );
 	qvkCmdDispatch( cb, ( SCENE_METER_W + 15 ) / 16, ( SCENE_METER_H + 15 ) / 16, 1 );
 	mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -966,6 +967,7 @@ void vk_scene_capture( qboolean haveDepthExtract )
 		sp->wet[1] = Com_Clamp( 0.0f, 1.0f, r_sceneWetPuddles->value );
 		sp->wet[2] = exposure;
 		sp->wet[3] = (float)Env( r_sceneTonemap )->integer;
+		sp->frameLight[0] = Scene_FrameLight() ? 1.0f : 0.0f;
 		sp->opts[0] = r_sceneSsrRays->integer >= 2 ? 2.0f : 1.0f;
 		// the water's band (traced at the water's gloss, also when nothing else is wet)
 		sp->opts[1] = sc.waterLo;
@@ -1131,6 +1133,82 @@ void vk_scene_capture( qboolean haveDepthExtract )
 	sc.capturedAt = sc.frameNo;
 }
 
+// r_sceneGradeEncode: scene.frag grades the light it writes (sceneFrame_t grade), and vk_scene_grade leaves the frame be
+static qboolean Scene_GradeEncodes( void )
+{
+	return ( r_sceneGradeEncode->integer && sc.loaded && sc.gradeReady && r_scene->integer && Env( r_sceneGrade )->value > 0.0f
+		&& !r_sceneDebug->integer ) ? qtrue : qfalse;
+}
+
+// r_sceneLinear: this frame's main pass holds light after exposure (scene.frag, gen_frag's frameLight), toned and
+// graded once by vk_scene_grade; only where that grade runs (a loaded grade, MSAA's post 1x pass, no debug view)
+qboolean Scene_FrameLight( void )
+{
+	return ( r_sceneLinear->integer && sc.loaded && sc.gradeReady && r_scene->integer && Env( r_sceneGrade )->value > 0.0f
+		&& !r_sceneDebug->integer && vk.msaaActive && !vk.dlssWidth ) ? qtrue : qfalse;
+}
+
+// gen_frag's frameLight (vk_update_mvp): x 1 in the main pass of a frame that holds light, y r_sceneEffectLight for an
+// entity's draw (0 for the map's), z the curve
+void vk_scene_frame_light( float *fl )
+{
+	fl[0] = ( vk.renderPassIndex == RENDER_PASS_MAIN && Scene_FrameLight() ) ? 1.0f : 0.0f;
+	fl[1] = fl[0] > 0.0f && vk_frame_light_effect ? MAX( r_sceneEffectLight->value, 0.0f ) : 0.0f;	// 0: the map's own
+	fl[2] = fl[0] > 0.0f ? (float)Env( r_sceneTonemap )->integer : 0.0f;
+	fl[3] = 0.0f;
+}
+
+// blend.frag's push: the glow added in the post 1x pass (before the grade) goes into a frame that may hold light
+void vk_blend_push( qboolean beforeGrade )
+{
+	const int tone = beforeGrade ? vk_scene_frame_tone() : -1;
+	const float p[4] = { tone >= 0 ? 1.0f : 0.0f, (float)( tone >= 0 ? tone : 0 ), 0.0f, 0.0f };
+	qvkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_blend, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( p ), p );
+}
+
+// r_sceneLinear for passes drawn into the frame after the resolve, before the grade (r_smoke): the tone curve to undo
+// (r_sceneTonemap), -1 when the frame holds display colour
+int vk_scene_frame_tone( void )
+{
+	return Scene_FrameLight() ? Env( r_sceneTonemap )->integer : -1;
+}
+
+void Scene_GradeFrame( float *grade, float *grade2 )
+{
+	grade2[1] = Scene_FrameLight() ? 1.0f : 0.0f;
+	if ( !Scene_GradeEncodes() || grade2[1] > 0.0f )
+		return;	// (zeroed)
+	grade[0] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneGrade )->value );
+	grade[1] = MAX( Env( r_sceneGradeExposure )->value, 0.0f );
+	grade[2] = Scene_GradeSlice();
+	grade[3] = MAX( r_sceneGradeHueCap->value, 0.0f );
+	grade2[0] = MAX( r_sceneGradeHueWhite->value, 0.0f );
+}
+
+// the draw sets' binding 37 (scene.frag's gradeLutTex) once the map's grade has loaded
+void Scene_WriteGradeLut( void )
+{
+	if ( !sc.gradeReady || !sc.gradeLutView )
+		return;
+	VkDescriptorImageInfo ii;
+	VkWriteDescriptorSet wr;
+	ii.sampler = sc.fogSampler;		// linear, clamped
+	ii.imageView = sc.gradeLutView;
+	ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	Com_Memset( &wr, 0, sizeof( wr ) );
+	wr.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	wr.dstBinding = 37;
+	wr.descriptorCount = 1;
+	wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	wr.pImageInfo = &ii;
+	for ( int f = 0; f < NUM_COMMAND_BUFFERS; f++ )
+		for ( int v = 0; v < SCENE_MAX_VIEWS; v++ )
+			if ( sc.drawSet[f][v] ) {
+				wr.dstSet = sc.drawSet[f][v];
+				qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
+			}
+}
+
 // vk_one_resolve_pass, inside the post 1x pass after its SSAO, glow and smoke blends (before bloom and the HUD): the
 // map's colour grade over the main view. The pass ends, the resolved frame is copied aside, and the pass begins again
 // (colour loaded) with a full-frame draw reading the copy through the grade. Debug views are left raw.
@@ -1139,14 +1217,14 @@ void vk_scene_grade( void )
 	vkSecTimer_t tSec( VK_SEC_SCENEGRADE );	// r_cpuTimes
 	const int v = backEnd.viewParms.sceneView - 1;
 
-	if ( !sc.loaded || !sc.gradeReady || !r_scene->integer || Env( r_sceneGrade )->value <= 0.0f || r_sceneDebug->integer
+	if ( !sc.loaded || !sc.gradeReady || !r_scene->integer || Env( r_sceneGrade )->value <= 0.0f || r_sceneDebug->integer || Scene_GradeEncodes()
 		|| v < 0 || v >= sc.culledViews || v != sc.fogEyeView || (!vk.dlssWidth && vk.renderPassIndex != RENDER_PASS_POST_1X) )
 		return;
 
 	VkCommandBuffer cb = vk.cmd->command_buffer;
 	vk_end_render_pass();	// the colour image back in SHADER_READ_ONLY
 	const float push[8] = { (float)Env( r_sceneTonemap )->integer, MAX( Env( r_sceneGradeExposure )->value, 0.0f ), Com_Clamp( 0.0f, 1.0f, Env( r_sceneGrade )->value ), Scene_GradeSlice(),
-		MAX( r_sceneGradeHueCap->value, 0.0f ), MAX( r_sceneGradeHueWhite->value, 0.0f ), 0.0f, 0.0f };
+		MAX( r_sceneGradeHueCap->value, 0.0f ), MAX( r_sceneGradeHueWhite->value, 0.0f ), (float)r_sceneGradeFlag->integer, Scene_FrameLight() ? 1.0f : 0.0f };
 
 	if ( sc.gradeCompReady && vk.colorStorage && r_sceneGradeCompute->integer ) {
 		// in place: each pixel graded where it is, then the pass begins again (colour loaded)

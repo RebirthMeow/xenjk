@@ -111,6 +111,33 @@ layout (constant_id = 9) const float identity_color = 1.0;
 // 1 compiles the debug views in (r_charSelfShadowDebug, r_charOcclusionDebug, r_charShadowDebug,
 // r_sunShadowDebug, r_cubeMapDebug: vk.debugViews); 0, every production pipeline, folds them away
 layout (constant_id = 31) const int debug_views = 0;
+// r_sceneGradeFlag: an additive surface's alpha (ONE, ONE: unused by its colour) is its brightest channel, the share of
+// the frame it takes from the render scene's grade
+layout (constant_id = 32) const int fx_alpha = 0;
+
+// r_sceneLinear: the main pass of a render scene's view holds light (after exposure), toned and graded once after the
+// resolve (scene_grade.frag). frameLight (pushed with the mvp, vk_update_mvp): x 1 then, y the light an effect's full
+// colour is (r_sceneEffectLight), z the tone curve (r_sceneTonemap). blend_class, the pipeline's blend: 0 drawn over
+// (opaque, alpha blends: the colour the frame's encoding would show, taken back to its light, as the grade did per
+// pixel), 1 added (ONE or SRC_ALPHA onto ONE: an effect's colour as that much light), 2 multiplied (DST_COLOR),
+// 3 screened (onto ONE_MINUS_SRC_COLOR: the force shells; as 1, capped at 1). Added and screened colour is an effect's
+// light only for an entity's draw (y > 0); the map's own (y 0: screens, signs) is taken back as drawn over
+layout(push_constant) uniform FramePush { layout(offset = 64) vec4 frameLight; };
+layout (constant_id = 33) const int blend_class = 0;
+#include "common/frame_light.glsl"
+
+vec3 flLight( const vec3 y )
+{
+	if ( frameLight.y <= 0.0 && ( blend_class == 1 || blend_class == 3 ) )	// the map's own added surface: its look, as drawn over
+		return min( flToneInverseTop( y, frameLight.z ), blend_class == 3 ? vec3( 1.0 ) : vec3( 1e30 ) );
+	if ( blend_class == 1 )
+		return pow( max( y, vec3( 0.0 ) ), vec3( 2.2 ) ) * frameLight.y;
+	if ( blend_class == 2 )
+		return pow( max( y, vec3( 0.0 ) ), vec3( 2.2 ) );
+	if ( blend_class == 3 )	// a screen (dst x (1 - src) + src): an effect's light, at most 1 so it never takes light away
+		return min( pow( max( y, vec3( 0.0 ) ), vec3( 2.2 ) ) * frameLight.y, vec3( 1.0 ) );
+	return flToneInverseTop( y, frameLight.z );
+}
 
 #define SHADER_FRAG
 #include "common/utils.glsl"
@@ -2243,5 +2270,11 @@ void main() {
 		if (alpha_test_func == 4) out_color.a = color0.a;
 		#endif
 	#endif
+#endif
+#ifndef USE_DF
+	if ( fx_alpha == 1 )
+		out_color.a = clamp( max( out_color.r, max( out_color.g, out_color.b ) ), 0.0, 1.0 );
+	if ( frameLight.x > 0.5 )	// r_sceneLinear
+		out_color.rgb = flLight( out_color.rgb );
 #endif
 }

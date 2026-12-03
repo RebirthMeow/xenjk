@@ -487,7 +487,7 @@ void vk_smoke_draw( void )
 	}
 	push.rayDX[3] = MAX( 0.05f, r_smokeGrow->value );
 	push.rayDY[3] = MAX( 0.0f, r_smokeDensity->value );
-	push.grid[3] = (float)( tr.frameCount & 1023 );
+	push.grid[3] = (float)( tr.frameCount & 1023 ) + 1024.0f * (float)( vk_scene_frame_tone() + 1 );	// smoke.frag
 	push.light[3] = MAX( 0.05f, r_smokeFade->value );
 
 	qvkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smoke_pipeline_1x );

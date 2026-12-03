@@ -83,8 +83,14 @@ pushConst *vk_get_push_constant() {
 	return &push_constants;
 }
 
+// r_sceneLinear: the draw being pushed is an entity's (a game effect, a figure), whose added colour is r_sceneEffectLight's
+// light; the map's own added surfaces (screens, signs) keep the look they are authored with (gen_frag flLight)
+qboolean vk_frame_light_effect;
+
 void vk_update_mvp( const float *m ) {
 	//pushConst push_constants;
+	if ( !m )	// drawn now: the current entity; a draw item's (RB_DrawItems) is the one it was queued with
+		vk_frame_light_effect = ( backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity ) ? qtrue : qfalse;
 
 	// Specify push constants.
 	if (m)
@@ -94,6 +100,11 @@ void vk_update_mvp( const float *m ) {
 
 	qvkCmdPushConstants(vk.cmd->command_buffer, vk.pipeline_layout, 
 		VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push_constants), &push_constants);
+	{	// r_sceneLinear: gen_frag's frameLight
+		float fl[4];
+		vk_scene_frame_light( fl );
+		qvkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 64, sizeof( fl ), fl );
+	}
 
 #ifdef USE_VK_STATS
 	vk.stats.push_size += sizeof(push_constants);
@@ -2792,6 +2803,7 @@ void RB_AddDrawItemVertexBinding( DrawItem &item )
 	// only set appropiate data please, fix this. acceptable for now
 	const pushConst *constants = vk_get_push_constant();
 	Com_Memcpy( item.mvp, constants->mvp, sizeof(float)*16);
+	item.effect = vk_frame_light_effect;
 
 	Com_Memcpy( &item.shade_buffers, shade_bufs, sizeof(shade_bufs));
 

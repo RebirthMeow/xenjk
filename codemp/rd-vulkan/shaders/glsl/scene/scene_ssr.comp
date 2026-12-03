@@ -52,6 +52,7 @@ layout(std140, set = 0, binding = 3) uniform Params {
 	vec4 mirrorAxis[3];	// world to model: each axis over its length squared
 	vec4 mirrorBox[2];	// its proxy's box in model units: x0 y0 z0, x1 y1 z1
 	vec4 mirrorLight[3];	// the model's light as its diffuse takes it: ambient, directed (0..1), the light in model space
+	vec4 frameLight;	// x 1: the frame holds light after exposure, not its encoding (r_sceneLinear)
 } p;
 layout(set = 0, binding = 10) uniform sampler2D mirrorTex;	// the mirrored model's proxy: rgb its albedo from below, a its height
 
@@ -105,7 +106,7 @@ vec3 toneInverse( vec3 y )
 vec3 fromDisplay( const vec3 y )
 {
 	const float top = toneInverse( vec3( TONE_TOP ) ).x;
-	vec3 c = mix( toneInverse( y ), top * exp( ( y - TONE_TOP ) / TONE_LOG ), greaterThan( y, vec3( TONE_TOP ) ) );
+	vec3 c = p.frameLight.x > 0.5 ? y : mix( toneInverse( y ), top * exp( ( y - TONE_TOP ) / TONE_LOG ), greaterThan( y, vec3( TONE_TOP ) ) );
 	if ( p.refl.w > 0.0 )	// r_sceneToneAdjust's inverse (scene.frag's toneAdjustInverse)
 		c = pow( max( c, vec3( 0.0 ) ), vec3( p.refl.w ) ) / p.refl.z;
 	// finite, and within the rgba16f results: a blend past white on the float target (stacked additive effects, a

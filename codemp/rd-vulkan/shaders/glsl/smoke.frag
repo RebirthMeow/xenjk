@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 
 // r_smoke (vk_smoke.cpp): one smoke volume raymarched after the world resolve, composited premultiplied
 // (ONE, ONE_MINUS_SRC_ALPHA). The cells are a flood fill over SMOKE_CELL-unit cells; the atlas stacks the GZ
@@ -18,7 +19,7 @@ layout(push_constant) uniform PushConst
 	vec4	ray00;		// xyz world ray through uv (0,0), unit forward component; w lifetime (s)
 	vec4	rayDX;		// xyz ray change across uv.x; w growth time (s)
 	vec4	rayDY;		// xyz ray change across uv.y; w extinction per unit
-	vec4	grid;		// xyz world corner of cell (0,0,0); w frame number (jitter)
+	vec4	grid;		// xyz world corner of cell (0,0,0); w frame number (jitter, 0..1023) + 1024 x (r_sceneLinear: 1 + tone curve)
 	vec3	boxMin;		// occupied cells' bounds
 	uint	ambient;	// unorm rgb, a = intensity / 4
 	vec3	boxMax;
@@ -95,6 +96,8 @@ float density( vec3 p, float grow, float fade, vec3 drift, out vec4 s, out float
 	return d * front * fade * fade;	// thins out as it shrinks at the end
 }
 
+#include "common/frame_light.glsl"
+
 void main()
 {
 	float depth = abs( texelFetch( depthTex, ivec2( gl_FragCoord.xy ), 0 ).r );
@@ -116,7 +119,7 @@ void main()
 	vec3 vdir = dir / len;
 	float stepW = max( 6.0, ( tFar - tNear ) * len / float( MAX_STEPS ) );
 	float dt = stepW / len;
-	float jitter = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + pc.grid.w * vec2( 5.588, 3.17 ), vec2( 0.06711056, 0.00583715 ) ) ) );
+	float jitter = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + mod( pc.grid.w, 1024.0 ) * vec2( 5.588, 3.17 ), vec2( 0.06711056, 0.00583715 ) ) ) );
 
 	float age = pc.eye.w;
 	float grow = 1.0 - pow( 1.0 - clamp( age / pc.rayDX.w, 0.0, 1.0 ), 2.0 );	// fast out of the canister, easing off
@@ -176,5 +179,8 @@ void main()
 	float alpha = 1.0 - T;
 	if ( alpha < 0.002 )
 		discard;
+	const float fl = floor( pc.grid.w / 1024.0 );	// r_sceneLinear: the frame holds light; the smoke's display colour as light
+	if ( fl > 0.5 )
+		col = flToneInverse( col / alpha, fl - 1.0 ) * alpha;
 	out_color = vec4( col, alpha );
 }

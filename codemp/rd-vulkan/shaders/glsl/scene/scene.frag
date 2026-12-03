@@ -149,10 +149,14 @@ layout(std140, set = 0, binding = 5) uniform Frame {
 	vec4 charMirrorRect;	// r_sceneWaterChars: the window's rectangle its view is cropped to (x0, y0, 1 / width, 1 / height; pixels)
 	vec4 charMirrorMap;	// x, y the target's used share, z the mip bias (r_sceneWaterCharsBlur), w the ripples' share
 	vec4 charMirrorCasters[8];	// x, y each caster's (1e9: none); [0].w r_sceneWaterCharsSoft
+	vec4 grade;			// r_sceneGradeEncode: x the colour grade's strength here (0: the frame's encoding, graded after), y the
+						// LUT's input scale (r_sceneGradeExposure), z the hour blocks' blend (Scene_GradeSlice), w r_sceneGradeHueCap
+	vec4 grade2;		// x r_sceneGradeHueWhite; y 1: the frame holds light (r_sceneLinear: toned and graded after the resolve)
 } fr;
 // the depth extract (vk_depth_extract_ex): g the alpha-tested characters' linear depth (hair, lashes; 1e9 none), which the
 // depth prepass and so waterBed() leave out: a bed for the water, so hair under it shows through as the body does
 layout(set = 0, binding = 36) uniform sampler2D charBedTex;
+layout(set = 0, binding = 37) uniform sampler3D gradeLutTex;	// r_sceneGradeEncode: the map's grade (scene_grade.frag's LUT)
 // r_sceneWaterChars: the characters mirrored in the water this frame (tr_watermirror.cpp), alpha their coverage
 layout(set = 0, binding = 35) uniform sampler2D charMirrorTex;
 layout(set = 0, binding = 26) uniform sampler2DArray waveTex;	// the water's waves (scene_water.comp): x, y the slopes
@@ -766,6 +770,42 @@ vec3 toDisplay( vec3 c )
 	return mix( toneCurve( c ), TONE_TOP + TONE_LOG * log( max( c, vec3( 1e-6 ) ) / top ), greaterThan( c, vec3( top ) ) );
 }
 
+// r_sceneGradeEncode: the map's colour grade where the light is written (scene_grade.frag's, from the light itself rather
+// than from the frame's encoding of it), so nothing else drawn into the frame (models, effects) is read back as light.
+// The eye view only, as the grade after the resolve was
+vec3 gradeLogC( const vec3 x )	// ARRI LogC v3 at EI 800 (the LUT's input)
+{
+	const float cut = 0.010591, a = 5.555556, b = 0.052272, c = 0.247190, d = 0.385537, e = 5.367655, f = 0.092809;
+	return mix( e * x + f, c * log( max( a * x + b, vec3( 1e-6 ) ) ) / log( 10.0 ) + d, greaterThan( x, vec3( cut ) ) );
+}
+vec3 gradeDisplay( vec3 x )	// light after exposure and r_sceneToneAdjust -> the graded frame (sRGB encoded)
+{
+	const ivec3 size = textureSize( gradeLutTex, 0 );
+	const float n = float( size.x ), blocks = max( 1.0, floor( float( size.z ) / n + 0.5 ) );
+	x = min( x * fr.grade.y, vec3( 6.0e4 ) );
+	const float m = max( max( x.r, x.g ), x.b );
+	if ( fr.grade.w > 0.0 && m > fr.grade.w ) {
+		x *= fr.grade.w / m;
+		if ( fr.grade2.x > 0.0 )
+			x = mix( x, vec3( fr.grade.w ), clamp( log2( m / fr.grade.w ) / fr.grade2.x, 0.0, 1.0 ) );
+	}
+	const vec3 cell = clamp( gradeLogC( x ), 0.0, 1.0 ) * ( ( n - 1.0 ) / n ) + 0.5 / n;
+	const float k0 = clamp( floor( fr.grade.z ), 0.0, blocks - 1.0 ), k1 = mod( k0 + 1.0, blocks ), share = fract( fr.grade.z );
+	vec3 g = textureLod( gradeLutTex, vec3( cell.xy, ( k0 + cell.z ) / blocks ), 0.0 ).rgb;
+	if ( blocks > 1.5 && share > 0.0 )
+		g = mix( g, textureLod( gradeLutTex, vec3( cell.xy, ( k1 + cell.z ) / blocks ), 0.0 ).rgb, share );
+	g = clamp( g, 0.0, 1.0 );
+	return mix( 1.055 * pow( g, vec3( 1.0 / 2.4 ) ) - 0.055, g * 12.92, lessThanEqual( g, vec3( 0.0031308 ) ) );
+}
+bool gradeHere() { return fr.grade.x > 0.0 && pc.eye.w > 0.5; }
+// linear light (before exposure) -> what the frame holds: its encoding, or graded (r_sceneGradeEncode)
+vec3 toFrame( const vec3 c )
+{
+	if ( fr.grade2.y > 0.5 )	// r_sceneLinear: the light itself, after exposure (scene_grade.frag tones and grades it)
+		return toneAdjust( c * fr.params.y );
+	return gradeHere() ? mix( toDisplay( c ), gradeDisplay( toneAdjust( c * fr.params.y ) ), fr.grade.x ) : toDisplay( c );
+}
+
 // the same on the light's brightest channel, its colours kept (a screen's, r_sceneScreenHue): per channel a saturated
 // ad's channels all climb toward white
 vec3 toDisplayHue( vec3 c )
@@ -786,9 +826,15 @@ bool screenOn() { return gInfo.w == 1u && fr.screen.x > 0.5; }
 // (r_sceneScreenHue's share) while r_sceneScreenTone or r_sceneScreenLook is on; in the bloom pass a share of it
 bool screenMat() { return gInfo.w == 1u || gInfo.w == 16u; }
 float screenGain() { return screenMat() ? fr.screen3.y : 1.0; }
+vec3 fromDisplay( const vec3 y );
 vec3 screenDisplay( const vec3 c )
 {
-	return screenMat() && ( fr.screen3.z > 0.5 || fr.screen.x > 0.5 ) ? mix( toDisplay( c ), toDisplayHue( c ), fr.screen2.x ) : toDisplay( c );
+	if ( !screenMat() || ( fr.screen3.z < 0.5 && fr.screen.x < 0.5 ) || gradeHere() )
+		return toFrame( c );
+	const vec3 d = mix( toDisplay( c ), toDisplayHue( c ), fr.screen2.x );
+	// r_sceneLinear: the light the grade's per-channel curve takes to the same display (it would turn a saturated ad's
+	// channels toward white)
+	return fr.grade2.y > 0.5 ? toFrame( fromDisplay( d ) ) : d;
 }
 
 // a hologram's dots (info.w 64: a masked glow with an .xscr template-5 record, dots on; r_sceneHoloDots): x the share
@@ -1943,11 +1989,12 @@ void main()
 		const vec3 moon = moonSky( d );	// (r_sceneMoon; none: 0)
 		if ( fr.skyZenith.w > 0.5 ) {	// r_sceneSky: the sky itself, over the map's (alpha 1), the haze's light in front
 			const vec4 w3c = w3Clouds( d );	// (r_sceneW3Clouds; off: 0)
-			outColor = vec4( toDisplay( skyRadianceWith( d, moon, w3c ) + hazeLight( vPos ) ), 1.0 );
+			outColor = vec4( toFrame( skyRadianceWith( d, moon, w3c ) + hazeLight( vPos ) ), 1.0 );
 			return;
 		}
 		// over the sky (shown about as the haze's colour): the moon and the volume's far end, added (alpha 0)
-		outColor = vec4( max( toDisplay( throughHaze( vec3( 0.0 ), 1.0, 1.0 ) + moon ) - fr.fog.rgb, 0.0 ), 0.0 );
+		// (r_sceneLinear: the map's sky under it is light too, the haze colour's)
+		outColor = vec4( max( toFrame( throughHaze( vec3( 0.0 ), 1.0, 1.0 ) + moon ) - ( fr.grade2.y > 0.5 ? toneAdjust( fromDisplay( fr.fog.rgb ) * fr.params.y ) : fr.fog.rgb ), 0.0 ), 0.0 );
 		return;
 	}
 	if ( mode == 10 || mode == 11 ) {
@@ -1997,7 +2044,7 @@ void main()
 			col = tint * ( amb + vNrm * ( ( uint( vTan.z + 0.5 ) & 2u ) != 0u ? fr.fx.w : 1.0 ) ) * fr.fx.x;
 		}
 		// (an added one adds its own light through the haze: the haze's veil and light are already behind it)
-		outColor = vec4( toDisplay( mode == 11 ? col * ( 1.0 - haze( 0.0 ) ) : throughHaze( col, haze( 0.0 ), haze( fr.fogVol.w ) ) ), clamp( a, 0.0, 1.0 ) );
+		outColor = vec4( toFrame( mode == 11 ? col * ( 1.0 - haze( 0.0 ) ) : throughHaze( col, haze( 0.0 ), haze( fr.fogVol.w ) ) ), clamp( a, 0.0, 1.0 ) );
 		return;
 	}
 	// an instance fading out past its hide distance keeps the dither's low values, one fading in past its near distance
@@ -3167,7 +3214,7 @@ void main()
 		const float a = clamp( max( 1.0 - waterSeen * ( 1.0 - F ), foam ) * smoothstep( 0.0, max( gEmissive.y, 0.01 ), waterPath ), 0.0, 1.0 );
 		if ( a < 1.0 / 255.0 )
 			discard;	// (it writes depth: nothing, not even depth, where the shore fade leaves it transparent)
-		outColor = vec4( toDisplay( throughHaze( col / max( a, 1e-3 ), haze( 0.0 ), haze( fr.fogVol.w ) ) ), a );
+		outColor = vec4( toFrame( throughHaze( col / max( a, 1e-3 ), haze( 0.0 ), haze( fr.fogVol.w ) ) ), a );
 		return;
 	}
 	const float glowMask = gInfo.w != 16u ? 1.0 : ( gInfo.y & 2u ) != 0u ? texture( NORMAL_TEX, vUV ).a : 0.0;

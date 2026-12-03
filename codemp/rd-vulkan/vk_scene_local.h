@@ -340,6 +340,9 @@ typedef struct {
 								// width and height)
 	float		charMirrorMap[4];	// x, y the target's used share across and down, z r_sceneWaterCharsBlur, w r_sceneWaterCharsRipple
 	float		charMirrorCasters[8][4];	// x, y each caster's (far away: none), w (the first) r_sceneWaterCharsSoft
+	float		grade[4];		// r_sceneGradeEncode (binding 37, the grade's LUT): x its strength in scene.frag (0: graded after the
+								// resolve), y r_sceneGradeExposure, z the hour blend, w r_sceneGradeHueCap
+	float		grade2[4];		// x r_sceneGradeHueWhite; y 1: the frame holds light (r_sceneLinear)
 } sceneFrame_t;
 
 // a traffic signal's cycle (maps/<map>.signals, cp2gltf SceneSignals): its group's program from its intersection's
@@ -375,6 +378,7 @@ typedef struct {
 	float		mirrorAxis[3][4];	// world to model: each axis over its length squared
 	float		mirrorBox[2][4];	// its proxy's box in model units: x0 y0 z0, x1 y1 z1
 	float		mirrorLight[3][4];	// the model's light as its diffuse takes it: ambient, directed (0..1), the light in model space
+	float		frameLight[4];	// x 1: the frame (and so the history) holds light, not its encoding (r_sceneLinear)
 } sceneSsrParams_t;
 
 const struct image_s *Scene_MirrorParams( sceneSsrParams_t *sp );	// r_sceneWaterMirror: this frame's model (vk_scene.cpp)
@@ -812,6 +816,13 @@ extern cvar_t *r_sceneGrade;
 extern cvar_t *r_sceneGradeCompute;
 extern cvar_t *r_sceneGradeExposure;
 extern cvar_t *r_sceneGradeHueCap;
+extern cvar_t *r_sceneGradeEncode;
+extern cvar_t *r_sceneGradeFlag;
+extern cvar_t *r_sceneLinear;
+extern cvar_t *r_sceneEffectLight;
+qboolean Scene_FrameLight( void );
+void Scene_GradeFrame( float *grade, float *grade2 );
+void Scene_WriteGradeLut( void );
 extern cvar_t *r_sceneGradeHueWhite;
 extern cvar_t *r_sceneHdr;
 extern cvar_t *r_scenePDecalDebug;

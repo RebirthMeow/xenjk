@@ -14,6 +14,9 @@ layout(location = 0) out vec4 out_color;
 
 layout (constant_id = 2) const float depth_fragment = 0.85;
 
+// r_sceneLinear (gen_frag frameLight): x 1 when the frame, and so the copy sampled here, holds light, not display colour
+layout(push_constant) uniform FramePush { layout(offset = 64) vec4 frameLight; };
+
 void main()
 {
 	vec2 texR = (var_RefractPosR.xy / var_RefractPosR.w) * 0.5 + 0.5;
@@ -27,5 +30,5 @@ void main()
 	color.a = frag_color0.a;
 	color.rgb *= frag_color0.rgb;
 
-	out_color = clamp(color, 0.0, 1.0);
+	out_color = frameLight.x > 0.5 ? max(color, 0.0) : clamp(color, 0.0, 1.0);
 }

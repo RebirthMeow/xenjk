@@ -834,6 +834,7 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 
 		// push constants
 		// use push constants for materials as well?
+		vk_frame_light_effect = drawItem.effect;
 		vk_update_mvp( drawItem.mvp );
 		
 		// model vbo
