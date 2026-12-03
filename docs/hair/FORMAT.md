@@ -20,7 +20,7 @@ the model's own (private) pack and are never committed.
 - **Pose output.** Solved particles become bone frames: each cone's parent bone turns to aim at its child, and mirror
   pairs copy a driver bone's local rotation delta onto a target bone.
 - **Render entries.** Which GLM vertices, per LOD, ride which hair bones.
-- **Spring bones** (flag 16). Body jiggle: a damped spring moves one root hair bone toward where the animation puts
+- **Spring bones** (flag 16). Secondary body motion: a damped spring moves one root hair bone toward where the animation puts
   it, in the entity's model space (`codemp/rd-common/hairchains/hair_spring.h`).
 
 ## Units and frames
@@ -68,7 +68,7 @@ the model's own (private) pack and are never committed.
 
 | section | record | layout |
 |---|---|---|
-| particles | 48 B | i32 bone, i32 group (bits 0..7 the sidecar's group index; bit 12 `HAIR_PARTICLE_BODY`: body physics, tuned by `r_hairSprings*` in its body group, bits 8..11 as a spring's: 1 breasts, 2 hips, 0 the rest; without it, hair: `r_hairChains`); f32 radius, gravityScale, damping, velocityDamping, constraintDamping, friction, bounciness, parkRate, fictitious, centrifugal |
+| particles | 48 B | i32 bone, i32 group (bits 0..7 the sidecar's group index; bit 12 `HAIR_PARTICLE_BODY`: body physics, tuned by `r_hairSprings*` in its body group, bits 8..11 as a spring's: 1 chest, 2 hips, 0 the rest; without it, hair: `r_hairChains`); f32 radius, gravityScale, damping, velocityDamping, constraintDamping, friction, bounciness, parkRate, fictitious, centrifugal |
 | cones (root to tip) | 40 B | i32 child, parent (-1 = anchored), anchorBone; f32 limit (rad), inner, outer, stretch, compress, parentStrength, rest |
 | links | 20 B | i32 a, b; f32 stretch, compress, rest |
 | receivers | 20 B | i32 n (1 sphere, 2 capsule), p0, p1; f32 r0, r1 |
@@ -81,7 +81,7 @@ the model's own (private) pack and are never committed.
 | render entries | 40 B | i32 surface (index into the table above), vertex (within that surface at that LOD); i32 bone[4] (-1 = the host bone, or own GLM skinning with flag 8; with flag 32, -2 - g = game bone g); f32 w[4] |
 | bone hosts (flag 4 only) | 4 B | i32 per bone: -1 = the header's host bone, else a game bone index. Read for root bones (parent -1); a child takes its root's |
 | spring block (flag 16 only) | 44 B | i32 nSprings; f32 dt (the springs' fixed step, 1/120 s); f32 basis[9], row-major: the source's component axes = basis x asset axes (it may mirror) |
-| springs (flag 16 only) | 40 B | i32 bone (a root that carries no particle and anchors no chain), flags (1/2/4 translate x/y/z, 8/16/32 rotate x/y/z, in the source axes; bits 8..11 the body group the per-group settings scale: 0 the rest, 1 breasts, 2 hips / buttocks and upper thighs); f32 stiffness (1/s²), damping (1/s), maxDisplacement (asset units, 0 = no limit), resetThresh (asset units), alpha, pivot[3] (bind space) |
+| springs (flag 16 only) | 40 B | i32 bone (a root that carries no particle and anchors no chain), flags (1/2/4 translate x/y/z, 8/16/32 rotate x/y/z, in the source axes; bits 8..11 the body group the per-group settings scale: 0 the rest, 1 chest, 2 hips and upper legs); f32 stiffness (1/s²), damping (1/s), maxDisplacement (asset units, 0 = no limit), resetThresh (asset units), alpha, pivot[3] (bind space) |
 | crc32 | 4 B | zlib crc32 of every preceding byte |
 
 nParticles may be 0 only in a springs-only asset (flag 16 with at least one spring: body springs, no chains);

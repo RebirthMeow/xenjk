@@ -60,9 +60,9 @@ their own mesh: [PRESETS.md](PRESETS.md) (`tools/hair/build_chains.py`, first us
 | `r_hairSharedVbo` | 1 | 1 patch the hair vertices into the model's own buffer; 0 draw from a copy of each listed LOD (one more vertex buffer per LOD, about 64 bytes a vertex). Latched |
 | `r_hairStats` | 0 | print cost every N seconds (`HAIRSTATS`) |
 | `r_hairDump` | (empty) | record one instance's steps to this file under the home path (HCD1) |
-| `r_hairSprings` | 1 | body physics on sidecars that have it: spring bones (Stellar Blade's body jiggle) and body chains (FF7R's breasts, skirts, ties: particles tagged `HAIR_PARTICLE_BODY`). 0 off (the animated pose), 1 on. With `r_hairStats` a `HAIRSPRINGS` line reports the springs' steps and drawn offsets |
-| `r_hairSpringLimit` | 1 | how far body physics may move: a spring bone's limit times this (1 = the source game's: Eve's breasts 1 cm, hips 2 cm), a body chain's drawn offset from its animated pose times this (1 = as simulated); 0 = off, 2 = twice. Takes effect at once |
-| `r_hairSpringChest` / `r_hairSpringHips` / `r_hairSpringOther` | 1 / 1 / 1 | the same per body group, on top of `r_hairSpringLimit`: breasts; hips, buttocks and upper thighs; the rest (skirts, ties, accessories, wires, belly, arms). 0 turns that group off. One set of settings for every model, spring bones or chains |
+| `r_hairSprings` | 1 | body physics on sidecars that have it: spring bones (Stellar Blade's secondary body motion) and body chains (FF7R's chest, skirts, ties: particles tagged `HAIR_PARTICLE_BODY`). 0 off (the animated pose), 1 on. With `r_hairStats` a `HAIRSPRINGS` line reports the springs' steps and drawn offsets |
+| `r_hairSpringLimit` | 1 | how far body physics may move: a spring bone's limit times this (1 = the source game's: chest 1 cm, hips 2 cm), a body chain's drawn offset from its animated pose times this (1 = as simulated); 0 = off, 2 = twice. Takes effect at once |
+| `r_hairSpringChest` / `r_hairSpringHips` / `r_hairSpringOther` | 1 / 1 / 1 | the same per body group, on top of `r_hairSpringLimit`: chest; hips and upper legs; the rest (skirts, ties, accessories, wires, belly, arms). 0 turns that group off. One set of settings for every model, spring bones or chains |
 | `r_hairChains` | 1 | 0: the hair chains (hair and what hangs from the head) follow the animation while the body physics still moves (they keep stepping, so turning them back on doesn't jump) |
 
 The game profile exists because the source reading only lets particles feel a small authored share of the root
@@ -80,9 +80,9 @@ springy, not quite as flowing". With the defaults:
 On a replayed in-game run the long lock's ringing at rest falls from 6.7 to 2.8 cm (RMS), and its share of motion above
 2 Hz from 0.44 to 0.15. It swings and settles instead.
 
-## Spring bones (body jiggle)
+## Spring bones (secondary body motion)
 
-Added 2026-10-26 for Stellar Blade's Eve and Tachy (the whole port: stellar-blade-characters.md), whose breast, hip, belly, thigh-twist and accessory jiggle is a
+Added 2026-10-26 for Stellar Blade's Eve and Tachy (the whole port: stellar-blade-characters.md), whose secondary motion (body, twist helpers, accessories) is a
 set of spring bones in the source game's animation data (per spring: stiffness, damping, a maximum displacement, a
 reset threshold, per-axis translate and rotate, an alpha).
 - **Solver:** `codemp/rd-common/hairchains/hair_spring.{h,c}` (C99): a damped spring per bone, integrated at a fixed
@@ -92,7 +92,7 @@ reset threshold, per-axis translate and rotate, an alpha).
   1e-5 degrees along six synthetic paths (walk, turns, hops, resets, rest, shake).
 - **Glue:** a spring is a root hair bone in the `.chains` sidecar (flag 16), hosted like any root. `tr_hair.cpp`
   steps the springs beside the chains from their own accumulator, toward their animated heads lerped within the
-  frame, and blends the last two steps' offsets at draw, so the jiggle doesn't depend on the frame rate. The moved
+  frame, and blends the last two steps' offsets at draw, so the motion doesn't depend on the frame rate. The moved
   bone and the bones hanging from it go to the hair palette as usual.
 - **Skinning:** the vertices are re-pointed exactly (flag 32): each listed vertex's render entry spells out its
   source weights, its spring bones beside the skeleton bones the rest of its weight is on. With the springs at rest

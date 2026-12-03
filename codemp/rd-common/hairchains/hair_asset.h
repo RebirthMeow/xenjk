@@ -41,7 +41,7 @@ extern "C" {
 #define HAIR_ASSET_SPRINGS    16    /* a spring-bone block follows the bone hosts (hair_spring.h) */
 #define HAIR_ASSET_GAME_REFS  32    /* a render entry bone <= -2 is game bone -2 - bone (gameBoneNames) */
 
-/* particle group bits read by the renderer glue (bits 0..7 are the sidecar's own group index): a body particle (breast,
+/* particle group bits read by the renderer glue (bits 0..7 are the sidecar's own group index): a body particle (chest,
    skirt, tie) is tuned by the spring-bone settings (r_hairSprings*), in its body group (bits 8..11, HS_GROUP_*); the
    others are hair (r_hairChains) */
 #define HAIR_PARTICLE_BODY    ( 1 << 12 )

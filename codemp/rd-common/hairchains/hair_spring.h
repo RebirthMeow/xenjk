@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-/* hair_spring.h -- spring bones: body jiggle (breasts, hips, belly, twist and accessory helpers).
+/* hair_spring.h -- spring bones: secondary body motion (chest, hips, waist, twist and accessory helpers).
  *
  * Each spring moves one bone. Every fixed step dt (the asset's spring step, 1/120 s) the animation puts the bone at a
  * target point; the spring keeps its own point loc and velocity v and chases the target as a damped spring, by
@@ -52,8 +52,8 @@ extern "C" {
 #define HS_GROUP_SHIFT 8
 #define HS_GROUP_MASK  (15 << HS_GROUP_SHIFT)
 #define HS_GROUP_OTHER 0          /* accessories, wires, belly, arms */
-#define HS_GROUP_CHEST 1          /* breasts */
-#define HS_GROUP_HIPS  2          /* hips / buttocks and upper thighs */
+#define HS_GROUP_CHEST 1          /* chest */
+#define HS_GROUP_HIPS  2          /* hips and upper legs */
 
 typedef struct {
 	int bone;                 /* hair skeleton bone (a root: it hangs from its host and moves no other spring) */

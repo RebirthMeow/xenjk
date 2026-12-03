@@ -699,7 +699,7 @@ static bool Hair_Spring( const hairAsset_t &h, int s, hsSpring &sp ) {
 	return true;
 }
 
-// a chain particle's drawn-offset scale: body particles (breasts, skirts, ties; HAIR_PARTICLE_BODY) follow the spring-bone
+// a chain particle's drawn-offset scale: body particles (chest, skirts, ties; HAIR_PARTICLE_BODY) follow the spring-bone
 // settings, so r_hairSprings / r_hairSpringLimit / r_hairSpringChest|Hips|Other tune FF7R's Bonamik bodies and Stellar
 // Blade's spring bones alike; hair follows r_hairChains
 static float Hair_ParticleScale( int group ) {
@@ -1162,10 +1162,10 @@ void R_HairRegister( void ) {
 	r_hairFast = ri.Cvar_Get( "r_hairFast", "1", CVAR_NONE, "Hair solver shortcuts with the same results (bits; 0 = off, for A/B): 1 = each cone turns its bone subtree from lists made once" );
 	r_hairStats = ri.Cvar_Get( "r_hairStats", "0", CVAR_NONE, "Print hair cost every N seconds" );
 	r_hairDump = ri.Cvar_Get( "r_hairDump", "", CVAR_NONE, "Debug: write every hair step of one instance to this file under the home path (tools/hair)" );
-	r_hairSprings = ri.Cvar_Get( "r_hairSprings", "1", CVAR_ARCHIVE_ND, "Body physics (spring bones, and the body chains of FF7R models: breasts, skirts, ties) on models whose .chains sidecar has them: 0 off (the animated pose), 1 on" );
-	r_hairSpringLimit = ri.Cvar_Get( "r_hairSpringLimit", "1", CVAR_ARCHIVE_ND, "Body physics: how far it may move, times the source game's (1 = as the game: spring bones breasts 1 cm, hips 2 cm; body chains as simulated; 2 = twice that; 0 = off)" );
-	r_hairSpringChest = ri.Cvar_Get( "r_hairSpringChest", "1", CVAR_ARCHIVE_ND, "Body physics, breasts: times this, on top of r_hairSpringLimit (0 = off)" );
-	r_hairSpringHips = ri.Cvar_Get( "r_hairSpringHips", "1", CVAR_ARCHIVE_ND, "Body physics, hips / buttocks and upper thighs: times this, on top of r_hairSpringLimit (0 = off)" );
+	r_hairSprings = ri.Cvar_Get( "r_hairSprings", "1", CVAR_ARCHIVE_ND, "Body physics (spring bones, and the body chains of FF7R models: chest, skirts, ties) on models whose .chains sidecar has them: 0 off (the animated pose), 1 on" );
+	r_hairSpringLimit = ri.Cvar_Get( "r_hairSpringLimit", "1", CVAR_ARCHIVE_ND, "Body physics: how far it may move, times the source game's (1 = as the game: spring bones chest 1 cm, hips 2 cm; body chains as simulated; 2 = twice that; 0 = off)" );
+	r_hairSpringChest = ri.Cvar_Get( "r_hairSpringChest", "1", CVAR_ARCHIVE_ND, "Body physics, chest: times this, on top of r_hairSpringLimit (0 = off)" );
+	r_hairSpringHips = ri.Cvar_Get( "r_hairSpringHips", "1", CVAR_ARCHIVE_ND, "Body physics, hips and upper legs: times this, on top of r_hairSpringLimit (0 = off)" );
 	r_hairSpringOther = ri.Cvar_Get( "r_hairSpringOther", "1", CVAR_ARCHIVE_ND, "Body physics, the rest (skirts, ties, accessories, wires, belly, arms): times this, on top of r_hairSpringLimit (0 = off)" );
 	r_hairChains = ri.Cvar_Get( "r_hairChains", "1", CVAR_ARCHIVE_ND, "Hair chains (hair and what hangs from the head): 1 simulate, 0 follow the animation while the body physics still moves" );
 	R_HairRBRegister();

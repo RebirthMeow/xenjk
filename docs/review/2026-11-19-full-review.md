@@ -39,7 +39,7 @@ No finding was P0. A finding fixed in part is counted as fixed; its Status line 
 
 - Process notes out of code comments; the dated docs keep the history.
 - `s_volume` behaves as stock (0 mutes effects only); `s_mute 1` silences the whole mix (capture launches set it).
-- The body-jiggle springs (`hair_spring.c`) rewritten from the plain damped-spring model, not from another engine's
+- The body spring bones (`hair_spring.c`) rewritten from the plain damped-spring model, not from another engine's
   source; they match the earlier implementation to rounding on all 174 spring assets offline.
 - Code that only makes sense with our converted content reads it from the content: the CT-3X handling from the bike
   pack's `ext_data/vehicles/<name>.bike` ([bike-handling.md](../bike-handling.md); `bg_bike_ct3x.h` removed), the

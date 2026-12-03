@@ -89,7 +89,7 @@ A model gets hair dynamics when it ships `models/<m>/model.chains` (HCH1 v2, [ha
 The solver (`rd-common/hairchains/hair_sim.c`, C99) is position-based dynamics on particles at bone heads. It has
 cones, lateral links, capsule and sphere colliders, containment shapes and a mirror step. Spring bones
 (`hair_spring.c`: one damped spring per bone, chasing the bone's animated point, stepped at the asset's 1/120 s) handle
-body jiggle. Both are root hair bones in the same
+secondary body motion. Both are root hair bones in the same
 sidecar.
 
 - **Stepping** (`rd-common/tr_hair.cpp`, `R_HairAddGhoul`): each Ghoul2 instance owns one solver, keyed by its
