@@ -25,7 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 /*
 xenjk animation set (cg_xenAnims): models/players/_humanoid_xen/animation.cfg and animevents.cfg hold the stock rows
 plus replacement rows whose frames are appended after a GLA's stock frames. A humanoid model plays the set while
-cg_xenAnims is on and its GLA holds those frames; any other model keeps the stock set. The set drives display only
+cg_xenAnims is on and its GLA holds those frames; any other model keeps the stock set. A GLA may carry a set of its
+own instead (CG_XenOwnSet below). The set drives display only
 (frames, anim events, ragdoll and corpse poses): prediction, timers and the humanoid checks keep localAnimIndex, the
 stock set the server also uses, so the set's gameplay rows keep stock timing.
 */
@@ -155,25 +156,132 @@ int CG_GLAFrameCount( const char *glaName )
 	return frames;
 }
 
-// the set a humanoid ghoul2 model can play (cg_xenAnims aside), 0 when it cannot
-static int CG_XenAnimSetForModel( void *g2, int skel )
+/*
+A character's own set: models/players/_humanoid_xen/<gla>/animation.cfg (and animevents.cfg), <gla> its GLA's name
+without path or extension. It wins over the shared set for that GLA, so one character's rows (a male set, sword
+stances) never touch the frames other characters' GLAs must hold. Same rules as the shared set: display only, and
+the GLA must hold every replacement row.
+*/
+#define XEN_OWN_SETS	8
+extern int bgNumAllAnims;
+
+typedef struct {
+	char	gla[MAX_QPATH];
+	char	path[MAX_QPATH];
+	int		set;		// bgAllAnims index (> 1), 0 when the GLA has no set of its own
+	int		events;		// bgAllEvents index, 0 (stock events) when the set has none
+	int		frames;		// frames the GLA must hold
+} xenOwnSet_t;
+
+static xenOwnSet_t xenOwnSets[XEN_OWN_SETS];
+static int numXenOwnSets;
+
+static int CG_XenAnimRowsEnd( int set )
+{
+	int i, end = 0;
+
+	for ( i = 0; i < MAX_ANIMATIONS; i++ )
+	{
+		const animation_t *a = &bgAllAnims[set].anims[i];
+		const animation_t *s = bgAllAnims[0].anims ? &bgAllAnims[0].anims[i] : NULL;
+		if ( s && s->firstFrame == a->firstFrame && s->numFrames == a->numFrames )
+			continue;
+		end = Q_max( end, a->firstFrame + a->numFrames );
+	}
+	return end;
+}
+
+static const xenOwnSet_t *CG_XenOwnSet( const char *glaName )
+{
+	char name[MAX_QPATH], dir[MAX_QPATH];
+	fileHandle_t f;
+	xenOwnSet_t *o;
+	int i, len;
+
+	COM_StripExtension( COM_SkipPath( (char *)glaName ), name, sizeof( name ) );
+	for ( i = 0; i < numXenOwnSets; i++ )
+	{
+		o = &xenOwnSets[i];
+		if ( Q_stricmp( o->gla, name ) )
+			continue;
+		// a reloaded bgAllAnims (map change) no longer holds the set at that index: load it again
+		if ( !o->set || ( bgAllAnims[o->set].anims && !Q_stricmp( bgAllAnims[o->set].filename, o->path ) ) )
+			return o;
+		break;
+	}
+	if ( i == numXenOwnSets )
+	{
+		if ( numXenOwnSets >= XEN_OWN_SETS )
+			return NULL;
+		numXenOwnSets++;
+	}
+	o = &xenOwnSets[i];
+	memset( o, 0, sizeof( *o ) );
+	Q_strncpyz( o->gla, name, sizeof( o->gla ) );
+	Com_sprintf( dir, sizeof( dir ), XEN_ANIM_DIR "%s/", name );
+	Com_sprintf( o->path, sizeof( o->path ), "%sanimation.cfg", dir );
+
+	len = trap->FS_Open( o->path, &f, FS_READ );
+	if ( !f )
+		return o;
+	trap->FS_Close( f );
+	if ( len <= 0 )
+		return o;
+	if ( bgNumAllAnims >= MAX_ANIM_FILES )
+	{
+		trap->Print( S_COLOR_YELLOW "WARNING: no animation slot left for %s\n", o->path );
+		return o;
+	}
+	o->set = BG_ParseAnimationFile( o->path, NULL, qfalse );
+	if ( o->set <= 1 )
+	{
+		o->set = 0;
+		return o;
+	}
+	o->frames = CG_XenAnimRowsEnd( o->set );
+	o->events = BG_ParseAnimationEvtFile( dir, o->set, bgNumAnimEvents );
+	if ( o->events < 0 )
+		o->events = 0;
+	return o;
+}
+
+// the set a humanoid ghoul2 model can play (cg_xenAnims aside), 0 when it cannot; *events gets its bgAllEvents index
+static int CG_XenAnimSetForModel( void *g2, int skel, int *events )
 {
 	char GLAName[MAX_QPATH];
+	const xenOwnSet_t *own;
 
-	if ( skel != 0 || !g2 || !CG_XenAnimLoaded() )
+	if ( events )
+		*events = 0;
+	if ( skel != 0 || !g2 )
 		return 0;
 
 	GLAName[0] = 0;
 	trap->G2API_GetGLAName( g2, 0, GLAName );
-	if ( !GLAName[0] || CG_GLAFrameCount( GLAName ) < xenAnimFrames || !CG_XenAnimGLAListed( GLAName ) )
+	if ( !GLAName[0] )
 		return 0;
+
+	own = CG_XenOwnSet( GLAName );
+	if ( own && own->set )
+	{
+		if ( CG_GLAFrameCount( GLAName ) < own->frames )
+			return 0;
+		if ( events )
+			*events = own->events;
+		return own->set;
+	}
+
+	if ( !CG_XenAnimLoaded() || CG_GLAFrameCount( GLAName ) < xenAnimFrames || !CG_XenAnimGLAListed( GLAName ) )
+		return 0;
+	if ( events )
+		*events = xenAnimEvents;
 	return xenAnimSet;
 }
 
 // the set a model about to go on a centity will display
 int CG_AnimSetForModel( void *g2, int skel )
 {
-	const int set = cg_xenAnims.integer ? CG_XenAnimSetForModel( g2, skel ) : 0;
+	const int set = cg_xenAnims.integer ? CG_XenAnimSetForModel( g2, skel, NULL ) : 0;
 
 	return set ? set : skel;
 }
@@ -197,8 +305,7 @@ static void CG_XenAnimCheck( centity_t *cent )
 		return;
 	cent->xenAnimG2 = cent->ghoul2;
 	cent->xenAnimSkel = cent->localAnimIndex;
-	cent->xenAnimIndex = CG_XenAnimSetForModel( cent->ghoul2, cent->localAnimIndex );
-	cent->xenEventIndex = cent->xenAnimIndex ? xenAnimEvents : 0;
+	cent->xenAnimIndex = CG_XenAnimSetForModel( cent->ghoul2, cent->localAnimIndex, &cent->xenEventIndex );
 
 	if ( cg_debugAnim.integer && cent->ghoul2 )
 	{
