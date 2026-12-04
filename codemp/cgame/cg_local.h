@@ -818,6 +818,9 @@ typedef struct cg_s {
 	qboolean	mapRestart;			// set on a map restart to set back the weapon
 
 	qboolean	renderingThirdPerson;		// during deaths, chasecams, etc
+	qboolean	trueView;					// xenjk cg_trueView: this frame's first person is the body's eyes (cg_trueview.c)
+	qboolean	trueViewWorldWeapon;		// ... with the weapon in the body's hand, no view model
+	qboolean	trueViewHideBody;			// ... but the body tumbles: not drawn in the eye's view this frame
 
 	// prediction state
 	qboolean	hyperspace;				// true if prediction has hit a trigger_teleport
@@ -2246,6 +2249,12 @@ void CG_BikePose( centity_t *cent, refEntity_t *ent );
 
 // cg_chute.c (xenjk): skydive, parachute and airship drawing
 void		CG_ChuteRegister( void );
+
+// cg_trueview.c
+qboolean	CG_TrueView_On( void );
+void		CG_TrueView_Decide( void );
+void		CG_TrueView_Camera( void );
+void		CG_TrueView_AfterCameras( void );
 void		CG_ChuteConfigChanged( void );
 void		CG_AirshipPathChanged( void );
 void		CG_DestroyerPathChanged( void );

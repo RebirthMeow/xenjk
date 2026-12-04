@@ -9286,6 +9286,10 @@ qboolean BG_InRoll2( entityState_t *es )
 }
 
 
+// xenjk: scale on the downward view pitch BG_G2PlayerAngles bends the spine by; 1 everywhere except around cgame's
+// posing of its own body in true first person (cg_trueViewSpine), so the chest stays under the eyes
+float bg_spinePitchDownScale = 1.0f;
+
 extern qboolean BG_SaberLockBreakAnim( int anim ); //bg_panimate.c
 void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int time, vec3_t cent_lerpOrigin,
 					   vec3_t cent_lerpAngles, matrix3_t legs, vec3_t legsAngles, qboolean *tYawing,
@@ -9546,6 +9550,10 @@ void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int ti
 	VectorCopy( cent_lerpAngles, viewAngles );
 	viewAngles[YAW] = viewAngles[ROLL] = 0;
 	viewAngles[PITCH] *= 0.5;
+	if ( viewAngles[PITCH] > 0.0f )
+	{ // xenjk: looking down; cgame's true first person keeps its own spine upright (bg_spinePitchDownScale)
+		viewAngles[PITCH] *= bg_spinePitchDownScale;
+	}
 
 	VectorSet( angles, 0, legsAngles[1], 0 );
 

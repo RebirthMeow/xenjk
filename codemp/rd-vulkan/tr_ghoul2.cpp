@@ -458,6 +458,8 @@ public:
 
 	// GPU Data (the unused boneMatrices[72], 3.4 KB a cache, removed; the palette goes straight to the UBO)
 	uint32_t uboOffset;
+	// RF_TRUE_VIEW: the eye's palette, written with uboOffset (head and hair collapsed); ~0U when it has none
+	uint32_t uboOffsetEye;
 
 	// per-frame cache: the frame/scene and bone time the bones were last transformed and uploaded for, so the
 	// sun cascade views and the main view of one scene share one transform and one upload
@@ -481,6 +483,7 @@ public:
 		assert(aheader);
 
 		uboOffset = ~0U;
+		uboOffsetEye = ~0U;
 		uboFrameCount = -1;
 		uboSceneNum = -1;
 		uboTime = -1;
@@ -2915,6 +2918,84 @@ static qboolean R_G2ShellSkipsSurface( const CRenderSurface &RS, const mdxmSurfH
 	return ( own && R_G2ShaderCutout( own ) ) ? qtrue : qfalse;
 }
 
+// cg_trueView (RF_TRUE_VIEW): the head of a skeleton is its "cranium" bone (the humanoid GLA's; other names for
+// skeletons without one) and every bone under it: the face, jaw and eyes. mask[bone] is 1 for those. Returns the
+// root's index, -1 when the skeleton has none. Kept for the last header asked about; the root's name is checked again
+// because the model cache can free a GLA and load another at the same address
+static int R_TrueViewHeadBones( const mdxaHeader_t *header, const char **mask )
+{
+	static const mdxaHeader_t *cachedHeader = NULL;
+	static int cachedRoot = -1;
+	static char cachedName[MAX_QPATH];
+	static std::vector<char> cachedMask;
+	static const char *const rootNames[] = { "cranium", "head", "bip01 head", "bip01_head", "head_jnt" };
+
+	if ( !header || header->numBones <= 0 )
+		return -1;
+	const mdxaSkelOffsets_t *offsets = (const mdxaSkelOffsets_t *)( (const byte *)header + sizeof( mdxaHeader_t ) );
+#define TV_SKEL( i ) ( (const mdxaSkel_t *)( (const byte *)header + sizeof( mdxaHeader_t ) + offsets->offsets[i] ) )
+	if ( header == cachedHeader && (int)cachedMask.size() == header->numBones
+		&& ( cachedRoot < 0 || !Q_stricmp( TV_SKEL( cachedRoot )->name, cachedName ) ) )
+	{
+		*mask = cachedMask.data();
+		return cachedRoot;
+	}
+	cachedHeader = header;
+	cachedRoot = -1;
+	cachedMask.assign( header->numBones, 0 );
+	for ( int n = 0; n < (int)ARRAY_LEN( rootNames ) && cachedRoot < 0; n++ )
+		for ( int i = 0; i < header->numBones; i++ )
+			if ( !Q_stricmp( TV_SKEL( i )->name, rootNames[n] ) ) { cachedRoot = i; break; }
+	if ( cachedRoot >= 0 )
+	{
+		Q_strncpyz( cachedName, TV_SKEL( cachedRoot )->name, sizeof( cachedName ) );
+		cachedMask[cachedRoot] = 1;
+		for ( bool grew = true; grew; )	// parents need not come before their children
+		{
+			grew = false;
+			for ( int i = 0; i < header->numBones; i++ )
+			{
+				const int parent = TV_SKEL( i )->parent;
+				if ( !cachedMask[i] && parent >= 0 && parent < header->numBones && cachedMask[parent] )
+					cachedMask[i] = grew = 1;
+			}
+		}
+	}
+#undef TV_SKEL
+	*mask = cachedMask.data();
+	return cachedRoot;
+}
+
+// cg_trueView: whether palette bone ref belongs to the head: a head bone of the skeleton, or a hair-chain bone (they
+// follow the skeleton's in the palette) hanging from one; a chain whose host is unknown counts as hair
+static bool R_TrueViewHeadRef( CBoneCache *bc, const char *mask, int numBones, int ref )
+{
+	if ( ref < 0 )
+		return true;
+	if ( ref < numBones )
+		return mask[ref] != 0;
+	const int host = RB_HairVkBoneHost( bc, ref - numBones );
+	return host < 0 || host >= numBones || mask[host];
+}
+
+// cg_trueView: in the eye's view, a surface skinned only to the head (or to hair-chain bones hanging from it) is not
+// drawn at all: this also covers simulated cloth there, which skips the palette
+static qboolean R_TrueViewSkipsSurface( const CRenderSurface &RS, const mdxmSurface_t *surface )
+{
+	if ( !( RS.renderfx & RF_TRUE_VIEW ) || !R_IS_TRUE_VIEW_EYE( tr.viewParms ) || !RS.boneCache || !RS.boneCache->header
+		|| surface->numBoneReferences <= 0 )
+		return qfalse;
+	const char *mask;
+	if ( R_TrueViewHeadBones( RS.boneCache->header, &mask ) < 0 )
+		return qfalse;
+	const int numBones = RS.boneCache->header->numBones;
+	const int *refs = (const int *)( (const byte *)surface + surface->ofsBoneReferences );
+	for ( int i = 0; i < surface->numBoneReferences; i++ )
+		if ( !R_TrueViewHeadRef( RS.boneCache, mask, numBones, refs[i] ) )
+			return qfalse;
+	return qtrue;
+}
+
 void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum ) //also ended up just ripping right from SP.
 {
 #ifdef G2_PERFORMANCE_ANALYSIS
@@ -2982,7 +3063,7 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
 		const int cubemapIndex = RS.cubemapIndex;
 
 		// don't add third_person objects if not viewing through a portal (no shader: a shell skips this surface)
-		if ( !RS.personalModel && shader )
+		if ( !RS.personalModel && shader && !R_TrueViewSkipsSurface( RS, surface ) )
 		{		// set the surface info to point at the where the transformed bone list is going to be for when the surface gets rendered out
 			CRenderableSurface *newSurf = AllocGhoul2RenderableSurface();
 			newSurf->surfaceData = surface;
@@ -3934,6 +4015,11 @@ void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 				RS.renderfx |= RF_NOSHADOW;
 			}
 
+			// cg_trueView with the view weapon: the eye's view leaves out the weapon in hand (bolt-on models)
+			if ( j && ghoul2[i].mModelBoltLink != -1 && ( ent->e.renderfx & RF_TRUE_VIEW_NOBOLTONS )
+				&& R_IS_TRUE_VIEW_EYE( tr.viewParms ) )
+				continue;
+
 			RenderSurfaces( RS, ent, entityNum );
 		}
 	}
@@ -4274,6 +4360,38 @@ void RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef )
 		if ( palette != dst )
 			Com_Memcpy( dst, palette, sizeof(mat3x4_t) * ( numBones + hairBones ) );
 
+		// cg_trueView (RF_TRUE_VIEW): the eye's palette beside it, the body's own model only. The head bones and the
+		// hair-chain bones hanging from them (not chest, hip or skirt chains) collapse to the head root's posed joint (the top of the neck), so vertices shared with the
+		// neck draw in toward it and the head's own draw as nothing; shadow, mirror and portal views keep uboOffset
+		bc->uboOffsetEye = ~0U;
+		if ( ( ent->e.renderfx & RF_TRUE_VIEW ) && !( j && g2Info.mModelBoltLink != -1 ) && !r_g2BindPose->integer )
+		{
+			const char *mask;
+			const int headRoot = R_TrueViewHeadBones( bc->header, &mask );
+			uint32_t eyeOffset = ~0U;
+			mat3x4_t *eye = headRoot >= 0 && headRoot < numBones && bc->header->numBones == numBones
+				? (mat3x4_t *)vk_reserve_uniform_range( boneSize, sizeof(vkUniformBones_t), &eyeOffset ) : NULL;
+			if ( eye )
+			{
+				const mdxaSkelOffsets_t *offsets = (const mdxaSkelOffsets_t *)((const byte *)bc->header + sizeof(mdxaHeader_t));
+				const mdxaSkel_t *skel = (const mdxaSkel_t *)((const byte *)bc->header + sizeof(mdxaHeader_t) + offsets->offsets[headRoot]);
+				const mdxaBone_t &r = bc->EvalRender( headRoot );
+				mat3x4_t collapse;
+				Com_Memset( collapse, 0, sizeof( collapse ) );
+				for ( int k = 0; k < 3; k++ )
+					collapse[k * 4 + 3] = r.matrix[k][0] * skel->BasePoseMat.matrix[0][3] + r.matrix[k][1] * skel->BasePoseMat.matrix[1][3]
+						+ r.matrix[k][2] * skel->BasePoseMat.matrix[2][3] + r.matrix[k][3];
+				for ( int bone = 0; bone < numBones; ++bone )
+					Com_Memcpy( eye + bone, mask[bone] ? collapse : (const float *)bc->EvalRender( bone ).matrix, sizeof(mat3x4_t) );
+				if ( hairBones > 0 )
+					RB_HairVkPaletteWrite( bc, (float *)( eye + numBones ), hairBones );
+				for ( int k = 0; k < hairBones; k++ )
+					if ( R_TrueViewHeadRef( bc, mask, numBones, numBones + k ) )
+						Com_Memcpy( eye + numBones + k, collapse, sizeof(mat3x4_t) );
+				bc->uboOffsetEye = eyeOffset;
+			}
+		}
+
 		// r_charOccRect: the posed joints' box in model space; each skinning matrix takes its bone's bind-pose joint
 		// (BasePoseMat's translation) to where the pose puts it; the hair chains' joints from their own bind
 		{
@@ -4403,6 +4521,12 @@ qboolean RB_G2BoneRotation( const trRefEntity_t *ent, const char *boneName, floa
 uint32_t RB_GetBoneUboOffset( CRenderableSurface *surf )
 {
 	return surf->boneCache ? surf->boneCache->uboOffset : ~0U;
+}
+
+// cg_trueView: the eye's palette (head and hair collapsed), ~0U when the cache has none
+uint32_t RB_GetBoneUboOffsetEye( CRenderableSurface *surf )
+{
+	return surf->boneCache ? surf->boneCache->uboOffsetEye : ~0U;
 }
 
 //This is a slightly mangled version of the same function from the sof2sp base.

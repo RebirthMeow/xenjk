@@ -30,6 +30,8 @@ class CBoneCache;
 int RB_HairVkPaletteCount( const CBoneCache *bc, int numGlaBones );
 // write them (count from RB_HairVkPaletteCount), 12 floats each (3x4 rows, as the skeleton's bones)
 void RB_HairVkPaletteWrite( const CBoneCache *bc, float *dst, int count );
+// cg_trueView: the skeleton bone (GLA index) palette hair bone b hangs from, -1 when the model's asset does not say
+int RB_HairVkBoneHost( const CBoneCache *bc, int b );
 // r_charOccRect: extend a model-space box (mins, maxs) by the hair bones' posed joints, from the written palette
 void RB_HairVkJointBox( const CBoneCache *bc, const float *palette, int count, float *mins, float *maxs );
 

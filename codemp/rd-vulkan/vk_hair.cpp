@@ -422,6 +422,17 @@ void RB_HairVkPaletteWrite( const CBoneCache *bc, float *dst, int count ) {
 	for ( int b = 0; b < count && b < (int)hi->palette.size(); b++ ) memcpy( dst + b * 12, hi->palette[b].matrix, 12 * sizeof( float ) );
 }
 
+// cg_trueView: the host of palette hair bone b, as RB_HairVkPaletteWrite poses an unsimulated one (its chain's root
+// bone, the cranium for hair; a chest, hip or skirt chain's own)
+int RB_HairVkBoneHost( const CBoneCache *bc, int b ) {
+	const model_t *mod = R_BoneCacheModel( bc );
+	const hairModelAsset_t *as = mod ? R_HairAssetIfLoaded( mod ) : NULL;
+	const hairVkAsset_t *va = as ? (const hairVkAsset_t *)as->rb : NULL;
+	if ( !va || va->mod != mod || b < 0 || b >= as->h.a.nBones ) return -1;
+	return as->h.boneHost && as->h.boneHost[b] >= 0 && as->h.boneHost[b] < (int)va->gameGla.size()
+		? va->gameGla[as->h.boneHost[b]] : va->hostGla;
+}
+
 // r_charOccRect: extend a model-space box by the hair bones' posed joints. Each palette matrix (3x4 rows, as written)
 // skins from the bind pose, so a joint poses from its bind position: where its inverse bind matrix (column-major 4x4)
 // maps to the origin, -R^-1 t. Without the asset's binds the joints are skipped (the caller's margin stays)

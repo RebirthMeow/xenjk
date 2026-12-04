@@ -4485,11 +4485,16 @@ static void CG_G2PlayerAngles( centity_t *cent, matrix3_t legs, vec3_t legsAngle
 			emplaced = &cg_entities[cent->currentState.otherEntityNum2].currentState;
 		}
 
+		if (cg.trueView && !cg.renderingThirdPerson && cent->currentState.number == cg.snap->ps.clientNum)
+		{ // xenjk cg_trueView: the own body keeps its chest under its eyes looking down (cg_trueViewSpine)
+			bg_spinePitchDownScale = Com_Clamp(0.0f, 1.0f, cg_trueViewSpine.value);
+		}
 		BG_G2PlayerAngles(cent->ghoul2, ci->bolt_motion, &cent->currentState, cg.time,
 			cent->lerpOrigin, cent->lerpAngles, legs, legsAngles, &cent->pe.torso.yawing, &cent->pe.torso.pitching,
 			&cent->pe.legs.yawing, &cent->pe.torso.yawAngle, &cent->pe.torso.pitchAngle, &cent->pe.legs.yawAngle,
 			cg.frametime, cent->turAngles, cent->modelScale, ci->legsAnim, ci->torsoAnim, &ci->corrTime,
 			lookAngles, ci->lastHeadAngles, ci->lookTime, emplaced, &ci->superSmoothTime);
+		bg_spinePitchDownScale = 1.0f;
 
 		if (cent->currentState.heldByClient && cent->currentState.heldByClient <= MAX_CLIENTS)
 		{ //then put our arm in this client's hand
@@ -9162,6 +9167,15 @@ void CG_Player( centity_t *cent ) {
 	renderfx = 0;
 	if ( cent->currentState.number == cg.snap->ps.clientNum) {
 		if (!cg.renderingThirdPerson) {
+			if (cg.trueView && cg.trueViewHideBody)
+			{ // xenjk cg_trueView: the body tumbles around the camera (a flip, a roll): mirrors and shadows only
+				renderfx = RF_THIRD_PERSON;
+			}
+			else if (cg.trueView)
+			{ // xenjk cg_trueView: drawn from its own eyes, head and hair collapsed in that view (cg_trueview.c)
+				renderfx = RF_TRUE_VIEW | (cg.trueViewWorldWeapon ? 0 : RF_TRUE_VIEW_NOBOLTONS);
+			}
+			else
 #if 0
 			if (!cg_fpls.integer || cent->currentState.weapon != WP_SABER)
 #else

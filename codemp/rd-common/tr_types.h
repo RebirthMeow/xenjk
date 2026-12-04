@@ -78,6 +78,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define RF_G2KEEPCUTOUTS	0x800000 // xenjk: the custom shader stands in for the skin (a hologram), not a shell over a
 									// drawn body: r_g2ShellCutouts 0 keeps the cutout/blended surfaces (hair cards)
 #define RF_SLICE_PLANE		0x1000000 // xenjk: clip model geometry by refEntity_t.data.slice (Blade Mode)
+#define RF_TRUE_VIEW		0x2000000 // xenjk cg_trueView: the eye's own body. In the eye's view the head (the "cranium" bone and its
+									// descendants) and hair collapse; shadow, mirror and portal views draw it whole
+#define RF_TRUE_VIEW_NOBOLTONS	0x4000000 // with RF_TRUE_VIEW: the eye's view leaves out the bolt-on models (the weapon in hand)
 #define MAX_SLICE_PLANES	6
 
 // refdef flags

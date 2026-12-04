@@ -1843,6 +1843,8 @@ static int CG_CalcViewValues( void ) {
 		} else {
 			// offset for local bobbing and kicks
 			CG_OffsetFirstPersonView();
+			if ( cg.trueView )
+				CG_TrueView_Camera();	// xenjk: the body's eyes (cg_trueview.c)
 		}
 	}
 
@@ -2796,7 +2798,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		{ //force third person for e-web and emplaced use
 			cg.renderingThirdPerson = 1;
 		}
-		else if (cg.predictedPlayerState.weapon == WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE ||
+		else if (((cg.predictedPlayerState.weapon == WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE) && !CG_TrueView_On()) ||
 			BG_InGrappleMove(cg.predictedPlayerState.torsoAnim) || BG_InGrappleMove(cg.predictedPlayerState.legsAnim) ||
 			cg.predictedPlayerState.forceHandExtend == HANDEXTEND_KNOCKDOWN || cg.predictedPlayerState.fallingToDeath ||
 			cg.predictedPlayerState.m_iVehicleNum || PM_InKnockDown(&cg.predictedPlayerState) ||
@@ -2834,12 +2836,16 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		cg.renderingThirdPerson = 0;
 	}
 
+	// xenjk cg_trueView: whether this first-person frame looks from the body's eyes (cg_trueview.c)
+	CG_TrueView_Decide();
+
 	// build cg.refdef
 	inwater = CG_CalcViewValues();
 	CG_Eva_Camera(); // xenjk: Beat A/C EVA boarding hero cameras & stomp shake (cg_eva.c)
 	CG_Bench_Camera(); // renderer bench fixed camera, idle unless benchcam is set (cg_bench.c)
 	CG_Director_Camera(); // a shot file's camera, idle unless director play runs (cg_director.c)
 	CG_Movie_KillCam(); // cg_movie: the close shot on a victim around each logged kill (cg_movie.c)
+	CG_TrueView_AfterCameras(); // one of them replaced the view: not the body's eyes this frame
 	CG_SetupFrustum();
 
 	if (cg_linearFogOverride)

@@ -580,7 +580,7 @@ Ghoul2 Insert End
 
 	// Do special charge bits
 	//-----------------------
-	if ( (ps || cg.renderingThirdPerson || cg.predictedPlayerState.clientNum != cent->currentState.number) &&
+	if ( (ps || cg.renderingThirdPerson || cg.trueViewWorldWeapon || cg.predictedPlayerState.clientNum != cent->currentState.number) &&
 		( ( cent->currentState.modelindex2 == WEAPON_CHARGING_ALT && cent->currentState.weapon == WP_BRYAR_PISTOL ) ||
 		  ( cent->currentState.modelindex2 == WEAPON_CHARGING_ALT && cent->currentState.weapon == WP_BRYAR_OLD ) ||
 		  ( cent->currentState.weapon == WP_BOWCASTER && cent->currentState.modelindex2 == WEAPON_CHARGING ) ||
@@ -697,7 +697,7 @@ Ghoul2 Insert End
 		}
 	}
 
-	if ( ps || cg.renderingThirdPerson ||
+	if ( ps || cg.renderingThirdPerson || cg.trueViewWorldWeapon ||
 			cent->currentState.number != cg.predictedPlayerState.clientNum )
 	{	// Make sure we don't do the thirdperson model effects for the local player if we're in first person
 		vec3_t flashorigin, flashdir;
@@ -804,6 +804,10 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 	// no gun if in third person view or a camera is active
 	//if ( cg.renderingThirdPerson || cg.cameraMode) {
 	if ( cg.renderingThirdPerson ) {
+		return;
+	}
+	// xenjk cg_trueView 1 (or the saber and melee): the weapon is in the body's hand, no view model
+	if ( cg.trueView && cg.trueViewWorldWeapon ) {
 		return;
 	}
 

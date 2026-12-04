@@ -1037,6 +1037,8 @@ typedef struct viewParms_s {
 
 // a depth-only shadow view: opaque casters, first stage only, no fog, drawn before the main render pass
 #define R_IS_SHADOW_VIEW( parms )	( ( parms ).sunCascade || ( parms ).charShadow )
+// cg_trueView (RF_TRUE_VIEW): the view drawn from the eye itself, not a shadow, mirror or portal view
+#define R_IS_TRUE_VIEW_EYE( parms )	( ( parms ).portalView == PV_NONE && !R_IS_SHADOW_VIEW( parms ) && !( parms ).selfShadowSlot )
 
 /*
 ==============================================================================
@@ -3342,6 +3344,7 @@ void		RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef );
 qboolean	RB_Ghoul2JointBox( const trRefEntity_t *ent, vec3_t mins, vec3_t maxs );	// r_charOccRect
 qboolean	RB_Ghoul2JointBoxEx( const trRefEntity_t *ent, vec3_t mins, vec3_t maxs, qboolean anyFrame );
 uint32_t	RB_GetBoneUboOffset( CRenderableSurface *surf );
+uint32_t	RB_GetBoneUboOffsetEye( CRenderableSurface *surf );
 qboolean	RB_G2BoneRotation( const trRefEntity_t *ent, const char *boneName, float out[3][3] );
 
 #ifdef VK_CUBEMAP

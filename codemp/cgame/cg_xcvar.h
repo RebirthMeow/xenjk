@@ -227,6 +227,13 @@ XCVAR_DEF( cg_evaCamLift,					"240",					NULL,					CVAR_ARCHIVE )	// xenjk: thir
 XCVAR_DEF( cg_evaSaberColor,				"1",					NULL,					CVAR_ARCHIVE )	// xenjk: EVA giant lightsaber color (0=blue, 1=green, 2=red, 3=purple, 4=orange, 5=yellow)
 XCVAR_DEF( cg_evaSpearCam,					"1",					NULL,					CVAR_ARCHIVE )	// xenjk: cinematic tracking camera during giant EVA saber-spear throw & Star Destroyer pin
 XCVAR_DEF( cg_thirdPersonRange,					"80",					NULL,					CVAR_ARCHIVE )
+XCVAR_DEF( cg_trueView,						"0",					NULL,					CVAR_ARCHIVE )	// xenjk: true first person: the own body drawn, the camera at its eyes (1 weapon in hand, 2 view model for guns; cg_trueview.c)
+XCVAR_DEF( cg_trueViewLean,					"0",					NULL,					CVAR_ARCHIVE )	// xenjk: cg_trueView camera, units out over the chest when looking straight down (scaled by the pitch's sine)
+XCVAR_DEF( cg_trueViewDebug,					"0",					NULL,					CVAR_NONE )		// xenjk: cg_trueView: 1 prints each frame's raw and eased eye offset (TVEYE)
+XCVAR_DEF( cg_trueViewForward,				"2",					NULL,					CVAR_ARCHIVE )	// xenjk: cg_trueView camera, units ahead of the eyes along the view
+XCVAR_DEF( cg_trueViewTumble,				"60",					NULL,					CVAR_ARCHIVE )	// xenjk: cg_trueView: degrees the pelvis-to-eyes line may lean before the body counts as tumbling (flip, roll) and is hidden from the eyes; 0: never
+XCVAR_DEF( cg_trueViewSmooth,				"60",					NULL,					CVAR_ARCHIVE )	// xenjk: cg_trueView camera, ms the eye offset eases over (the animation's bob); 0: none
+XCVAR_DEF( cg_trueViewSpine,				"0.3",					NULL,					CVAR_ARCHIVE )	// xenjk: cg_trueView: share of the stock downward spine bend the own body keeps (0: upright, 1: stock); the chest stays under the eyes
 XCVAR_DEF( cg_thirdPersonSpecialCam,			"0",					NULL,					CVAR_NONE )
 XCVAR_DEF( cg_thirdPersonTargetDamp,			"0.5",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_thirdPersonVertOffset,			"16",					NULL,					CVAR_ARCHIVE )

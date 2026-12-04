@@ -301,6 +301,14 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 				RB_BeginSurface(shader, fogNum, cubemapIndex);
 				oldBoneCache = ((CRenderableSurface*)drawSurf->surface)->boneCache;
 				vk.cmd->bones_ubo_offset = RB_GetBoneUboOffset((CRenderableSurface*)drawSurf->surface);
+				// cg_trueView: the eye's own body draws in the eye's view with its head and hair collapsed
+				if ( entityNum != REFENTITYNUM_WORLD && ( backEnd.refdef.entities[entityNum].e.renderfx & RF_TRUE_VIEW )
+					&& R_IS_TRUE_VIEW_EYE( backEnd.viewParms ) && !backEnd.isHairMapPass )
+				{
+					const uint32_t eye = RB_GetBoneUboOffsetEye((CRenderableSurface*)drawSurf->surface);
+					if ( eye != ~0U )
+						vk.cmd->bones_ubo_offset = eye;
+				}
 			}
 		}
 
