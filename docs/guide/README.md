@@ -26,7 +26,7 @@ The records in `docs/` keep the full history, the measurements and the dead ends
 | [levelport.md](levelport.md) | the level pipeline every port uses (glTF to `.map` to our q3map2 to a pk3), and the render scene (`.xscn`) that draws dense levels beside a gameplay BSP | [renderer.md](renderer.md) |
 | [night-city.md](night-city.md) | converting Cyberpunk 2077's Night City from your own copy, and what the engine, renderer and cgame needed for a city: streamed collision chunks, the 64-bit client, CP lights, grade, haze, traffic signals | [levelport.md](levelport.md) |
 | [beauclair.md](beauclair.md) | extracting Beauclair from The Witcher 3: Blood and Wine from your own copy, and how xenjk renders it: vertex-blend materials, foliage, sun, distance shading | [levelport.md](levelport.md) |
-| [dmpack.md](dmpack.md) | lossless compression for `.dm_26` demos (about 12% of their size, byte-for-byte unpack): the tool, its use for archives, and the `.dmz` format | nothing: a standalone Rust tool |
+| [dmpack.md](dmpack.md) | lossless compression for `.dm_26` demos (about 12% of their size, byte-for-byte unpack): a part-by-part tour of a demo file and how each part is predicted (player physics, angle grid, copies, encrypted spec info), what did not pay, the tool and the `.dmz` format | nothing: a standalone Rust tool |
 
 ```
              renderer.md
