@@ -7,8 +7,8 @@ xenjk.
 
 This chapter is written for people who will never run dmpack. Most of it is a tour of a `.dm_26` file, part by part:
 what the engine writes, how much of a demo each part is, how dmpack codes it, and what each idea gained or failed to
-gain. The ideas carry over to any Quake 3-family demo format (Q3 `.dm_68`, JK2 `.dm_15`/`.dm_16`, ET, and so on),
-since they share the message layer.
+gain. Other Quake 3-derived games record demos the same way (the same message layer, with their own field tables),
+so most of the ideas should carry over; dmpack itself has only been tested on Jedi Academy.
 
 ## What it does
 
@@ -36,8 +36,8 @@ frag clips, and a few unusual demos):
 | What | Bytes | Of the original | Of `xz -9e` |
 |---|---|---|---|
 | `xz -9e` | 63,339,928 | 51.7% | 100% |
-| dmpack v1 (per-field streams + LZMA) | about twice v2 on ordinary demos | | |
-| dmpack v2, model 3 (the first released model) | 21,438,960 | 17.5% | 33.8% |
+| dmpack v1 (per-field streams + LZMA) | 1.4-2.9 times v2 on ordinary demos | | |
+| dmpack v2, model 3 (the frozen C version's model) | 21,438,960 | 17.5% | 33.8% |
 | dmpack v2, model 4 | 19,519,563 | 15.9% | 30.8% |
 | **dmpack today (model 5, smaller of v1 and v2)** | **14,807,871** | **12.09%** | **23.4%** |
 
@@ -53,7 +53,7 @@ Some single demos (current version; the last three rows are model 4, within a fe
 | 53 short clips together | 14,701,415 | 9,165,888 | 2,924,254 | 19.9% | 31.9% |
 
 Ordinary gameplay demos land at 7-26% of the original. A 20 MB demo packs in about 8-15 s and unpacks in 3-5.5 s,
-with about 220 MB peak memory (x86-64, one thread per file). v1 decodes about seven times faster than v2 (42 MB/s
+with about 220 MB peak memory (x86-64). v1 decodes about seven times faster than v2 (42 MB/s
 against 5.6 MB/s of output).
 
 ## Inside a .dm_26 file
@@ -90,7 +90,7 @@ bits (after Huffman) each part of the message used. Percent of the whole file:
   ordinary demo. Everything clever in v2 is about predicting them.
 - **Server-command text is the second.** 6-29% of the file, and on base_enhanced servers the encrypted spec info
   alone is 37-61% (and 29.5% of the 53-clip set). It needs a completely different tool (LZMA, and a key).
-- **The playerstate matters for first-person demos.** It is 2% of a spectator demo, but 9-23% of the others.
+- **The playerstate matters for first-person demos.** It is 2% of a spectator demo, but 7-23% of the others.
 - **Per-message overhead is 3-20%.** Record headers, the ack, command bytes, snapshot headers, area masks and padding
   add up; most when messages are small and frequent.
 
@@ -142,8 +142,8 @@ parse position (and the bits as zero) should remove nearly all of that. Not trie
 In ordinary demos every message but the gamestate holds exactly one snapshot, and about half also carry a server
 command.
 
-**dmpack:** the ack is predicted as its last value. Command bytes are coded under their own context, which learns the
-usual order (command, snapshot, end) quickly.
+**dmpack:** the ack is predicted as its last value. Command bytes are coded under their own context, like any other
+value.
 
 ### Gamestate: configstrings and baselines
 
@@ -175,8 +175,8 @@ clip.
 **dmpack:** the sequence is predicted as its last value. The text bytes go, in decode order, to one LZMA stream per
 file, which finds the resends and the repeated vocabulary at once. In model 5 that stream is written with LZMA
 `lc 2, pb 0` instead of the default `lc 3, pb 2`. That is 0.31% smaller and costs the decoder nothing, because
-LZMA2 carries its settings in the stream. A per-file search over every `(lc, pb)` pair would save only 3 KB more over
-56 files, which was not worth the packing time.
+LZMA2 carries its settings in the stream. A per-file search over every `(lc, pb)` pair was measured too (3,066 bytes over
+56 files) and not adopted: a fixed setting needs no repeated trials.
 
 On ordinary demos the LZMA block ends up 3-6% of the packed file. On short clips it is about a third, mostly
 because of the next part.
@@ -240,8 +240,8 @@ A byte count and that many bytes; the client refuses more than 32 (`MAX_MAP_AREA
 - A 1-bit "pilot" flag picks the table: `playerStateFields` (137 fields) normally, `pilotPlayerStateFields` (140)
   for a pilot riding inside a vehicle. A vehicle playerstate (`vehPlayerStateFields`, 69) follows when
   `m_iVehicleNum` is set.
-- An `lc` byte: one more than the index of the last changed field. The table puts the fields that change most
-  often first (`commandTime`, origin, view angles, velocity...), so `lc` stays small.
+- An `lc` byte: one more than the index of the last changed field. The table's first fields are the ones that change
+  every frame (`commandTime`, origin, view angles, velocity...), so `lc` stays small when little else changes.
 - One change bit per field below `lc`. A changed float that is a whole number in -4096..4095 goes as 13 bits
   ("integral float"); anything else as 32 raw bits. Changed ints go at their width. **Unlike entities, the
   playerstate has no zero flags.**
@@ -319,10 +319,10 @@ position are predicted by running a simplified copy of the game's own movement c
   running average of its error (rate 0.05), and the best one is used. The hypothesis is the one that matched best last
   time in this regime.
 - **Errors fall on a line.** Each hypothesis assumes its error lies along one direction. For the key hypotheses it is
-  perpendicular to the wish direction, because the unknown is mostly how far the player turned. For friction it is
-  the old velocity's direction. The component with more of that direction is coded first. The second is then
-  predicted as the hypothesis plus the first's error carried along that line, so a single error is paid once instead
-  of twice.
+  perpendicular to the wish direction; for friction, the old velocity's direction. (Why these directions were chosen
+  is not recorded; the gain comes with the model 3 physics as a whole.) The component with more of that direction is
+  coded first. The second is then predicted as the hypothesis plus the first's error carried along that line, so a
+  single error is paid once instead of twice.
 - **The air-strafe clamp.** Strafe-jumping holds velocity along the wish direction at exactly `speed`. If that held
   last frame, the second component is solved from `vx·cos + vy·sin = speed` once the first is known.
 - **The coder is told how sure the prediction is.** Regime, hypothesis, and how far the chosen hypothesis is from the
@@ -341,9 +341,9 @@ position are predicted by running a simplified copy of the game's own movement c
 
 ### Angles: the 1/65536-turn grid
 
-View angles come from the client's 16-bit command angles (`SHORT2ANGLE`). So a player's view angles, and the yaw and
-pitch the server sends for player entities, are nearly always exact multiples of 360/65536°. They are sent as full
-32-bit floats because they are rarely whole numbers.
+A player's view angles, and the yaw and pitch the server sends for player entities, are nearly always exact
+multiples of 360/65536°, most likely because the client's commands carry angles as 16-bit values (`SHORT2ANGLE`).
+They are sent as full 32-bit floats because they are rarely whole numbers.
 
 **dmpack** tests *every* full float, not only angle fields: round `x·65536/360` to the nearest index and check that
 turning the index back into a float gives exactly the same bits. If it does, one bit says "on the grid" and the
@@ -357,8 +357,9 @@ the spectator demo. Moving the playerstate's angles to the same coder (model 4) 
 **Learned, the -0.0 trap:** `-0.0` passes the grid test (index 0, and `-0.0` turned back is bit-identical). But the
 decoder rebuilds `+0.0`. On the wire `0x80` is a 6-bit Huffman code and `0x00` a 2-bit one, so the message came out
 4 bits short. The self-check caught it and the C version fell back to v1 for the whole file (+54% to +100% size).
-dmpack now rebuilds the value from the index during the check and keeps `-0.0` off the grid path. The engine itself
-never sends `-0.0` as a full float, so only damaged or crafted data has one.
+dmpack now rebuilds the value from the index during the check and keeps `-0.0` off the grid path. Reading `msg.cpp`, the
+engine should never send `-0.0` as a full float (its zero test treats `-0.0` as zero), so only damaged or crafted data
+should have one.
 
 ### Copy predictors
 
@@ -441,9 +442,9 @@ Cross-CPU decoding is designed for but not yet tested on real ARM hardware. Trea
 
 v1 needs no arithmetic coder. Every context (each field, flag, string...) gets its own byte stream. Each value is
 stored as the zigzag difference from a simple prediction (last value, server time, or for floats
-`ford(base + velocity·dt)`), split into byte planes. All streams then go through LZMA. It is about twice the size of
-v2 on ordinary demos but decodes about seven times faster. `dmpack.py` is a 765-line Python version of it: a good starting
-point if you want the idea without the machinery.
+`ford(base + velocity·dt)`), split into byte planes. All streams then go through LZMA. It is 1.4-2.9 times the size
+of v2 on ordinary demos but decodes about seven times faster. `dmpack.py` is a 765-line Python version of it: a good
+starting point if you want the idea without the machinery.
 
 ### Choosing v1 or v2
 
@@ -461,6 +462,11 @@ messages); elsewhere v2 always wins.
   It scales each to the file's size and compares them with the full v2 result, which is already built and knows the
   keys. v1 is built when the smallest estimate is within 125% of v2. The estimates come within about 10% of the real
   v1. Files up to 2 MB always build both.
+
+If nothing structured round-trips, the packer stores raw LZMA and checks that too; if even raw fails, the pack fails
+and nothing is written. The fallback order is v2, then v1, then raw, whatever the flags. `--exhaustive` always builds
+both, `--v2` keeps v2 whenever it round-trips, and `--v1` never tries v2. The Cargo features `force-v1` and
+`force-raw` force the fallback paths in test builds.
 
 ## Ideas that did not pay, and open ideas
 
@@ -611,8 +617,9 @@ The decoder takes its coding switches (`v2::Cfg`) from the fingerprint, so older
   `MAX_MSGLEN`) and 2 × 49,152 × 8 + 1,024 records (longer ones are stored raw), and the byte stream at lc 2, pb 0.
 
 `DMPACK_WRITE_MODEL=4` writes model 4; `DMPACK_WRITE_MODEL=3 dmpack pack --v2` writes model 3, byte-identical to the
-C version. An experiments build (`--features experiments`) with a non-default `DMPACK_M4_MASK` writes its own
-fingerprint, which normal builds refuse.
+C version. Any other value is refused. An experiments build (`--features experiments`) with a non-default
+`DMPACK_M4_MASK` writes the fingerprint `sha256("dmz-model-<V>-mask-<m>:" + TABLES_SHA)[:8]`, which normal builds
+refuse.
 
 ## Limits and open issues
 
