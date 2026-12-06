@@ -1,0 +1,24 @@
+[package]
+name = "dmpack"
+version = "0.1.0"
+edition = "2021"
+description = "Lossless repacker for Jedi Academy dm_26 demos (Rust port of dmpack.c)"
+publish = false
+
+[[bin]]
+name = "dmpack"
+path = "src/main.rs"
+
+[dependencies]
+liblzma-sys = { version = "0.4.9", features = ["static"] }
+
+[features]
+# test builds: exercise the fallback chain (FORCE_RAW only bites together with FORCE_V1, as in C)
+force-v1 = []
+force-raw = ["force-v1"]
+# measurement builds: DMPACK_M4_MASK selects the model-4 items (never in a production binary)
+experiments = []
+
+[profile.release]
+codegen-units = 1
+lto = true
