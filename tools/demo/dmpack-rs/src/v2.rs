@@ -606,7 +606,7 @@ const MAX_GROUPS: usize = 16384;
 const SPEC_MAXBIN: usize = 1024;
 
 /// What a v2 model version codes differently. Model 3 is all false (the C oracle); model 4
-/// is the subset of model-4 items that paid for themselves (listed in FORMAT.md).
+/// is the subset of model-4 items that paid for themselves (listed in docs/guide/dmpack.md).
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Cfg {
     /// item 2: origin / origin2 copy pos.trBase in process_other

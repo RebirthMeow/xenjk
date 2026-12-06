@@ -38,6 +38,9 @@ With those out of the way: here is what is in the box.
 - **Bot2.** A movement runner that builds a movement graph from a map's own collision, plans strafe-jump routes over
   it and checks every hop with the game's `Pmove` before leaving the ground, plus defenders that guard, chase and
   camp. [Source map](codemp/game/ai_bot2_README.md), [movement records](docs/movement/README.md).
+- **Demo compression.** `dmpack` packs `.dm_26` demos to about 12% of their size (a quarter of `xz -9e`) and
+  unpacks them byte for byte, checked by SHA-256. A standalone Rust tool for archiving demo collections.
+  [Guide](docs/guide/dmpack.md).
 - **Client features.** Visual sound indicators ([docs](docs/SOUND_INDICATORS.md)), Ogg Theora cinematics
   ([docs](docs/THEORA.md)), and visibility cvars (`r_picmip_world_only`, `cg_enemyModel`, `cg_enemyColors`).
 - **Other.**
