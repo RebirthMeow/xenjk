@@ -1,0 +1,28 @@
+// Camera motion in render pixels, previous minus current. The raster projection shifts
+// the geometry by jitterPx; remove it before comparing unjittered clip coordinates.
+#version 450
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=0) uniform sampler2D depthMap;
+layout(binding=1, r32f) uniform writeonly image2D depthOut;
+layout(binding=2, rg16f) uniform writeonly image2D motionOut;
+layout(push_constant) uniform Temporal {
+    mat4 clipToPrevClip;
+    vec2 jitterPx;
+    float clearDepth;
+    float infiniteDepth;
+} pc;
+
+void main() {
+    ivec2 xy = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(depthOut);
+    if (any(greaterThanEqual(xy, size))) return;
+    float depth = texelFetch(depthMap, xy, 0).r;
+    imageStore(depthOut, xy, vec4(depth));
+
+    vec2 ndc = (vec2(xy) + 0.5 - pc.jitterPx) * (2.0 / vec2(size)) - 1.0;
+    // A sky ray is rotated between cameras, but translation cannot move it.
+    float z = depth == pc.clearDepth ? pc.infiniteDepth : depth;
+    vec4 prev = pc.clipToPrevClip * vec4(ndc, z, 1);
+    vec2 motion = prev.w > 1e-5 ? (prev.xy / prev.w - ndc) * 0.5 * vec2(size) : vec2(0);
+    imageStore(motionOut, xy, vec4(clamp(motion, -vec2(size), vec2(size)), 0, 0));
+}

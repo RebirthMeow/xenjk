@@ -1,0 +1,8 @@
+{
+  "latched": {"r_ext_multisample": "8", "r_g2SampleShading": "1", "r_ext_texture_filter_anisotropic": "1",
+              "r_ext_max_anisotropy": "16", "r_ssao_halfRes": "0", "r_ssao_samples": "16", "r_cloth": "1",
+              "r_clothProfile": "1", "r_picmip": "0"},
+  "window": [1280, 720],
+  "s_volume": "0.2",
+  "card": {"label": "FRAG BY", "color": [240, 186, 72], "font": "C:/Windows/Fonts/bahnschrift.ttf"}
+}
