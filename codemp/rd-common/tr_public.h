@@ -253,6 +253,9 @@ typedef struct refexport_s {
 	// r_modelWarmupApi 2: with WARMMODEL_* flags; a request for a model already loaded or being warmed shares that job
 	int					(*WarmModelEx)							( const char *modelAndSkin, int flags );
 
+	// pose history (appended; NULL in a renderer without it): save or restore what poses each bone of an instance
+	// (ghoul2/G2_bonestate.cpp)
+	int					(*G2API_BoneState)						( CGhoul2Info_v &ghoul2, void *buf, int size, int restore );
 } refexport_t;
 
 //

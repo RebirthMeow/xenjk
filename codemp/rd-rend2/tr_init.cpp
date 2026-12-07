@@ -2337,6 +2337,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.G2API_RemoveSurface					= G2API_RemoveSurface;
 	re.G2API_ResetRagDoll					= G2API_ResetRagDoll;
 	re.G2API_SaveGhoul2Models				= G2API_SaveGhoul2Models;
+	re.G2API_BoneState					= G2API_BoneState;
 	re.G2API_SetBoltInfo					= G2API_SetBoltInfo;
 	re.G2API_SetBoneAngles					= G2API_SetBoneAngles;
 	re.G2API_SetBoneAnglesIndex				= G2API_SetBoneAnglesIndex;

@@ -144,6 +144,7 @@ set(MPVulkanRendererGhoul2Files
 	"${MPDir}/ghoul2/g2_local.h"
 	"${MPDir}/ghoul2/ghoul2_shared.h"
 	"${MPDir}/ghoul2/G2_gore.cpp"
+	"${MPDir}/ghoul2/G2_bonestate.cpp"
 	"${MPDir}/ghoul2/G2_gore.h")
 source_group("ghoul2" FILES ${MPVulkanRendererGhoul2Files})
 set(MPVulkanRendererFiles ${MPVulkanRendererFiles} ${MPVulkanRendererGhoul2Files})

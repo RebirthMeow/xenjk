@@ -680,6 +680,7 @@ if(BuildMPDed)
 	# Dedicated renderer is compiled with the server.
 	set(MPDedicatedRendererFiles
 		"${MPDir}/ghoul2/G2_gore.cpp"
+		"${MPDir}/ghoul2/G2_bonestate.cpp"
 		"${MPDir}/rd-common/mdx_format.h"
 		"${MPDir}/rd-common/tr_public.h"
 		"${MPDir}/rd-dedicated/tr_local.h"

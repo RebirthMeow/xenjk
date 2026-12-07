@@ -1103,6 +1103,12 @@ typedef struct gameImport_s {
 	// xenjk: a description for a cvar the game registered (/search finds it). Present only when the engine sets the
 	// read-only cvar com_cvarDescImport 1 (g_cvar.c).
 	void		(*Cvar_SetDescription)					( const char *varName, const char *description );
+
+	// xenjk: save (restore 0) or restore (1) what poses each bone of a Ghoul2 instance, for the pose history
+	// (g_nethistory.c). Save returns the bytes used, or minus the bytes needed; restore returns 1, 0 if buf does not
+	// fit. Present only when the engine sets the read-only cvar sv_g2BoneStateImport 1; it still returns 0 when the
+	// server's renderer lacks it.
+	int			(*G2API_BoneState)						( void *ghoul2, void *buf, int size, int restore );
 } gameImport_t;
 
 typedef struct gameExport_s {

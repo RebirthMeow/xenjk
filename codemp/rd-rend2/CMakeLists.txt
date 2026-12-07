@@ -84,6 +84,7 @@ set(MPRend2Ghoul2Files
 	"${MPDir}/ghoul2/g2_local.h"
 	"${MPDir}/ghoul2/ghoul2_shared.h"
 	"${MPDir}/ghoul2/G2_gore.cpp"
+	"${MPDir}/ghoul2/G2_bonestate.cpp"
 	"${MPDir}/ghoul2/G2_gore.h")
 source_group("ghoul2" FILES ${MPRend2Ghoul2Files})
 set(MPRend2Files ${MPRend2Files} ${MPRend2Ghoul2Files})

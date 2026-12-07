@@ -233,6 +233,8 @@ if(BuildGameLabs)
 		"${MPDir}/game/g_hitcoverage.h"
 		"${MPDir}/game/g_hitorder.c"
 		"${MPDir}/game/g_hitorder.h"
+		"${MPDir}/game/g_nethistory.c"
+		"${MPDir}/game/g_nethistory.h"
 		"${MPDir}/game/g_levelcheck.c"
 		"${MPDir}/game/g_saberbench.c"
 		"${MPDir}/game/g_saberbench.h"
