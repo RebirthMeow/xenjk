@@ -33,4 +33,8 @@ server-side pose.
 
 void Svcmd_HitCoverage_f( void );
 
+/* Freezes a client's server Ghoul2 pose: "live" (unchanged), "stand" or "jumpapex". */
+qboolean HitCoverageSetPose( gentity_t *target, const char *pose,
+	int *legsFrameOut, int *torsoFrameOut );
+
 #endif

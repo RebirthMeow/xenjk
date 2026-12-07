@@ -47,7 +47,7 @@ static void HitCoverageUsage( void ) {
 	);
 }
 
-static qboolean HitCoverageSetPose( gentity_t *target, const char *pose,
+qboolean HitCoverageSetPose( gentity_t *target, const char *pose,
 	int *legsFrameOut, int *torsoFrameOut ) {
 	static const char *angleBones[] = {
 		"model_root", "lower_lumbar", "upper_lumbar", "thoracic",

@@ -706,7 +706,7 @@ Ghoul2 Insert Start
 		if ((clip->traceFlags & G2TRFLAG_DOGHOULTRACE) && trace.entityNum == touch->s.number && touch->ghoul2 && ((clip->traceFlags & G2TRFLAG_HITCORPSES) || !(touch->s.eFlags & EF_DEAD)))
 		{ //standard behavior will be to ignore g2 col on dead ents, but if traceFlags is set to allow, then we'll try g2 col on EF_DEAD people too.
 			static G2Trace_t G2Trace;
-			vec3_t angles;
+			vec3_t angles, meshPoint;
 			float fRadius = 0.0f;
 			int tN = 0;
 			int bestTr = -1;
@@ -779,13 +779,169 @@ Ghoul2 Insert Start
 				tN++;
 			}
 
+			VectorClear(meshPoint);
+			if (bestTr != -1)
+			{
+				VectorCopy(G2Trace[bestTr].mCollisionPosition, meshPoint);
+			}
+
+			if (bestTr != -1 && sv_g2HitOrder && sv_g2HitOrder->integer)
+			{ //sv_g2HitOrder: the hit is where the mesh point lies along the trace, not where the box was entered.
+			  //oldTrace is the nearest hit before this entity (the world or an earlier entity): if that is
+			  //no farther than the mesh point, it stands. One comparison covers both, in any entity order.
+				vec3_t dir, rel;
+				float len2, meshFraction = 2.0f, enter, leave;
+				int k, chosen = -1;
+
+				VectorSubtract(clip->end, clip->start, dir);
+				len2 = DotProduct(dir, dir);
+
+				//the part of the trace inside the box
+				enter = trace.startsolid ? 0.0f : trace.fraction;
+				leave = 1.0f;
+				if (!touch->r.bmodel)
+				{
+					for (k = 0; k < 3; k++)
+					{
+						float lo = origin[k] + touch->r.mins[k] - clip->maxs[k];
+						float hi = origin[k] + touch->r.maxs[k] - clip->mins[k];
+						float t;
+
+						if (dir[k] > 0.0f)
+						{
+							t = (hi - clip->start[k]) / dir[k];
+						}
+						else if (dir[k] < 0.0f)
+						{
+							t = (lo - clip->start[k]) / dir[k];
+						}
+						else
+						{
+							continue;
+						}
+						if (t < leave)
+						{
+							leave = t;
+						}
+					}
+				}
+
+				//the radius test (every G2TRFLAG_THICK trace, fRadius >= 1) keeps the first
+				//MAX_G2_COLLISIONS triangles near the trace in model order, not the nearest, and reports
+				//where the trace meets each one's plane, which for a triangle almost along the trace can be
+				//far from the body, even behind the start. So rank the body by the exact triangle test
+				//along the trace's centre line (fRadius 0, as for a trace without G2TRFLAG_THICK).
+				if (fRadius > 0.0f)
+				{
+					static G2Trace_t G2Exact;
+
+					memset(&G2Exact, 0, sizeof(G2Exact));
+					for (tN = 0; tN < MAX_G2_COLLISIONS; tN++)
+					{
+						G2Exact[tN].mEntityNum = -1;
+					}
+					if (com_optvehtrace &&
+						com_optvehtrace->integer &&
+						touch->s.eType == ET_NPC &&
+						touch->s.NPC_class == CLASS_VEHICLE &&
+						touch->m_pVehicle)
+					{
+						re->G2API_CollisionDetectCache(G2Exact, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, sv.time, touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, 0.0f);
+					}
+					else
+					{
+						re->G2API_CollisionDetect(G2Exact, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, sv.time, touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, 0.0f);
+					}
+					for (tN = 0; tN < MAX_G2_COLLISIONS && G2Exact[tN].mEntityNum != -1; tN++)
+					{
+						float f;
+
+						if (G2Exact[tN].mEntityNum != touch->s.number)
+						{
+							continue;
+						}
+						VectorSubtract(G2Exact[tN].mCollisionPosition, clip->start, rel);
+						f = len2 > 0.0f ? DotProduct(rel, dir) / len2 : 0.0f;
+						if (f >= enter && f <= leave && f < meshFraction)
+						{
+							meshFraction = f;
+							chosen = tN;
+						}
+					}
+					if (chosen != -1)
+					{ //the record the rest of this function reads
+						G2Trace[bestTr] = G2Exact[chosen];
+						chosen = bestTr;
+					}
+				}
+
+				//the centre line missed (a graze within the radius), or a point trace: this entity's nearest
+				//record whose point lies on the part of the trace inside the box
+				if (chosen == -1)
+				{
+					for (tN = 0; tN < MAX_G2_COLLISIONS && G2Trace[tN].mEntityNum != -1; tN++)
+					{
+						float f;
+
+						if (G2Trace[tN].mEntityNum != touch->s.number)
+						{
+							continue;
+						}
+						VectorSubtract(G2Trace[tN].mCollisionPosition, clip->start, rel);
+						f = len2 > 0.0f ? DotProduct(rel, dir) / len2 : 0.0f;
+						if (f >= enter && f <= leave && f < meshFraction)
+						{
+							meshFraction = f;
+							chosen = tN;
+						}
+					}
+				}
+				if (chosen != -1)
+				{
+					bestTr = chosen;
+					VectorCopy(G2Trace[bestTr].mCollisionPosition, meshPoint);
+				}
+				else
+				{ //no record on that part: the first record, kept to it, ending on the trace
+					VectorSubtract(G2Trace[bestTr].mCollisionPosition, clip->start, rel);
+					meshFraction = len2 > 0.0f ? DotProduct(rel, dir) / len2 : 0.0f;
+					if (meshFraction > leave)
+					{
+						meshFraction = leave;
+					}
+					if (meshFraction < enter)
+					{
+						meshFraction = enter;
+					}
+					if (meshFraction < 0.0f)
+					{
+						meshFraction = 0.0f;
+					}
+					if (meshFraction > 1.0f)
+					{
+						meshFraction = 1.0f;
+					}
+					VectorMA(clip->start, meshFraction, dir, meshPoint);
+				}
+
+				if (meshFraction >= oldTrace.fraction)
+				{
+					bestTr = -1;
+				}
+				else
+				{
+					clip->trace.fraction = meshFraction;
+					clip->trace.entityNum = touch->s.number;
+				}
+			}
+
 			if (bestTr == -1)
 			{ //Well then, put the trace back to the old one.
 				clip->trace = oldTrace;
 			}
 			else
 			{ //Otherwise, set the endpos/normal/etc. to the model location hit instead of leaving it out in space.
-				VectorCopy(G2Trace[bestTr].mCollisionPosition, clip->trace.endpos);
+				VectorCopy(meshPoint, clip->trace.endpos);
 				VectorCopy(G2Trace[bestTr].mCollisionNormal, clip->trace.plane.normal);
 
 				if (clip->traceFlags & G2TRFLAG_GETSURFINDEX)

@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_saberlab.h"
 #include "g_saberbench.h"
 #include "g_hitcoverage.h"
+#include "g_hitorder.h"
 
 void Svcmd_LevelcheckTrace_f( void );	// g_levelcheck.c
 void Svcmd_LevelcheckTeleport_f( void );
@@ -42,6 +43,7 @@ typedef struct {
 
 static const labCommand_t labCommands[] = {
 	{ "hitcoverage",			Svcmd_HitCoverage_f },
+	{ "hitorder",				Svcmd_HitOrder_f },
 	{ "levelcheck_ent",			Svcmd_LevelcheckEnt_f },
 	{ "levelcheck_fire",		Svcmd_LevelcheckFire_f },
 	{ "levelcheck_teleport",	Svcmd_LevelcheckTeleport_f },

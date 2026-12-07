@@ -992,6 +992,7 @@ void SV_Init (void) {
 		sv_master[index] = Cvar_Get(va("sv_master%d", index + 1), "", CVAR_ARCHIVE_ND|CVAR_PROTECTED);
 	sv_reconnectlimit = Cvar_Get ("sv_reconnectlimit", "3", 0);
 	sv_showghoultraces = Cvar_Get ("sv_showghoultraces", "0", 0);
+	sv_g2HitOrder = Cvar_Get ("sv_g2HitOrder", "0", CVAR_ARCHIVE_ND, "1 = a Ghoul2 (mesh) hit takes the fraction of its mesh point along the trace, so of two overlapping players the nearer body is hit and a mesh point beyond a wall is refused; 0 = the fraction where the trace entered the box, the stock rule");
 	sv_showloss = Cvar_Get ("sv_showloss", "0", 0);
 	sv_padPackets = Cvar_Get ("sv_padPackets", "0", 0);
 	sv_killserver = Cvar_Get ("sv_killserver", "0", 0);
