@@ -31,7 +31,7 @@ from strafe_fixture_runner import spawn_without_crash_dialogs  # noqa: E402
 from world_retention import drop_staging, require_free  # noqa: E402
 from hit_order_lab import assets_dir  # noqa: E402
 
-CASES = ['endpoint', 'touch', 'corner', 'corpse']   # corpse last: its bot is not brought back
+CASES = ['endpoint', 'touch', 'corner', 'damage', 'corpse']   # corpse last: its bot is not brought back
 VIEWS = ['side', 'eye', 'top']
 # the shared game-client lock lives in the main checkout's research folder (a worktree is .claude/worktrees/<name>)
 MAIN = ROOT.parents[2] if ROOT.parent.name == 'worktrees' else ROOT

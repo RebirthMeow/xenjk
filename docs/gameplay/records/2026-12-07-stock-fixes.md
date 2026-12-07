@@ -340,20 +340,44 @@ The live match (eight bots, capture the flag, 24 samples per map; nothing moved 
 | disruptor | 6888 | 2 | 460 / 20 | 3236 | 1431 / 17 | 72 / 0 |
 | rocket | 6888 | 2 | 860 / 647 | 3232 | 1775 / 1025 | 122 / 43 |
 
+The damage, from a second match on build `stockfix-build-20261207-i` (build e plus damage counters and the damage
+picture case; same command, output `.codex-research/hitorder-20261207-live-i`, local). For every shot whose three
+traces (stock, the fix, the centre line) hit the same living player, the lab passes each hit through
+`G_LocationBasedDamageModifier` with the Ghoul2 surface set as the weapon code sets it, and counts the shots whose
+damage differs from the centre line's. Disruptor base damage 30, rocket direct hit 100, before armor. This fork and
+base_enhanced default to `g_locationBasedDamage 2` (head 1.3 times, legs and feet 0.7, everything else 1); the stock
+table, 1, also scales arms (0.85), hands (0.6) and feet (0.5).
+
+| Weapon | Shots on one body | Body part differs, 0 / 1 | Damage differs, table 2, 0 / 1 | Damage differs, table 1, 0 / 1 | Head or not differs, 0 / 1 |
+|---|---|---|---|---|---|
+| disruptor | 1814 | 766 / 0 | 286 / 0 | 567 / 0 | 32 / 0 |
+| rocket | 1807 | 993 / 651 | 396 / 239 | 809 / 572 | 55 / 33 |
+
+So with this fork's settings stock's disruptor hit dealt a different damage from the centre line's on 16% of hits
+(286 of 1814), and on 31% with the stock table; the fix on none. This is the gameplay effect of the body-part fault.
+
 Reading the numbers:
 
 - **The body part, every shot.** In the match, stock's disruptor hit took a different body part from the one the
-  shot's centre line meets on 1431 of 3236 hits (44%), and changed whether it was a head hit on 72. With
-  `g_locationBasedDamage 1` the part sets the damage (head 1.3 times, legs 0.7). The fix: 17 and 0. This is the
-  effect players meet most. The rocket's 3 unit box can truly touch a part its centre line misses, so its fixed
-  column is not expected to be 0.
+  shot's centre line meets on 1431 of 3236 hits (44%), and changed whether it was a head hit on 72. The fix: 17 and
+  0. Not every part change changes the damage: see the damage table below. The rocket's 3 unit box can truly touch a
+  part its centre line misses, so its fixed column is not expected to be 0.
 - **The end point, every shot.** Stock put the end point more than 16 units from where the hit is along the trace on
   thousands of fixture shots, up to 512 units, and on 460 of 6888 match disruptor shots. The fix: 0 in the fixtures,
-  20 in the match. This moves where impact effects and splash start.
+  20 in the match. The end point is where the game draws the impact and the disruptor beam's end
+  (`WP_DisruptorMainFire`), and where a rocket explodes and centres its splash (`G_MissileImpact`, from reading the
+  code; splash moved this way was not measured).
 - **A corpse underfoot.** Stock hit the farther of the standing player and the corpse 376 times (disruptor); the fix
   0. On the centre line, stock hit a body behind the nearest one 97 times; the fix 0. The fix hits a corpse when the
   corpse is nearer along the shot, which stock would not; this is the rule working, and it is a change players could
-  notice (a shot at someone's legs stopped by the body they stand on).
+  notice (a shot at someone's legs stopped by the body they stand on). What the weapon then does, from reading
+  `g_weapon.c` (not measured): the primary disruptor shot stops at the first thing it hits, so a corpse in front
+  takes it. A charged shot (`WP_DisruptorAltFire`) damages a client it hits, dead or alive, and traces on through it
+  if its charge allows another trace (2 traces from 250 ms of charge, 3 from 500 ms), so it still reaches the player
+  behind. base_enhanced's `g_fixCorpseSniping` (on by default, also in this fork) lets a charged shot pass a
+  `bodyque` copy, the body left after a respawn, which has no hit mesh and stops stock's charged shot; it does not
+  touch a dead player before respawn, the case here. Players who expect corpses never to block a shot would see the
+  fix's corpse hits on the primary fire as a regression.
 - **Through the world (CMB-005).** Stock hit a target through the world in every fixture (up to 143 times); the fix
   0. In the logged examples the target stands against the wall and the mesh point stock takes is a body part a few
   units behind the wall's face.
@@ -389,10 +413,19 @@ are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab'
 
 - **End point.** A disruptor shot hits the player under both settings, but stock's hit point is 64.5 units short of
   the body, in the air in front of it (181.9 units along the shot; the body is met at 246.5).
-- **Corner.** A rocket skims the floor past the end of a wall. The fix stops where it meets the step at the wall's
-  foot (248.6 units); stock hits the player's foot behind it (265.3).
+- **Corner.** A rocket comes in low over a raised walkway and past its edge, where the player stands 0.5 units from
+  the wall. The fix stops where it meets the walkway's edge (248.6 units); stock hits the player's foot behind it
+  (265.3). Splash plays no part. From the logged positions, the rocket's box (3 units each way) meets the player's
+  box at 248.5 units, about 0.1 unit before it meets the edge, so the box test ranks the player nearer than the world
+  and stock's mesh test then runs on to the foot. The search kept the best of 21,600 shots.
 - **Corpse.** A disruptor shot low along the floor. Stock hits the standing player's leg (246.5 units); the fix hits
   the corpse's foot, which lies outside the corpse's box, nearer to the shooter (223.5).
+- **Damage.** A disruptor shot whose centre line meets the player's head (255.6 units along). Stock's radius test
+  kept a chest triangle and reports the chest at the front face of the box (241.7); the fix reports the head. The
+  damage, through `G_LocationBasedDamageModifier` with the surface set as the weapon sets it: stock 30, the fix 39,
+  with this fork's `g_locationBasedDamage 2` and with the stock table (1) alike. A headshot stock does not count.
+  Taken with build `stockfix-build-20261207-i` (build h plus the damage case), output
+  `.codex-research/hitshots-20261207-e` (local).
 - **Touching boxes.** No rocket shot of the grid, with the second player at any of three spots, hit a different body
   under the two settings here, so that case has no picture.
 
@@ -402,8 +435,9 @@ home.
 
 ### Not verified
 
-- No game was played with the cvar on. The lab measures traces, not damage, knockback or effects; splash from a
-  corrected end point was not measured.
+- No game was played with the cvar on. The lab measures traces and, since build i, the location damage
+  modifier on a hit; not health after armor, knockback or effects. Splash from a corrected end point was not
+  measured.
 - Only disruptor-shaped and rocket-shaped traces were fired. Melee, saber and other weapons use other paths
   (`G_G2TraceCollide` for the saber) that this cvar does not touch.
 - Cost: the fix runs a second mesh test for every thick trace that enters a Ghoul2 body's box. Its CPU cost was not
@@ -414,6 +448,9 @@ home.
 
 ## Proposals (not done)
 
+- Corpses and the primary disruptor shot: with the fix, a dead player's body in front of a target takes the
+  primary shot. If corpses should never block, the primary fire could trace on through a dead client as the charged
+  shot does. A game-code choice for the owner, separate from the engine rule.
 - Client 0 with the cvar at 0 as well: run the mesh test only when the box trace really met the entity (rule 1 of the
   fix on its own). A smaller change than the cvar, but a rule change of its own.
 - The 16-record radius cap: keep the nearest 16, not the first 16. Inside the renderer's collision code

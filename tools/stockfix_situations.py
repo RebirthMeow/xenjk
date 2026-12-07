@@ -270,18 +270,24 @@ table{border-collapse:collapse;font-size:13px} td,th{border-bottom:1px solid var
 
 
 SHOT_CASES = [
-    ('endpoint', 'One player, stock\'s end point', 'A disruptor shot that hits the player. Stock puts the hit point (and '
-     'so the impact effect and the hit location) where the radius test met a triangle\'s plane, here far from where '
-     'the shot meets the body.'),
+    ('endpoint', 'One player, stock\'s end point', 'A disruptor shot that hits the player. Stock puts the hit point '
+     'where the radius test met a triangle\'s plane, here far from where the shot meets the body. The game draws the '
+     'beam\'s end and the impact there; a rocket explodes there, and its splash is centred there. Here both settings '
+     'name the same body part, so the damage is the same.'),
     ('touch', 'Two players side by side, a rocket', 'Boxes touching. Stock takes the body whose box the rocket\'s box '
      'entered first; the fix takes the body the rocket meets first.'),
     ('corner', 'A player at the end of a wall, a rocket', 'The fix stops where the rocket meets the world in front of '
      'the player; stock hits the player behind that point.'),
+    ('damage', 'One player, a different body part', 'A disruptor shot whose centre line meets the head. Stock reads '
+     'the body part from the triangle its radius test kept, which here is not the head, so the damage changes.'),
     ('corpse', 'Standing over a fresh corpse', 'The bot at the standing player\'s feet was killed for real and its '
      'body moved there; it keeps its hit mesh until it respawns. A corpse\'s limbs can lie outside its box, and the '
      'fix counts a point on the shot\'s centre line wherever it is.'),
 ]
 VIEW_NAMES = {'side': 'from the side', 'eye': 'from behind the shooter', 'top': 'from above'}
+LOC_NAMES = {-1: 'none', 0: 'none', 1: 'right foot', 2: 'left foot', 3: 'right leg', 4: 'left leg', 5: 'waist',
+             6: 'back (right)', 7: 'back (left)', 8: 'back', 9: 'chest (right)', 10: 'chest (left)', 11: 'chest',
+             12: 'right arm', 13: 'left arm', 14: 'right hand', 15: 'left hand', 16: 'head'}
 
 
 def shot_section(folder, out):
@@ -314,7 +320,8 @@ def shot_section(folder, out):
         cap = ''
         if kv:
             st, fx = kv['stock'].split('@'), kv['fix'].split('@')
-            names = {'client0': 'the standing player', 'world': 'the world', 'none': 'nothing',
+            names = {'client0': 'the standing player' if case in ('corpse', 'touch') else 'the player',
+                     'world': 'the world', 'none': 'nothing',
                      'client1': 'the corpse' if case == 'corpse' else 'the second player'}
             cap = ('A %s shot. Stock hits %s, %s units along the shot; the fix hits %s, %s units along. The exact '
                    'reference (the centre line, each body counted from where the shot enters its box) gives %s at '
@@ -322,6 +329,12 @@ def shot_section(folder, out):
                        kv['weapon'], names.get(st[0], st[0]), st[1].split(',along')[1], names.get(fx[0], fx[0]),
                        fx[1].split(',along')[1], names.get(kv['exact'].split(',')[0], kv['exact'].split(',')[0]),
                        kv['exact'].split(',along')[1]))
+            if 'stock_dmg' in kv and kv['stock'].startswith('client') and kv['fix'].startswith('client'):
+                sl, fl = int(kv['stock_loc']), int(kv['fix_loc'])
+                cap += (' Body part: stock %s, the fix %s. Damage of the %s direct hit before armor: stock %s, the fix '
+                        '%s (g_locationBasedDamage %s; with the stock table, 1: %s and %s).' % (
+                            LOC_NAMES.get(sl, sl), LOC_NAMES.get(fl, fl), kv['weapon'], kv['stock_dmg'], kv['fix_dmg'],
+                            kv['dmg_table'], kv['stock_dmg1'], kv['fix_dmg1']))
         parts.append('<h3>%s</h3><p class="note">%s %s</p>' % (esc(title), esc(note), esc(cap)))
         for p in imgs:
             rel = os.path.relpath(p, out.parent).replace(os.sep, '/')
@@ -408,10 +421,13 @@ def main():
                 'end_off_body0', 'end_off_body1', 'loc_shots', 'loc_diff0', 'loc_diff1', 'head_diff0', 'head_diff1'))))
         parts.append('</table></div>')
         parts.append('<p class="note">Body part: the hit location the damage code takes from the Ghoul2 surface the '
-                     'shot reports (<code>G_LocationBasedDamageModifier</code>; with <code>g_locationBasedDamage 1</code> '
-                     'a head hit does 1.3 times damage and a leg 0.7), compared with the part the shot\'s centre line '
-                     'meets. Counted where all three traces hit the same living body. The rocket\'s 3 unit box may '
-                     'touch a part the centre line does not, so the fixed rocket column is not expected to be 0.</p>')
+                     'shot reports (<code>G_LocationBasedDamageModifier</code>), compared with the part the shot\'s '
+                     'centre line meets. Counted where all three traces hit the same living body. Not every part '
+                     'changes the damage: with this fork\'s <code>g_locationBasedDamage 2</code> only the head (1.3 '
+                     'times) and legs and feet (0.7) do. In a second match, stock\'s disruptor damage differed from the '
+                     'centre line\'s on 286 of 1814 hits (31% with the stock table, 1), the fix\'s on none (the record '
+                     'has the table). The rocket\'s 3 unit box may touch a part the centre line does not, so the fixed '
+                     'rocket column is not expected to be 0.</p>')
     shown = 0
     for e in lv:
         if shown >= 3:

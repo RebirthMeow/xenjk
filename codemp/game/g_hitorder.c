@@ -87,11 +87,13 @@ typedef struct {
 	const char	*name;
 	float		size;	/* half width of the trace box; 0 = point */
 	qboolean	flies;	/* a missile: traced one server frame at a time */
+	int			damage;	/* the direct hit's base damage, before the body part */
+	int			mod;
 } hoWeapon_t;
 
 static const hoWeapon_t hoWeapons[] = {
-	{ "disruptor",	0.0f, qfalse },	/* g_weapon.c WP_DisruptorMainFire: NULL mins/maxs */
-	{ "rocket",		3.0f, qtrue },	/* g_weapon.c ROCKET_SIZE, ROCKET_VELOCITY 900 */
+	{ "disruptor",	0.0f, qfalse, 30, MOD_DISRUPTOR },	/* g_weapon.c WP_DisruptorMainFire: NULL mins/maxs, DISRUPTOR_MAIN_DAMAGE */
+	{ "rocket",		3.0f, qtrue, 100, MOD_ROCKET },		/* g_weapon.c ROCKET_SIZE, ROCKET_VELOCITY 900, ROCKET_DAMAGE */
 };
 
 #define HO_ROCKET_SPEED	900.0f
@@ -108,6 +110,7 @@ typedef struct {
 extern qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hitLoc, vec3_t point, vec3_t dir,
 	vec3_t bladeDir, int mod );
 extern int G_GetHitLocation( gentity_t *target, vec3_t ppoint );
+extern void G_LocationBasedDamageModifier( gentity_t *ent, vec3_t point, int mod, int dflags, int *damage );
 
 typedef struct {
 	int rays, hits0, hits1, victimChanged, endposChanged, fractionChanged;
@@ -768,6 +771,52 @@ static int HO_HitLoc( gentity_t *ent, hoResult_t *r ) {
 	return loc;
 }
 
+/* The damage G_Damage deals for this hit before armor: the weapon's base
+   damage through G_LocationBasedDamageModifier, with the Ghoul2 surface set as
+   the weapon code sets it after its trace. table is the g_locationBasedDamage
+   value to use (1 the stock table, 2 base_enhanced's), or -1 the server's own. */
+static int HO_Damage( gentity_t *ent, const hoResult_t *r, const hoWeapon_t *wp, int table ) {
+	int damage = wp->damage, saveHit, saveTime, saveTable = g_locationBasedDamage.integer;
+	vec3_t point;
+
+	if ( !ent->client ) return damage;
+	saveHit = ent->client->g2LastSurfaceHit;
+	saveTime = ent->client->g2LastSurfaceTime;
+	ent->client->g2LastSurfaceHit = r->surface;
+	ent->client->g2LastSurfaceTime = level.time;
+	if ( table >= 0 ) g_locationBasedDamage.integer = table;
+	VectorCopy( r->endpos, point );
+	G_LocationBasedDamageModifier( ent, point, wp->mod, DAMAGE_NORMAL, &damage );
+	g_locationBasedDamage.integer = saveTable;
+	ent->client->g2LastSurfaceHit = saveHit;
+	ent->client->g2LastSurfaceTime = saveTime;
+	return damage;
+}
+
+/* Where a trace box of this half size first meets ent's own box, in units
+   along the shot (the box test alone, no mesh); -1 if it never does. */
+static float HO_BoxAlong( const vec3_t start, const vec3_t end, float size, gentity_t *ent ) {
+	float tmin = 0.0f, tmax = 1.0f;
+	int i;
+
+	for ( i = 0; i < 3; i++ ) {
+		float lo = ent->r.currentOrigin[i] + ent->r.mins[i] - size, hi = ent->r.currentOrigin[i] + ent->r.maxs[i] + size;
+		float d = end[i] - start[i], t0, t1, tt;
+
+		if ( fabsf( d ) < 1e-6f ) {
+			if ( start[i] < lo || start[i] > hi ) return -1.0f;
+			continue;
+		}
+		t0 = ( lo - start[i] ) / d;
+		t1 = ( hi - start[i] ) / d;
+		if ( t0 > t1 ) { tt = t0; t0 = t1; t1 = tt; }
+		if ( t0 > tmin ) tmin = t0;
+		if ( t1 < tmax ) tmax = t1;
+		if ( tmin > tmax ) return -1.0f;
+	}
+	return tmin * Distance( start, end );
+}
+
 static qboolean HO_Alive( gentity_t *e ) {
 	return e->inuse && e->client && e->ghoul2 && e->r.linked && e->health > 0 && !( e->s.eFlags & EF_DEAD ) &&
 		e->client->sess.sessionTeam != TEAM_SPECTATOR;
@@ -779,6 +828,9 @@ static void HO_Live( void ) {
 	int i, j, w, shots[2] = { 0, 0 }, changed[2] = { 0, 0 }, corpse[2] = { 0, 0 }, farEnd[2][2] = { { 0, 0 }, { 0, 0 } };
 	int exactRays[2] = { 0, 0 }, exactWrong[2][2] = { { 0, 0 }, { 0, 0 } }, pairs = 0;
 	int locShots[2] = { 0, 0 }, locDiff[2][2] = { { 0, 0 }, { 0, 0 } }, headDiff[2][2] = { { 0, 0 }, { 0, 0 } };
+	int dmgDiff[2][2][2];	/* [weapon][table 2, table 1][setting]: the damage differs from the centre line's */
+
+	memset( dmgDiff, 0, sizeof( dmgDiff ) );
 
 	for ( i = 0; i < level.maxclients; i++ ) {
 		gentity_t *s = &g_entities[i];
@@ -845,8 +897,13 @@ static void HO_Live( void ) {
 							loc[2] = HO_HitLoc( v, &rx );
 							locShots[w]++;
 							for ( m = 0; m < 2; m++ ) {
+								int tb;
+
 								if ( loc[m] != loc[2] ) locDiff[w][m]++;
 								if ( ( loc[m] == HL_HEAD ) != ( loc[2] == HL_HEAD ) ) headDiff[w][m]++;
+								for ( tb = 0; tb < 2; tb++ ) {
+									if ( HO_Damage( v, m ? &r1 : &r0, wp, 2 - tb ) != HO_Damage( v, &rx, wp, 2 - tb ) ) dmgDiff[w][tb][m]++;
+								}
 							}
 						}
 						shots[w]++;
@@ -893,15 +950,16 @@ static void HO_Live( void ) {
 	for ( w = 0; w < (int)ARRAY_LEN( hoWeapons ); w++ ) {
 		trap->Print( "HITORDER_LIVE map=%s weapon=%s pairs=%d shots=%d victim_changed=%d stock_hit_corpse=%d exact_rays=%d "
 			"exact_wrong0=%d exact_wrong1=%d end_off_body0=%d end_off_body1=%d loc_shots=%d loc_diff0=%d loc_diff1=%d "
-			"head_diff0=%d head_diff1=%d\n", level.mapname, hoWeapons[w].name, pairs,
+			"head_diff0=%d head_diff1=%d dmg2_diff0=%d dmg2_diff1=%d dmg1_diff0=%d dmg1_diff1=%d\n", level.mapname, hoWeapons[w].name, pairs,
 			shots[w], changed[w], corpse[w], exactRays[w], exactWrong[w][0], exactWrong[w][1], farEnd[w][0], farEnd[w][1],
-			locShots[w], locDiff[w][0], locDiff[w][1], headDiff[w][0], headDiff[w][1] );
+			locShots[w], locDiff[w][0], locDiff[w][1], headDiff[w][0], headDiff[w][1],
+			dmgDiff[w][0][0], dmgDiff[w][0][1], dmgDiff[w][1][0], dmgDiff[w][1][1] );
 	}
 }
 
 /* show: held scenes for in-game pictures (tools/hit_order_shots.py).
 
-     hitorder show place <endpoint|touch|corner|corpse> <a> <b> <x> <y> <z>
+     hitorder show place <endpoint|touch|corner|corpse|damage> <a> <b> <x> <y> <z>
      hitorder show shoot
      hitorder show draw
      hitorder show cam <side|eye|top>
@@ -922,8 +980,8 @@ static void HO_Live( void ) {
    with a pin above it), yellow the bodies' boxes. cam moves the first
    spectator to look at it. */
 #define HO_SHOW_LINE_MS	15000
-enum { HO_SHOW_ENDPOINT, HO_SHOW_TOUCH, HO_SHOW_CORNER, HO_SHOW_CORPSE, HO_SHOW_CASES };
-static const char *hoShowCases[HO_SHOW_CASES] = { "endpoint", "touch", "corner", "corpse" };
+enum { HO_SHOW_ENDPOINT, HO_SHOW_TOUCH, HO_SHOW_CORNER, HO_SHOW_CORPSE, HO_SHOW_DAMAGE, HO_SHOW_CASES };
+static const char *hoShowCases[HO_SHOW_CASES] = { "endpoint", "touch", "corner", "corpse", "damage" };
 static int hoShowCase = -1, hoShowA = -1, hoShowB = -1;
 static vec3_t hoShowFrom, hoShowD, hoShowT, hoShowEdge, hoShowStart, hoShowEnd, hoShowFocus;
 static qboolean hoShowShot, hoShowTwo;
@@ -1158,12 +1216,30 @@ static void HO_ShowShoot( void ) {
 						if ( r0.entityNum == a->s.number && r1.entityNum == ENTITYNUM_WORLD )
 							score = along0 - along1;
 						break;
+					case HO_SHOW_DAMAGE:	/* one body; stock's body part changes the damage (head first) */
+						if ( r0.entityNum == a->s.number && r1.entityNum == a->s.number ) {
+							int d0 = HO_Damage( a, &r0, weapon, -1 ), d1 = HO_Damage( a, &r1, weapon, -1 );
+
+							if ( d0 != d1 )
+								score = 100.0f * abs( d0 - d1 ) +
+									( ( HO_HitLoc( a, &r0 ) == HL_HEAD ) != ( HO_HitLoc( a, &r1 ) == HL_HEAD ) ? 1000.0f : 0.0f ) +
+									0.01f * Distance( r0.endpos, r1.endpos );
+						}
+						break;
 					}
 					if ( score <= best ) continue;
 					exact = HO_Reference( shooters[s], end, weapon->size, targets, numTargets, &exactFraction, qtrue, NULL );
 					if ( hoShowCase == HO_SHOW_ENDPOINT && exact != a->s.number ) continue;
 					if ( hoShowCase == HO_SHOW_CORPSE && exact != r1.entityNum ) continue;
 					if ( hoShowCase == HO_SHOW_CORNER && exact != ENTITYNUM_WORLD ) continue;
+					if ( hoShowCase == HO_SHOW_DAMAGE ) {
+						/* the shot's centre line must meet the same body part as the fix */
+						hoResult_t rx;
+
+						if ( exact != a->s.number ) continue;
+						HO_Trace( &rx, shooters[s], end, 0.0f, MASK_SHOT, HO_G2FLAGS & ~G2TRFLAG_THICK );
+						if ( rx.entityNum != a->s.number || HO_HitLoc( a, &rx ) != HO_HitLoc( a, &r1 ) ) continue;
+					}
 					best = score;
 					best0 = r0;
 					best1 = r1;
@@ -1201,13 +1277,18 @@ static void HO_ShowShoot( void ) {
 		float len = Distance( bestStart, bestEnd );
 		trap->Print( "HITORDER_SHOW case=%s weapon=%s tries=%d start=%.1f,%.1f,%.1f end=%.1f,%.1f,%.1f "
 			"stock=%s@%.1f,%.1f,%.1f,along%.1f fix=%s@%.1f,%.1f,%.1f,along%.1f exact=%s,along%.1f score=%.1f "
-			"stock_loc=%d fix_loc=%d\n",
+			"stock_loc=%d fix_loc=%d stock_dmg=%d fix_dmg=%d stock_dmg1=%d fix_dmg1=%d dmg_table=%d box_along=%.2f\n",
 			hoShowCases[hoShowCase], weapon->name, tries, bestStart[0], bestStart[1], bestStart[2], bestEnd[0], bestEnd[1], bestEnd[2],
 			HO_Name( best0.entityNum ), best0.endpos[0], best0.endpos[1], best0.endpos[2], HO_Along( bestStart, bestEnd, best0.endpos ) * len,
 			HO_Name( best1.entityNum ), best1.endpos[0], best1.endpos[1], best1.endpos[2], HO_Along( bestStart, bestEnd, best1.endpos ) * len,
 			HO_Name( bestExact ), bestExactFraction * len, best,
 			best0.entityNum < MAX_CLIENTS ? HO_HitLoc( &g_entities[best0.entityNum], &best0 ) : -1,
-			best1.entityNum < MAX_CLIENTS ? HO_HitLoc( &g_entities[best1.entityNum], &best1 ) : -1 );
+			best1.entityNum < MAX_CLIENTS ? HO_HitLoc( &g_entities[best1.entityNum], &best1 ) : -1,
+			best0.entityNum < MAX_CLIENTS ? HO_Damage( &g_entities[best0.entityNum], &best0, weapon, -1 ) : -1,
+			best1.entityNum < MAX_CLIENTS ? HO_Damage( &g_entities[best1.entityNum], &best1, weapon, -1 ) : -1,
+			best0.entityNum < MAX_CLIENTS ? HO_Damage( &g_entities[best0.entityNum], &best0, weapon, 1 ) : -1,
+			best1.entityNum < MAX_CLIENTS ? HO_Damage( &g_entities[best1.entityNum], &best1, weapon, 1 ) : -1,
+			g_locationBasedDamage.integer, HO_BoxAlong( bestStart, bestEnd, weapon->size, a ) );
 	}
 }
 
@@ -1337,7 +1418,7 @@ static void HO_Show( void ) {
 		HO_ShowCam( arg );
 		return;
 	}
-	trap->Print( "Usage: hitorder show place <endpoint|touch|corner|corpse> <a> <b> <x> <y> <z>\n"
+	trap->Print( "Usage: hitorder show place <endpoint|touch|corner|corpse|damage> <a> <b> <x> <y> <z>\n"
 		"       hitorder show shoot\n"
 		"       hitorder show draw\n"
 		"       hitorder show cam <side|eye|top>\n" );
