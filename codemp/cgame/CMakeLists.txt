@@ -113,6 +113,8 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_netreadout.h"
 	"${MPDir}/cgame/cg_screenpos.c"
 	"${MPDir}/cgame/cg_screenpos.h"
+	"${MPDir}/cgame/cg_smoothclients.c"
+	"${MPDir}/cgame/cg_smoothclients.h"
 	"${MPDir}/cgame/cg_signals.c"
 	"${MPDir}/cgame/cg_servercmds.c"
 	"${MPDir}/cgame/cg_snapshot.c"

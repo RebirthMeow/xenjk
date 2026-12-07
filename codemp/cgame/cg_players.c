@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_players.c -- handle the media and animation for player entities
 #include "cg_local.h"
+#include "cg_smoothclients.h"
 #include "ghoul2/G2.h"
 #include "game/bg_saga.h"
 #include "game/bg_saberspear.h"
@@ -8786,6 +8787,9 @@ void CG_Player( centity_t *cent ) {
 		}
 
 		VectorSubtract(cent->lerpOrigin, cent->beamEnd, posDif);
+
+		// cg_smoothClientsFPS: the share closed this frame, by frame time (the snap above keeps the per-frame factor)
+		smoothFactor = CG_SmoothClientsFactor( smoothFactor, cg.frametime, cg_smoothClientsFPS.integer );
 
 		for (k=0;k<3;k++)
 		{
