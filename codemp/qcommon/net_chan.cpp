@@ -366,8 +366,10 @@ qboolean Netchan_Process( netchan_t *chan, msg_t *msg ) {
 		msg->readcount = 4;	// past the sequence number
 		msg->bit = 32;	// past the sequence number
 
-		// but I am a wuss -mw
-		// chan->incomingSequence = sequence;   // lets not accept any more with this sequence number -gil
+		// lets not accept any more with this sequence number -gil
+		// (NET-040: committed as the unfragmented path does, so a repeated train is not processed twice, a late
+		// fragment of a finished train cannot reset the next one, and the next packet is not counted as a drop)
+		chan->incomingSequence = sequence;
 		return qtrue;
 	}
 
