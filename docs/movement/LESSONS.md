@@ -95,7 +95,8 @@ timing proof. Current ordering is in [HANDOFF.md](HANDOFF.md).
 ## Engine facts (from code)
 
 - Ground accel 10, air accel 1, friction 6, stop speed 100, jump 225,
-  gravity 800, base speed 250, Force Speed 1.7. See PHYSICS.
+  gravity 800 in runner worlds (play defaults to 750 with `pmove_float 1` since 2026-12-07), base speed 250,
+  Force Speed 1.7. See PHYSICS.
 - Force Jump heights 96/192/384 above takeoff with strengths 420/590/840;
   ordinary tap is 225.
 - A saber jump with side or back input flips. Launch forward, strafe after.

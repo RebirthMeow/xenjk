@@ -1464,7 +1464,9 @@ void SP_worldspawn( void )
 
 	trap->SetConfigstring( CS_MOTD, g_motd.string );		// message of the day
 
-	G_SpawnString( "gravity", "800", &text );
+	// xenjk: 750 when the map sets none. With pmove_float 1 it is the gravity a 125 fps client always felt at 800:
+	// rounding the vertical speed each 8 ms command takes 6 u/s off, not 6.4 (owner, 2026-12-07)
+	G_SpawnString( "gravity", "750", &text );
 	trap->Cvar_Set( "g_gravity", text );
 	trap->Cvar_Update( &g_gravity );
 

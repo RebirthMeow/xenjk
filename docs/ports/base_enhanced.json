@@ -1291,7 +1291,7 @@
   {
    "name": "not_ported_movement",
    "status": "declined",
-   "notes": "pmove_float + g_gravity 760 (owner keeps sv_fps 40, gravity 800); g_bouncePadDoubleJump (stock by default upstream); g_allowMoveDisable (newmod client feature); racemode, pause and NPC fall fixes; account overrides"
+   "notes": "pmove_float + g_gravity 760 (owner keeps sv_fps 40; 2026-12-07: xenjk takes pmove_float 1 with gravity 750 instead, the exact 125 fps jump); g_bouncePadDoubleJump (stock by default upstream); g_allowMoveDisable (newmod client feature); racemode, pause and NPC fall fixes; account overrides"
   },
   {
    "name": "ctfStats",

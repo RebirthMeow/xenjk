@@ -63,8 +63,9 @@ a separately coded angle law.
 - A saber jump with backward or side input on the ground triggers a flip or
   wall acrobatics. Launches must be forward plus jump; strafing resumes once
   airborne. The executor already enforces this.
-- Gravity is 800. Apex height for vertical speed v is `v*v / 1600`; flight
-  time to the same height is `2v / 800`.
+- Gravity is 800 in runner worlds (`addrunner` sets it). Apex height for vertical speed v is `v*v / 1600`; flight
+  time to the same height is `2v / 800`. Play defaults to 750 with `pmove_float 1` since 2026-12-07 (owner),
+  which runner routes have not been re-checked at.
 
 ## Force as a resource
 
