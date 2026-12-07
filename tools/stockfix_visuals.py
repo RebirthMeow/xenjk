@@ -14,7 +14,7 @@ import math
 import re
 from pathlib import Path
 
-STOCK, FIXED, TRUE = 'var(--s1)', 'var(--s2)', 'var(--ink2)'
+STOCK, FIXED, TRUE = 'var(--s2)', 'var(--s1)', 'var(--ink2)'   # orange stock, blue fix, as the in-game pictures
 W = 640
 
 
@@ -318,7 +318,8 @@ def hit_order(hdir):
             lambda e: e['fixture'].startswith('overlap') and e['weapon'] == 'disruptor' and e['h0'][0] != e['h1'][0]
             and e['h1'][0].startswith('client') and e['h0'][0].startswith('client') and abs(e['h0'][1] - e['h1'][1]) < 2)),
         ('Player standing against a wall: stock counts a hit inside the wall', pick(
-            lambda e: e['fixture'] == 'corner' and e['h1'][0] == 'world' and e['h0'][1] - e['refd'] > 3)),
+            lambda e: e['h0'][0].startswith('client') and e['h1'][0] == 'world' and e['ref'] == 'world'
+            and e['h0'][1] - e['refd'] > 3)),
         ('Stock\'s end point far from the body (the radius test\'s point)', pick(
             lambda e: e['h1'][0].startswith('client') and e['h0'][1] < 100)),
     ]
@@ -357,8 +358,8 @@ def hit_order(hdir):
         out.append(p.svg(title))
     out.append('<p class="note">Most stock wrong-body picks are like the first: the two bodies are a unit or two apart '
                'along the shot, so on screen it is the wrong player taking the damage, not a visibly wrong spot. The '
-               'wall hits are body parts a few units to about 20 units behind the wall face of a player standing '
-               'against it. The far-off end points move where the impact effect is drawn.</p>')
+               'wall hits in the logged examples are body parts 0.2 to about 10 units behind the wall face of a '
+               'player standing against it. The far-off end points move where the impact effect is drawn.</p>')
 
     # counts
     out.append('<h3>All shots, measured</h3><p class="note">Three maps, three lab runs each. Counts of shots, stock '

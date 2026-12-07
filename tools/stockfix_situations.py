@@ -397,7 +397,7 @@ def main():
         parts.append('<p class="note">Eight bots, capture the flag, mp/ctf3 and mp/ctf4. Every few seconds, from each '
                      'living player\'s eye at every other living player in sight, 12 shots at the body; nothing moved or '
                      'posed. "Centre line" means a point trace along the shot hits one of the bodies near the target.</p>')
-        parts.append('<table><tr><th>weapon</th><th>samples</th><th>shots</th><th>result differs</th>'
+        parts.append('<div style="overflow-x:auto"><table><tr><th>weapon</th><th>samples</th><th>shots</th><th>result differs</th>'
                      '<th>of which stock hit a corpse</th><th>centre line hits a body</th><th>wrong body, stock</th>'
                      '<th>wrong body, fixed</th><th>end over 16 u off the body, stock</th><th>... fixed</th>'
                      '<th>body part shots</th><th>body part differs from the centre line, stock</th><th>... fixed</th>'
@@ -406,7 +406,7 @@ def main():
             parts.append('<tr><td>%s</td>%s</tr>' % (esc(w), ''.join('<td>%d</td>' % t.get(k, 0) for k in (
                 'samples', 'shots', 'victim_changed', 'stock_hit_corpse', 'exact_rays', 'exact_wrong0', 'exact_wrong1',
                 'end_off_body0', 'end_off_body1', 'loc_shots', 'loc_diff0', 'loc_diff1', 'head_diff0', 'head_diff1'))))
-        parts.append('</table>')
+        parts.append('</table></div>')
         parts.append('<p class="note">Body part: the hit location the damage code takes from the Ghoul2 surface the '
                      'shot reports (<code>G_LocationBasedDamageModifier</code>; with <code>g_locationBasedDamage 1</code> '
                      'a head hit does 1.3 times damage and a leg 0.7), compared with the part the shot\'s centre line '

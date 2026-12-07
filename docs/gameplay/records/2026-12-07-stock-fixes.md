@@ -297,17 +297,19 @@ working tree that became this commit, before the picture mode was added), `g_g2T
 
 Disruptor (a point trace, `G2TRFLAG_THICK` radius 1):
 
-| Fixture | Shots | Target hit, 0 / 1 | Through the world, 0 / 1 | Farther of two targets, 0 / 1 | End point over 16 u off the victim, 0 / 1 | Largest offset, 0 / 1 |
-|---|---|---|---|---|---|---|
-| single | 117000 | 11977 / 11963 | 14 / 0 | - | 2115 / 0 | 463 u / 0 |
-| slot0 (client 0) | 117000 | 11977 / 11963 | 14 / 0 | - | 6667 / 0 | 463 u / 0 |
-| pointblank | 64800 | 22815 / 22809 | 6 / 0 | - | 2079 / 0 | 61 u / 0 |
-| corner | 91800 | 3279 / 3277 | 2 / 0 | - | 712 / 0 | 478 u / 0 |
-| corpse | 351000 | 45719 / 45646 | 73 / 0 | 376 / 0 | 8896 / 0 | 463 u / 0 |
-| touch_stand | 351000 | 64789 / 64727 | 62 / 0 | 0 / 0 | 11653 / 0 | 504 u / 0 |
-| touch_run | 351000 | 62387 / 62299 | 88 / 0 | 0 / 0 | 11849 / 0 | 512 u / 0 |
-| touch0 (client 0) | 351000 | 64789 / 64727 | 62 / 0 | 0 / 0 | 27198 / 0 | 504 u / 0 |
-| overlap | 351000 | 58720 / 58664 | 56 / 0 | 1170 / 0 | 9961 / 0 | 514 u / 0 |
+| Fixture | Shots | Target hit, 0 / 1 | Through the world, 0 / 1 | Farther of two targets, 0 / 1 | End point over 16 u off the victim, 0 / 1 | Largest offset, 0 / 1 | Stock hits the fix drops |
+|---|---|---|---|---|---|---|---|
+| single | 117000 | 11977 / 11963 | 14 / 0 | - | 2115 / 0 | 463 u / 0 | 2 |
+| slot0 (client 0) | 117000 | 11977 / 11963 | 14 / 0 | - | 6667 / 0 | 463 u / 0 | 2 |
+| pointblank | 64800 | 22815 / 22809 | 6 / 0 | - | 2079 / 0 | 61 u / 0 | 0 |
+| corner | 91800 | 3279 / 3277 | 2 / 0 | - | 712 / 0 | 478 u / 0 | 0 |
+| corpse | 351000 | 45719 / 45646 | 73 / 0 | 376 / 0 | 8896 / 0 | 463 u / 0 | 31 |
+| touch_stand | 351000 | 64789 / 64727 | 62 / 0 | 0 / 0 | 11653 / 0 | 504 u / 0 | 10 |
+| touch_run | 351000 | 62387 / 62299 | 88 / 0 | 0 / 0 | 11849 / 0 | 512 u / 0 | 0 |
+| touch0 (client 0) | 351000 | 64789 / 64727 | 62 / 0 | 0 / 0 | 27198 / 0 | 504 u / 0 | 10 |
+| overlap | 351000 | 58720 / 58664 | 56 / 0 | 1170 / 0 | 9961 / 0 | 514 u / 0 | 6 |
+
+"Stock hits the fix drops": stock hits a target and the fix hits nothing nearer than that point.
 
 Rocket (a 3 unit box, one server frame at a time):
 
@@ -358,14 +360,18 @@ Reading the numbers:
 - **Client 0.** `slot0` and `single` put the same target at the same spot, once as client 0: hits and victims
   match, but stock moved more end points for client 0 (6667 against 2115 over 16 u), and for `touch0` against
   `touch_stand` 27198 against 11653. The fix: 0 in all four.
-- **Rockets are decided by the frame rule as much as by the mesh.** For two bodies the fix changes the rocket's
-  wrong-body count little (1319 to 1277 standing, 1586 to 1639 running). A rocket moves 22.5 units a frame at
-  `sv_fps 40`. When a frame ends inside a box without a mesh hit, the next frame starts inside it and `G_RunMissile`
-  takes the box there with no mesh test, whichever body that is. The cvar does not touch that rule.
+- **Rockets between two bodies change little.** For two bodies the fix changes the rocket's wrong-body count
+  little against the same-rule reference (1319 to 1277 standing, 1586 to 1639 running), and against the centre line
+  not at all (corpse 2360 / 2357). The rocket is traced one frame (22.5 units at `sv_fps 40`) at a time, and the
+  reference traces each body alone the same way, so the two can meet a body on different frames. Why the counts
+  stay close was not traced.
 - **Hits the fix drops.** On 0.4% of rocket hits on a lone target (72 of 16940) and fewer on the disruptor (2 of
-  11977), stock hit and the fix finds no hit at all. These are grazes: the centre line misses the mesh, and the
-  radius test's points lie outside the box span, so the fix ends the hit at the box's far side, which is not nearer
-  than the end of that frame. Whether those were true touches was not checked. `pointblank` (197) starts inside the
+  11977), stock hit and the fix finds no hit at all; with two bodies, up to 346 rocket and 31 disruptor shots
+  (corpse). The likely cause, from reading the code and a few logged shots, not traced shot by shot: grazes where
+  the centre line misses the mesh and the radius test's points lie outside the box span, so the fix clamps the hit
+  to the box's far side, which is not nearer than the end of the trace. The same spot gave the same drop on the
+  build before this rule change (2666 / 2628 stock / fixed rocket hits). Whether those were true touches was not
+  checked. `pointblank` (197) starts inside the
   box, which a live shooter cannot.
 
 ### In-game pictures
@@ -373,7 +379,7 @@ Reading the numbers:
 `tools/hit_order_shots.py` runs a private localhost dedicated server from the fixture build, puts the lab's held
 scenes in it (`hitorder show`), and has the installed client join as a spectator and take screenshots. Two bots are
 held in their own animations (`bot_movebench_hold 1`); for the corpse case one is killed for real and its body moved
-to the other's feet, so the client draws the pose the server traces. The lab picks the shot where the two settings
+to the other's feet, so the client draws the same model in the same animation the server traces. The lab picks the shot where the two settings
 differ most for each case and draws it with test lines (white the shot, orange stock's hit, blue the fix's, yellow
 the boxes). The pictures are on the situations page; their captions give the server's numbers for each shot.
 
@@ -388,7 +394,7 @@ are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab'
 - **Corpse.** A disruptor shot low along the floor. Stock hits the standing player's leg (246.5 units); the fix hits
   the corpse's foot, which lies outside the corpse's box, nearer to the shooter (223.5).
 - **Touching boxes.** No rocket shot of the grid, with the second player at any of three spots, hit a different body
-  under the two settings here. This fits the frame rule above.
+  under the two settings here, so that case has no picture.
 
 The installed client's own configuration draws every enemy as one model in one colour (`cg_enemyModel`,
 `cg_enemyColors`), which would show a body the server does not trace; the picture client clears both in its private
@@ -410,8 +416,6 @@ home.
 
 - Client 0 with the cvar at 0 as well: run the mesh test only when the box trace really met the entity (rule 1 of the
   fix on its own). A smaller change than the cvar, but a rule change of its own.
-- The missile frame rule: when a frame starts inside a body's box, `G_RunMissile` hits that box with no mesh test.
-  A mesh test there would let the fix decide rockets between touching bodies too.
 - The 16-record radius cap: keep the nearest 16, not the first 16. Inside the renderer's collision code
   (`G2_misc.cpp`), so a renderer change.
 - In-game checks of fixes 1 and 2 with the installed client loading a dev cgame from a private home.

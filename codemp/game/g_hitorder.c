@@ -909,8 +909,9 @@ static void HO_Live( void ) {
    place sets bot_movebench_hold 1, so the bots send no input: they stand in
    their real idle animation, and a dead bot stays dead (the runner sets
    g_forcerespawn 0). The corpse is a real one: B is killed where it is and its
-   body moved beside A. So the pose the client draws is the pose the server
-   traces, which is not true of the one-frame fixtures above. Run corpse last:
+   body moved beside A. So the client draws the same model in the same
+   animation the server traces, which is not true of the one-frame fixtures
+   above. Run corpse last:
    B is not brought back.
 
    shoot searches a grid for the shot where the two settings differ most in

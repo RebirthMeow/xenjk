@@ -7,8 +7,8 @@ spectator and takes screenshots.
 
 Each case is placed at a spot where the situations run stood its target (HITORDER_BEGIN from=, and for the corner
 case a map where HITORDER_CORNER found a wall end). Two bots are held (bot_movebench_hold 1) in their real
-animations; for the corpse case one is really killed and its body moved, so the client draws the pose the server
-traces. `hitorder show shoot` picks the shot where the two settings differ most in the way the case is about and
+animations; for the corpse case one is really killed and its body moved, so the client draws the same model in the same
+animation the server traces. `hitorder show shoot` picks the shot where the two settings differ most in the way the case is about and
 draws it: white the shot, orange stock's hit point, blue the fix's, yellow the boxes. The server engine must carry
 sv_g2HitOrder; the client is the installed xenjk.x86.exe (it only draws), run through the shared game lock,
 hidden, muted, without the mouse, from a private home.
@@ -33,7 +33,9 @@ from hit_order_lab import assets_dir  # noqa: E402
 
 CASES = ['endpoint', 'touch', 'corner', 'corpse']   # corpse last: its bot is not brought back
 VIEWS = ['side', 'eye', 'top']
-GAME_LOCK = Path('<repo root>/.codex-research/anime-batch-20261030/scripts/game_lock.py')
+# the shared game-client lock lives in the main checkout's research folder (a worktree is .claude/worktrees/<name>)
+MAIN = ROOT.parents[2] if ROOT.parent.name == 'worktrees' else ROOT
+GAME_LOCK = MAIN / '.codex-research/anime-batch-20261030/scripts/game_lock.py'
 
 
 def spots(run_dir):
