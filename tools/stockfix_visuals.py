@@ -303,7 +303,9 @@ def hit_order(hdir):
 
     out = ['<h2>3. Hit ordering: <code>sv_g2HitOrder</code></h2>',
            '<p>The server decides which body a shot hits by where the shot enters each player\'s box, then looks for the '
-           'mesh. Three real shots from the lab, drawn along the shot (distance from the shooter in game units):</p>']
+           'mesh. Real shots from the lab, drawn along the shot (distance from the shooter in game units). Where '
+           'this happens in play, with in-game pictures: '
+           '<a href="2026-12-07-hit-order-situations.html">2026-12-07-hit-order-situations.html</a>.</p>']
 
     def pick(cond):
         for e in examples:
@@ -311,13 +313,14 @@ def hit_order(hdir):
                 return e
         return None
     picks = [
-        ('Two players overlapping: stock hits the farther body', pick(
+        ('Two overlapping boxes, a stress test (living players cannot overlap; a player over a corpse can): stock hits '
+         'the farther body', pick(
             lambda e: e['fixture'].startswith('overlap') and e['weapon'] == 'disruptor' and e['h0'][0] != e['h1'][0]
             and e['h1'][0].startswith('client') and e['h0'][0].startswith('client') and abs(e['h0'][1] - e['h1'][1]) < 2)),
         ('Player standing against a wall: stock counts a hit inside the wall', pick(
-            lambda e: e['fixture'] == 'corner' and e['h1'][0] == 'world' and e['h0'][1] - e['refd'] > 10)),
+            lambda e: e['fixture'] == 'corner' and e['h1'][0] == 'world' and e['h0'][1] - e['refd'] > 3)),
         ('Stock\'s end point far from the body (the radius test\'s point)', pick(
-            lambda e: e['fixture'].startswith('overlap') and e['h1'][0].startswith('client') and e['h0'][1] < 100)),
+            lambda e: e['h1'][0].startswith('client') and e['h0'][1] < 100)),
     ]
     for title, e in picks:
         if not e:

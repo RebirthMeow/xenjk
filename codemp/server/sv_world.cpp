@@ -792,6 +792,10 @@ Ghoul2 Insert Start
 				vec3_t dir, rel;
 				float len2, meshFraction = 2.0f, enter, leave;
 				int k, chosen = -1;
+				//the box trace really met this box. It leaves trace.entityNum at 0 when it met nothing
+				//(CM_TraceInMap clears the trace), so without this a mesh hit on entity 0 (client 0)
+				//would count for a shot that never reached its box.
+				qboolean entered = (qboolean)(trace.startsolid || trace.fraction < 1.0f);
 
 				VectorSubtract(clip->end, clip->start, dir);
 				len2 = DotProduct(dir, dir);
@@ -831,7 +835,7 @@ Ghoul2 Insert Start
 				//where the trace meets each one's plane, which for a triangle almost along the trace can be
 				//far from the body, even behind the start. So rank the body by the exact triangle test
 				//along the trace's centre line (fRadius 0, as for a trace without G2TRFLAG_THICK).
-				if (fRadius > 0.0f)
+				if (fRadius > 0.0f && entered)
 				{
 					static G2Trace_t G2Exact;
 
@@ -862,7 +866,9 @@ Ghoul2 Insert Start
 						}
 						VectorSubtract(G2Exact[tN].mCollisionPosition, clip->start, rel);
 						f = len2 > 0.0f ? DotProduct(rel, dir) / len2 : 0.0f;
-						if (f >= enter && f <= leave && f < meshFraction)
+						//a centre-line point is a true place on the trace, so it counts even where the mesh
+						//reaches out of the box (an arm, a corpse lying past its box), within the trace
+						if (f >= 0.0f && f <= 1.0f && f < meshFraction)
 						{
 							meshFraction = f;
 							chosen = tN;
@@ -924,7 +930,7 @@ Ghoul2 Insert Start
 					VectorMA(clip->start, meshFraction, dir, meshPoint);
 				}
 
-				if (meshFraction >= oldTrace.fraction)
+				if (!entered || meshFraction >= oldTrace.fraction)
 				{
 					bestTr = -1;
 				}

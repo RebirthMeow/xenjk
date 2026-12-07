@@ -198,46 +198,64 @@ Not checked in the game. The prediction checks the ledger asks for (NET-081: pre
 For a Ghoul2 entity it then runs the mesh test and, on a mesh hit, replaces the end point with the mesh point but
 keeps the box-entry fraction. So:
 
-- **CMB-004.** Of two overlapping players, the one whose box the trace enters first is hit, even when the other
-  body is nearer along the trace. The reported fraction and end point disagree.
+- **CMB-004.** Of two bodies on one shot, the one whose box the trace enters first is hit, even when the other body
+  is nearer along the trace. The reported fraction and end point disagree.
 - **CMB-005.** The mesh test runs to the full trace end. A world hit after the box entry but before the mesh point
   does not stop it, so the hit and end point can land behind a wall.
-- The radius test (every trace with `G2TRFLAG_THICK`, which the instant-hit traces in `g_weapon.c` and the missile trace in
-  `g_missile.c` use) keeps the first 16 triangles
-  within the radius in model order, not the nearest (`MAX_G2_COLLISIONS 16`), and reports where the trace meets each
-  triangle's plane. For a triangle nearly along the trace that point can be far from the body, even behind the shot's
-  start.
-- **Client 0.** The box trace leaves `trace.entityNum` at 0 when nothing is hit (the trace is cleared with memset).
+- The radius test (every trace with `G2TRFLAG_THICK`, which the instant-hit traces in `g_weapon.c` and the missile
+  trace in `g_missile.c` use) keeps the first 16 triangles within the radius in model order, not the nearest
+  (`MAX_G2_COLLISIONS 16`), and reports where the trace meets each triangle's plane. For a triangle nearly along the
+  trace that point can be far from the body, even behind the shot's start. The end point moves with it, and so does
+  the hit location: the damage code reads the body part from the Ghoul2 surface the trace reports
+  (`G_LocationBasedDamageModifier`, `g_combat.c`, with `d_projectileGhoul2Collision 1`).
+- **Client 0.** The box trace leaves `trace.entityNum` at 0 when it meets nothing (the trace is cleared with memset).
   When client 0's box is touched by the swept bounds, the mesh test then runs on client 0 and a mesh hit moves the
   end point of whatever the shot really hit.
+
+### Where it happens in play
+
+Living players are solid to each other (`MASK_PLAYERSOLID` has `CONTENTS_BODY`), so two living players' boxes never
+overlap. The fault needs two bodies on one shot, or a body against a wall, so in play it comes from:
+
+- **A corpse underfoot.** Players walk through corpses (`CONTENTS_CORPSE`), and a dead player keeps its hit mesh
+  until it respawns, at least 1.7 s. Body-queue corpses (after respawn) have no Ghoul2 instance and are not
+  mesh-tested.
+- **Bodies side by side.** Touching boxes, standing or running. A point shot (the disruptor) cannot pass a body's box
+  it is inside to reach the next, so this needs the rocket's 3 unit box, for which touching boxes overlap.
+- **A corner or a wall.** A player standing against a wall or peeking past its end.
+- **Every shot.** The end point and the body part, from the radius test, on any hit.
+- **Client 0.** On a listen server the host is client 0.
+
+The overlapping-players fixture below is kept as a stress test, not as a play situation.
 
 ### The fix
 
 With `sv_g2HitOrder 1`, after the stock mesh test:
 
-1. Work out the part of the trace inside the entity's box (enter: the box fraction, or 0 if the trace starts inside;
+1. If the box trace did not really meet this entity's box (not start-solid, fraction 1), the entity is not hit. This
+   is the client 0 case.
+2. Work out the part of the trace inside the entity's box (enter: the box fraction, or 0 if the trace starts inside;
    leave: a slab test on the box grown by the trace's mins and maxs).
-2. If the test used a radius, run the mesh test again along the centre line with radius 0 (the exact triangle test a
-   point trace uses), and take this entity's nearest record that lies inside the box.
-3. Otherwise, or if the centre line missed (a graze within the radius), take this entity's nearest radius record
-   that lies inside the box.
-4. If none does, take the first record and clamp its place to the box, putting the end point on the trace.
-5. The hit's fraction is that place along the trace. If it is not nearer than the best hit so far (the world or an
+3. If the test used a radius, run the mesh test again along the centre line with radius 0 (the exact triangle test
+   a point trace uses), and take this entity's nearest record anywhere on the trace. A centre-line point is a true
+   place on the trace, so it counts where the mesh reaches out of the box (an arm, a corpse lying past its box).
+4. Otherwise, or if the centre line missed (a graze within the radius), take this entity's nearest radius record that
+   lies inside the box.
+5. If none does, take the first record and clamp its place to the box, putting the end point on the trace.
+6. The hit's fraction is that place along the trace. If it is not nearer than the best hit so far (the world or an
    earlier entity), this entity is not hit and the earlier result stands. Otherwise the fraction and end point are
    set from the mesh record.
 
-One comparison covers both CMB-004 and CMB-005 in any entity order. With the cvar at 0 the code path is stock. The
-end point only changes where it was clamped or replaced by the exact record.
-
-The cvar also covers the client 0 fault, by reading the code: when the box trace missed client 0, its fraction is
-1, so the part of the trace inside the box is empty, the mesh point is clamped to 1 and refused against any real hit.
-The `slot0` numbers below agree. A shot at someone else that only touches client 0's box was not built as a fixture.
+One comparison covers CMB-004 and CMB-005 in any entity order. With the cvar at 0 the code path is stock.
 
 ### The test
 
 The game lab command `hitorder` (`codemp/game/g_hitorder.c`) fires grids of shots shaped like the disruptor (a point
 trace) and the rocket (a 3 unit box), with the flags `g_weapon.c` and `g_missile.c` use, at fixtures built where a
-bot stands on a real map. Each shot is traced with the cvar at 0 and at 1 and compared with two references:
+bot stands on a real map. The rocket is traced one server frame at a time (900 units a second at `sv_fps`), as
+`G_RunMissile` moves it, including its rule for a frame that starts inside something: it redoes that frame as a plain
+box test at its start and hits that, with no mesh test (`g_missile.c`). Each shot is traced with the cvar at 0 and
+at 1 and compared with two references:
 
 - **Same-rule reference.** Trace the world and every other entity without the targets, then each target alone,
   and take the nearest. This is what the cvar should give.
@@ -246,78 +264,135 @@ bot stands on a real map. Each shot is traced with the cvar at 0 and at 1 and co
 
 The fixtures:
 
-- `single`: the target alone where it stands.
-- `pointblank`: shots that start inside its box.
+- `single`: the target alone where it stands. `pointblank`: shots that start inside its box.
 - `slot0`: client 0 alone at the same spot.
-- `corner`: the target standing just past a wall end, found by searching 8 directions; shots that cross the wall
-  before reaching the body.
-- `overlap`: two targets at mirrored offsets, boxes overlapping, bodies apart.
+- `corner`: the target standing just past a wall end, found by searching 8 directions.
+- `overlap`: two targets with overlapping boxes (a stress test).
+- `corpse`: a standing target with a corpse at its feet (dead flag, corpse contents, the short dead box, the last
+  frame of `BOTH_DEAD1`), at three offsets.
+- `touch_stand`, `touch_run`: two targets with touching boxes, both standing, or both on the middle frame of
+  `BOTH_RUN1`. `touch0`: the same as `touch_stand` with client 0 as the second body.
 
-`tools/hit_order_lab.py` runs one private localhost dedicated world per map with three bots, runs `hitorder` three
-times as they move, and prints the table:
+`hitorder live` moves and poses nothing: in a running match, from each living player's eye at every other living
+player in sight, 12 shots at the body, traced both ways and against the exact reference.
 
-    python tools/hit_order_lab.py --build <fixture build> --maps mp/ffa3,mp/ctf3,mp/ctf4 --runs 3 --out <dir>
+`tools/hit_order_lab.py` runs one private localhost dedicated world per map, and `--live` plays a capture-the-flag
+match with eight bots:
+
+    python tools/hit_order_lab.py --build <fixture build> --maps mp/ffa3,mp/ctf3,mp/ctf4 --runs 3 --workers 3 --timeout 1500 --out <dir>
+    python tools/hit_order_lab.py --build <fixture build> --live --maps mp/ctf3,mp/ctf4 --runs 24 --workers 2 --out <dir>
     python tools/hit_order_lab.py --report <dir>
+
+`tools/hit_order_shots.py` takes the in-game pictures (see below), and `tools/stockfix_situations.py` draws real
+example shots of each situation:
+[2026-12-07-hit-order-situations.html](2026-12-07-hit-order-situations.html).
 
 ### Measured
 
-Run 2026-12-07 on the frozen fixture build `stockfix-build-20261207-b` (dedicated engine and game built from the
-working tree that became this commit), three maps (mp/ffa3, mp/ctf3, mp/ctf4), `hitorder` three times per map as the
-bots moved, `g_g2TraceLod 0`. Output: `.codex-research/hitorder-20261207-final` (local; the raw output of the fix 1 and 2 tests is kept beside it
-in `.codex-research/stockfix-evidence-20261207`). Column "0" is
-`sv_g2HitOrder 0` (stock), "1" is the fix. Shots are all grid shots; most miss the targets.
+Run 2026-12-07 on the frozen fixture build `stockfix-build-20261207-e` (dedicated engine and game built from the
+working tree that became this commit, before the picture mode was added), `g_g2TraceLod 0`. Fixtures: three maps
+(mp/ffa3, mp/ctf3, mp/ctf4), `hitorder` three times per map as the bots moved. Output:
+`.codex-research/hitorder-20261207-situations-e` and `-live-e` (local). Column "0" is `sv_g2HitOrder 0` (stock),
+"1" is the fix. Most grid shots miss the targets.
 
-| Fixture | Weapon | Shots | Target hit, 0 / 1 | Off the same-rule reference, 0 / 1 | Through the world, 0 / 1 | Farther of two targets, 0 / 1 | End point off the victim by over 16 u, 0 / 1 | Largest end point offset, 0 / 1 |
-|---|---|---|---|---|---|---|---|---|
-| single | disruptor | 118800 | 15023 / 14986 | 37 / 0 | 37 / 0 | - | 2633 / 0 | 463 u / 0 |
-| single | rocket | 118800 | 20992 / 20649 | 343 / 0 | 342 / 0 | - | 7739 / 0 | 458 u / 0 |
-| pointblank | disruptor | 64800 | 22674 / 22801 | 155 / 0 | 14 / 0 | - | 2074 / 0 | 61 u / 0 |
-| pointblank | rocket | 64800 | 43029 / 43304 | 787 / 0 | 256 / 0 | - | 5681 / 0 | 63 u / 0 |
-| corner | disruptor | 102600 | 10397 / 10397 | 0 / 0 | 0 / 0 | - | 1928 / 0 | 505 u / 0 |
-| corner | rocket | 102600 | 14134 / 13158 | 976 / 0 | 976 / 0 | - | 4812 / 0 | 517 u / 0 |
-| overlap | disruptor | 342000 | 70703 / 70571 | 1471 / 0 | 132 / 0 | 1339 / 0 | 11930 / 0 | 514 u / 0 |
-| overlap | rocket | 342000 | 92535 / 91242 | 5167 / 0 | 1282 / 0 | 3874 / 0 | 32049 / 0 | 465 u / 0 |
+Disruptor (a point trace, `G2TRFLAG_THICK` radius 1):
 
-The same-rule reference is the fix's own rule applied to each target alone, so the "1" columns at 0 show the
-ordering and the world test work as written, not that the rule is right. The exact reference is the independent
-check:
+| Fixture | Shots | Target hit, 0 / 1 | Through the world, 0 / 1 | Farther of two targets, 0 / 1 | End point over 16 u off the victim, 0 / 1 | Largest offset, 0 / 1 |
+|---|---|---|---|---|---|---|
+| single | 117000 | 11977 / 11963 | 14 / 0 | - | 2115 / 0 | 463 u / 0 |
+| slot0 (client 0) | 117000 | 11977 / 11963 | 14 / 0 | - | 6667 / 0 | 463 u / 0 |
+| pointblank | 64800 | 22815 / 22809 | 6 / 0 | - | 2079 / 0 | 61 u / 0 |
+| corner | 91800 | 3279 / 3277 | 2 / 0 | - | 712 / 0 | 478 u / 0 |
+| corpse | 351000 | 45719 / 45646 | 73 / 0 | 376 / 0 | 8896 / 0 | 463 u / 0 |
+| touch_stand | 351000 | 64789 / 64727 | 62 / 0 | 0 / 0 | 11653 / 0 | 504 u / 0 |
+| touch_run | 351000 | 62387 / 62299 | 88 / 0 | 0 / 0 | 11849 / 0 | 512 u / 0 |
+| touch0 (client 0) | 351000 | 64789 / 64727 | 62 / 0 | 0 / 0 | 27198 / 0 | 504 u / 0 |
+| overlap | 351000 | 58720 / 58664 | 56 / 0 | 1170 / 0 | 9961 / 0 | 514 u / 0 |
 
-| Fixture | Weapon | Shots whose centre line hits a target | Victim differs from the exact reference, 0 / 1 | Victim is a body on the centre line but not the nearest one there, 0 / 1 |
+Rocket (a 3 unit box, one server frame at a time):
+
+| Fixture | Shots | Target hit, 0 / 1 | Through the world, 0 / 1 | Farther of two targets, 0 / 1 | End point over 16 u off the victim, 0 / 1 | Stock hits the fix drops |
+|---|---|---|---|---|---|---|
+| single | 117000 | 16940 / 16865 | 20 / 0 | - | 405 / 0 | 72 |
+| pointblank | 64800 | 43540 / 43343 | 48 / 0 | - | 228 / 0 | 197 |
+| corner | 91800 | 4158 / 4075 | 59 / 0 | - | 275 / 0 | 45 |
+| corpse | 351000 | 64230 / 63972 | 129 / 0 | 1525 / 1255 | 2766 / 0 | 211 |
+| touch_stand | 351000 | 87882 / 87487 | 143 / 0 | 1319 / 1277 | 3530 / 0 | 346 |
+| touch_run | 351000 | 84748 / 84533 | 75 / 0 | 1586 / 1639 | 3716 / 0 | 154 |
+| overlap | 351000 | 77598 / 77261 | 133 / 0 | 3722 / 3474 | 2518 / 0 | 295 |
+
+Against the exact centre line, where it hits one of two bodies:
+
+| Fixture | Weapon | Centre line hits a body | Victim differs, 0 / 1 | Victim is a body on the centre line but behind the nearest, 0 / 1 |
 |---|---|---|---|---|
-| single | disruptor / rocket | 9504 / 9238 | 0 / 0, 0 / 0 | - |
-| pointblank | disruptor / rocket | 12780 / 12617 | 57 / 0, 69 / 0 | - |
-| corner | disruptor / rocket | 6721 / 6248 | 0 / 0, 0 / 0 | - |
-| overlap | disruptor | 48707 | 3869 / 3897 | 289 / 13 |
-| overlap | rocket | 47237 | 6928 / 8641 | 258 / 4 |
+| corpse | disruptor | 31899 | 1240 / 1141 | 97 / 0 |
+| corpse | rocket | 30966 | 2360 / 2357 | 88 / 47 |
+| touch_stand | disruptor | 42668 | 1356 / 1356 | 0 / 0 |
+| overlap | disruptor | 40578 | 3263 / 3233 | 262 / 5 |
+| overlap | rocket | 39929 | 7447 / 7489 | 170 / 183 |
+
+The live match (eight bots, capture the flag, 24 samples per map; nothing moved or posed):
+
+| Weapon | Shots | Victim changed | End point over 16 u off the body, 0 / 1 | Body part shots | Body part differs from the centre line, 0 / 1 | Head or not differs, 0 / 1 |
+|---|---|---|---|---|---|---|
+| disruptor | 6888 | 2 | 460 / 20 | 3236 | 1431 / 17 | 72 / 0 |
+| rocket | 6888 | 2 | 860 / 647 | 3232 | 1775 / 1025 | 122 / 43 |
 
 Reading the numbers:
 
-- **CMB-005, through the world.** Stock hit a target through the world on 976 corner rocket shots and on 37
-  disruptor and 342 rocket shots at single spots (bots standing near walls), and 14 and 256 times from inside the box.
-  With the fix: 0. Disruptor shots at the corner had none in stock either; why was not looked into. In the logged
-  example shots these are not hits through thick walls: the target stands against the wall, and the mesh point
-  stock takes is a body part 0.2 to about 21 units behind the wall's face, while the shot's centre line passes the
-  body and meets the wall.
-- **CMB-004, overlapping players.** Stock hit the farther of two targets 1339 (disruptor) and 3874 (rocket) times
-  against the same-rule reference. Against the exact centre line, stock hit a body that was on the line but behind
-  the nearest one 289 and 258 times; the fix 13 and 4. Those 17 were not examined.
-- **The fix is off the exact reference more often for overlapping rockets** (8641 against 6928). These are shots
-  where the 3 unit rocket box touches the nearer body within its radius while the centre line goes on to the farther
-  body. The fix takes the nearer graze; stock took whichever box came first. For a box-shaped missile the graze is a
-  real touch, so this is the intended result, but it is a change players could notice.
-- **End points.** Stock put the end point more than 16 units from where the hit is along the trace on thousands of
-  shots in every fixture, up to 517 units: the radius test's point on a triangle's plane, not on the body. The fix: 0.
-  This moves where impact effects and splash start, so it is a visible change.
-- **Target hit counts change a little.** The fix hits fewer targets in single and overlap (the through-the-world
-  shots are refused) and more from inside the box (pointblank: 22801 against 22674, 43304 against 43029). Why stock
-  missed those was not traced.
-- **Client 0.** The `slot0` fixture puts client 0 at the target spot instead of client 1. Hits and victims matched
-  `single` exactly, but stock moved more end points: 4234 against 2633 over 16 u (disruptor), 10313 against 7739
-  (rocket). With the fix: 0 in both. Why client 0 differs is code reading (see the fault list), not measured.
+- **The body part, every shot.** In the match, stock's disruptor hit took a different body part from the one the
+  shot's centre line meets on 1431 of 3236 hits (44%), and changed whether it was a head hit on 72. With
+  `g_locationBasedDamage 1` the part sets the damage (head 1.3 times, legs 0.7). The fix: 17 and 0. This is the
+  effect players meet most. The rocket's 3 unit box can truly touch a part its centre line misses, so its fixed
+  column is not expected to be 0.
+- **The end point, every shot.** Stock put the end point more than 16 units from where the hit is along the trace on
+  thousands of fixture shots, up to 512 units, and on 460 of 6888 match disruptor shots. The fix: 0 in the fixtures,
+  20 in the match. This moves where impact effects and splash start.
+- **A corpse underfoot.** Stock hit the farther of the standing player and the corpse 376 times (disruptor); the fix
+  0. On the centre line, stock hit a body behind the nearest one 97 times; the fix 0. The fix hits a corpse when the
+  corpse is nearer along the shot, which stock would not; this is the rule working, and it is a change players could
+  notice (a shot at someone's legs stopped by the body they stand on).
+- **Through the world (CMB-005).** Stock hit a target through the world in every fixture (up to 143 times); the fix
+  0. In the logged examples the target stands against the wall and the mesh point stock takes is a body part a few
+  units behind the wall's face.
+- **Client 0.** `slot0` and `single` put the same target at the same spot, once as client 0: hits and victims
+  match, but stock moved more end points for client 0 (6667 against 2115 over 16 u), and for `touch0` against
+  `touch_stand` 27198 against 11653. The fix: 0 in all four.
+- **Rockets are decided by the frame rule as much as by the mesh.** For two bodies the fix changes the rocket's
+  wrong-body count little (1319 to 1277 standing, 1586 to 1639 running). A rocket moves 22.5 units a frame at
+  `sv_fps 40`. When a frame ends inside a box without a mesh hit, the next frame starts inside it and `G_RunMissile`
+  takes the box there with no mesh test, whichever body that is. The cvar does not touch that rule.
+- **Hits the fix drops.** On 0.4% of rocket hits on a lone target (72 of 16940) and fewer on the disruptor (2 of
+  11977), stock hit and the fix finds no hit at all. These are grazes: the centre line misses the mesh, and the
+  radius test's points lie outside the box span, so the fix ends the hit at the box's far side, which is not nearer
+  than the end of that frame. Whether those were true touches was not checked. `pointblank` (197) starts inside the
+  box, which a live shooter cannot.
 
-The fixtures found a usable wall end in 6 of 9 runs (mp/ffa3 twice, mp/ctf4 three times, mp/ctf3 none), so the
-corner numbers come from those spots. One overlap offset on mp/ffa3 was skipped because the second box would have
-been in solid. The corner coordinates and every example shot are in the run's console logs.
+### In-game pictures
+
+`tools/hit_order_shots.py` runs a private localhost dedicated server from the fixture build, puts the lab's held
+scenes in it (`hitorder show`), and has the installed client join as a spectator and take screenshots. Two bots are
+held in their own animations (`bot_movebench_hold 1`); for the corpse case one is killed for real and its body moved
+to the other's feet, so the client draws the pose the server traces. The lab picks the shot where the two settings
+differ most for each case and draws it with test lines (white the shot, orange stock's hit, blue the fix's, yellow
+the boxes). The pictures are on the situations page; their captions give the server's numbers for each shot.
+
+Taken 2026-12-07 on mp/ffa3 with fixture build `stockfix-build-20261207-h` (build e plus the picture mode), at a
+spot the situations run used. Output: `.codex-research/hitshots-20261207-d` (local); the pictures, scaled to 1200 wide,
+are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab's lines in `shots.log`.
+
+- **End point.** A disruptor shot hits the player under both settings, but stock's hit point is 64.5 units short of
+  the body, in the air in front of it (181.9 units along the shot; the body is met at 246.5).
+- **Corner.** A rocket skims the floor past the end of a wall. The fix stops where it meets the step at the wall's
+  foot (248.6 units); stock hits the player's foot behind it (265.3).
+- **Corpse.** A disruptor shot low along the floor. Stock hits the standing player's leg (246.5 units); the fix hits
+  the corpse's foot, which lies outside the corpse's box, nearer to the shooter (223.5).
+- **Touching boxes.** No rocket shot of the grid, with the second player at any of three spots, hit a different body
+  under the two settings here. This fits the frame rule above.
+
+The installed client's own configuration draws every enemy as one model in one colour (`cg_enemyModel`,
+`cg_enemyColors`), which would show a body the server does not trace; the picture client clears both in its private
+home.
 
 ### Not verified
 
@@ -325,18 +400,18 @@ been in solid. The corner coordinates and every example shot are in the run's co
   corrected end point was not measured.
 - Only disruptor-shaped and rocket-shaped traces were fired. Melee, saber and other weapons use other paths
   (`G_G2TraceCollide` for the saber) that this cvar does not touch.
-- Cost: the fix runs a second mesh test for every thick trace that hits a Ghoul2 body. Its CPU cost was not measured.
-- Rocket rows: the lab fires rocket-shaped box traces the full length of the grid (about 500 units). A real rocket
-  traces only the distance it flies in one server frame, so the far-off stock end points (up to 517 units here) are
-  shorter in play. A real disruptor shot traces 8192 units (`g_weapon.c`), longer than the lab's.
-- Client 0 as a bystander (client 0's box touched by a shot at someone else) was not built as a fixture; the
-  claim that its mesh test can move that shot's end point is from reading the code.
+- Cost: the fix runs a second mesh test for every thick trace that enters a Ghoul2 body's box. Its CPU cost was not
+  measured.
+- The dropped grazes above were counted, not examined one by one.
+- A real disruptor shot traces 8192 units (`g_weapon.c`), longer than the lab's.
 - Bounce timing (CMB-006) was not checked; the fraction it reads changes under the cvar.
 
 ## Proposals (not done)
 
-- Client 0, with the cvar at 0 as well: run the mesh test only when the box trace really hit the entity
-  (`trace.fraction < 1`). A smaller change than the cvar, but a rule change of its own.
+- Client 0 with the cvar at 0 as well: run the mesh test only when the box trace really met the entity (rule 1 of the
+  fix on its own). A smaller change than the cvar, but a rule change of its own.
+- The missile frame rule: when a frame starts inside a body's box, `G_RunMissile` hits that box with no mesh test.
+  A mesh test there would let the fix decide rockets between touching bodies too.
 - The 16-record radius cap: keep the nearest 16, not the first 16. Inside the renderer's collision code
   (`G2_misc.cpp`), so a renderer change.
 - In-game checks of fixes 1 and 2 with the installed client loading a dev cgame from a private home.

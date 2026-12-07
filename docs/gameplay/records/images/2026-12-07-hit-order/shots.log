@@ -1,0 +1,32 @@
+HITORDER_SHOW_BODY case=endpoint a=0 origin=-590.8,2061.7,-71.8 yaw=0 mins=-15,-15,-24 maxs=15,15,16 dead=0 legsAnim=1139 torsoAnim=1139
+HITORDER_SHOW_PLACED case=endpoint from=-590.8,2061.7,-71.8
+HITORDER_SHOW case=endpoint weapon=disruptor tries=12600 start=-590.8,1805.7,-55.8 end=-600.8,2317.4,-33.8 stock=client0@-594.3,1987.4,-47.9,along181.9 fix=client0@-595.6,2051.9,-45.2,along246.5 exact=client0,along246.5 score=64.5 stock_loc=12 fix_loc=12
+HITORDER_SHOW_DRAWN case=endpoint
+HITORDER_SHOW_CAM case=endpoint view=side client=2 pos=-714.4,1987.3,-26.6 angles=-350.8,15.2 look=-595.0,2019.7,-46.6 side=0
+HITORDER_SHOW_CAM case=endpoint view=eye client=2 pos=-607.9,1757.4,-45.8 angles=-359.8,87.2 look=-595.0,2019.7,-46.6 side=0
+HITORDER_SHOW_CAM case=endpoint view=top client=2 pos=-623.6,1949.1,103.4 angles=-296.9,67.9 look=-595.0,2019.7,-46.6 side=0
+HITORDER_SHOW_BODY case=touch a=0 origin=-590.8,2061.7,-71.8 yaw=0 mins=-15,-15,-24 maxs=15,15,40 dead=0 legsAnim=915 torsoAnim=915
+HITORDER_SHOW_BODY case=touch b=1 origin=-559.8,2061.7,-71.8 yaw=90 mins=-15,-15,-24 maxs=15,15,40 dead=0 legsAnim=850 torsoAnim=850
+HITORDER_SHOW_PLACED case=touch from=-590.8,2061.7,-71.8
+HITORDER_SHOW_FAIL case=touch weapon=rocket no shot of 37800 differs that way
+HITORDER_SHOW_FAIL draw: no shot
+HITORDER_SHOW_FAIL cam: no shot drawn
+HITORDER_SHOW_FAIL cam: no shot drawn
+HITORDER_SHOW_FAIL cam: no shot drawn
+HITORDER_SHOW_CORNER edge=-590.8,1536.1,-48.0 wall_normal=0,1 along=-1,0 gap=0.5
+HITORDER_SHOW_BODY case=corner a=0 origin=-583.8,1551.6,-48.0 yaw=0 mins=-15,-15,-24 maxs=15,15,40 dead=0 legsAnim=915 torsoAnim=915
+HITORDER_SHOW_PLACED case=corner from=-583.8,1551.6,-48.0
+HITORDER_SHOW case=corner weapon=rocket tries=21600 start=-812.5,1408.1,-32.0 end=-364.1,1678.1,-107.5 stock=client0@-587.6,1543.5,-69.9,along265.3 fix=world@-601.7,1535.0,-67.5,along248.6 exact=world,along248.6 score=16.6 stock_loc=1 fix_loc=-1
+HITORDER_SHOW_DRAWN case=corner
+HITORDER_SHOW_CAM case=corner view=side client=2 pos=-682.2,1626.6,-48.7 angles=-350.8,315.1 look=-594.6,1539.3,-68.7 side=0
+HITORDER_SHOW_CAM case=corner view=eye client=2 pos=-862.9,1398.8,-22.0 angles=-351.2,27.6 look=-594.6,1539.3,-68.7 side=0
+HITORDER_SHOW_CAM case=corner view=top client=2 pos=-639.1,1477.5,81.3 angles=-296.9,54.2 look=-594.6,1539.3,-68.7 side=1
+HITORDER_SHOW_BODY case=corpse a=0 origin=-590.8,2061.7,-71.8 yaw=0 mins=-15,-15,-24 maxs=15,15,40 dead=0 legsAnim=1437 torsoAnim=915
+HITORDER_SHOW_BODY case=corpse b=1 origin=-572.8,2061.7,-71.8 yaw=90 mins=-15,-15,-24 maxs=15,15,-8 dead=0 legsAnim=12 torsoAnim=12
+HITORDER_SHOW_PLACED case=corpse from=-590.8,2061.7,-71.8
+HITORDER_SHOW_BODY case=corpse b=1 origin=-572.8,2061.7,-71.8 yaw=90 mins=-15,-15,-24 maxs=15,15,-8 dead=1 legsAnim=12 torsoAnim=12
+HITORDER_SHOW case=corpse weapon=disruptor tries=37800 start=-590.8,1805.7,-55.8 end=-584.8,2314.5,-137.2 stock=client0@-587.9,2049.1,-94.7,along246.5 fix=client1@-588.2,2026.3,-91.1,along223.5 exact=client1,along248.5 score=23.0 stock_loc=1 fix_loc=4
+HITORDER_SHOW_DRAWN case=corpse
+HITORDER_SHOW_CAM case=corpse view=side client=2 pos=-708.4,2009.1,-72.9 angles=-350.8,13.4 look=-588.1,2037.7,-92.9 side=0
+HITORDER_SHOW_CAM case=corpse view=eye client=2 pos=-609.4,1757.9,-45.8 angles=-350.5,85.7 look=-588.1,2037.7,-92.9 side=0
+HITORDER_SHOW_CAM case=corpse view=top client=2 pos=-618.9,1968.1,57.1 angles=-296.9,66.1 look=-588.1,2037.7,-92.9 side=0
