@@ -962,7 +962,7 @@ static void HO_Live( void ) {
      hitorder show place <endpoint|touch|corner|corpse|damage> <a> <b> <x> <y> <z>
      hitorder show shoot
      hitorder show draw
-     hitorder show cam <side|eye|top>
+     hitorder show cam <side|eye|top|tri>
 
    place sets bot_movebench_hold 1, so the bots send no input: they stand in
    their real idle animation, and a dead bot stays dead (the runner sets
@@ -986,6 +986,9 @@ static int hoShowCase = -1, hoShowA = -1, hoShowB = -1;
 static vec3_t hoShowFrom, hoShowD, hoShowT, hoShowEdge, hoShowStart, hoShowEnd, hoShowFocus;
 static qboolean hoShowShot, hoShowTwo;
 static vec3_t hoShowStock, hoShowFix;
+/* the triangle stock's hit was taken from (engine lab debug sv_g2DebugTri), and where its plane meets the shot */
+static qboolean hoShowTriOk;
+static vec3_t hoShowTri[3], hoShowTriHit;
 
 extern void G_TestLine( vec3_t start, vec3_t end, int color, int time );
 
@@ -1109,6 +1112,90 @@ static void HO_ShowPlace( int which, gentity_t *a, gentity_t *b, vec3_t from ) {
 		HO_ShowScene( "b", b );
 	}
 	trap->Print( "HITORDER_SHOW_PLACED case=%s from=%.1f,%.1f,%.1f\n", hoShowCases[which], from[0], from[1], from[2] );
+}
+
+/* the shortest distance between the line through s along unit d and the segment a-b */
+static float HO_LineSegDist( const vec3_t s, const vec3_t d, const vec3_t a, const vec3_t b ) {
+	vec3_t e, w, p, q;
+	float best = 1e9f;
+	int k;
+
+	VectorSubtract( b, a, e );
+	for ( k = 0; k <= 64; k++ ) {	/* sampled: the triangles are a few units across */
+		float t, dist;
+		VectorMA( a, k / 64.0f, e, p );
+		VectorSubtract( p, s, w );
+		t = DotProduct( w, d );
+		VectorMA( s, t, d, q );
+		dist = Distance( p, q );
+		if ( dist < best ) best = dist;
+	}
+	return best;
+}
+
+/* Asks the engine (sv_g2DebugTri) which triangle stock's radius test took for this shot, by tracing it once more
+   with the cvar at 0. Fills hoShowTri / hoShowTriHit and prints HITORDER_SHOW_TRI. */
+static void HO_ShowTriangle( gentity_t *a, const hoWeapon_t *weapon, const vec3_t start, const vec3_t end ) {
+	char buf[MAX_CVAR_VALUE_STRING], surf[MAX_QPATH];
+	hoResult_t rt;
+	int surface = -1, poly = -1, count = 0, n;
+	vec3_t d, ab, ac, nrm, c;
+	float gap, along, plane;
+	qboolean pierces = qfalse;
+
+	hoShowTriOk = qfalse;
+	trap->Cvar_Set( "sv_g2DebugTriOut", "" );
+	trap->Cvar_Set( "sv_g2DebugTri", "1" );
+	trap->Cvar_Set( "sv_g2HitOrder", "0" );
+	hoStep = weapon->flies ? HO_RocketStep() : 0.0f;
+	HO_Trace( &rt, start, end, weapon->size, MASK_SHOT, HO_G2FLAGS );
+	hoStep = 0.0f;
+	trap->Cvar_Set( "sv_g2DebugTri", "0" );
+	trap->Cvar_VariableStringBuffer( "sv_g2DebugTriOut", buf, sizeof( buf ) );
+	n = sscanf( buf, "%d %d %d %f %f %f %f %f %f %f %f %f %f %f %f", &surface, &poly, &count,
+		&hoShowTri[0][0], &hoShowTri[0][1], &hoShowTri[0][2], &hoShowTri[1][0], &hoShowTri[1][1], &hoShowTri[1][2],
+		&hoShowTri[2][0], &hoShowTri[2][1], &hoShowTri[2][2], &hoShowTriHit[0], &hoShowTriHit[1], &hoShowTriHit[2] );
+	if ( n != 15 || rt.entityNum != a->s.number ) {
+		trap->Print( "HITORDER_SHOW_TRI case=%s none (%s)\n", hoShowCases[hoShowCase], buf[0] ? buf : "no record published" );
+		return;
+	}
+	hoShowTriOk = qtrue;
+	surf[0] = 0;
+	trap->G2API_GetSurfaceName( a->ghoul2, surface, 0, surf );
+	VectorSubtract( end, start, d );
+	VectorNormalize( d );
+	/* does the centre line pass through the triangle? (the plane point inside it) */
+	VectorSubtract( hoShowTri[1], hoShowTri[0], ab );
+	VectorSubtract( hoShowTri[2], hoShowTri[0], ac );
+	CrossProduct( ab, ac, nrm );
+	{
+		int k;
+		pierces = qtrue;
+		for ( k = 0; k < 3; k++ ) {
+			vec3_t e, w, cr;
+			VectorSubtract( hoShowTri[( k + 1 ) % 3], hoShowTri[k], e );
+			VectorSubtract( hoShowTriHit, hoShowTri[k], w );
+			CrossProduct( e, w, cr );
+			if ( DotProduct( cr, nrm ) < 0.0f ) pierces = qfalse;
+		}
+	}
+	gap = pierces ? 0.0f : HO_LineSegDist( start, d, hoShowTri[0], hoShowTri[1] );
+	if ( !pierces ) {
+		float g1 = HO_LineSegDist( start, d, hoShowTri[1], hoShowTri[2] ), g2 = HO_LineSegDist( start, d, hoShowTri[2], hoShowTri[0] );
+		if ( g1 < gap ) gap = g1;
+		if ( g2 < gap ) gap = g2;
+	}
+	VectorAdd( hoShowTri[0], hoShowTri[1], c );
+	VectorAdd( c, hoShowTri[2], c );
+	VectorScale( c, 1.0f / 3.0f, c );
+	along = HO_Along( start, end, hoShowTriHit ) * Distance( start, end );
+	plane = Distance( c, hoShowTriHit );
+	trap->Print( "HITORDER_SHOW_TRI case=%s surface=%s surf=%d poly=%d records=%d a=%.2f,%.2f,%.2f b=%.2f,%.2f,%.2f "
+		"c=%.2f,%.2f,%.2f plane_hit=%.2f,%.2f,%.2f along=%.1f pierces=%d gap=%.2f tri_to_plane_hit=%.1f stock_end=%.2f,%.2f,%.2f\n",
+		hoShowCases[hoShowCase], surf[0] ? surf : "?", surface, poly, count, hoShowTri[0][0], hoShowTri[0][1], hoShowTri[0][2],
+		hoShowTri[1][0], hoShowTri[1][1], hoShowTri[1][2], hoShowTri[2][0], hoShowTri[2][1], hoShowTri[2][2],
+		hoShowTriHit[0], hoShowTriHit[1], hoShowTriHit[2], along, pierces ? 1 : 0, gap, plane,
+		rt.endpos[0], rt.endpos[1], rt.endpos[2] );
 }
 
 static void HO_ShowShoot( void ) {
@@ -1267,6 +1354,9 @@ static void HO_ShowShoot( void ) {
 	}
 	hoShowShot = qtrue;
 	hoShowTwo = numTargets == 2;
+	hoShowTriOk = qfalse;
+	if ( best0.entityNum == a->s.number && ( hoShowCase == HO_SHOW_ENDPOINT || hoShowCase == HO_SHOW_DAMAGE ) )
+		HO_ShowTriangle( a, weapon, bestStart, bestEnd );
 	VectorCopy( bestStart, hoShowStart );
 	VectorCopy( bestEnd, hoShowEnd );
 	VectorCopy( best0.endpos, hoShowStock );
@@ -1305,6 +1395,13 @@ static void HO_ShowDraw( void ) {
 	HO_ShowMark( hoShowFix, SABER_BLUE );
 	HO_ShowBox( &g_entities[hoShowA], SABER_YELLOW );
 	if ( hoShowTwo ) HO_ShowBox( &g_entities[hoShowB], SABER_YELLOW );
+	if ( hoShowTriOk ) {
+		int k;
+		for ( k = 0; k < 3; k++ ) {
+			HO_ShowLine( hoShowTri[k], hoShowTri[( k + 1 ) % 3], SABER_GREEN );
+			HO_ShowLine( hoShowTri[k], hoShowTriHit, SABER_PURPLE );	/* in the triangle's plane */
+		}
+	}
 	trap->Print( "HITORDER_SHOW_DRAWN case=%s\n", hoShowCases[hoShowCase] );
 }
 
@@ -1330,10 +1427,32 @@ static void HO_ShowCam( const char *view ) {
 	VectorNormalize( dir );
 	VectorSet( perp, -dir[1], dir[0], 0.0f );
 	VectorCopy( hoShowFocus, look );
+	if ( !Q_stricmp( view, "tri" ) ) {
+		if ( !hoShowTriOk ) {
+			trap->Print( "HITORDER_SHOW_FAIL cam: no triangle\n" );
+			return;
+		}
+		/* between the triangle and the plane point, from the side of the shot away from the body */
+		VectorAdd( hoShowTri[0], hoShowTri[1], look );
+		VectorAdd( look, hoShowTri[2], look );
+		VectorScale( look, 1.0f / 3.0f, look );
+		VectorAdd( look, hoShowTriHit, look );
+		VectorScale( look, 0.5f, look );
+	}
 	for ( side = 0; side < 2; side++ ) {
 		float sign = side ? -1.0f : 1.0f;
 
-		if ( !Q_stricmp( view, "eye" ) ) {
+		if ( !Q_stricmp( view, "tri" ) ) {
+			float r = 18.0f + 0.6f * Distance( hoShowTriHit, look );
+			vec3_t away;
+			VectorSubtract( look, g_entities[hoShowA].r.currentOrigin, away );
+			away[2] = 0.0f;
+			if ( DotProduct( away, perp ) < 0.0f ) sign = -sign;	/* side 0: the side of the shot away from the body */
+			VectorMA( look, r * sign, perp, pos );
+			VectorMA( pos, -0.35f * r, dir, pos );
+			pos[2] = look[2] + 0.25f * r;
+		}
+		else if ( !Q_stricmp( view, "eye" ) ) {
 			VectorMA( hoShowStart, -48.0f, dir, pos );
 			VectorMA( pos, 18.0f * sign, perp, pos );
 			VectorMA( pos, 10.0f, up, pos );
@@ -1421,7 +1540,7 @@ static void HO_Show( void ) {
 	trap->Print( "Usage: hitorder show place <endpoint|touch|corner|corpse|damage> <a> <b> <x> <y> <z>\n"
 		"       hitorder show shoot\n"
 		"       hitorder show draw\n"
-		"       hitorder show cam <side|eye|top>\n" );
+		"       hitorder show cam <side|eye|top|tri>\n" );
 }
 
 void Svcmd_HitOrder_f( void ) {

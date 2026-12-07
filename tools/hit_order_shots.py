@@ -32,7 +32,7 @@ from world_retention import drop_staging, require_free  # noqa: E402
 from hit_order_lab import assets_dir  # noqa: E402
 
 CASES = ['endpoint', 'touch', 'corner', 'damage', 'corpse']   # corpse last: its bot is not brought back
-VIEWS = ['side', 'eye', 'top']
+VIEWS = ['side', 'eye', 'top']   # also 'tri': close on the triangle stock's hit came from (endpoint, damage)
 # the shared game-client lock lives in the main checkout's research folder (a worktree is .claude/worktrees/<name>)
 MAIN = ROOT.parents[2] if ROOT.parent.name == 'worktrees' else ROOT
 GAME_LOCK = MAIN / '.codex-research/anime-batch-20261030/scripts/game_lock.py'
@@ -54,7 +54,7 @@ def spots(run_dir):
     return found
 
 
-def steps(cases, settle_place, settle_corpse, debug=False):
+def steps(cases, settle_place, settle_corpse, debug=False, views=None):
     """The client's sequence once it is in the game: (commands, what to wait for before the next step). Each step is
     handed to the client only when the one before has finished on the server (the lab's search can hold a server
     frame for many seconds, so fixed waits would race it). Waits: ('server', text in the server console after this
@@ -72,7 +72,7 @@ def steps(cases, settle_place, settle_corpse, debug=False):
         out.append(([], ('sleep', settle_corpse if case == 'corpse' else settle_place)))
         out.append((['rcon hitorder show shoot'], ('client', 'HITORDER_SHOW case=%s |HITORDER_SHOW_FAIL' % case)))
         out.append((['rcon hitorder show draw'], ('client', 'HITORDER_SHOW_DRAWN case=%s|HITORDER_SHOW_FAIL' % case)))
-        for view in VIEWS:
+        for view in (views or VIEWS):
             out.append((['rcon hitorder show cam %s' % view], ('client', 'view=%s |HITORDER_SHOW_FAIL' % view)))
             out.append(([], ('sleep', 1.0)))   # the move reaches the client in a snapshot or two
             name = 'ho_%s_%s' % (case, view)
@@ -179,6 +179,7 @@ def main():
     ap.add_argument('--port', type=int, default=29340)
     ap.add_argument('--bot', default='tavion')
     ap.add_argument('--cases', default=','.join(CASES))
+    ap.add_argument('--views', default=','.join(VIEWS))
     ap.add_argument('--width', type=int, default=1600)
     ap.add_argument('--height', type=int, default=900)
     ap.add_argument('--settle-place', type=float, default=2.0, help='seconds after placing, before shooting')
@@ -242,7 +243,7 @@ def main():
             'rconpassword "%s"\nconnect 127.0.0.1:%d\nset poll "exec step1; wait 20; vstr poll"\nvstr poll\n' % (pw, args.port))
         spec = dict(server_console=str(s / 'console.log'), home=str(home), exe=str(assets / 'xenjk.x86.exe'), assets=str(assets), width=args.width,
                     height=args.height, timeout=args.timeout,
-                    steps=steps(cases, args.settle_place, args.settle_corpse, args.debug))
+                    steps=steps(cases, args.settle_place, args.settle_corpse, args.debug, args.views.split(',')))
         spec_path = s / 'client_spec.json'
         spec_path.write_text(json.dumps(spec))
         rc = subprocess.call([sys.executable, '-I', str(GAME_LOCK), sys.executable, str(Path(__file__).resolve()),
@@ -263,7 +264,7 @@ def main():
     clog = s / 'client/base/qconsole.log'
     if clog.exists():   # kept without the rcon password
         dest.joinpath('client_qconsole.log').write_text(clog.read_text(encoding='latin1', errors='replace').replace(pw, '<rcon>'))
-    (dest / 'steps.cfg').write_text(step_text(steps(cases, args.settle_place, args.settle_corpse, args.debug)))
+    (dest / 'steps.cfg').write_text(step_text(steps(cases, args.settle_place, args.settle_corpse, args.debug, args.views.split(','))))
     shots = sorted((s / 'client/base/screenshots').glob('*.png'))
     for p in shots:
         (dest / p.name).write_bytes(p.read_bytes())

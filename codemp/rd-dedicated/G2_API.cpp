@@ -2081,6 +2081,9 @@ void G2API_CollisionDetectCache(CollisionRecord_t *collRecMap, CGhoul2Info_v &gh
 }
 
 
+void G2_DebugTriReset( void );
+void G2_DebugTriPublish( const CollisionRecord_t *rec, int count );
+
 void G2API_CollisionDetect(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
 										  int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, IHeapAllocator *G2VertSpace, int traceFlags, int useLod, float fRadius)
 {
@@ -2117,6 +2120,7 @@ void G2API_CollisionDetect(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2,
 		TransformAndTranslatePoint(rayStart, transRayStart, &worldMatrixInv);
 		TransformAndTranslatePoint(rayEnd, transRayEnd, &worldMatrixInv);
 
+		G2_DebugTriReset();	// lab debug, sv_g2DebugTri (G2_misc.cpp)
 		// now walk each model and check the ray against each poly - sigh, this is SO expensive. I wish there was a better way to do this.
 #ifdef _G2_GORE
 		G2_TraceModels(ghoul2, transRayStart, transRayEnd, collRecMap, entNum, traceFlags, useLod, fRadius,0,0,0,0,0,qfalse);
@@ -2129,6 +2133,7 @@ void G2API_CollisionDetect(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2,
 		// now sort the resulting array of collision records so they are distance ordered
 		qsort( collRecMap, i,
 			sizeof( CollisionRecord_t ), QsortDistance );
+		G2_DebugTriPublish( collRecMap, i );	// lab debug, sv_g2DebugTri (G2_misc.cpp)
 	}
 }
 

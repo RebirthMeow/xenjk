@@ -426,6 +426,15 @@ are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab'
   kept a chest triangle and reports the chest at the front face of the box (241.7); the fix reports the head. The
   damage, through `G_LocationBasedDamageModifier` with the surface set as the weapon sets it: stock 30, the fix 39,
   with this fork's `g_locationBasedDamage 2` and with the stock table (1) alike. A headshot stock does not count.
+  The triangle stock took, from a lab-only engine switch (`sv_g2DebugTri 1`, `codemp/rd-dedicated`, off by default:
+  the dedicated server publishes the corners of the triangle the radius test kept) and the same shot again with
+  build `stockfix-build-20261207-j`: a torso triangle about 1.9 units from the shot that the shot never touches,
+  wholly outside the test's 2 by 2 unit square tube; it is kept because its corners lie outside different sides of
+  the tube. Its plane meets the shot 14.4 units in front of it, at 241.7 units, which became stock's hit point. The
+  game's test lines are thicker than the triangle, so it is drawn as a diagram from those numbers
+  ([ho_damage_triangle.png](images/2026-12-07-hit-order/ho_damage_triangle.png), `tools/hit_order_triangle.py`,
+  output `.codex-research/hitshots-20261207-g`, local). In another held pose the endpoint search took a left-leg
+  triangle 0.03 units from the shot, nearly along it, whose plane met the shot 106 units behind the muzzle.
   Taken with build `stockfix-build-20261207-i` (build h plus the damage case), output
   `.codex-research/hitshots-20261207-e` (local).
 - **Touching boxes.** No rocket shot of the grid, with the second player at any of three spots, hit a different body

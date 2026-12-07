@@ -37,3 +37,4 @@ HITORDER_SHOW_DRAWN case=damage
 HITORDER_SHOW_CAM case=damage view=side client=2 pos=-552.5,1940.8,-21.2 angles=-350.8,104.3 look=-583.0,2060.7,-41.2 side=0
 HITORDER_SHOW_CAM case=damage view=eye client=2 pos=-286.7,2043.9,-45.8 angles=-0.9,176.7 look=-583.0,2060.7,-41.2 side=0
 HITORDER_SHOW_CAM case=damage view=top client=2 pos=-512.9,2031.0,108.8 angles=-296.9,157.0 look=-583.0,2060.7,-41.2 side=0
+HITORDER_SHOW_TRI case=damage surface=torso surf=14 poly=156 records=16 a=-591.00,2058.83,-41.49 b=-590.13,2059.16,-41.84 c=-590.02,2059.94,-43.05 plane_hit=-576.04,2060.76,-41.62 along=241.7 pierces=0 gap=1.87 tri_to_plane_hit=14.4 stock_end=-576.04,2060.76,-41.62

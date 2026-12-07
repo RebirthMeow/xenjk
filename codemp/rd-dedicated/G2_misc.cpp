@@ -25,6 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/MiniHeap.h"
 #include "server/server.h"
 #include "ghoul2/g2_local.h"
+qboolean G2_DebugTriOn( void );
+static void G2_DebugTriAdd( const CollisionRecord_t &col, int poly, const float *A, const float *B, const float *C );
 
 #include "tr_local.h"
 #ifdef _G2_GORE
@@ -1384,6 +1386,10 @@ static bool G2_RadiusTracePolys(
 					// put the hit point back into world space
 					TransformAndTranslatePoint(hitPoint, newCol.mCollisionPosition, &worldMatrix);
 					newCol.mBarycentricI = newCol.mBarycentricJ = 0.0f;
+					if (G2_DebugTriOn())
+					{
+						G2_DebugTriAdd(newCol, j, A, B, C);
+					}
 					break;
 				}
 			}
@@ -1649,6 +1655,72 @@ void Inverse_Matrix(mdxaBone_t *src, mdxaBone_t *dest)
         for (j = 0; j < 3; j++)
 		{
             dest->matrix[i][3]-=dest->matrix[i][j]*src->matrix[j][3];
+		}
+	}
+}
+
+// Lab debug (sv_g2DebugTri 1, off by default; dedicated server only): the world corners of each triangle the
+// radius test records, so a test can draw the one a hit was taken from. G2API_CollisionDetect publishes the
+// nearest record's triangle in the cvar sv_g2DebugTriOut. Used by the game lab (codemp/game/g_hitorder.c).
+typedef struct {
+	int		ent, model, surf, poly;
+	vec3_t	v[3];
+} g2DebugTri_t;
+static g2DebugTri_t g2DebugTris[MAX_G2_COLLISIONS];
+static int g2DebugTriCount;
+
+qboolean G2_DebugTriOn( void )
+{
+	static cvar_t *on = NULL;
+	if ( !on )
+	{
+		on = ri.Cvar_Get( "sv_g2DebugTri", "0", CVAR_TEMP, "lab: publish the triangle a radius Ghoul2 trace took" );
+	}
+	return (qboolean)( on->integer != 0 );
+}
+
+void G2_DebugTriReset( void )
+{
+	g2DebugTriCount = 0;
+}
+
+static void G2_DebugTriAdd( const CollisionRecord_t &col, int poly, const float *A, const float *B, const float *C )
+{
+	if ( g2DebugTriCount >= MAX_G2_COLLISIONS )
+	{
+		return;
+	}
+	g2DebugTri_t &d = g2DebugTris[g2DebugTriCount++];
+	d.ent = col.mEntityNum;
+	d.model = col.mModelIndex;
+	d.surf = col.mSurfaceIndex;
+	d.poly = poly;
+	TransformAndTranslatePoint( A, d.v[0], &worldMatrix );
+	TransformAndTranslatePoint( B, d.v[1], &worldMatrix );
+	TransformAndTranslatePoint( C, d.v[2], &worldMatrix );
+}
+
+void G2_DebugTriPublish( const CollisionRecord_t *rec, int count )
+{
+	int k;
+	char buf[MAX_CVAR_VALUE_STRING];
+
+	if ( !G2_DebugTriOn() || count <= 0 )
+	{
+		return;
+	}
+	for ( k = 0; k < g2DebugTriCount; k++ )
+	{
+		const g2DebugTri_t &d = g2DebugTris[k];
+		if ( d.ent == rec->mEntityNum && d.model == rec->mModelIndex && d.surf == rec->mSurfaceIndex &&
+			d.poly == rec->mPolyIndex )
+		{
+			Com_sprintf( buf, sizeof( buf ), "%d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f",
+				d.surf, d.poly, count, d.v[0][0], d.v[0][1], d.v[0][2], d.v[1][0], d.v[1][1], d.v[1][2],
+				d.v[2][0], d.v[2][1], d.v[2][2], rec->mCollisionPosition[0], rec->mCollisionPosition[1],
+				rec->mCollisionPosition[2] );
+			ri.Cvar_Set( "sv_g2DebugTriOut", buf );
+			return;
 		}
 	}
 }

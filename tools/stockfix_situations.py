@@ -284,7 +284,10 @@ SHOT_CASES = [
      'body moved there; it keeps its hit mesh until it respawns. A corpse\'s limbs can lie outside its box, and the '
      'fix counts a point on the shot\'s centre line wherever it is.'),
 ]
-VIEW_NAMES = {'side': 'from the side', 'eye': 'from behind the shooter', 'top': 'from above'}
+VIEW_NAMES = {'side': 'from the side', 'eye': 'from behind the shooter', 'top': 'from above',
+              'triangle': ('the triangle stock\'s radius test took, drawn from the server\'s numbers '
+                           '(tools/hit_order_triangle.py): it never touches the shot, and its plane, stretched, '
+                           'crosses the shot in front of the body')}
 LOC_NAMES = {-1: 'none', 0: 'none', 1: 'right foot', 2: 'left foot', 3: 'right leg', 4: 'left leg', 5: 'waist',
              6: 'back (right)', 7: 'back (left)', 8: 'back', 9: 'chest (right)', 10: 'chest (left)', 11: 'chest',
              12: 'right arm', 13: 'left arm', 14: 'right hand', 15: 'left hand', 16: 'head'}
@@ -310,6 +313,7 @@ def shot_section(folder, out):
              'The lab picked, for each case, the shot of a grid where the two differ most.</p>']
     for case, title, note in SHOT_CASES:
         imgs = [folder / ('ho_%s_%s.jpg' % (case, v)) for v in ('side', 'eye', 'top')]
+        imgs.append(folder / ('ho_%s_triangle.png' % case))
         imgs = [p for p in imgs if p.exists()]
         if not imgs:
             if case in fails:
