@@ -20,6 +20,10 @@ after a mesh hit.
 
 Results and proposals are kept apart below. Every number under "Measured" came from the test named with it.
 
+Charts of all three: [2026-12-07-stock-fixes-charts.html](2026-12-07-stock-fixes-charts.html), drawn from the
+measured output by `tools/stockfix_visuals.py`. The effects are milliseconds and a few units, mostly too small to
+see on one frame, so the page shows them as charts and to-scale drawings.
+
 ## 1. Key timing (`in_keyTiming`)
 
 ### The fault
@@ -102,8 +106,30 @@ because input is only read during the wait.
 No in-engine run. The probe waits with `Sleep(1)` at 1 ms timer resolution; the engine waits with `NET_Sleep`
 (`select`), whose slice length in the engine was not measured. A freshly built client exe cannot be run on this
 machine without a firewall prompt, and the installed game was not changed. The client engine, the SP engine and the
-cgame were compiled from these sources (a check build); none was run. CPU cost of 1 ms sleeps was not
-measured; `NET_Sleep` was already called each frame.
+cgame were compiled from these sources (a check build); none was run.
+
+### Cost, measured
+
+The worry with reading input every millisecond is CPU time and late frames. `tools/input_timing/poll_cost_probe.c`
+runs the engine's own wait loop (`select` on a bound UDP socket as `NET_Sleep` does in a client, the 1 ms timer
+`Sys_PlatformInit` sets, `SDL_PollEvent` until empty) around a hidden SDL window, 10 s per row, SDL 2.30.7, and
+measures the frame thread's CPU time with `QueryThreadCycleTime`. One other dedicated server was running.
+
+| Frame rate | CPU ms per second waiting and reading, stock | with `in_keyTiming 1` | input reads per second, stock / fixed | latest frame start, stock / fixed |
+|---|---|---|---|---|
+| 60 fps (16 ms, 4 ms work) | 22.7 | 27.7 | 63 / 562 | 0.02 / 0.00 ms |
+| 125 fps (8 ms, no work) | 45.6 | 49.3 | 125 / 794 | 0.45 / 0.00 ms |
+| 125 fps (8 ms, 3 ms work) | 48.8 | 50.2 | 125 / 546 | 0.04 / 0.00 ms |
+| 250 fps (4 ms, 1 ms work) | 90.6 | 84.6 | 250 / 748 | 0.00 / 0.01 ms |
+| 333 fps (3 ms, 1 ms work) | 109.6 | 113.6 | 333 / 775 | 3.74 / 0.07 ms |
+
+- The added cost is at most 5 ms of CPU per second, half a percent of one core. The 250 fps row came out cheaper with
+  the cvar, which is run-to-run noise of the same size.
+- Most of both columns is stock's own spin: `Com_Frame` busy-waits the last millisecond of every wait
+  (`NET_Sleep(0)` in a loop), about 53,000 wake-ups per second at 125 fps in both modes.
+- An empty input read costs 1 to 3 microseconds. Real input events are read once each in either mode, only sooner
+  with the cvar.
+- No frame started late because of the 1 ms slices.
 
 ## 2. Smoothing of other players (`cg_smoothClientsFPS`)
 
@@ -268,7 +294,10 @@ Reading the numbers:
 
 - **CMB-005, through the world.** Stock hit a target through the world on 976 corner rocket shots and on 37
   disruptor and 342 rocket shots at single spots (bots standing near walls), and 14 and 256 times from inside the box.
-  With the fix: 0. Disruptor shots at the corner had none in stock either; why was not looked into.
+  With the fix: 0. Disruptor shots at the corner had none in stock either; why was not looked into. In the logged
+  example shots these are not hits through thick walls: the target stands against the wall, and the mesh point
+  stock takes is a body part 0.2 to about 21 units behind the wall's face, while the shot's centre line passes the
+  body and meets the wall.
 - **CMB-004, overlapping players.** Stock hit the farther of two targets 1339 (disruptor) and 3874 (rocket) times
   against the same-rule reference. Against the exact centre line, stock hit a body that was on the line but behind
   the nearest one 289 and 258 times; the fix 13 and 4. Those 17 were not examined.
@@ -297,6 +326,9 @@ been in solid. The corner coordinates and every example shot are in the run's co
 - Only disruptor-shaped and rocket-shaped traces were fired. Melee, saber and other weapons use other paths
   (`G_G2TraceCollide` for the saber) that this cvar does not touch.
 - Cost: the fix runs a second mesh test for every thick trace that hits a Ghoul2 body. Its CPU cost was not measured.
+- Rocket rows: the lab fires rocket-shaped box traces the full length of the grid (about 500 units). A real rocket
+  traces only the distance it flies in one server frame, so the far-off stock end points (up to 517 units here) are
+  shorter in play. A real disruptor shot traces 8192 units (`g_weapon.c`), longer than the lab's.
 - Client 0 as a bystander (client 0's box touched by a shot at someone else) was not built as a fixture; the
   claim that its mesh test can move that shot's end point is from reading the code.
 - Bounce timing (CMB-006) was not checked; the fraction it reads changes under the cvar.
