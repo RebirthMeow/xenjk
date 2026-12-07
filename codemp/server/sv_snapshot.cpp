@@ -655,7 +655,10 @@ static int SV_RateMsec( client_t *client, int messageSize ) {
 	int		rateMsec;
 
 	// individual messages will never be larger than fragment size
-	if ( messageSize > 1500 ) {
+	// (xenjk: unless sv_fragmentsAtOnce sent a whole split message; its caller passes a negative size to say so)
+	if ( messageSize < 0 ) {
+		messageSize = -messageSize;
+	} else if ( messageSize > 1500 ) {
 		messageSize = 1500;
 	}
 	rate = client->rate;
@@ -676,7 +679,12 @@ static int SV_RateMsec( client_t *client, int messageSize ) {
 		}
 	}
 
-	rateMsec = ( messageSize + HEADER_RATE_BYTES ) * 1000 / ((int) (rate * com_timescale->value));
+	// xenjk (NET-025): a rate of 0 (sv_clientRate 0, or a policy clamp to 0) divided by zero and killed the server.
+	// 1000 is the lowest rate the policies otherwise allow; a tiny timescale cannot reach 0 either.
+	if ( rate < 1000 ) {
+		rate = 1000;
+	}
+	rateMsec = ( messageSize + HEADER_RATE_BYTES ) * 1000 / Q_max( 1, (int) (rate * com_timescale->value) );
 
 	return rateMsec;
 }
@@ -725,18 +733,31 @@ void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
 	// send the datagram
 	SV_Netchan_Transmit( client, msg );	//msg->cursize, msg->data );
 
+	// xenjk (NET-041): stock sends one fragment of a split message per server frame, and SV_SendClientMessages skips
+	// the snapshot of every frame that sends one, so a split snapshot costs the next one and arrives a frame late. With
+	// sv_fragmentsAtOnce, an in-game client's split snapshot goes out whole now; the rate below is charged for all of it.
+	// The gamestate (not yet CS_ACTIVE) keeps the stock pacing.
+	qboolean wholeSplit = qfalse;
+	if ( sv_fragmentsAtOnce->integer && client->state == CS_ACTIVE && client->netchan.unsentFragments ) {
+		while ( client->netchan.unsentFragments ) {
+			SV_Netchan_TransmitNextFragment( &client->netchan );
+		}
+		wholeSplit = qtrue;
+	}
+
 	// set nextSnapshotTime based on rate and requested number of updates
 
 	// local clients get snapshots every server frame
 	// TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=491
 	// added sv_lanForceRate check
 	if ( client->netchan.remoteAddress.type == NA_LOOPBACK || (sv_lanForceRate->integer && Sys_IsLANAddress (&client->netchan.remoteAddress)) ) {
-		client->nextSnapshotTime = svs.time + ((int) (1000.0 / sv_fps->integer * com_timescale->value));
+		client->nextSnapshotTime = svs.time + ((int) (1000.0 / Q_max( 1, sv_fps->integer ) * com_timescale->value));
 		return;
 	}
 
 	// normal rate / snapshotMsec calculation
-	rateMsec = SV_RateMsec( client, msg->cursize );
+	// a whole split message pays the header once per fragment (1,300 bytes each, net_chan.cpp FRAGMENT_SIZE)
+	rateMsec = SV_RateMsec( client, wholeSplit ? -( msg->cursize + ( msg->cursize / 1300 ) * HEADER_RATE_BYTES ) : msg->cursize );
 
 	if ( rateMsec < client->snapshotMsec ) {
 		// never send more packets than this, no matter what the rate is at

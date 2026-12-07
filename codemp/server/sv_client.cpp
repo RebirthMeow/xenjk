@@ -1089,7 +1089,9 @@ void SV_UserinfoChanged( client_t *cl ) {
 				i = sv_maxRate->integer; //FIXME old code was 3000 here, should increase to 5000 instead or maxRate?
 			}
 			i = Com_Clampi(1000, 100000, i);
-			i = Com_Clampi( sv_minRate->integer, sv_maxRate->integer, i );
+			// xenjk (NET-025): sv_minRate/sv_maxRate 0 mean no bound; the stock clamp to [0, 0] set the rate to 0
+			if ( sv_maxRate->integer > 0 ) i = Q_min( i, sv_maxRate->integer );
+			if ( sv_minRate->integer > 0 ) i = Q_max( i, sv_minRate->integer );
 			if (i != cl->rate) {
 				cl->rate = i;
 			}
@@ -1107,7 +1109,7 @@ void SV_UserinfoChanged( client_t *cl ) {
 	if (sv_snapsPolicy->integer == 1)
 	{
 		cl->wishSnaps = sv_fps->integer;
-		i = 1000 / sv_fps->integer;
+		i = 1000 / Q_max( 1, sv_fps->integer );
 		if (i != cl->snapshotMsec) {
 			// Reset next snapshot so we avoid desync between server frame time and snapshot send time
 			cl->nextSnapshotTime = -1;
@@ -1116,7 +1118,7 @@ void SV_UserinfoChanged( client_t *cl ) {
 	}
 	else if (sv_snapsPolicy->integer == 2)
 	{
-		i = 1000 / Com_Clampi(minSnaps, maxSnaps, cl->wishSnaps);
+		i = 1000 / Q_max( 1, Com_Clampi(minSnaps, maxSnaps, cl->wishSnaps) );	// xenjk (NET-031): sv_snapsMax 0 gave 0
 		if (i != cl->snapshotMsec) {
 			// Reset next snapshot so we avoid desync between server frame time and snapshot send time
 			cl->nextSnapshotTime = -1;

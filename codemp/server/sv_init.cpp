@@ -997,6 +997,7 @@ void SV_Init (void) {
 	sv_killserver = Cvar_Get ("sv_killserver", "0", 0);
 	sv_mapChecksum = Cvar_Get ("sv_mapChecksum", "", CVAR_ROM);
 	sv_lanForceRate = Cvar_Get ("sv_lanForceRate", "1", CVAR_ARCHIVE_ND );
+	sv_fragmentsAtOnce = Cvar_Get ("sv_fragmentsAtOnce", "1", CVAR_ARCHIVE_ND, "1 (default): send all fragments of a split snapshot in the frame it is made; 0: stock, one fragment per frame at the cost of the next snapshot" );
 
 	sv_filterCommands = Cvar_Get( "sv_filterCommands", "1", CVAR_ARCHIVE );
 
