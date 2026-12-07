@@ -1587,7 +1587,8 @@ void Com_Frame( void ) {
 			if(com_busyWait->integer || timeVal < 1)
 				NET_Sleep(0);
 			else
-				NET_Sleep(timeVal - 1);
+				NET_Sleep(IN_WaitSlice(timeVal - 1));
+			IN_PollDuringWait();	// in_keyTiming: stamp key presses during the wait
 		} while( (timeVal = Com_TimeVal(minMsec)) != 0 );
 		IN_Frame();
 

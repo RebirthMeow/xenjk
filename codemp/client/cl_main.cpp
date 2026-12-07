@@ -2882,6 +2882,8 @@ void CL_Init( void ) {
 	// register our variables
 	//
 	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 );
+	// read by shared/sdl/sdl_input.cpp; registered here first so it has a description
+	Cvar_Get( "in_keyTiming", "0", CVAR_ARCHIVE_ND, "1 = read keys and buttons every millisecond while the engine waits for the next frame, and time each press halfway between two reads, so presses and releases are timed to about 1 ms instead of to the frame (0 = once per frame, the stock behaviour)" );
 	cl_motd = Cvar_Get ("cl_motd", "1", CVAR_ARCHIVE_ND, "Display welcome message from master server on the bottom of connection screen" );
 	cl_modelWarm = Cvar_Get( "cl_modelWarm", "1", CVAR_ARCHIVE_ND, "Hold a changed player model in the userinfo until the renderer has loaded it in steps (no frame freeze on a model change)" );
 	cl_modelWarmTimeout = Cvar_Get( "cl_modelWarmTimeout", "10000", CVAR_ARCHIVE_ND, "Longest a model change waits for its warm-up, milliseconds" );

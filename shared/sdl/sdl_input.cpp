@@ -34,6 +34,7 @@ static qboolean mouseActive = qfalse;
 
 static cvar_t *in_mouse             = NULL;
 static cvar_t *in_nograb;
+static cvar_t *in_keyTiming         = NULL;
 
 cvar_t *in_joystick          		= NULL;
 static cvar_t *in_joystickThreshold = NULL;
@@ -628,6 +629,16 @@ void IN_Init( void *windowData )
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE );
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE_ND );
 
+	// Key and button events are stamped when they are read from SDL, and SDL 2
+	// stamps them then too (its event timestamp is the read time, not the press
+	// time). Read once per frame, a press counts from the end of the frame, so
+	// the first command after it gets almost no movement.
+	// 1 = read keys and buttons every millisecond while the engine waits for the
+	// next frame, so presses and releases are timed to about 1 ms instead of to
+	// the frame; 0 = once per frame, the stock behaviour. (Three arguments: the
+	// single-player engine shares this file and its Cvar_Get takes no description.)
+	in_keyTiming = Cvar_Get( "in_keyTiming", "0", CVAR_ARCHIVE_ND );
+
 	SDL_StartTextInput( );
 
 	mouseAvailable = (qboolean)( in_mouse->value != 0 );
@@ -822,6 +833,21 @@ static void IN_ProcessEvents( void )
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
 
+	// in_keyTiming 1: a key or button event arrived some time since the last
+	// read, so stamp it halfway between that read and this one rather than now
+	// (0 = Sys_QueEvent stamps it now). SDL 2's own event timestamp is no
+	// better: it is taken when SDL reads the window's messages, which is this
+	// read too.
+	static int lastRead;
+	int keyTime = 0;
+	const int now = Sys_Milliseconds();
+	if ( in_keyTiming && in_keyTiming->integer && lastRead && now - lastRead < 1000 ) {
+		keyTime = lastRead + ( now - lastRead ) / 2;
+		if ( !keyTime )
+			keyTime = 1;	// 0 would mean "now" to Sys_QueEvent
+	}
+	lastRead = now;
+
 	while( SDL_PollEvent( &e ) )
 	{
 		switch( e.type )
@@ -829,7 +855,7 @@ static void IN_ProcessEvents( void )
 			case SDL_KEYDOWN:
 				key = IN_TranslateSDLToJKKey( &e.key.keysym, qtrue );
 				if ( key != A_NULL )
-					Sys_QueEvent( 0, SE_KEY, key, qtrue, 0, NULL );
+					Sys_QueEvent( keyTime, SE_KEY, key, qtrue, 0, NULL );
 
 				if ( key == A_BACKSPACE )
 					Sys_QueEvent( 0, SE_CHAR, CTRL('h'), qfalse, 0, NULL);
@@ -842,7 +868,7 @@ static void IN_ProcessEvents( void )
 			case SDL_KEYUP:
 				key = IN_TranslateSDLToJKKey( &e.key.keysym, qfalse );
 				if( key != A_NULL )
-					Sys_QueEvent( 0, SE_KEY, key, qfalse, 0, NULL );
+					Sys_QueEvent( keyTime, SE_KEY, key, qfalse, 0, NULL );
 
 				lastKeyDown = A_NULL;
 				break;
@@ -895,7 +921,7 @@ static void IN_ProcessEvents( void )
 						case SDL_BUTTON_X2:		b = A_MOUSE5;     break;
 						default: b = A_AUX0 + ( e.button.button - 6 ) % 32; break;
 					}
-					Sys_QueEvent( 0, SE_KEY, b,
+					Sys_QueEvent( keyTime, SE_KEY, b,
 						( e.type == SDL_MOUSEBUTTONDOWN ? qtrue : qfalse ), 0, NULL );
 				}
 				break;
@@ -1176,6 +1202,42 @@ void IN_Frame (void) {
 	else
 		IN_ActivateMouse( );
 
+	IN_ProcessEvents( );
+}
+
+/*
+===============
+IN_WaitSlice
+
+With in_keyTiming 1 the frame wait sleeps in 1 ms slices, so input can be read
+between them (IN_PollDuringWait).
+===============
+*/
+int IN_WaitSlice( int msec ) {
+	if ( in_keyTiming && in_keyTiming->integer && msec > 1 )
+		return 1;
+	return msec;
+}
+
+/*
+===============
+IN_PollDuringWait
+
+Reads pending SDL events during the frame wait, at most once per millisecond.
+Sys_QueEvent then stamps a key press about when it happened instead of at the
+end of the wait, and CL_KeyState counts the part of the frame it was held.
+===============
+*/
+void IN_PollDuringWait( void ) {
+	static int lastPoll;
+	int now;
+
+	if ( !in_keyTiming || !in_keyTiming->integer || !SDL_window )
+		return;
+	now = Sys_Milliseconds();
+	if ( now == lastPoll )
+		return;
+	lastPoll = now;
 	IN_ProcessEvents( );
 }
 

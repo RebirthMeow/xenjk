@@ -27,6 +27,13 @@ void IN_Init( void ) {
 void IN_Frame (void) {
 }
 
+int IN_WaitSlice( int msec ) {
+	return msec;
+}
+
+void IN_PollDuringWait( void ) {
+}
+
 void IN_Shutdown( void ) {
 }
 

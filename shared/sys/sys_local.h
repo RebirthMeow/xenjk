@@ -25,6 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 void 		IN_Init( void *windowData );
 void 		IN_Frame( void );
+int 		IN_WaitSlice( int msec );
+void 		IN_PollDuringWait( void );
 void 		IN_Shutdown( void );
 void 		IN_Restart( void );
 
