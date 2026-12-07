@@ -433,6 +433,49 @@ The installed client's own configuration draws every enemy as one model in one c
 `cg_enemyColors`), which would show a body the server does not trace; the picture client clears both in its private
 home.
 
+### In recorded human games
+
+`tools/hit_order_demos.py` reads recorded pickup games (`.dm_26`, base_enhanced servers at `sv_fps 30`) for the one
+signature a demo can show. For each hit on a player it takes the reported end point and the shot's muzzle from the
+server's events and every player's position from the same snapshot:
+
+- primary disruptor: `EV_DISRUPTOR_MAIN_SHOT` paired with `EV_DISRUPTOR_HIT` (weapon 1, a player); the victim is the
+  player whose box the shot's line crosses nearest the end point;
+- charged disruptor: `EV_DISRUPTOR_SNIPER_SHOT`, whose `otherEntityNum` names the victim, paired with its alt-fire
+  impact at the same point;
+- rocket: `EV_MISSILE_HIT` on the missile, `otherEntityNum` the victim.
+
+A demo cannot say what the fix would have done, the body part, or the damage. Positions are the snapshot's, after
+the server frame, so a moving victim may be elsewhere when the trace met it; each hit gets an allowance of the
+victim's speed times one snapshot interval plus one server frame, plus 2 units. Whether the servers compensated lag
+is not in the demo; for a victim that is not moving it does not matter.
+
+Run 2026-12-07 on the 40 demos the 2026-09-28 aim study selected (Kejim and Dantooine v3, 4v4), output
+`.codex-research/hitorder-demos-20261207-b` (local; demos are named by a hash of their path):
+
+| Weapon | Hits on a player | Line crosses the victim's box, end point more than 16 u plus the allowance off it | Of those, victim slower than 100 u/s |
+|---|---|---|---|
+| disruptor, primary | 93 | 8 | 2 |
+| disruptor, charged | 420 | 20 | 5 |
+| rocket (direct hit) | 760 | 3 | 2 |
+
+Nearly all of these end points are short of the body, in the air between the shooter and the victim, as in the
+end-point picture. Examples (demo hash, server time):
+
+- `3e373056ba50` at 681.1 s: a charged shot from 3725 units hits a player who had not moved for half a second. The
+  shot's end point, where the beam ended and the impact was drawn, is 83 units short of the player's box, on the
+  shot's line.
+- `034b48e0a4ff` at 777.3 s: a charged shot from 1029 units at a player standing still; the end point is 151 units
+  short.
+- `00d862febdc7` at 802.9 s: a primary shot at a player walking at 66 u/s; the end point is 193 units short.
+- `0298ecdb3e00` at 1040.5 s: a rocket counted as a direct hit on a player standing still exploded 120 units from
+  the player's box. That is where its splash was centred.
+
+These fit stock's end-point fault; a demo cannot rule out another cause, such as a body much larger than the
+standing box. Rows where the named victim's box is far off the shot's line (a few charged shots, hundreds of units)
+are left out as positions the demo got wrong, not counted as examples. A charged shot passes through a body it hits,
+so a corpse on its line does not show stock's corpse fault in a demo.
+
 ### Not verified
 
 - No game was played with the cvar on. The lab measures traces and, since build i, the location damage
