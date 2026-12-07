@@ -203,9 +203,11 @@ keeps the box-entry fraction. So:
 - **CMB-005.** The mesh test runs to the full trace end. A world hit after the box entry but before the mesh point
   does not stop it, so the hit and end point can land behind a wall.
 - The radius test (every trace with `G2TRFLAG_THICK`, which the instant-hit traces in `g_weapon.c` and the missile
-  trace in `g_missile.c` use) keeps the first 16 triangles within the radius in model order, not the nearest
-  (`MAX_G2_COLLISIONS 16`), and reports where the trace meets each triangle's plane. For a triangle nearly along the
-  trace that point can be far from the body, even behind the shot's start. The end point moves with it, and so does
+  trace in `g_missile.c` use) records the triangles that come within the radius of the trace, walking the model in its
+  stored order and stopping at 16 (`MAX_G2_COLLISIONS`), so the true nearest can be left out. Each record's point is
+  where the trace meets the triangle's plane, extended past the triangle's edges. `G2API_CollisionDetect` sorts the
+  records by that distance and the server takes the nearest. For a triangle nearly along the trace that point can be
+  far from the body, even behind the shot's start, and so be the nearest by this measure. The end point moves with it, and so does
   the hit location: the damage code reads the body part from the Ghoul2 surface the trace reports
   (`G_LocationBasedDamageModifier`, `g_combat.c`, with `d_projectileGhoul2Collision 1`).
 - **Client 0.** The box trace leaves `trace.entityNum` at 0 when it meets nothing (the trace is cleared with memset).
