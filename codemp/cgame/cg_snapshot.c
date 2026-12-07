@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // not necessarily every single rendered frame
 
 #include "cg_local.h"
+#include "cg_netreadout.h"
 
 
 
@@ -324,6 +325,7 @@ static snapshot_t *CG_ReadNextSnapshot( void ) {
 		// if it succeeded, return
 		if ( r ) {
 			CG_AddLagometerSnapshotInfo( dest );
+			CG_NetReadout_Snapshot( dest );
 			return dest;
 		}
 
@@ -334,6 +336,7 @@ static snapshot_t *CG_ReadNextSnapshot( void ) {
 
 		// record as a dropped packet
 		CG_AddLagometerSnapshotInfo( NULL );
+		CG_NetReadout_Snapshot( NULL );
 
 		// If there are additional snapshots, continue trying to
 		// read them.

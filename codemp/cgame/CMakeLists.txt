@@ -109,6 +109,8 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_predict.c"
 	"${MPDir}/cgame/cg_saga.c"
 	"${MPDir}/cgame/cg_scoreboard.c"
+	"${MPDir}/cgame/cg_netreadout.c"
+	"${MPDir}/cgame/cg_netreadout.h"
 	"${MPDir}/cgame/cg_screenpos.c"
 	"${MPDir}/cgame/cg_screenpos.h"
 	"${MPDir}/cgame/cg_signals.c"

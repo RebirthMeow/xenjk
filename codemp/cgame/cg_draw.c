@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // active (after loading) gameplay
 
 #include "cg_local.h"
+#include "cg_netreadout.h"
 
 #include "game/bg_saga.h"
 #include "ghoul2/G2.h"
@@ -8221,6 +8222,7 @@ static void CG_Draw2D( void ) {
 	CG_DrawTeamVote();
 
 	CG_DrawLagometer();
+	CG_NetReadout_Draw();	// cg_netreadout.c
 
 
 	if (!cl_paused.integer) {
