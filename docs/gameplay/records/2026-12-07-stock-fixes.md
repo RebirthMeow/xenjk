@@ -430,8 +430,11 @@ are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab'
   the dedicated server publishes the corners of the triangle the radius test kept) and the same shot again with
   build `stockfix-build-20261207-j`: a torso triangle about 1.9 units from the shot that the shot never touches,
   wholly outside the test's 2 by 2 unit square tube; it is kept because its corners lie outside different sides of
-  the tube. Its plane meets the shot 14.4 units in front of it, at 241.7 units, which became stock's hit point. The
-  game's test lines are thicker than the triangle, so it is drawn as a diagram from those numbers
+  the tube. Its plane meets the shot 14.4 units in front of it, at 241.7 units, which became stock's hit point. With
+  the cvar at 1 the same shot's centre-line test found 4 triangles the line passes through, the nearest a head
+  triangle at 255.6 units, which the fix takes (build `stockfix-build-20261207-k`, which also publishes the
+  centre-line test's triangle; output `.codex-research/hitshots-20261207-h2`). The game's test lines are thicker than
+  the triangles, so both are drawn as a diagram from those numbers
   ([ho_damage_triangle.png](images/2026-12-07-hit-order/ho_damage_triangle.png), `tools/hit_order_triangle.py`,
   output `.codex-research/hitshots-20261207-g`, local). In another held pose the endpoint search took a left-leg
   triangle 0.03 units from the shot, nearly along it, whose plane met the shot 106 units behind the muzzle.

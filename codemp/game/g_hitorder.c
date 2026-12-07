@@ -987,8 +987,8 @@ static vec3_t hoShowFrom, hoShowD, hoShowT, hoShowEdge, hoShowStart, hoShowEnd, 
 static qboolean hoShowShot, hoShowTwo;
 static vec3_t hoShowStock, hoShowFix;
 /* the triangle stock's hit was taken from (engine lab debug sv_g2DebugTri), and where its plane meets the shot */
-static qboolean hoShowTriOk;
-static vec3_t hoShowTri[3], hoShowTriHit;
+static qboolean hoShowTriOk, hoShowFixTriOk;
+static vec3_t hoShowTri[3], hoShowTriHit, hoShowFixTri[3], hoShowFixTriHit;
 
 extern void G_TestLine( vec3_t start, vec3_t end, int color, int time );
 
@@ -1133,6 +1133,46 @@ static float HO_LineSegDist( const vec3_t s, const vec3_t d, const vec3_t a, con
 	return best;
 }
 
+/* The fix's triangle: the same shot with sv_g2HitOrder 1. The fix runs the radius test and then the exact
+   centre-line test (radius 0); the engine publishes after each, so the cvar ends with the centre-line test's
+   nearest triangle, if that test found one. Prints HITORDER_SHOW_TRI_FIX. */
+static void HO_ShowFixTriangle( gentity_t *a, const hoWeapon_t *weapon, const vec3_t start, const vec3_t end ) {
+	char buf[MAX_CVAR_VALUE_STRING], surf[MAX_QPATH];
+	hoResult_t rt;
+	int surface = -1, poly = -1, count = 0, n;
+	float along;
+
+	hoShowFixTriOk = qfalse;
+	trap->Cvar_Set( "sv_g2DebugTriOut", "" );
+	trap->Cvar_Set( "sv_g2DebugTri", "1" );
+	trap->Cvar_Set( "sv_g2HitOrder", "1" );
+	hoStep = weapon->flies ? HO_RocketStep() : 0.0f;
+	HO_Trace( &rt, start, end, weapon->size, MASK_SHOT, HO_G2FLAGS );
+	hoStep = 0.0f;
+	trap->Cvar_Set( "sv_g2DebugTri", "0" );
+	trap->Cvar_Set( "sv_g2HitOrder", "0" );
+	trap->Cvar_VariableStringBuffer( "sv_g2DebugTriOut", buf, sizeof( buf ) );
+	n = sscanf( buf, "%d %d %d %f %f %f %f %f %f %f %f %f %f %f %f", &surface, &poly, &count,
+		&hoShowFixTri[0][0], &hoShowFixTri[0][1], &hoShowFixTri[0][2], &hoShowFixTri[1][0], &hoShowFixTri[1][1],
+		&hoShowFixTri[1][2], &hoShowFixTri[2][0], &hoShowFixTri[2][1], &hoShowFixTri[2][2], &hoShowFixTriHit[0],
+		&hoShowFixTriHit[1], &hoShowFixTriHit[2] );
+	/* the published point must be the fix's end point, or it was the radius test's */
+	if ( n != 15 || rt.entityNum != a->s.number || Distance( hoShowFixTriHit, rt.endpos ) > 0.5f ) {
+		trap->Print( "HITORDER_SHOW_TRI_FIX case=%s none (%s)\n", hoShowCases[hoShowCase], buf[0] ? buf : "no record" );
+		return;
+	}
+	hoShowFixTriOk = qtrue;
+	surf[0] = 0;
+	trap->G2API_GetSurfaceName( a->ghoul2, surface, 0, surf );
+	along = HO_Along( start, end, hoShowFixTriHit ) * Distance( start, end );
+	trap->Print( "HITORDER_SHOW_TRI_FIX case=%s surface=%s surf=%d poly=%d records=%d a=%.2f,%.2f,%.2f b=%.2f,%.2f,%.2f "
+		"c=%.2f,%.2f,%.2f hit=%.2f,%.2f,%.2f along=%.1f fix_end=%.2f,%.2f,%.2f\n",
+		hoShowCases[hoShowCase], surf[0] ? surf : "?", surface, poly, count,
+		hoShowFixTri[0][0], hoShowFixTri[0][1], hoShowFixTri[0][2], hoShowFixTri[1][0], hoShowFixTri[1][1], hoShowFixTri[1][2],
+		hoShowFixTri[2][0], hoShowFixTri[2][1], hoShowFixTri[2][2], hoShowFixTriHit[0], hoShowFixTriHit[1], hoShowFixTriHit[2],
+		along, rt.endpos[0], rt.endpos[1], rt.endpos[2] );
+}
+
 /* Asks the engine (sv_g2DebugTri) which triangle stock's radius test took for this shot, by tracing it once more
    with the cvar at 0. Fills hoShowTri / hoShowTriHit and prints HITORDER_SHOW_TRI. */
 static void HO_ShowTriangle( gentity_t *a, const hoWeapon_t *weapon, const vec3_t start, const vec3_t end ) {
@@ -1190,6 +1230,7 @@ static void HO_ShowTriangle( gentity_t *a, const hoWeapon_t *weapon, const vec3_
 	VectorScale( c, 1.0f / 3.0f, c );
 	along = HO_Along( start, end, hoShowTriHit ) * Distance( start, end );
 	plane = Distance( c, hoShowTriHit );
+	HO_ShowFixTriangle( a, weapon, start, end );
 	trap->Print( "HITORDER_SHOW_TRI case=%s surface=%s surf=%d poly=%d records=%d a=%.2f,%.2f,%.2f b=%.2f,%.2f,%.2f "
 		"c=%.2f,%.2f,%.2f plane_hit=%.2f,%.2f,%.2f along=%.1f pierces=%d gap=%.2f tri_to_plane_hit=%.1f stock_end=%.2f,%.2f,%.2f\n",
 		hoShowCases[hoShowCase], surf[0] ? surf : "?", surface, poly, count, hoShowTri[0][0], hoShowTri[0][1], hoShowTri[0][2],

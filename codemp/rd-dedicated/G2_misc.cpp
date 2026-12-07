@@ -1119,6 +1119,10 @@ static bool G2_TracePolys(const mdxmSurface_t *surface, const mdxmSurfHierarchy_
 					VectorNormalize(newCol.mCollisionNormal);
 
 					newCol.mMaterial = newCol.mLocation = 0;
+					if (G2_DebugTriOn())
+					{
+						G2_DebugTriAdd(newCol, j, point1, point2, point3);
+					}
 
 					// Determine our location within the texture, and barycentric coordinates
 					G2_BuildHitPointST(point1, point1[3], point1[4],
@@ -1660,7 +1664,7 @@ void Inverse_Matrix(mdxaBone_t *src, mdxaBone_t *dest)
 }
 
 // Lab debug (sv_g2DebugTri 1, off by default; dedicated server only): the world corners of each triangle the
-// radius test records, so a test can draw the one a hit was taken from. G2API_CollisionDetect publishes the
+// radius test or the exact (point) test records, so a test can draw the one a hit was taken from. G2API_CollisionDetect publishes the
 // nearest record's triangle in the cvar sv_g2DebugTriOut. Used by the game lab (codemp/game/g_hitorder.c).
 typedef struct {
 	int		ent, model, surf, poly;
