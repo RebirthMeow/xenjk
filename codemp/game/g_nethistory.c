@@ -103,6 +103,63 @@ void G_NetHistoryClear( int clientNum ) {
 	}
 }
 
+qboolean G_NetHistoryOn( void ) {
+	return g_netHistory.integer && nhImport;
+}
+
+qboolean G_NetHistoryAt( int clientNum, int time, nhAt_t *out ) {
+	gentity_t	*ent = &g_entities[clientNum];
+	nhEntry_t	*newer = NULL, *e;
+	int			k;
+	float		f;
+
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS || !ent->client ) {
+		return qfalse;
+	}
+	// walk back from the newest frame, staying in the present life and past no teleport
+	for ( k = 1; k <= NH_FRAMES; k++ ) {
+		e = &nh[clientNum][( nhHead[clientNum] + NH_FRAMES - k ) % NH_FRAMES];
+		if ( !( e->flags & NHF_USED ) || ( e->flags & NHF_NOPOSE ) ||
+				e->spawnCount != ent->client->ps.persistant[PERS_SPAWN_COUNT] ||
+				e->teleportBit != ( ent->client->ps.eFlags & EF_TELEPORT_BIT ) ) {
+			break;
+		}
+		if ( e->time <= time ) {
+			break;
+		}
+		newer = e;
+	}
+	if ( k > NH_FRAMES || !( e->flags & NHF_USED ) || ( e->flags & NHF_NOPOSE ) ||
+			e->spawnCount != ent->client->ps.persistant[PERS_SPAWN_COUNT] ||
+			e->teleportBit != ( ent->client->ps.eFlags & EF_TELEPORT_BIT ) || e->time > time ) {
+		// nothing at or before time in this life: the oldest frame kept
+		if ( !newer ) {
+			return qfalse;
+		}
+		e = newer;
+		newer = NULL;
+		time = e->time;
+	}
+	out->time = time;
+	out->pose = e->pose;
+	out->poseBytes = e->poseBytes;
+	out->flags = e->flags;
+	VectorCopy( e->mins, out->mins );
+	VectorCopy( e->maxs, out->maxs );
+	if ( newer && newer->time > e->time ) {
+		f = (float)( time - e->time ) / (float)( newer->time - e->time );
+		out->origin[0] = e->origin[0] + f * ( newer->origin[0] - e->origin[0] );
+		out->origin[1] = e->origin[1] + f * ( newer->origin[1] - e->origin[1] );
+		out->origin[2] = e->origin[2] + f * ( newer->origin[2] - e->origin[2] );
+		out->yaw = LerpAngle( e->yaw, newer->yaw, f );
+		out->flags |= newer->flags & NHF_GUESS;
+	} else {
+		VectorCopy( e->origin, out->origin );
+		out->yaw = e->yaw;
+	}
+	return qtrue;
+}
+
 static int SavePose( gentity_t *ent, byte *buf ) {
 	if ( !nhImport || !ent->ghoul2 ) {
 		return 0;

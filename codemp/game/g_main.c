@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_nethistory.h"
 #include "g_netjournal.h"
+#include "g_netrewind.h"
 #include "g_ICARUScb.h"
 #include "bot2_route_record.h"
 #include "bot2_route_play.h"
@@ -216,6 +217,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	srand( randomSeed );
 	G_NetHistoryInit();
 	G_NetJournalInit( levelTime, randomSeed );
+	G_NetRewindInit();
 
 	//Init RMG to 0, it will be autoset to 1 if there is terrain on the level.
 	trap->Cvar_Set("RMG", "0");
@@ -3471,6 +3473,7 @@ void G_RunFrame( int levelTime ) {
 		}
 	}
 	G_NetHistoryFrame();	// the frame as its snapshot will show it
+	G_NetRewindFrame();
 	G_NetJournalFrameEnd();
 #ifdef _G_FRAME_PERFANAL
 	iTimer_ClientEndframe = trap->PrecisionTimer_End(timer_ClientEndframe);

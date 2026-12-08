@@ -250,6 +250,8 @@ extern	cvar_t	*sv_master[MAX_MASTER_SERVERS];
 extern	cvar_t	*sv_reconnectlimit;
 extern	cvar_t	*sv_showghoultraces;
 extern	cvar_t	*sv_g2HitOrder;
+extern	int		svG2TraceTime;			// sv_world.cpp: a past time a trace poses skeletons at, 0 for sv.time
+int		SV_G2PoseTime( void );
 extern	cvar_t	*sv_showloss;
 extern	cvar_t	*sv_padPackets;
 extern	cvar_t	*sv_killserver;

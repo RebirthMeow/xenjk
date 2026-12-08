@@ -24,6 +24,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // world.c -- world query functions
 
 #include "server.h"
+
+// xenjk: the time a trace poses Ghoul2 skeletons at. 0 is the server time; the game sets a past time around a
+// lag-compensated trace (g_netrewind.c), with the bones it restored from its history (sv_g2TraceTimeImport).
+int svG2TraceTime;
+
+int SV_G2PoseTime( void ) {
+	return svG2TraceTime ? svG2TraceTime : sv.time;
+}
 #include "ghoul2/ghoul2_shared.h"
 #include "qcommon/cm_public.h"
 
@@ -757,11 +765,11 @@ Ghoul2 Insert Start
 				touch->s.NPC_class == CLASS_VEHICLE &&
 				touch->m_pVehicle)
 			{ //for vehicles cache the transform data.
-				re->G2API_CollisionDetectCache(G2Trace, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, sv.time, touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, fRadius);
+				re->G2API_CollisionDetectCache(G2Trace, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, SV_G2PoseTime(), touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, fRadius);
 			}
 			else
 			{
-				re->G2API_CollisionDetect(G2Trace, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, sv.time, touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, fRadius);
+				re->G2API_CollisionDetect(G2Trace, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, SV_G2PoseTime(), touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, fRadius);
 			}
 
 			tN = 0;
@@ -850,11 +858,11 @@ Ghoul2 Insert Start
 						touch->s.NPC_class == CLASS_VEHICLE &&
 						touch->m_pVehicle)
 					{
-						re->G2API_CollisionDetectCache(G2Exact, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, sv.time, touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, 0.0f);
+						re->G2API_CollisionDetectCache(G2Exact, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, SV_G2PoseTime(), touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, 0.0f);
 					}
 					else
 					{
-						re->G2API_CollisionDetect(G2Exact, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, sv.time, touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, 0.0f);
+						re->G2API_CollisionDetect(G2Exact, *((CGhoul2Info_v *)touch->ghoul2), angles, touch->r.currentOrigin, SV_G2PoseTime(), touch->s.number, clip->start, clip->end, touch->modelScale, G2VertSpaceServer, 0, clip->useLod, 0.0f);
 					}
 					for (tN = 0; tN < MAX_G2_COLLISIONS && G2Exact[tN].mEntityNum != -1; tN++)
 					{

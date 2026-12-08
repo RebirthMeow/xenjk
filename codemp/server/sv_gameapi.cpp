@@ -1740,6 +1740,10 @@ static qboolean SV_G2API_OverrideServer( void *serverInstance ) {
 	return re->G2API_OverrideServerWithClientData( g2, 0 );
 }
 
+static void SV_G2TraceTime( int time ) {
+	svG2TraceTime = time;
+}
+
 static int SV_G2API_BoneState( void *ghoul2, void *buf, int size, int restore ) {
 	if ( !ghoul2 || !re->G2API_BoneState ) {
 		return 0;
@@ -3134,6 +3138,8 @@ void SV_BindGame( void ) {
 		Cvar_Get( "sv_g2ClockImport", "1", CVAR_ROM, "This engine gives the game G2API_SetTime (xenjk)" );
 		gi.G2API_BoneState						= SV_G2API_BoneState;
 		Cvar_Get( "sv_g2BoneStateImport", "1", CVAR_ROM, "This engine gives the game G2API_BoneState (xenjk)" );
+		gi.G2TraceTime							= SV_G2TraceTime;
+		Cvar_Get( "sv_g2TraceTimeImport", "1", CVAR_ROM, "This engine gives the game G2TraceTime (xenjk)" );
 
 		GetGameAPI = (GetGameAPI_t)gvm->GetModuleAPI;
 		ret = GetGameAPI( GAME_API_VERSION, &gi );

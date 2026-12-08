@@ -237,6 +237,8 @@ if(BuildGameLabs)
 		"${MPDir}/game/g_nethistory.h"
 		"${MPDir}/game/g_netjournal.c"
 		"${MPDir}/game/g_netjournal.h"
+		"${MPDir}/game/g_netrewind.c"
+		"${MPDir}/game/g_netrewind.h"
 		"${MPDir}/game/g_levelcheck.c"
 		"${MPDir}/game/g_saberbench.c"
 		"${MPDir}/game/g_saberbench.h"

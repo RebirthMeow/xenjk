@@ -1109,6 +1109,10 @@ typedef struct gameImport_s {
 	// fit. Present only when the engine sets the read-only cvar sv_g2BoneStateImport 1; it still returns 0 when the
 	// server's renderer lacks it.
 	int			(*G2API_BoneState)						( void *ghoul2, void *buf, int size, int restore );
+
+	// xenjk: the time the server's traces pose Ghoul2 skeletons at, for a lag-compensated trace (g_netrewind.c); 0
+	// goes back to the server time. Present only when the engine sets the read-only cvar sv_g2TraceTimeImport 1.
+	void		(*G2TraceTime)							( int time );
 } gameImport_t;
 
 typedef struct gameExport_s {
