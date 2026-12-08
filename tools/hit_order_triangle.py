@@ -44,9 +44,7 @@ def main():
     # across it (shot x up) and a third axis across both; its square tube is 1 unit to each side on those two
     d = (E - S) / np.linalg.norm(E - S)
     h = np.cross(d, [0, 0, 1.0]); h /= np.linalg.norm(h)
-    v = np.cross(d, h); v /= np.linalg.norm(v)
-    if (T.mean(0) - S) @ v < 0:
-        v = -v
+    v = np.cross(h, d); v /= np.linalg.norm(v)  # points up in the world (v . z > 0): up in the picture is up
     if (T.mean(0) - S) @ h < 0:
         h = -h
     proj = lambda p: np.array([(p - S) @ d, (p - S) @ h, (p - S) @ v])
@@ -63,7 +61,7 @@ def main():
     ax1.axhspan(-1, 1, color=GREY, alpha=0.18, lw=0)
     ax1.axhline(0, color=INK, lw=1.6)
     ax1.axvline(box, color='#c9a400', lw=1.2, ls=':')
-    ax1.text(box - 0.25, 2.9, 'front face of\nthe hit box', ha='right', va='bottom', fontsize=9, color='#8a7000')
+    ax1.text(box - 0.25, -4.4, 'front face of\nthe hit box', ha='right', va='bottom', fontsize=9, color='#8a7000')
     for k in range(3):
         ax1.plot([t[k, 0], pa], [t[k, 2], 0], color=PURPLE, lw=1.0, ls='--')
     ax1.fill(t[:, 0], t[:, 2], color=GREEN, alpha=0.85, zorder=3)
@@ -71,19 +69,19 @@ def main():
     ax1.plot(pa, 0, 'o', color=ORANGE, ms=9, zorder=4)
     ax1.plot(fa, 0, 'o', color=BLUE, ms=9, zorder=4, mec='white', mew=1.2)
     ax1.annotate('stock\'s hit: where the green\ntriangle\'s stretched plane\ncrosses the shot (%.1f units)' % pa,
-                 (pa, 0), (pa + 0.4, -1.7), fontsize=9.5, color=ORANGE, va='top',
+                 (pa, 0), (pa + 0.4, 1.7), fontsize=9.5, color=ORANGE, va='bottom',
                  arrowprops=dict(arrowstyle='-', color=ORANGE, lw=0.8))
     ax1.annotate('the fix\'s hit: inside the head\ntriangle the shot passes\nthrough (%.1f units)' % fa, (fa, 0),
-                 (fa - 0.6, -1.7), fontsize=9.5, color=BLUE, va='top', ha='right',
+                 (fa - 0.6, 1.7), fontsize=9.5, color=BLUE, va='bottom', ha='right',
                  arrowprops=dict(arrowstyle='-', color=BLUE, lw=0.8))
-    ax1.annotate('torso triangle stock kept:\nnever touches the shot', (t[:, 0].mean(), t[:, 2].max()),
-                 (t[:, 0].mean() - 7.5, 3.0), fontsize=9.5, color=GREEN,
+    ax1.annotate('torso triangle stock kept:\nnever touches the shot', (t[:, 0].mean(), t[:, 2].min()),
+                 (t[:, 0].mean() - 7.5, -3.6), fontsize=9.5, color=GREEN, va='top',
                  arrowprops=dict(arrowstyle='-', color=GREEN, lw=0.8))
-    ax1.text(pa + 4.5, 0.55, 'its plane, stretched', color=PURPLE, fontsize=9.5)
+    ax1.text(pa + 4.5, -0.75, 'its plane, stretched', color=PURPLE, fontsize=9.5)
     ax1.text(238.2, 1.15, 'the radius test\'s tube, 1 unit each side', color='#6b7075', fontsize=9)
     ax1.text(238.2, 0.12, 'the shot', color=INK, fontsize=9.5)
     ax1.set_xlim(min(238, pa - 3.5), max(fa, t[:, 0].max()) + 3)
-    ax1.set_ylim(-4.6, 4.4)
+    ax1.set_ylim(-5.4, 4.6)
     ax1.set_aspect('equal')
     ax1.set_xlabel('units along the shot')
     ax1.set_ylabel('units above the shot')
@@ -100,14 +98,14 @@ def main():
     ax2.plot(t[:, 1], t[:, 2], 'o', color=GREEN, ms=4)
     ax2.fill(tf[:, 1], tf[:, 2], color=BLUE, alpha=0.55, ec=BLUE, lw=1.2)
     ax2.plot(0, 0, 'o', color=INK, ms=5, zorder=5)
-    ax2.text(0.12, -0.12, 'the shot', fontsize=9.5, color=INK, va='top')
-    ax2.text(0.55, 1.3, 'green\'s plane', color=PURPLE, fontsize=9.5, ha='right')
-    ax2.text(-2.5, -1.25, 'Green: every corner outside the tube,\nnot all past the same side, so the\nradius test '
+    ax2.text(-0.9, -0.3, 'the shot', fontsize=9.5, color=INK, va='top')
+    ax2.text(0.55, -1.45, 'green\'s plane', color=PURPLE, fontsize=9.5, ha='right')
+    ax2.text(-2.5, 3.1, 'Green: every corner outside the tube,\nnot all past the same side, so the\nradius test '
              'keeps it. Blue: the shot\ngoes through it.', fontsize=9, color='#3c4043', va='top')
     ax2.set_xlim(-2.6, 3.2)
-    ax2.set_ylim(-2.6, 3.2)
+    ax2.set_ylim(-3.2, 3.2)
     ax2.set_aspect('equal')
-    ax2.set_xlabel('units across the shot')
+    ax2.set_xlabel('units across the shot'); ax2.set_ylabel('units above the shot')
     ax2.set_title('Looking down the shot', fontsize=10.5, loc='left')
     for ax in (ax1, ax2):
         for sp in ('top', 'right'):
