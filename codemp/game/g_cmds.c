@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_netjournal.h"
 #include "bot2_route_record.h"
 #include "bg_saga.h"
 #include "bot2_commands.h"
@@ -3532,6 +3533,7 @@ void ClientCommand( int clientNum ) {
 	char		cmd[MAX_TOKEN_CHARS] = {0};
 	command_t	*command = NULL;
 
+	G_NetJournalCommand( clientNum );
 	ent = g_entities + clientNum;
 	if ( !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
 		G_SecurityLogPrintf( "ClientCommand(%d) without an active connection\n", clientNum );

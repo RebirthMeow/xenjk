@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // this file holds commands that can be executed by the server console, but not remote clients
 
 #include "g_local.h"
+#include "g_netjournal.h"
 #include "bot2_route_record.h"
 #include "bot2_route_play.h"
 #include "bot2_svcmds.h"
@@ -541,6 +542,7 @@ ConsoleCommand
 qboolean	ConsoleCommand( void ) {
 	char	cmd[MAX_TOKEN_CHARS] = {0};
 	svcmd_t	*command = NULL;
+	G_NetJournalCommand( -1 );
 	if ( RouteRecord_ConsoleCommand() ) return qtrue;
 	if ( Bot2_RoutePlayConsoleCommand() ) return qtrue;
 

@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "g_nethistory.h"
+#include "g_netjournal.h"
 #include "g_ICARUScb.h"
 #include "bot2_route_record.h"
 #include "bot2_route_play.h"
@@ -214,6 +215,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	Rand_Init( randomSeed );
 	srand( randomSeed );
 	G_NetHistoryInit();
+	G_NetJournalInit( levelTime, randomSeed );
 
 	//Init RMG to 0, it will be autoset to 1 if there is terrain on the level.
 	trap->Cvar_Set("RMG", "0");
@@ -488,6 +490,7 @@ G_ShutdownGame
 void G_ShutdownGame( int restart ) {
 	int i = 0;
 	gentity_t *ent;
+	G_NetJournalShutdown();
 	Bot2_PlayLogStop();
 	Bot2_PlayRestoreArchived(restart);	// addrunner's archived settings
 	Bot2_RoutePlayShutdown();	// a run cut by the map change still reports DONE
@@ -3095,6 +3098,7 @@ void G_RunFrame( int levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time = levelTime;
+	G_NetJournalFrameStart( levelTime );
 	G_TickSaberPass(); // tick: does this frame run the saber pass (g_tick.c)
 	Bot2_MoverFrame();
 	Graph_Frame();
@@ -3467,6 +3471,7 @@ void G_RunFrame( int levelTime ) {
 		}
 	}
 	G_NetHistoryFrame();	// the frame as its snapshot will show it
+	G_NetJournalFrameEnd();
 #ifdef _G_FRAME_PERFANAL
 	iTimer_ClientEndframe = trap->PrecisionTimer_End(timer_ClientEndframe);
 #endif
