@@ -194,6 +194,12 @@ Not checked in the game. The prediction checks the ledger asks for (NET-081: pre
 
 ### The fault
 
+**In short (the triangle part, the one in the pictures).** Stock keeps any triangle near the shot, gives each one a
+hit point by stretching its plane to meet the shot, and takes the nearest point. A tilted triangle the shot never
+touches can get a hit point in front of the body and win. The fix takes the nearest triangle the shot actually passes
+through. The diagram [ho_damage_triangle.png](images/2026-12-07-hit-order/ho_damage_triangle.png) shows both for one
+head shot. The detail, and the other faults on the same path, follow.
+
 `SV_ClipMoveToEntities` (`codemp/server/sv_world.cpp`) ranks entities by where the trace enters their bounding box.
 For a Ghoul2 entity it then runs the mesh test and, on a mesh hit, replaces the end point with the mesh point but
 keeps the box-entry fraction. So:
