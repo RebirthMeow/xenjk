@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "w_saber.h"
+#include "g_netmissile.h"
 #include "qcommon/q_shared.h"
 
 #define	MISSILE_PRESTEP_TIME	50
@@ -155,9 +156,10 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 	vec3_t	velocity;
 	float	dot;
 	int		hitTime;
+	const int credited = G_NetMissileBounceTime( ent );	// g_netmissile.c: a bounce found in a credited first move
 
 	// reflect the velocity on the trace plane
-	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
+	hitTime = credited >= 0 ? credited : level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
 	BG_EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
 	VectorMA( velocity, -2*dot, trace->plane.normal, ent->s.pos.trDelta );
@@ -203,7 +205,8 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 	VectorAdd( ent->r.currentOrigin, trace->plane.normal, ent->r.currentOrigin);
 	VectorCopy( ent->r.currentOrigin, ent->s.pos.trBase );
 	// tick: the new arc starts at the bounce, so the rest of the frame is not lost (g_tick.c)
-	ent->s.pos.trTime = G_TickOn( TICK_WEAPONS ) ? hitTime : level.time;
+	// (a credited first move's bounce: its arc starts then too, so the credited flight goes on after it)
+	ent->s.pos.trTime = G_TickOn( TICK_WEAPONS ) || credited >= 0 ? hitTime : level.time;
 
 	if (ent->bounceCount != -5)
 	{
@@ -325,6 +328,8 @@ gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life,
 	VectorScale( dir, vel, missile->s.pos.trDelta );
 	VectorCopy( org, missile->r.currentOrigin);
 	SnapVector(missile->s.pos.trDelta);
+
+	G_NetMissileLaunch( missile, owner );	// g_netmissile.c
 
 	return missile;
 }
@@ -497,6 +502,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 		return;
 	}
 
+	G_NetMissileBlockLab( ent, other );	// g_netmissile.c (lab)
 	if (other->takedamage && other->client &&
 		ent->s.weapon != WP_ROCKET_LAUNCHER &&
 		ent->s.weapon != WP_THERMAL &&
@@ -850,6 +856,8 @@ void G_RunMissile( gentity_t *ent ) {
 		ent->s.pos.trType = TR_GRAVITY;
 	}
 
+	G_NetMissileFirstMove( ent );	// g_netmissile.c: a credited missile's trajectory starts at the shooter's time
+
 	// get current position
 	BG_EvaluateTrajectory( &ent->s.pos, level.time, origin );
 
@@ -871,9 +879,13 @@ void G_RunMissile( gentity_t *ent ) {
 		}
 	}
 	// trace a line from the previous position to the current position
+	// (g_netmissile.c: a credited missile's first move traces its skipped flight instead, stepped against the players
+	// as they were)
 	if (d_projectileGhoul2Collision.integer)
 	{
-		trap->Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, passent, ent->clipmask, qfalse, G2TRFLAG_DOGHOULTRACE|G2TRFLAG_GETSURFINDEX|G2TRFLAG_THICK|G2TRFLAG_HITCORPSES, g_g2TraceLod.integer );
+		if ( !G_NetMissileCatchUp( ent, &tr, origin, passent, G2TRFLAG_DOGHOULTRACE|G2TRFLAG_GETSURFINDEX|G2TRFLAG_THICK|G2TRFLAG_HITCORPSES, g_g2TraceLod.integer ) ) {
+			trap->Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, passent, ent->clipmask, qfalse, G2TRFLAG_DOGHOULTRACE|G2TRFLAG_GETSURFINDEX|G2TRFLAG_THICK|G2TRFLAG_HITCORPSES, g_g2TraceLod.integer );
+		}
 
 		if (tr.fraction != 1.0 && tr.entityNum < ENTITYNUM_WORLD)
 		{
@@ -893,13 +905,20 @@ void G_RunMissile( gentity_t *ent ) {
 	}
 	else
 	{
-		trap->Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, passent, ent->clipmask, qfalse, 0, 0 );
+		if ( !G_NetMissileCatchUp( ent, &tr, origin, passent, 0, 0 ) ) {
+			trap->Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, passent, ent->clipmask, qfalse, 0, 0 );
+		}
+	}
+
+	if ( G_NetMissileLabHit( ent, &tr ) ) {
+		return;	// a lab test missile, recorded and removed
 	}
 
 	if ( tr.startsolid || tr.allsolid ) {
 		// make sure the tr.entityNum is set to the entity we're stuck in
 		trap->Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, ent->r.currentOrigin, passent, ent->clipmask, qfalse, 0, 0 );
 		tr.fraction = 0;
+		G_NetMissileStepLab( ent, &tr, 1 );
 	}
 	else {
 		VectorCopy( tr.endpos, ent->r.currentOrigin );

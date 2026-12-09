@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_ents.c -- present snapshot entities, happens every single frame
 
 #include "cg_local.h"
+#include "cg_netmissile.h"
 /*
 Ghoul2 Insert Start
 */
@@ -2482,6 +2483,9 @@ static void CG_Missile( centity_t *cent ) {
 	if ( s1->weapon > WP_NUM_WEAPONS && s1->weapon != G2_MODEL_PART ) {
 		s1->weapon = 0;
 	}
+	if ( CG_NetMissileSeen( cent ) ) {
+		return;		// cg_netmissile.c: our own missile, drawn as its stand-in
+	}
 	CG_Movie_MissileSeen( cent );
 
 	if (cent->ghoul2 && s1->weapon == G2_MODEL_PART)
@@ -3360,6 +3364,9 @@ static void CG_AddCEntity( centity_t *cent ) {
 
 	// calculate the current origin
 	CG_CalcEntityLerpPositions( cent );
+	if ( cent->currentState.eType == ET_MISSILE && CG_NetMissileAhead( cent ) ) {
+		return;		// cg_netmissile.c: drawn in the present, its impact already shown
+	}
 
 	// add automatic effects
 	CG_EntityEffects( cent );
@@ -3446,6 +3453,12 @@ CG_AddPacketEntities
 
 ===============
 */
+// cg_netmissile.c: a missile new in the newest update, drawn before its update is the one drawn
+void CG_AddMissileCopy( centity_t *cent ) {
+	CG_EntityEffects( cent );
+	CG_Missile( cent );
+}
+
 void CG_AddPacketEntities( qboolean isPortal ) {
 	int					num;
 	centity_t			*cent;
@@ -3464,6 +3477,8 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 		}
 		return;
 	}
+
+	CG_NetMissileAheadEvents();	// cg_netmissile.c: impacts of missiles drawn in the present, shown now
 
 	// set cg.frameInterpolation
 	if ( cg.nextSnap ) {
@@ -3572,6 +3587,8 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 		}
 	}
 	if ( !isPortal ) {
+		CG_NetMissileDraw();	// cg_netmissile.c: your own rocket from the click until the server's arrives
+		CG_NetMissileAheadNew();	// cg_netmissile.c: other players' new straight missiles, drawn now
 		CG_Movie_AddLimbs();	// cg_movie.c: client-made limbs in demos
 	}
 }

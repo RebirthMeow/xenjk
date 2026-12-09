@@ -1632,6 +1632,8 @@ int svcmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((serverCommand_t*)b)->cmd );
 }
 
+void CG_NetMissileDelay_f( void );	// cg_netmissile.c
+
 static serverCommand_t	commands[] = {
 	{ "chat",				CG_Chat_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
@@ -1648,6 +1650,7 @@ static serverCommand_t	commands[] = {
 	{ "ltchat",				CG_Chat_f },
 	{ "map_restart",		CG_MapRestart },
 	{ "nfr",				CG_NewForceRank_f },
+	{ "nmd",				CG_NetMissileDelay_f },	// cg_netmissile.c
 	{ "print",				CG_Print_f },
 	{ "rcg",				CG_RestoreClientGhoul_f },
 	{ "remapShader",		CG_RemapShader_f },

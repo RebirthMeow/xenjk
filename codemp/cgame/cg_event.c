@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_event.c -- handle entity events at snapshot or playerstate transitions
 
 #include "cg_local.h"
+#include "cg_netmissile.h"
 #include "fx_local.h"
 #include "ui/ui_shared.h"
 #include "ui/ui_public.h"
@@ -1353,6 +1354,12 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		}
 
 		assert( cent->npcClient );
+	}
+
+	if ( event == EV_MISSILE_HIT || event == EV_MISSILE_MISS || event == EV_MISSILE_MISS_METAL ) {
+		if ( CG_NetMissileExploded( es, position ) ) {
+			return;		// cg_netmissile.c: our missile's impact, drawn where it met what we see
+		}
 	}
 
 	switch ( event ) {

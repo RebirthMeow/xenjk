@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "g_netrewind.h"
+#include "g_netmissile.h"
 #include "botlib/be_aas.h"
 #include "bg_saga.h"
 #include "ghoul2/G2.h"
@@ -531,8 +532,8 @@ static void WP_FireBlaster( gentity_t *ent, qboolean altFire )
 	if ( altFire )
 	{
 		// add some slop to the alt-fire direction
-		angs[PITCH] += Q_flrand(-1.0f, 1.0f) * BLASTER_SPREAD;
-		angs[YAW]       += Q_flrand(-1.0f, 1.0f) * BLASTER_SPREAD;
+		angs[PITCH] += G_NetSpread(-1.0f, 1.0f) * BLASTER_SPREAD;	// g_netmissile.c: Q_flrand, or seeded
+		angs[YAW]       += G_NetSpread(-1.0f, 1.0f) * BLASTER_SPREAD;
 	}
 
 	AngleVectors( angs, dir, NULL, NULL );
@@ -1098,12 +1099,12 @@ static void WP_BowcasterMainFire( gentity_t *ent )
 	for (i = 0; i < count; i++ )
 	{
 		// create a range of different velocities
-		vel = BOWCASTER_VELOCITY * ( Q_flrand(-1.0f, 1.0f) * BOWCASTER_VEL_RANGE + 1.0f );
+		vel = BOWCASTER_VELOCITY * ( G_NetSpread(-1.0f, 1.0f) * BOWCASTER_VEL_RANGE + 1.0f );	// g_netmissile.c
 
 		vectoangles( forward, angs );
 
 		// add some slop to the alt-fire direction
-		angs[PITCH] += Q_flrand(-1.0f, 1.0f) * BOWCASTER_ALT_SPREAD * 0.2f;
+		angs[PITCH] += G_NetSpread(-1.0f, 1.0f) * BOWCASTER_ALT_SPREAD * 0.2f;
 		angs[YAW]	+= ((i+0.5f) * BOWCASTER_ALT_SPREAD - count * 0.5f * BOWCASTER_ALT_SPREAD );
 
 		AngleVectors( angs, dir, NULL, NULL );
@@ -1219,8 +1220,8 @@ static void WP_FireRepeater( gentity_t *ent, qboolean altFire )
 	else
 	{
 		// add some slop to the alt-fire direction
-		angs[PITCH] += Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
-		angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
+		angs[PITCH] += G_NetSpread(-1.0f, 1.0f) * REPEATER_SPREAD;	// g_netmissile.c: Q_flrand, or seeded
+		angs[YAW]	+= G_NetSpread(-1.0f, 1.0f) * REPEATER_SPREAD;
 
 		AngleVectors( angs, dir, NULL, NULL );
 
@@ -1539,8 +1540,8 @@ static void WP_FlechetteMainFire( gentity_t *ent )
 
 		if (i != 0)
 		{ //do nothing on the first shot, it will hit the crosshairs
-			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * FLECHETTE_SPREAD;
-			angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * FLECHETTE_SPREAD;
+			angs[PITCH] += G_NetSpread(-1.0f, 1.0f) * FLECHETTE_SPREAD;	// g_netmissile.c: Q_flrand, or seeded
+			angs[YAW]	+= G_NetSpread(-1.0f, 1.0f) * FLECHETTE_SPREAD;
 		}
 
 		AngleVectors( angs, fwd, NULL, NULL );
@@ -1659,7 +1660,10 @@ void WP_flechette_alt_blow( gentity_t *ent )
 static void WP_CreateFlechetteBouncyThing( vec3_t start, vec3_t fwd, gentity_t *self )
 //------------------------------------------------------------------------------
 {
-	gentity_t	*missile = CreateMissile( start, fwd, 700 + Q_flrand(0.0f, 1.0f) * 700, 1500 + Q_flrand(0.0f, 1.0f) * 2000, self, qtrue );
+	// the speed drawn first, then the fuse (g_netmissile.c: Q_flrand, or seeded, so the order is fixed)
+	const float	speed = 700 + G_NetSpread(0.0f, 1.0f) * 700;
+	const float	life = 1500 + G_NetSpread(0.0f, 1.0f) * 2000;
+	gentity_t	*missile = CreateMissile( start, fwd, speed, life, self, qtrue );
 
 	missile->think = WP_flechette_alt_blow;
 
@@ -1714,8 +1718,8 @@ static void WP_FlechetteAltFire( gentity_t *self )
 	{
 		VectorCopy( angs, dir );
 
-		dir[PITCH] -= Q_flrand(0.0f, 1.0f) * 4 + 8; // make it fly upwards
-		dir[YAW] += Q_flrand(-1.0f, 1.0f) * 2;
+		dir[PITCH] -= G_NetSpread(0.0f, 1.0f) * 4 + 8; // make it fly upwards (g_netmissile.c: Q_flrand, or seeded)
+		dir[YAW] += G_NetSpread(-1.0f, 1.0f) * 2;
 		AngleVectors( dir, fwd, NULL, NULL );
 
 		WP_CreateFlechetteBouncyThing( start, fwd, self );
@@ -1922,6 +1926,16 @@ void RocketDie(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int d
 	self->nextthink = level.time;
 }
 
+// g_rocketSurfing 0 (base_enhanced's setting; 1, the default, is stock): a player who moves into a rocket sets it off
+// (ClientImpacts calls this), instead of standing on it or being stopped by it. The explosion is RocketDie's: splash
+// only, as base_enhanced. (2026-12-09: a rocket at the edge of a running player's box stops them dead for a frame or
+// two and then flies on past, which the drawn rocket counts as a hit.)
+static void WP_TouchRocket( gentity_t *ent, gentity_t *other, trace_t *trace ) {
+	if ( ent && ent->s.eType == ET_MISSILE && ent->die ) {
+		ent->die( ent, NULL, NULL, ROCKET_DAMAGE, MOD_ROCKET );
+	}
+}
+
 //---------------------------------------------------------
 static void WP_FireRocket( gentity_t *ent, qboolean altFire )
 //---------------------------------------------------------
@@ -2000,6 +2014,9 @@ static void WP_FireRocket( gentity_t *ent, qboolean altFire )
 	missile->r.contents = MASK_SHOT;
 	missile->die = RocketDie;
 //===testing being able to shoot rockets out of the air==================================
+	if ( !g_rocketSurfing.integer ) {
+		missile->touch = WP_TouchRocket;
+	}
 
 	missile->clipmask = MASK_SHOT;
 	missile->splashDamage = ROCKET_SPLASH_DAMAGE;
@@ -2175,6 +2192,10 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean altFire )
 	VectorCopy( start, bolt->pos2 );
 
 	bolt->bounceCount = -5;
+
+	if ( ent->health > 0 ) {
+		G_NetMissileLaunch( bolt, ent );	// g_netmissile.c (CreateMissile calls it for the others); not one dropped at death
+	}
 
 	return bolt;
 }
@@ -4598,6 +4619,7 @@ void FireWeapon( gentity_t *ent, qboolean altFire ) {
 		}
 
 		CalcMuzzlePoint ( ent, forward, vright, up, muzzle );
+		G_NetSpreadStart( ent );	// g_netmissile.c: this fire's random draws, seeded for the shooter's client
 
 		// fire the specific weapon
 		switch( ent->s.weapon ) {

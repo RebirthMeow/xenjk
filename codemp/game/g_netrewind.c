@@ -31,7 +31,13 @@ themselves go back, and the engine poses them at that past time (G2API_BoneState
   g_netRewind 0      off (default): traces as stock
               1      shadow: traces as stock, and also rewound; counts the shots whose result would change
               2      on: the rewound trace decides the hit
-  g_netRewindMs 150  the most a shot is rewound, ms; a shooter with more ping leads the rest
+  g_netRewindMs 125  the most a shot is rewound, ms; a shooter whose command is older leads the rest. Up to it, a shot
+                     is judged where the shooter saw the target ("aim where you see", Unlagged's rule; owner,
+                     2026-12-09). 125 covers a command 125 ms old on arrival: a 97 ms ping, as the drawing delay
+                     and the wait for a server frame add about 28 ms. -1: the rule missiles use (g_netMissileFloor and
+                     g_netMissileCap), so a player leads instant-hit and projectile weapons alike (2026-12-08; with
+                     other players drawn as they were, that is an 18-33 u lead on a strafing target at 97 ms,
+                     measured 2026-12-09)
   g_netRewindBox 1   (lab) rewind the box and yaw only, as other mods do, to compare
 
 The rewind time is the shooter's command time, not that less an interpolation delay: the client stamps each command
@@ -49,6 +55,7 @@ disruptor shots take the rewind; with it set, every rewind also checks that each
 #include "g_local.h"
 #include "g_nethistory.h"
 #include "g_netrewind.h"
+#include "g_netmissile.h"
 
 static vmCvar_t	g_netRewind, g_netRewindMs, g_netRewindBox, g_netRewindLab, g_netRewindLabBolt, g_netRewindLabBots;
 static qboolean	nrTimeImport, nrClockImport, nrPoseImport;
@@ -61,20 +68,22 @@ typedef struct {
 	float		yaw;
 	int			poseBytes;
 	byte		pose[NR_POSE_BYTES];
+	int			saber;			// the held saber's box entity moved with them (number + 1), 0 none
+	vec3_t		saberOrigin;
 } nrSaved_t;
 
 static nrSaved_t	nrSaved[MAX_CLIENTS];
 static int			nrDepth;
 
 static struct {
-	int		windowStart, shots, changed, rewound;
+	int		windowStart, shots, changed, rewound, rewoundMs, rewoundMax;
 	int		labShots, labLiveHits, labAgree[3], labMissed[3], labFalseHit[3], labErrN[3], labBlocked[3], checked, notBack;
 	float	labErr[3];
 } nrStat;
 
 void G_NetRewindInit( void ) {
 	trap->Cvar_Register( &g_netRewind, "g_netRewind", "0", CVAR_ARCHIVE | CVAR_SERVERINFO );
-	trap->Cvar_Register( &g_netRewindMs, "g_netRewindMs", "150", CVAR_ARCHIVE );
+	trap->Cvar_Register( &g_netRewindMs, "g_netRewindMs", "125", CVAR_ARCHIVE );
 	trap->Cvar_Register( &g_netRewindBox, "g_netRewindBox", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netRewindLab, "g_netRewindLab", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netRewindLabBolt, "g_netRewindLabBolt", "0", CVAR_NONE );
@@ -93,6 +102,31 @@ static qboolean Rewindable( gentity_t *ent ) {
 }
 
 // does the segment, swept by a box of halfwidth r, meet the box at origin?
+static qboolean SegmentMeetsBox( const vec3_t start, const vec3_t end, float r, const vec3_t origin, const vec3_t mins,
+	const vec3_t maxs );
+
+// a held saber's box (moved with its holder in Move) can reach past the holder's own: the segment meets it now, or
+// where it goes with the holder at the past place (the turn left out, so with 16 u to spare)
+static qboolean SaberMeets( gentity_t *ent, const nhAt_t *at, const vec3_t start, const vec3_t end, float r ) {
+	gentity_t	*saber;
+	vec3_t		then;
+
+	if ( !ent->client || ent->client->ps.saberEntityNum <= 0 || ent->client->ps.saberEntityNum >= ENTITYNUM_WORLD ||
+			ent->client->ps.saberInFlight ) {
+		return qfalse;
+	}
+	saber = &g_entities[ent->client->ps.saberEntityNum];
+	if ( !saber->inuse || saber->r.ownerNum != ent->s.number || !( saber->r.contents & CONTENTS_LIGHTSABER ) ) {
+		return qfalse;
+	}
+	if ( SegmentMeetsBox( start, end, r, saber->r.currentOrigin, saber->r.mins, saber->r.maxs ) ) {
+		return qtrue;
+	}
+	VectorSubtract( saber->r.currentOrigin, ent->r.currentOrigin, then );
+	VectorAdd( then, at->origin, then );
+	return SegmentMeetsBox( start, end, r + 16, then, saber->r.mins, saber->r.maxs );
+}
+
 static qboolean SegmentMeetsBox( const vec3_t start, const vec3_t end, float r, const vec3_t origin, const vec3_t mins,
 	const vec3_t maxs ) {
 	float	t0 = 0, t1 = 1;
@@ -135,6 +169,28 @@ static void Move( gentity_t *ent, const nhAt_t *at, qboolean pose ) {
 			s->poseBytes = 0;
 		}
 	}
+	// the held saber's box (w_saber.c: a box around the blades, solid to blaster bolts as CONTENTS_LIGHTSABER) goes
+	// with its owner: turned about them by the yaw they turned, and moved as they moved. The blades keep their
+	// present angle within it.
+	s->saber = 0;
+	if ( ent->client && ent->client->ps.saberEntityNum > 0 && ent->client->ps.saberEntityNum < ENTITYNUM_WORLD &&
+			!ent->client->ps.saberInFlight ) {
+		gentity_t *saber = &g_entities[ent->client->ps.saberEntityNum];
+
+		if ( saber->inuse && saber->r.ownerNum == ent->s.number && ( saber->r.contents & CONTENTS_LIGHTSABER ) ) {
+			const float	turn = DEG2RAD( AngleSubtract( at->yaw, ent->s.apos.trBase[YAW] ) );
+			const float	c = cosf( turn ), sn = sinf( turn );
+			vec3_t		rel;
+
+			s->saber = saber->s.number + 1;
+			VectorCopy( saber->r.currentOrigin, s->saberOrigin );
+			VectorSubtract( saber->r.currentOrigin, ent->r.currentOrigin, rel );
+			saber->r.currentOrigin[0] = at->origin[0] + rel[0] * c - rel[1] * sn;
+			saber->r.currentOrigin[1] = at->origin[1] + rel[0] * sn + rel[1] * c;
+			saber->r.currentOrigin[2] = at->origin[2] + rel[2];
+			trap->LinkEntity( (sharedEntity_t *)saber );
+		}
+	}
 	VectorCopy( at->origin, ent->r.currentOrigin );
 	VectorCopy( at->mins, ent->r.mins );
 	VectorCopy( at->maxs, ent->r.maxs );
@@ -160,6 +216,13 @@ static void PutBack( void ) {
 		VectorCopy( s->maxs, ent->r.maxs );
 		ent->s.apos.trBase[YAW] = s->yaw;
 		trap->LinkEntity( (sharedEntity_t *)ent );
+		if ( s->saber ) {
+			gentity_t *saber = &g_entities[s->saber - 1];
+
+			VectorCopy( s->saberOrigin, saber->r.currentOrigin );
+			trap->LinkEntity( (sharedEntity_t *)saber );
+			s->saber = 0;
+		}
 		s->moved = qfalse;
 	}
 	if ( nrTimeImport ) {
@@ -221,11 +284,11 @@ static int Rewind( int shooter, int time, const vec3_t start, const vec3_t end, 
 	int			i, used = 0;
 
 	for ( i = 0, ent = g_entities; i < level.maxclients; i++, ent++ ) {
-		if ( i == shooter || ( only >= 0 && i != only ) || !Rewindable( ent ) || !G_NetHistoryAt( i, time, &at ) ) {
+		if ( i == shooter || ( only >= 0 && i != only ) || !Rewindable( ent ) || !G_NetHistoryAt( i, time, shooter, &at ) ) {
 			continue;
 		}
 		if ( !SegmentMeetsBox( start, end, r, ent->r.currentOrigin, ent->r.mins, ent->r.maxs ) &&
-				!SegmentMeetsBox( start, end, r, at.origin, at.mins, at.maxs ) ) {
+				!SegmentMeetsBox( start, end, r, at.origin, at.mins, at.maxs ) && !SaberMeets( ent, &at, start, end, r ) ) {
 			continue;
 		}
 		Move( ent, &at, pose );
@@ -237,8 +300,20 @@ static int Rewind( int shooter, int time, const vec3_t start, const vec3_t end, 
 	return used;
 }
 
+// For other modules (g_netmissile.c): move every player but skip whose present or past box the segment can reach,
+// within r, to time; with pose, their bones too (unless g_netRewindBox). Returns the time used, 0 if none moved. Always follow with
+// G_NetRewindPutBack before anything else touches the players.
+int G_NetRewindSegment( int skip, int time, const vec3_t start, const vec3_t end, float r, qboolean pose ) {
+	trap->Cvar_Update( &g_netRewindBox );
+	return Rewind( skip, time, start, end, r, pose && !g_netRewindBox.integer, -1 );
+}
+
+void G_NetRewindPutBack( void ) {
+	PutBack();
+}
+
 static int RewindTime( gentity_t *shooter ) {
-	int t;
+	int t, ping;
 
 	if ( !shooter || !shooter->client ) {
 		return 0;
@@ -248,10 +323,16 @@ static int RewindTime( gentity_t *shooter ) {
 			return 0;	// bots see the present
 		}
 		t = level.time - g_netRewindLabBots.integer;	// lab: a bot shoots as a human at that ping would
+		ping = g_netRewindLabBots.integer;
 	} else {
 		t = shooter->client->pers.cmd.serverTime;
+		ping = shooter->client->ps.ping;
 	}
-	t = Q_max( t, level.time - Q_max( 0, g_netRewindMs.integer ) );
+	if ( g_netRewindMs.integer >= 0 || ( shooter->r.svFlags & SVF_BOT ) ) {
+		t = Q_max( t, level.time - ( g_netRewindMs.integer >= 0 ? g_netRewindMs.integer : G_NetCreditMost( ping ) ) );
+	} else {
+		t = G_NetCreditStart( t, ping );	// as a credited missile starts: the same lead for every weapon
+	}
 	return t < level.time ? t : 0;
 }
 
@@ -279,6 +360,8 @@ void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, co
 			SnapCompare();
 		}
 		nrStat.rewound++;
+		nrStat.rewoundMs += level.time - time;
+		nrStat.rewoundMax = Q_max( nrStat.rewoundMax, level.time - time );
 		if ( rewound.entityNum != results->entityNum ) {
 			nrStat.changed++;
 		}
@@ -367,7 +450,7 @@ static void LabReplay( gentity_t *ent, int ms ) {
 	nhAt_t		at;
 	trace_t		tr;
 
-	if ( s->time != level.time - ms || !G_NetHistoryAt( c, s->time, &at ) || at.time != s->time ) {
+	if ( s->time != level.time - ms || !G_NetHistoryAt( c, s->time, -1, &at ) || at.time != s->time ) {
 		return;
 	}
 	nrStat.labShots++;
@@ -448,8 +531,8 @@ void G_NetRewindFrame( void ) {
 			trap->Print( "\n" );
 		}
 		if ( nrStat.windowStart && nrStat.shots && g_netRewind.integer == 1 ) {
-			trap->Print( "netrewind shadow: %i shots, %i rewound, %i would change\n", nrStat.shots, nrStat.rewound,
-				nrStat.changed );
+			trap->Print( "netrewind shadow: %i shots, %i rewound (mean %i ms, most %i ms), %i would change\n", nrStat.shots,
+				nrStat.rewound, nrStat.rewound ? nrStat.rewoundMs / nrStat.rewound : 0, nrStat.rewoundMax, nrStat.changed );
 		}
 		if ( nrStat.windowStart && nrStat.checked ) {
 			trap->Print( "netrewind putback: %i players checked, %i not exactly back\n", nrStat.checked, nrStat.notBack );

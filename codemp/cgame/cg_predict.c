@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // It also handles local physics interaction, like fragments bouncing off walls
 
 #include "cg_local.h"
+#include "cg_netmissile.h"
 
 static	pmove_t		cg_pmove;
 
@@ -1278,7 +1279,12 @@ void CG_PredictPlayerState( void ) {
 			}
 		}
 
-		Pmove (&cg_pmove);
+		{
+			const int oldEventSequence = cg_pmove.ps->eventSequence;
+
+			Pmove (&cg_pmove);
+			CG_NetMissileFired( cg_pmove.ps, oldEventSequence );	// your rocket drawn on the click (cg_netmissile.c)
+		}
 
 		if (CG_Piloting(cg.predictedPlayerState.m_iVehicleNum) &&
 			cg.predictedPlayerState.pm_type != PM_INTERMISSION)
