@@ -957,7 +957,9 @@ void SV_Init (void) {
 	//cvar_t	*sv_clientRate;
 	sv_ratePolicy = Cvar_Get( "sv_ratePolicy", "1", CVAR_ARCHIVE_ND, "Determines which policy of enforcement is used for client's \"rate\" cvar" );
 	Cvar_CheckRange(sv_ratePolicy, 1, 2, qtrue);
-	sv_clientRate = Cvar_Get( "sv_clientRate", "50000", CVAR_ARCHIVE_ND);
+	// xenjk (2026-12-09, sv_fps 125): 150000 bytes/s is 1200 bytes per update at 125 updates a second (stock 50000 held
+	// back any update over 400 bytes at that rate, NET-035)
+	sv_clientRate = Cvar_Get( "sv_clientRate", "150000", CVAR_ARCHIVE_ND);
 	sv_minRate = Cvar_Get ("sv_minRate", "0", CVAR_ARCHIVE_ND | CVAR_SERVERINFO, "Min bandwidth rate allowed on server. Use 0 for unlimited." );
 	sv_maxRate = Cvar_Get ("sv_maxRate", "0", CVAR_ARCHIVE_ND | CVAR_SERVERINFO, "Max bandwidth rate allowed on server. Use 0 for unlimited." );
 	sv_minPing = Cvar_Get ("sv_minPing", "0", CVAR_ARCHIVE_ND | CVAR_SERVERINFO );
@@ -977,10 +979,11 @@ void SV_Init (void) {
 	sv_rconPassword = Cvar_Get ("rconPassword", "", CVAR_TEMP );
 	sv_privatePassword = Cvar_Get ("sv_privatePassword", "", CVAR_TEMP );
 	sv_snapsMin = Cvar_Get ("sv_snapsMin", "10", CVAR_ARCHIVE_ND ); // 1 <=> sv_snapsMax
-	sv_snapsMax = Cvar_Get ("sv_snapsMax", "40", CVAR_ARCHIVE_ND ); // sv_snapsMin <=> sv_fps
+	sv_snapsMax = Cvar_Get ("sv_snapsMax", "125", CVAR_ARCHIVE_ND ); // sv_snapsMin <=> sv_fps (xenjk: 125 with sv_fps)
 	sv_snapsPolicy = Cvar_Get ("sv_snapsPolicy", "1", CVAR_ARCHIVE_ND, "Determines which policy of enforcement is used for client's \"snaps\" cvar");
 	Cvar_CheckRange(sv_snapsPolicy, 0, 2, qtrue);
-	sv_fps = Cvar_Get ("sv_fps", "40", CVAR_SERVERINFO, "Server frames per second" );
+	// xenjk (owner, 2026-12-09): 125, so each 8 ms command lines up with one server frame, as 128-tick shooters do
+	sv_fps = Cvar_Get ("sv_fps", "125", CVAR_SERVERINFO, "Server frames per second" );
 	sv_timeout = Cvar_Get ("sv_timeout", "200", CVAR_TEMP );
 	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP );
 	Cvar_Get ("nextmap", "", CVAR_TEMP );
@@ -998,6 +1001,7 @@ void SV_Init (void) {
 	sv_killserver = Cvar_Get ("sv_killserver", "0", 0);
 	sv_mapChecksum = Cvar_Get ("sv_mapChecksum", "", CVAR_ROM);
 	sv_lanForceRate = Cvar_Get ("sv_lanForceRate", "1", CVAR_ARCHIVE_ND );
+	sv_snapsLagFit = Cvar_Get ("sv_snapsLagFit", "1", CVAR_ARCHIVE_ND, "1 (default): space a far client's snapshots so its round trip spans at most 24 of them, keeping delta compression; 0: stock" );
 	sv_fragmentsAtOnce = Cvar_Get ("sv_fragmentsAtOnce", "1", CVAR_ARCHIVE_ND, "1 (default): send all fragments of a split snapshot in the frame it is made; 0: stock, one fragment per frame at the cost of the next snapshot" );
 
 	sv_filterCommands = Cvar_Get( "sv_filterCommands", "1", CVAR_ARCHIVE );

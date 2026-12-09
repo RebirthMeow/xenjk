@@ -4737,7 +4737,10 @@ static void UI_Update(const char *name) {
 	else if (Q_stricmp(name, "ui_setRate") == 0) {
 		float rate = trap->Cvar_VariableValue("rate");
 		if (rate >= 5000) {
-			trap->Cvar_Set("cl_maxpackets", "30");
+			// xenjk (NET-034): the broadband choice no longer lowers the packet rate (stock set 30, below the default)
+			if ( trap->Cvar_VariableValue( "cl_maxpackets" ) < 125 ) {
+				trap->Cvar_Set( "cl_maxpackets", "125" );
+			}
 			trap->Cvar_Set("cl_packetdup", "1");
 		} else if (rate >= 4000) {
 			trap->Cvar_Set("cl_maxpackets", "15");

@@ -345,9 +345,14 @@ static void MuzzlePoint( const playerState_t *ps, vec3_t forward, vec3_t muzzle 
 // the click (G_NetCreditStart, g_netmissile.c), so the last handover shows it exactly. Until one has, an estimate from
 // the snapshot's ping, worked out as the server does (NM_LOST_EXTRA 28); that ping is measured here and runs a little
 // higher than the server's figure, which is not sent.
+// before the server's own figure (nmd) arrives: an estimate from the stock ping. The server credits by its true ping
+// (g_netping.c), which read 12 ms over the stock ping at 33 and 97 ms round trips (2026-12-09), and a missile loses its
+// true ping plus half a server frame
+#define NM_TRUE_OVER_STOCK	12
+
 int CG_NetMissileDelay( void ) {
-	const int	ping = cg.snap ? cg.snap->ping : 0;
-	const int	lost = ping + 28;	// NM_LOST_EXTRA
+	const int	ping = ( cg.snap ? cg.snap->ping : 0 ) + NM_TRUE_OVER_STOCK;
+	const int	lost = ping + nmServerFrame / 2;
 	int			credit = Q_min( nmServerCap, lost );
 
 	if ( nmAnnounced >= 0 && ( nmDelay < 0 || nmAnnouncedTime >= nmDelayTime ) ) {

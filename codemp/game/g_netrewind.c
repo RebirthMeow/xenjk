@@ -54,6 +54,7 @@ disruptor shots take the rewind; with it set, every rewind also checks that each
 
 #include "g_local.h"
 #include "g_nethistory.h"
+#include "g_netping.h"
 #include "g_netrewind.h"
 #include "g_netmissile.h"
 
@@ -326,7 +327,7 @@ static int RewindTime( gentity_t *shooter ) {
 		ping = g_netRewindLabBots.integer;
 	} else {
 		t = shooter->client->pers.cmd.serverTime;
-		ping = shooter->client->ps.ping;
+		ping = G_NetPing( shooter->client );	// the true ping (g_netping.c)
 	}
 	if ( g_netRewindMs.integer >= 0 || ( shooter->r.svFlags & SVF_BOT ) ) {
 		t = Q_max( t, level.time - ( g_netRewindMs.integer >= 0 ? g_netRewindMs.integer : G_NetCreditMost( ping ) ) );

@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_netping.h"
 #include "g_netjournal.h"
 #include "bot2_route_record.h"
 #include "g_navmesh.h"
@@ -3633,6 +3634,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 		ent->client->pers.cmd = *ucmd;
 	}
 	G_NetJournalUsercmd( clientNum, &ent->client->pers.cmd );
+	G_NetPingCommand( ent, &ent->client->pers.cmd );	// g_netping.c: the true ping, for lag compensation
 	G_TickLatchForceButtons( ent->client, &ent->client->pers.cmd ); // tick: Force taps inside a frame (g_tick.c)
 	Bot2_ProbeGenCmdArrive( ent, &ent->client->pers.cmd );
 

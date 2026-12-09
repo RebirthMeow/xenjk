@@ -1074,7 +1074,7 @@ void SV_UserinfoChanged( client_t *cl ) {
 	// if the client is on the same subnet as the server and we aren't running an
 	// internet public server, assume they don't need a rate choke
 	if ( Sys_IsLANAddress( &cl->netchan.remoteAddress ) && com_dedicated->integer != 2 && sv_lanForceRate->integer == 1 ) {
-		cl->rate = 100000;	// lans should not rate limit
+		cl->rate = SV_RATE_MAX;	// lans should not rate limit (xenjk: the highest rate, not 100000, now below sv_clientRate)
 	} else {
 		val = Info_ValueForKey (cl->userinfo, "rate");
 		if (sv_ratePolicy->integer == 1)
@@ -1088,7 +1088,7 @@ void SV_UserinfoChanged( client_t *cl ) {
 			if (!i) {
 				i = sv_maxRate->integer; //FIXME old code was 3000 here, should increase to 5000 instead or maxRate?
 			}
-			i = Com_Clampi(1000, 100000, i);
+			i = Com_Clampi( 1000, SV_RATE_MAX, i );	// xenjk (NET-026): one ceiling, on connect and on a change
 			// xenjk (NET-025): sv_minRate/sv_maxRate 0 mean no bound; the stock clamp to [0, 0] set the rate to 0
 			if ( sv_maxRate->integer > 0 ) i = Q_min( i, sv_maxRate->integer );
 			if ( sv_minRate->integer > 0 ) i = Q_max( i, sv_minRate->integer );

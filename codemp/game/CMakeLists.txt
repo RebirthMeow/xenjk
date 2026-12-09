@@ -241,6 +241,8 @@ if(BuildGameLabs)
 		"${MPDir}/game/g_netrewind.c"
 		"${MPDir}/game/g_netrewind.h"
 		"${MPDir}/game/g_netmissile.c"
+		"${MPDir}/game/g_netping.c"
+		"${MPDir}/game/g_netping.h"
 		"${MPDir}/game/g_netmissile.h"
 		"${MPDir}/game/g_levelcheck.c"
 		"${MPDir}/game/g_saberbench.c"

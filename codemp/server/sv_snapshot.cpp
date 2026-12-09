@@ -643,6 +643,34 @@ static void SV_BuildClientSnapshot( client_t *client ) {
 
 /*
 ====================
+SV_LagFitMsec
+
+xenjk (2026-12-09). The server can delta-compress a snapshot only against one the client still holds, and both sides
+keep PACKET_BACKUP (32) of them; past 29 unacknowledged, every snapshot is sent whole. At sv_fps 125 that is a round
+trip of about 230 ms (800 at 40), and at 300 ms each snapshot was 6 times larger (202 bytes against 34). Raising
+PACKET_BACKUP on the server alone would break stock clients (they drop a delta from a frame they no longer hold).
+Instead, space a far client's snapshots so its round trip spans at most LAGFIT_FRAMES of them. The round trip is
+the snapshots not yet acknowledged times the spacing they were sent at, so the spacing settles in one step and
+follows the ping back down. Returns the spacing to use: msec, or more for a far client.
+====================
+*/
+#define LAGFIT_FRAMES	( PACKET_BACKUP - 8 )
+static int SV_LagFitMsec( client_t *client, int msec ) {
+	if ( !sv_snapsLagFit->integer || client->state != CS_ACTIVE || client->deltaMessage <= 0 ) {
+		client->lagFitMsec = 0;
+		return msec;
+	}
+	const int behind = client->netchan.outgoingSequence - client->deltaMessage;
+	const int spacing = Q_max( msec, client->lagFitMsec );
+	const int roundTrip = behind * spacing;
+	int fit = ( roundTrip + LAGFIT_FRAMES - 1 ) / LAGFIT_FRAMES;
+	fit = Com_Clampi( msec, 100, fit );	// at most 10 a second
+	client->lagFitMsec = fit > msec ? fit : 0;
+	return fit;
+}
+
+/*
+====================
 SV_RateMsec
 
 Return the number of msec a given size message is supposed
@@ -746,12 +774,13 @@ void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
 	}
 
 	// set nextSnapshotTime based on rate and requested number of updates
+	const int fitMsec = SV_LagFitMsec( client, 1000 / Q_max( 1, sv_fps->integer ) );
 
 	// local clients get snapshots every server frame
 	// TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=491
 	// added sv_lanForceRate check
 	if ( client->netchan.remoteAddress.type == NA_LOOPBACK || (sv_lanForceRate->integer && Sys_IsLANAddress (&client->netchan.remoteAddress)) ) {
-		client->nextSnapshotTime = svs.time + ((int) (1000.0 / Q_max( 1, sv_fps->integer ) * com_timescale->value));
+		client->nextSnapshotTime = svs.time + ((int) (fitMsec * com_timescale->value));	// xenjk: fitMsec is a frame unless far
 		return;
 	}
 
@@ -759,9 +788,9 @@ void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
 	// a whole split message pays the header once per fragment (1,300 bytes each, net_chan.cpp FRAGMENT_SIZE)
 	rateMsec = SV_RateMsec( client, wholeSplit ? -( msg->cursize + ( msg->cursize / 1300 ) * HEADER_RATE_BYTES ) : msg->cursize );
 
-	if ( rateMsec < client->snapshotMsec ) {
+	if ( rateMsec < Q_max( client->snapshotMsec, fitMsec ) ) {
 		// never send more packets than this, no matter what the rate is at
-		rateMsec = client->snapshotMsec;
+		rateMsec = Q_max( client->snapshotMsec, fitMsec );	// xenjk: or fewer, for a far client (sv_snapsLagFit)
 		client->rateDelayed = qfalse;
 	} else {
 		client->rateDelayed = qtrue;

@@ -65,6 +65,7 @@ cvar_t	*sv_pure;
 cvar_t	*sv_floodProtect;
 cvar_t	*sv_floodProtectSlow;
 cvar_t	*sv_lanForceRate; // dedicated 1 (LAN) server forces local client rates to 99999 (bug #491)
+cvar_t	*sv_snapsLagFit; // xenjk: slow a far client's updates so its round trip fits the update history (2026-12-09)
 cvar_t	*sv_fragmentsAtOnce; // xenjk: a split snapshot sends every fragment in its own frame (NET-041)
 cvar_t	*sv_needpass;
 cvar_t	*sv_filterCommands; // strict filtering on commands (1: strip ['\r', '\n'], 2: also strip ';')
@@ -1034,7 +1035,7 @@ void SV_CheckCvars( void ) {
 				// if the client is on the same subnet as the server and we aren't running an
 				// internet public server, assume they don't need a rate choke
 				if (Sys_IsLANAddress(&cl->netchan.remoteAddress) && com_dedicated->integer != 2 && sv_lanForceRate->integer == 1) {
-					cl->rate = 100000;	// lans should not rate limit
+					cl->rate = SV_RATE_MAX;	// lans should not rate limit (xenjk: the highest rate, not 100000, now below sv_clientRate)
 				}
 				else {
 					int val = sv_clientRate->integer;
@@ -1054,14 +1055,14 @@ void SV_CheckCvars( void ) {
 				// if the client is on the same subnet as the server and we aren't running an
 				// internet public server, assume they don't need a rate choke
 				if (Sys_IsLANAddress(&cl->netchan.remoteAddress) && com_dedicated->integer != 2 && sv_lanForceRate->integer == 1) {
-					cl->rate = 100000;	// lans should not rate limit
+					cl->rate = SV_RATE_MAX;	// lans should not rate limit (xenjk: the highest rate, not 100000, now below sv_clientRate)
 				}
 				else {
 					int val = cl->rate;
 					if (!val) {
 						val = sv_maxRate->integer;
 					}
-					val = Com_Clampi( 1000, 90000, val );
+					val = Com_Clampi( 1000, SV_RATE_MAX, val );	// xenjk (NET-026): the same ceiling as on connect
 					// xenjk (NET-025): sv_minRate/sv_maxRate 0 mean no bound; the stock clamp to [0, 0] set the rate to 0
 					if ( sv_maxRate->integer > 0 ) val = Q_min( val, sv_maxRate->integer );
 					if ( sv_minRate->integer > 0 ) val = Q_max( val, sv_minRate->integer );

@@ -38,16 +38,19 @@ runs in the present, on the present world.
                      2   flat head start: the trajectory starts at the command time and the whole skipped flight is
                          traced at once against the present (jaPRO's kind), for comparison
                      3   stepped catch-up with boxes only (the present pose at each past place), for comparison
-  g_netMissileCap 64     the most flight credited, ms. With the floor at 33, players up to 97 ms play like 33 ms ones
-                         and those above lead by their ping less 97 (owner, 2026-12-08, from the two-view videos: "97ms
+  g_netMissileCap 64     the most flight credited, ms. With the floor at 45, players up to a 97 ms round trip (true ping
+                         106-109) play like 33 ms ones and those above lead by the rest (owner, 2026-12-08, from the two-view videos: "97ms
                          to 33ms is as far as i'd want to go"; Ratmod's default is 500)
   (with g_netRewindMs -1 they also bound the hitscan rewind, g_netrewind.c. By default they don't: instant hits are
   judged where the shooter saw the target, while missiles keep this partial credit, so the target still sees a missile
   coming from near the shooter and has time to react; owner, 2026-12-09)
-  g_netMissileFloor 33   -1: credit all the flight lost, up to the cap. 0 or more: credit only the shooter's ping above
-                         this, so a shooter plays like one at this ping (33: a 70 ms player gets 37 ms, players at
-                         33 ms or less get nothing and play exactly stock; the target never loses a stock player's
-                         flight)
+  g_netMissileFloor 48   -1: credit all the flight lost, up to the cap. 0 or more: credit only the shooter's true ping
+                         (g_netping.c) above this, so a shooter plays like one at this ping. The true ping reads about
+                         15 ms over the round trip (a command waits for the client's next packet, and the client draws
+                         a little behind the newest update). At sv_fps 125 and cl_maxpackets 125 it measured 43-45 at a
+                         33 ms round trip at the default 125 fps, 41-44 at 250 fps, and 105-108 at 97 (2026-12-09; 47-48
+                         and 111-113 at sv_fps 40 and 60 fps). So 45 is a 33 ms round trip at any frame rate: players there or below get nothing and play exactly
+                         stock (the target never loses a stock player's flight), and a 97 ms one gets 61 to 64 ms
   g_netMissileWeapons 1  1: all the kinds below, so a player leads every weapon the same way (owner,
                          2026-12-08: crediting one weapon and not another makes the lead differ by weapon); blaster
                          bolts included, their saber blocks judged with the blocker as they are now. 0: the rocket
@@ -86,6 +89,7 @@ comes from changes (Ratmod seeds its nailgun the same way). Bots keep Q_flrand.
 
 #include "g_local.h"
 #include "g_nethistory.h"
+#include "g_netping.h"
 #include "g_netrewind.h"
 #include "g_netmissile.h"
 #include "bg_netspread.h"
@@ -128,7 +132,7 @@ static int nmdSent[MAX_CLIENTS], nmdSentAt[MAX_CLIENTS];	// AnnounceDelays: the 
 void G_NetMissileInit( void ) {
 	trap->Cvar_Register( &g_netMissileCredit, "g_netMissileCredit", "0", CVAR_ARCHIVE | CVAR_SERVERINFO );
 	trap->Cvar_Register( &g_netMissileCap, "g_netMissileCap", "64", CVAR_ARCHIVE | CVAR_SERVERINFO );	// the client's drawn rocket needs it
-	trap->Cvar_Register( &g_netMissileFloor, "g_netMissileFloor", "33", CVAR_ARCHIVE | CVAR_SERVERINFO );	// and this
+	trap->Cvar_Register( &g_netMissileFloor, "g_netMissileFloor", "45", CVAR_ARCHIVE | CVAR_SERVERINFO );	// and this
 	trap->Cvar_Register( &g_netMissileWeapons, "g_netMissileWeapons", "1", CVAR_ARCHIVE );
 	trap->Cvar_Register( &g_netMissileLab, "g_netMissileLab", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netMissileLabMs, "g_netMissileLabMs", "150", CVAR_NONE );
@@ -178,22 +182,29 @@ int G_NetCreditMost( int ping ) {
 	return most;
 }
 
-// When a credited shot starts: the command time plus a delay the shooter's client works out exactly (NM_LOST_EXTRA,
-// cg_netmissile.c has the same), so its drawn shot starts with the server's. The flight lost is about the ping plus
-// NM_LOST_EXTRA (the drawing delay and the wait for a server frame, measured 2026-12-08); the delay is that less the
-// credit: 61 ms for every player the floor credits under the cap (33 + 28), so each plays like a 33 ms player. The real
+// When a credited shot starts: the command time plus a delay sent to the shooter's client ("nmd"), so its drawn shot
+// starts with the server's. ping is the true ping (G_NetPing, g_netping.c, 2026-12-09): how old a command is on
+// arrival less one server frame. A missile is made in the frame after its command arrives, so the flight it lost is
+// the true ping plus one frame less how far into that frame it came, half a frame on average (LostExtra). The delay
+// is that less the credit, so every player the floor credits under the cap plays like a player at the floor. The real
 // flight lost varies by up to a server frame, so the credit may run that much over the cap (owner, 2026-12-08: "one
 // frame"), and no further. level.time when nothing is credited. Missiles and the hitscan rewind both use it.
-#define NM_LOST_EXTRA	28
+static int FrameMs( void ) {
+	return 1000 / Com_Clampi( 1, 1000, trap->Cvar_VariableIntegerValue( "sv_fps" ) );
+}
+
+static int LostExtra( void ) {
+	return FrameMs() / 2;
+}
 
 int G_NetCreditStart( int cmdTime, int ping ) {
 	const int	most = G_NetCreditMost( ping );
-	const int	frame = 1000 / Com_Clampi( 1, 1000, trap->Cvar_VariableIntegerValue( "sv_fps" ) );
+	const int	frame = FrameMs();
 
 	if ( most <= 0 ) {
 		return level.time;
 	}
-	return Com_Clampi( level.time - most - frame, level.time, cmdTime + Q_max( 0, ping + NM_LOST_EXTRA - most ) );
+	return Com_Clampi( level.time - most - frame, level.time, cmdTime + Q_max( 0, ping + frame / 2 - most ) );
 }
 
 void G_NetMissileLaunch( gentity_t *missile, gentity_t *owner ) {
@@ -205,9 +216,9 @@ void G_NetMissileLaunch( gentity_t *missile, gentity_t *owner ) {
 		return;
 	}
 	if ( LabPrints() ) {
-		trap->Print( "netmissile fire: client %i weapon %i cmd %i start %i lost %i ping %i\n", owner->s.number,
+		trap->Print( "netmissile fire: client %i weapon %i cmd %i start %i lost %i ping %i true ping %i\n", owner->s.number,
 			owner->s.weapon, cl->pers.cmd.serverTime, missile->s.pos.trTime, missile->s.pos.trTime - cl->pers.cmd.serverTime,
-			cl->ps.ping );
+			cl->ps.ping, G_NetPing( cl ) );
 	}
 	trap->Cvar_Update( &g_netMissileCredit );
 	trap->Cvar_Update( &g_netMissileCap );
@@ -222,7 +233,7 @@ void G_NetMissileLaunch( gentity_t *missile, gentity_t *owner ) {
 		return;
 	}
 	m->mode = Com_Clampi( NM_STEPPED, NM_STEPPED_BOX, g_netMissileCredit.integer );
-	m->from = G_NetCreditStart( cl->pers.cmd.serverTime, cl->ps.ping );
+	m->from = G_NetCreditStart( cl->pers.cmd.serverTime, G_NetPing( cl ) );
 	m->spawnTrTime = missile->s.pos.trTime;
 	m->pending = m->from < level.time ? 1 : 0;
 	// the owner tag a client uses to hand its stand-in over to this missile (cg_netmissile.c), and to skip its own
@@ -985,14 +996,15 @@ static void AnnounceDelays( void ) {
 	}
 	for ( i = 0, ent = g_entities; i < level.maxclients; i++, ent++ ) {
 		char	info[MAX_INFO_STRING];
-		int		delay;
+		int		delay, ping;
 
 		if ( !ent->inuse || !ent->client || ( ent->r.svFlags & SVF_BOT ) || ent->client->pers.connected != CON_CONNECTED ) {
 			nmdSent[i] = nmdSentAt[i] = 0;
 			continue;
 		}
 		// the flight not credited; under the floor nothing is credited and it is all of it. + 1: 0 is unsent
-		delay = Q_max( 0, ent->client->ps.ping + NM_LOST_EXTRA - Q_max( 0, G_NetCreditMost( ent->client->ps.ping ) ) ) + 1;
+		ping = G_NetPing( ent->client );
+		delay = Q_max( 0, ping + LostExtra() - Q_max( 0, G_NetCreditMost( ping ) ) ) + 1;
 		if ( nmdSentAt[i] > level.time ) {
 			nmdSentAt[i] = 0;	// a level restarted under it
 		}
@@ -1009,7 +1021,7 @@ static void AnnounceDelays( void ) {
 }
 
 // (lab, g_netLeadLab 1, in the two-view scene) each frame, for shooters whose commands are 58, 125 and 178 ms old when
-// they reach the server (pings of about 30, 97 and 150 plus NM_LOST_EXTRA): a hitscan shot from the shooter's eye at the
+// they reach the server (true pings of about 30, 97 and 150 plus LostExtra): a hitscan shot from the shooter's eye at the
 // chest of the target as that shooter saw it (the history at the command's time; with the push off that is where it
 // was drawn), judged three ways: stock (the present), today's rule (G_NetCreditStart: floor and cap) and "aim where
 // you see" up to 125 ms back. Prints whether the mesh test hits the target and how far the tested body is from the
@@ -1043,7 +1055,7 @@ static void LeadLab( gentity_t *target, gentity_t *shooter ) {
 			int t = level.time;
 
 			if ( rule == 1 ) {
-				t = G_NetCreditStart( cmd, age - NM_LOST_EXTRA );
+				t = G_NetCreditStart( cmd, age - LostExtra() );
 			} else if ( rule == 2 ) {
 				t = Q_max( cmd, level.time - 125 );
 			}

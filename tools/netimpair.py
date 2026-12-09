@@ -173,6 +173,7 @@ class Relay:
         self.cond = threading.Condition()
         self.stop = threading.Event()
         self.packet_log = packet_log
+        self.stop_file = None
         self.rows = []
 
     def link_for(self, addr):
@@ -248,6 +249,8 @@ class Relay:
         try:
             end = None if duration is None else time.perf_counter() + duration
             while end is None or time.perf_counter() < end:
+                if self.stop_file and os.path.exists(self.stop_file):
+                    break	# asked to stop: end as at the duration, so the summary is written
                 time.sleep(0.1)
         except KeyboardInterrupt:
             pass
@@ -305,6 +308,7 @@ def main(argv=None):
     ap.add_argument('--stall-every', help='seconds between holds, min,max')
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--duration', type=float, help='stop after this many seconds')
+    ap.add_argument('--stop-file', help='stop, writing the summary, once this file exists (2026-12-09)')
     ap.add_argument('--log', help='directory for summary.json (and packets.csv)')
     ap.add_argument('--packet-log', action='store_true', help='also write one row per packet')
     ap.add_argument('--list-profiles', action='store_true')
@@ -320,6 +324,7 @@ def main(argv=None):
             ap.error('localhost only: the relay is for local test worlds')
     params = build_params(args)
     relay = Relay(listen, server, params, args.seed, packet_log=[] if args.packet_log else None)
+    relay.stop_file = args.stop_file
     print(f'netimpair: {relay.listen[0]}:{relay.listen[1]} -> {server[0]}:{server[1]} '
           f'profile={args.profile or "custom"} seed={args.seed}', flush=True)
     with HighResTimer():

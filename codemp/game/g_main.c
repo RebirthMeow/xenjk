@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "g_nethistory.h"
+#include "g_netping.h"
 #include "g_netjournal.h"
 #include "g_netrewind.h"
 #include "g_netmissile.h"
@@ -217,6 +218,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	Rand_Init( randomSeed );
 	srand( randomSeed );
 	G_NetHistoryInit();
+	G_NetPingInit();
 	G_NetJournalInit( levelTime, randomSeed );
 	G_NetRewindInit();
 	G_NetMissileInit();
@@ -3102,6 +3104,7 @@ void G_RunFrame( int levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time = levelTime;
+	G_NetPingFrame();	// g_netping.c: when this frame began, for the true ping
 	G_NetJournalFrameStart( levelTime );
 	G_TickSaberPass(); // tick: does this frame run the saber pass (g_tick.c)
 	Bot2_MoverFrame();

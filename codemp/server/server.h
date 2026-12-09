@@ -36,6 +36,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define	MAX_ENT_CLUSTERS	16
 
+// xenjk (NET-026, 2026-12-09): the highest client rate under sv_ratePolicy 2, on connect and on a change alike (stock:
+// 100000 and 90000). 250000 bytes/s is 2000 bytes per update at 125 updates a second.
+#define SV_RATE_MAX		250000
+
 typedef struct svEntity_s {
 	struct worldSector_s *worldSector;
 	struct svEntity_s *nextEntityInWorldSector;
@@ -173,6 +177,7 @@ typedef struct client_s {
 	int				lastConnectTime;	// svs.time when connection started
 	int				nextSnapshotTime;	// send another snapshot when svs.time >= nextSnapshotTime
 	qboolean		rateDelayed;		// true if nextSnapshotTime was set based on rate instead of snapshotMsec
+	int				lagFitMsec;			// xenjk (sv_snapsLagFit): the update spacing last used, 0 for none
 	int				timeoutCount;		// must timeout a few frames in a row so debugging doesn't break
 	clientSnapshot_t	frames[PACKET_BACKUP];	// updates can be delta'd from here
 	int				ping;
@@ -270,6 +275,7 @@ extern	cvar_t	*sv_floodProtect;
 extern	cvar_t	*sv_floodProtectSlow;
 extern	cvar_t	*sv_lanForceRate;
 extern	cvar_t	*sv_fragmentsAtOnce;
+extern	cvar_t	*sv_snapsLagFit;
 extern	cvar_t	*sv_needpass;
 extern	cvar_t	*sv_filterCommands;
 extern	cvar_t	*sv_autoDemo;
