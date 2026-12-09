@@ -1140,8 +1140,8 @@ byte *vk_resample_image_data( const int target_format, byte *data, const int dat
 		*bytes_per_pixel = 2;
 		return buffer; // must be freed after upload!
 
-	case VK_FORMAT_B8G8R8A8_UNORM:
-		buffer = R_ImageScratchAlloc(&s_imageScratch.convert, data_size / 2);
+	case VK_FORMAT_B8G8R8A8_UNORM:	// 4 bytes a pixel in, 4 out (RND-553: was data_size / 2)
+		buffer = R_ImageScratchAlloc(&s_imageScratch.convert, data_size);
 		for ( i = 0; i < data_size; i += 4 ) {
 			buffer[i + 0] = data[i + 2];
 			buffer[i + 1] = data[i + 1];
@@ -1151,8 +1151,8 @@ byte *vk_resample_image_data( const int target_format, byte *data, const int dat
 		*bytes_per_pixel = 4;
 		return buffer;
 
-	case VK_FORMAT_R8G8B8_UNORM: {
-		buffer = R_ImageScratchAlloc(&s_imageScratch.convert, data_size / 2);
+	case VK_FORMAT_R8G8B8_UNORM: {	// 4 bytes a pixel in, 3 out (RND-553: was data_size / 2)
+		buffer = R_ImageScratchAlloc(&s_imageScratch.convert, data_size / 4 * 3);
 		for ( i = 0, n = 0; i < data_size; i += 4, n += 3 ) {
 			buffer[n + 0] = data[i + 0];
 			buffer[n + 1] = data[i + 1];
@@ -1387,8 +1387,7 @@ static void allocate_and_bind_image_memory( VkImage image ) {
 					return;
 				}
 			}
-			Com_Error(ERR_DROP, "Image chunk limit has been reached");
-			vk_restart_swapchain( __func__ );
+			Com_Error(ERR_DROP, "Image chunk limit has been reached");	// (does not return, RND-544)
 		}
 
 		// default size is sufficient or create larger chunk
@@ -1449,8 +1448,7 @@ static void allocate_and_bind_image_memory( VkImage image ) {
 		}
 
 		if (result < 0) {
-			ri.Error(ERR_DROP, "%s", va("GPU memory heap overflow: Code %i", result));
-			vk_restart_swapchain( __func__ );
+			ri.Error(ERR_DROP, "%s", va("GPU memory heap overflow: Code %i", result));	// (does not return, RND-544)
 		}
 
 		chunk = &vk_world.image_chunks[vk_world.num_image_chunks];

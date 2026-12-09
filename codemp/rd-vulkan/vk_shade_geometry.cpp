@@ -1578,11 +1578,21 @@ avoidGen:
 	}
 }
 
+// an overflowing uniform (bone palettes, per-draw uniforms): the geometry buffer grows at the next frame, as vertex and
+// index overflows do; a larger growth already scheduled this frame is kept (RND-075)
+static void vk_schedule_geometry_growth( VkDeviceSize need ) {
+	const VkDeviceSize grown = log2pad( (unsigned int)need, 1 );
+	if ( grown > vk.geometry_buffer_size_new )
+		vk.geometry_buffer_size_new = grown;
+}
+
 void *vk_reserve_uniform( size_t size, uint32_t *offset ) {
 	*offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
 
-	if (*offset + size > vk.geometry_buffer_size)
+	if (*offset + size > vk.geometry_buffer_size) {
+		vk_schedule_geometry_growth( *offset + size );
 		return NULL;
+	}
 
 	vk.cmd->vertex_buffer_offset = *offset + size;
 
@@ -1594,8 +1604,10 @@ void *vk_reserve_uniform( size_t size, uint32_t *offset ) {
 void *vk_reserve_uniform_range( size_t size, size_t range, uint32_t *offset ) {
 	*offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
 
-	if (*offset + ( size > range ? size : range ) > vk.geometry_buffer_size)
+	if (*offset + ( size > range ? size : range ) > vk.geometry_buffer_size) {
+		vk_schedule_geometry_growth( *offset + ( size > range ? size : range ) );
 		return NULL;
+	}
 
 	vk.cmd->vertex_buffer_offset = *offset + size;
 
@@ -1605,8 +1617,10 @@ void *vk_reserve_uniform_range( size_t size, size_t range, uint32_t *offset ) {
 uint32_t vk_append_uniform( const void *uniform, size_t size, uint32_t min_offset ) {
 	const uint32_t offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
 
-	if ( offset + min_offset > vk.geometry_buffer_size )
+	if ( offset + min_offset > vk.geometry_buffer_size ) {
+		vk_schedule_geometry_growth( (VkDeviceSize)offset + min_offset );
 		return ~0U;
+	}
 
 	Com_Memcpy( vk.cmd->vertex_buffer_ptr + offset, uniform, size );
 	vk.cmd->vertex_buffer_offset = offset + min_offset;
@@ -1628,8 +1642,10 @@ uint32_t vk_push_uniform( const vkUniform_t *uniform )
 static uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {	
 	const uint32_t offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
 
-	if ( offset + vk.uniform_global_item_size > vk.geometry_buffer_size )
+	if ( offset + vk.uniform_global_item_size > vk.geometry_buffer_size ) {
+		vk_schedule_geometry_growth( (VkDeviceSize)offset + vk.uniform_global_item_size );
 		return ~0U;
+	}
 
 	Com_Memcpy( vk.cmd->vertex_buffer_ptr + offset, uniform, sizeof(*uniform) );
 	vk.cmd->vertex_buffer_offset = offset + vk.uniform_global_item_size;

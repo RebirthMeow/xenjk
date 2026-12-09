@@ -5781,6 +5781,11 @@ static void Scene_RainFrame( VkCommandBuffer cb, int f, const sceneView_t *eyeVi
 	const float *eye = eyeView->origin;
 	if ( !sceneRain.follow || !sc.rainFace || !r_sceneRain->integer || !r_sceneRainFollow->integer || !sc.lsFaces.buf || !Scene_StreamFaceSets() )
 		return;
+	if ( Env( r_sceneWet )->value <= 0.0f ) {	// dry (r_sceneWet 0): only wet shading reads the rain view (scene.frag's
+		sceneRain.drawn = qfalse;				// rainReach under fr.wet.x > 0), so it is not drawn again; wet again, it is
+		sceneRain.tiled = qfalse;				// drawn whole on the eye (and every tile again) before it is read (RND-034)
+		return;
+	}
 	const double now = R_SunProfNow();
 	if ( r_sceneRainTiles->integer > 0 && sceneRain.tileW > 0.0f ) {
 		Scene_RainTiles( cb, f, eyeView, now );
@@ -7461,8 +7466,10 @@ void R_SceneLoad( const char *mapBsp )
 	if ( tiled )
 		buf = Scene_ReadTiled( manName, &tiledLen, wantStream );
 	const uint64_t len = tiled ? tiledLen : (uint64_t)MAX( ri.FS_ReadFile( name, (void **)&buf ), 0 );
-	if ( !len || !buf )
+	if ( !len || !buf ) {	// (a tiled scene's read failing: the float colour target set above undone, RND-106)
+		vk_set_scene_range( qfalse );
 		return;
+	}
 	// the scene's buffer goes as it came: the filesystem's, or the joined one
 	auto freeScene = [tiled]( byte *b ) { if ( tiled ) delete[] b; else ri.FS_FreeFile( b ); };
 	// a scene refused before anything is made on the device: the buffer freed and what the read set up undone (a tiled
@@ -7981,6 +7988,7 @@ void R_SceneLoad( const char *mapBsp )
 			ri.Printf( PRINT_WARNING, "WARNING: %s: its geometry cannot be streamed: not drawn\n", name );
 			freeScene( buf );
 			R_SceneFree();
+			vk_set_scene_range( qfalse );	// no scene: no float colour target (RND-106)
 			return;
 		}
 	} else {
@@ -8087,6 +8095,7 @@ void R_SceneLoad( const char *mapBsp )
 		if ( !Scene_StaticBuffer( &sc.cullSubs, subs.data(), (VkDeviceSize)subs.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "scene cull groups' boxes" ) ) {
 			freeScene( buf );
 			R_SceneFree();
+			vk_set_scene_range( qfalse );	// no scene: no float colour target (RND-106)
 			return;
 		}
 	}
@@ -8238,6 +8247,7 @@ void R_SceneLoad( const char *mapBsp )
 	if ( !ok ) {
 		ri.Printf( PRINT_WARNING, "WARNING: %s: could not create its GPU resources, not drawn\n", name );
 		R_SceneFree();
+		vk_set_scene_range( qfalse );	// no scene: no float colour target (RND-106)
 		return;
 	}
 	// the GPU-driven draws before the light shadows, which take their lists (r_sceneLightShadowLists)

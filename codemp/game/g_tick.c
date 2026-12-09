@@ -129,6 +129,7 @@ void G_TickSaberPass( void ) {
 		|| level.time - level.saberPassNext > 4 * TICK_TODAY_MS || level.saberPassNext - level.time > 4 * TICK_TODAY_MS ) {
 		// every frame is a pass; a stalled or restarted clock starts a new grid
 		level.saberPassFrame = qtrue;
+		level.saberPassNominal = level.time;	// (a short frame's reset too, not the last grid's time: CMB-575)
 		level.saberPassNext = level.time + TICK_TODAY_MS;
 	} else if ( level.time + frame / 2 >= level.saberPassNext ) {
 		level.saberPassFrame = qtrue;
