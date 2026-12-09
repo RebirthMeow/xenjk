@@ -203,6 +203,16 @@ typedef int32_t qhandle_t, thandle_t, fxHandle_t, sfxHandle_t, fileHandle_t, cli
 #define	MAX_OSPATH			256		// max length of a filesystem pathname
 #endif
 
+// xenjk: where a file's bytes are, from FS_LocateEntry (main thread), for FS_ReadEntry (any thread)
+typedef struct fsEntryLoc_s {
+	char		path[MAX_OSPATH];	// the pk3, or the loose file
+	long long	central;			// the pk3 entry's central-directory record (-1 for a loose file)
+	long long	offset;				// the entry's data in the pk3 (-1 until FS_ReadEntry reads its headers; 0 for a loose file)
+	int			size;				// bytes of the file
+	int			csize;				// bytes stored (size unless deflated; -1 until read)
+	int			method;				// 0 stored or loose, 8 deflated (-1 until read)
+} fsEntryLoc_t;
+
 #define	MAX_NAME_LENGTH		32		// max length of a client name
 #define MAX_NETNAME			36
 

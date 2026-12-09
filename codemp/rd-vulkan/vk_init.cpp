@@ -862,6 +862,7 @@ void vk_shutdown( void )
 		vk.pipelineCache = VK_NULL_HANDLE;
 	}
 
+	vk_clean_staging_buffer();	// xenjk: before the pool goes, which the spare staging buffer's command buffer is from (vk_image.cpp)
 	qvkDestroyCommandPool(vk.device, vk.command_pool, NULL);
 
 	R_StreamVkShutdown();	// texture streaming's staging buffer and descriptor pool

@@ -48,7 +48,10 @@ int		tr_loadProfCount[LOADPROF_COUNT];
 int		tr_loadProfDepth[LOADPROF_COUNT];
 
 static const char *s_loadProfNames[LOADPROF_COUNT] = { "world", "lightdirs", "probesetup", "vbo", "probebake", "images", "pipelines",
-	"models", "modelread", "mdxmbuild", "mikkt", "skins", "cloth_gpu", "hair_gpu", "tangents", "mdxmupload", "shaders", "mapprobes", "stream", "arrays" };
+	"models", "modelread", "mdxmbuild", "mikkt", "skins", "cloth_gpu", "hair_gpu", "tangents", "mdxmupload", "shaders", "mapprobes", "stream", "arrays",
+	"imgread", "imgmiss", "imgfallback", "imgdecode", "imgdds", "imgddsmiss", "imgddsread", "imgddsup", "imgprep", "imgupload", "imggrey",
+	"imgreq", "imgsync", "imgwait", "imgfinish", "imgwread", "imgwdecode", "imgvramdrain",
+	"upcreate", "upbind", "updesc", "upcopy", "upflush", "upgrow", "imgvramskip" };
 static const char *s_clothLoadNames[CLOTHLOAD_COUNT] = { "cloth_asset", "cloth_inst", "cloth_first" };
 static const char *s_hairLoadNames[HAIRLOAD_COUNT] = { "hair_asset", "hair_inst", "hair_first" };
 

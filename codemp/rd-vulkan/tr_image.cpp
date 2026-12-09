@@ -157,6 +157,8 @@ void R_ImageList_f( void ) {
 	int i;
 	long long estTotalSize = 0;	// xenjk: past 2 GB with hero characters' textures
 
+	R_ImageJobsDrain();	// (vk_image_threads.cpp) their sizes as created
+
 	ri.Printf( PRINT_ALL, "\n -n- --w-- --h-- type  -size- mipmap --name-------\n" );
 
 	for ( i = 0; i < tr.images.count; i++ )

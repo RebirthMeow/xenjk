@@ -3355,8 +3355,12 @@ void RE_LoadWorldMap( const char *name )
 	RE_LoadWorldMap_Actual( name, s_worldData, 0 );
 	tr_loadProf[LOADPROF_WORLD] = R_SunProfNow() - t0;
 
-	// the map's render scene, if it has one (vk_scene.cpp): before the probes, so they could see it
+	// the map's render scene, if it has one (vk_scene.cpp): before the probes, so they could see it. Its images are
+	// deferred to the workers too (r_imageThreads); every pending image is created before the probes render
+	R_ImageJobsSceneWindow( qtrue );
 	R_SceneLoad( name );
+	R_ImageJobsSceneWindow( qfalse );
+	R_ImageJobsDrain();
 
 #ifdef VK_CUBEMAP
 	// Render all cubemaps

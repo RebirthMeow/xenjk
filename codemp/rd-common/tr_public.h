@@ -395,6 +395,14 @@ typedef struct refimport_s {
 	// home-folder reads (appended; fs_prefetchApi 3 or more): <fs_homepath>/<gamedir>/qpath only, never a pk3 and not
 	// refused on a pure server, for caches written with FS_WriteFile. Freed with FS_FreeFile; -1 when missing
 	long			(*FS_ReadHomeFile)					( const char *qpath, void **buffer );
+
+	// direct entry reads (appended; fs_prefetchApi 4 or more): FS_LocateEntry (the main thread) finds qpath as FS_ReadFile
+	// does, opening nothing, and says where its bytes are (its size; -1 not found, -2 found but not directly readable:
+	// FS_ReadFile it); FS_ReadEntry reads those bytes, inflating a deflated pk3 entry, from any thread (0, or -1 failed),
+	// keeping a few packs open for that thread until it calls FS_ReadEntryRelease
+	int				(*FS_LocateEntry)					( const char *qpath, fsEntryLoc_t *loc );
+	int				(*FS_ReadEntry)						( const fsEntryLoc_t *loc, void *dest );
+	void			(*FS_ReadEntryRelease)				( void );
 } refimport_t;
 
 // this is the only function actually exported at the linker level

@@ -207,7 +207,7 @@ void vk_vram_hook( void ) {
 // the driver's budget and the process's use of the device-local heap, read at most every 100 ms; between reads the use
 // moves with the ledger's own allocations. false without VK_EXT_memory_budget (then budget is the heap's size, use
 // the ledger's device-local total)
-static bool vram_read( VkDeviceSize *budget, VkDeviceSize *usage ) {
+static bool vram_read_now( VkDeviceSize *budget, VkDeviceSize *usage ) {
 	vram_find_heap();
 	VkDeviceSize ledger;
 	{
@@ -239,6 +239,25 @@ static bool vram_read( VkDeviceSize *budget, VkDeviceSize *usage ) {
 	const VkDeviceSize u = vram_usage + ledger;
 	*usage = u > vram_ledgerAtRead ? u - vram_ledgerAtRead : 0;
 	return true;
+}
+
+// images still pending on vk_image_threads.cpp's workers are admitted first, as with workers off, unless the budget
+// leaves so much room that neither this reader's decision nor theirs could change: their bytes (an estimate) plus
+// r_vramFloorMB and a 2 GB margin for what is allocated before they are
+static bool vram_read( VkDeviceSize *budget, VkDeviceSize *usage ) {
+	bool r = vram_read_now( budget, usage );
+	size_t pending;
+	if ( R_ImageJobsVramPending( &pending ) ) {
+		const VkDeviceSize room = *budget > *usage ? *budget - *usage : 0;
+		const VkDeviceSize floor = (VkDeviceSize)MAX( r_vramFloorMB ? r_vramFloorMB->integer : 256, 0 ) << 20;
+		if ( room < (VkDeviceSize)pending + floor + ( (VkDeviceSize)2048 << 20 ) ) {
+			R_ImageJobsBeforeVram();
+			r = vram_read_now( budget, usage );
+		} else if ( r_loadProfile && r_loadProfile->integer ) {
+			tr_loadProfCount[LOADPROF_IMGVRAMSKIP]++;
+		}
+	}
+	return r;
 }
 
 VkDeviceSize vk_vram_budget( VkDeviceSize *usage ) {

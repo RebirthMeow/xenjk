@@ -3834,6 +3834,8 @@ image_t *Scene_Image( const char *path, qboolean *found, qboolean clamp )
 void Scene_TextureInfo( const image_t *image, VkDescriptorImageInfo *ii )
 {
 	Vk_Sampler_Def def;
+	if ( image->job )	// (vk_image_threads.cpp) a pending image has no view yet
+		R_ImageJobsDrain();
 	Com_Memset( &def, 0, sizeof( def ) );
 	def.address_mode = image->wrapClampMode;
 	if ( image->mipLevels > 1 ) {
@@ -8231,6 +8233,7 @@ void R_SceneLoad( const char *mapBsp )
 	if ( ok )
 		Scene_LoadPDecals( name );	// (before the DBuffer: it is made when there are any)
 
+	R_ImageJobsDrain();	// (vk_image_threads.cpp) the materials' images created before their sets are written
 	if ( ok )
 		ok = ( Scene_CreatePipelines() && Scene_CreateViews() ) ? qtrue : qfalse;
 	if ( ok && ss.on )

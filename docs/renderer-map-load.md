@@ -42,6 +42,7 @@ Owner: "map loads seem kind of long", then "do the map load evaluation".
 1. Install the game on an SSD. This removes most of the cold time; no code.
 2. Decode images on worker threads, keeping upload on the main thread. This cuts the warm image time and, with
    reads overlapped, part of the cold time.
+   In progress (2026-12-09): [renderer-threaded-image-load.md](renderer-threaded-image-load.md).
 3. A compressed-texture cache (BC7/BC5 written once per image) so loads read smaller files and skip decode and
    mipmapping.
 4. Probe cache: not worth it on these numbers.

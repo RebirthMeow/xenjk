@@ -396,6 +396,7 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	R_LoadHitchFrame();	// r_loadProfile > 1: the previous frame's stages, if it ran long
 	R_WarmStep();	// a player model warm-up's steps, before this frame records anything (vk_model_warm.cpp)
 	R_StreamReloadStep();	// a whole-loaded character texture back from its file (vk_stream.cpp)
+	R_ImageJobsDrain();	// any image still pending on a worker (vk_image_threads.cpp): nothing draws one unfinished
 	
 	glState.finishCalled = qfalse;
 

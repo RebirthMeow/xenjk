@@ -124,6 +124,9 @@ void vk_add_compute_normalmap( shaderStage_t *stage, image_t *albedo, imgFlags_t
 	if ( stage->normalMap || !albedo )
 		return;
 
+	if ( albedo->job )	// (vk_image_threads.cpp) its pixels and final size first
+		R_ImageJobsDrain();
+
 	if ( !(albedo->flags & IMGFLAG_PICMIP) || !(albedo->flags & IMGFLAG_MIPMAP) )
 		return;
 

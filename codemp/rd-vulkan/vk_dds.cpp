@@ -105,61 +105,50 @@ static VkDeviceSize R_DDSFitBytes( int skip, const void *ctx ) {
 
 #define DDS_MAX_SIDE 32768	// past it a level's byte count overflows an int
 
-static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName, imgFlags_t flags, uint32_t type, qboolean allowStream ) {
-	qboolean dataPages = qfalse;
+// r_loadProfile: set by R_FindImageFile_Load around its outermost DDS lookup; the lookup's file reads go to imgddsread,
+// its image creation and upload to imgddsup
+qboolean tr_imgProfDds;
+struct ddsProfSpan_t {
+	int		slot;
+	double	t0;
+	explicit ddsProfSpan_t( int s ) : slot( s ), t0( tr_imgProfDds ? R_SunProfNow() : 0.0 ) {}
+	~ddsProfSpan_t() {
+		if ( tr_imgProfDds ) {
+			tr_loadProf[slot] += R_SunProfNow() - t0;
+			tr_loadProfCount[slot]++;
+		}
+	}
+};
+
+// a DDS file's header checks and level layout (b: at least its first 148 bytes; len: the file's length). fit: admit it
+// against the VRAM budget (a whole read); quiet: no messages (a deferred load's request: it falls back to the
+// synchronous path, which prints them). qfalse: not usable here, the other loaders are tried
+struct ddsPlan_t {
+	VkFormat	format;
+	uint32_t	deviceMax;
+	int			w, h, mips, skip, n, dataOffset, levelBytes, blockBytes;
+	uint32_t	levelOffset[16];
+};
+
+static qboolean R_DDSPlan( const byte *b, int len, const char *ddsName, const char *fileName, imgFlags_t flags, qboolean fit,
+	qboolean quiet, ddsPlan_t *p ) {
 	uint32_t deviceMax;
-	char ddsName[MAX_QPATH + 8];	// a 61-63 character name plus ".dds" (R_LoadImage's va() names are not held to MAX_QPATH either)
-	byte header[148];
-	byte *b = NULL, *data = NULL;
-	int len, dataOffset, w, h, mips, skip, n, levelBytes, i, blockBytes, limit, file, tailLevel;
+	int dataOffset = 0, w, h, mips, skip, n, levelBytes, i, blockBytes, limit;
 	uint32_t levelOffset[16];
 	VkFormat format;
 	VkFormatProperties props;
-	image_t *image;
-
-	if ( !r_ddsTextures || !r_ddsTextures->integer || !fileName || !fileName[0] || fileName[0] == '*' )
-		return NULL;
-	COM_StripExtension( fileName, ddsName, sizeof( ddsName ) );
-	Q_strcat( ddsName, sizeof( ddsName ), ".dds" );
-	// a streamed texture reads its header by range; anything else the whole file
-	file = allowStream ? R_StreamOpen( ddsName, fileName, flags, &len ) : 0;
-	// a stored DDS without mipmaps (FMA's nomipmaps maps) reads its header and then only the level it uploads
-	// by range; the whole-file read took 0.4-0.6 s for an 8192 map of which r_ddsMaxSize keeps the 4096 level
-	qboolean rangeOnly = qfalse;
-	if ( !file && allowStream && vk.active && !( flags & ( IMGFLAG_MIPMAP | IMGFLAG_CUBEMAP | IMGFLAG_ARRAY | IMGFLAG_STORAGE ) )
-		&& r_ddsRangeRead->integer && ri.FS_RangeOpen && ri.FS_RangeRead && ri.FS_RangeClose ) {
-		file = ri.FS_RangeOpen( ddsName, &len );
-		rangeOnly = file ? qtrue : qfalse;
-	}
-	if ( file && ( len < 128 || ri.FS_RangeRead( file, 0, MIN( len, (int)sizeof( header ) ), header ) < 0 ) ) {
-		ri.FS_RangeClose( file );
-		file = 0;
-	}
-	// r_loadProfile above 1: an image whose load takes over 5 ms prints LOADIMG with its read and the rest
-	const double tProf0 = ( r_loadProfile->integer > 1 ) ? R_SunProfNow() : 0.0;
-	double tProfRead = 0.0;
-	if ( file ) {
-		b = header;
-	} else {
-		len = ri.FS_ReadFile( ddsName, (void **)&b );
-		if ( len <= 0 || !b )
-			return NULL;
-		if ( tProf0 > 0.0 )
-			tProfRead = R_SunProfNow() - tProf0;
-	}
-#define DDS_FAIL() do { if ( file ) ri.FS_RangeClose( file ); else ri.FS_FreeFile( b ); return NULL; } while ( 0 )
 
 	format = VK_FORMAT_UNDEFINED;
 	if ( len >= 128 && !memcmp( b, "DDS ", 4 ) )
 		format = R_DDSFormat( b, len, &dataOffset );
 	if ( format == VK_FORMAT_UNDEFINED ) {
-		ri.Printf( PRINT_DEVELOPER, "DDS: %s: not a BC1/3/4/5/6H/7 DDS, using the other loaders\n", ddsName );
-		DDS_FAIL();
+		if ( !quiet ) ri.Printf( PRINT_DEVELOPER, "DDS: %s: not a BC1/3/4/5/6H/7 DDS, using the other loaders\n", ddsName );
+		return qfalse;
 	}
 	qvkGetPhysicalDeviceFormatProperties( vk.physical_device, format, &props );
 	if ( !( props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ) ) {
-		ri.Printf( PRINT_DEVELOPER, "DDS: %s: format %i not sampled by this device\n", ddsName, (int)format );
-		DDS_FAIL();
+		if ( !quiet ) ri.Printf( PRINT_DEVELOPER, "DDS: %s: format %i not sampled by this device\n", ddsName, (int)format );
+		return qfalse;
 	}
 	{	// this device's (not cached: r_device can change at a vid_restart)
 		VkPhysicalDeviceProperties dp;
@@ -173,12 +162,12 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 	if ( mips < 1 )
 		mips = 1;
 	if ( w < 1 || h < 1 || ( w & ( w - 1 ) ) || ( h & ( h - 1 ) ) ) {
-		ri.Printf( PRINT_WARNING, "DDS: %s: %ix%i is not a power of two, using the other loaders\n", ddsName, w, h );
-		DDS_FAIL();
+		if ( !quiet ) ri.Printf( PRINT_WARNING, "DDS: %s: %ix%i is not a power of two, using the other loaders\n", ddsName, w, h );
+		return qfalse;
 	}
 	if ( w > DDS_MAX_SIDE || h > DDS_MAX_SIDE ) {	// the level sizes below are ints
-		ri.Printf( PRINT_WARNING, "DDS: %s: %ix%i is larger than %i, using the other loaders\n", ddsName, w, h, DDS_MAX_SIDE );
-		DDS_FAIL();
+		if ( !quiet ) ri.Printf( PRINT_WARNING, "DDS: %s: %ix%i is larger than %i, using the other loaders\n", ddsName, w, h, DDS_MAX_SIDE );
+		return qfalse;
 	}
 	{	// no more levels than the extent allows (vk_create_image would ask for an invalid count)
 		int chain = 1;
@@ -198,7 +187,7 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 		skip++;
 	// xenjk (vk_vram.cpp): read whole (not streamed), it is admitted against what the VRAM budget leaves; past it the
 	// top levels are dropped (to 256 texels across at most), not the session
-	if ( !file && ( flags & IMGFLAG_MIPMAP ) && mips > 1 && vk.active && !R_StreamWholeWanted( fileName, flags ) ) {
+	if ( fit && ( flags & IMGFLAG_MIPMAP ) && mips > 1 && vk.active && !R_StreamWholeWanted( fileName, flags ) ) {
 		const int from = skip;
 		const ddsFit_t fit = { vk_format_block_bytes( format ), w, h, mips };
 		skip = vk_vram_fit( w, h, skip, mips - 1, R_DDSFitBytes, &fit );
@@ -208,8 +197,8 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 	if ( skip > mips - 1 )
 		skip = mips - 1;
 	if ( ( MAX( w, h ) >> skip ) > (int)deviceMax ) {	// too few stored levels to drop below the device limit
-		ri.Printf( PRINT_DEVELOPER, "DDS: %s: %ix%i with %i levels exceeds the device limit %u, using the other loaders\n", ddsName, w, h, mips, deviceMax );
-		DDS_FAIL();
+		if ( !quiet ) ri.Printf( PRINT_DEVELOPER, "DDS: %s: %ix%i with %i levels exceeds the device limit %u, using the other loaders\n", ddsName, w, h, mips, deviceMax );
+		return qfalse;
 	}
 	n = ( flags & IMGFLAG_MIPMAP ) ? mips - skip : 1;
 	if ( n > 16 )
@@ -228,8 +217,91 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 		}
 	}
 	if ( dataOffset + levelBytes > len ) {
-		ri.Printf( PRINT_WARNING, "DDS: %s: %i bytes, needs %i, using the other loaders\n", ddsName, len, dataOffset + levelBytes );
-		DDS_FAIL();
+		if ( !quiet ) ri.Printf( PRINT_WARNING, "DDS: %s: %i bytes, needs %i, using the other loaders\n", ddsName, len, dataOffset + levelBytes );
+		return qfalse;
+	}
+	p->format = format;
+	p->deviceMax = deviceMax;
+	p->w = w;
+	p->h = h;
+	p->mips = mips;
+	p->skip = skip;
+	p->n = n;
+	p->dataOffset = dataOffset;
+	p->levelBytes = levelBytes;
+	p->blockBytes = blockBytes;
+	memcpy( p->levelOffset, levelOffset, sizeof( levelOffset ) );
+	return qtrue;
+}
+
+static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName, imgFlags_t flags, uint32_t type, qboolean allowStream ) {
+	qboolean dataPages = qfalse;
+	uint32_t deviceMax;
+	char ddsName[MAX_QPATH + 8];	// a 61-63 character name plus ".dds" (R_LoadImage's va() names are not held to MAX_QPATH either)
+	byte header[148];
+	byte *b = NULL, *data = NULL;
+	int len, dataOffset, w, h, mips, skip, n, levelBytes, blockBytes, file, tailLevel;
+	uint32_t levelOffset[16];
+	VkFormat format;
+	image_t *image;
+
+	if ( !r_ddsTextures || !r_ddsTextures->integer || !fileName || !fileName[0] || fileName[0] == '*' )
+		return NULL;
+	COM_StripExtension( fileName, ddsName, sizeof( ddsName ) );
+	Q_strcat( ddsName, sizeof( ddsName ), ".dds" );
+	// a streamed texture reads its header by range; anything else the whole file
+	{
+		ddsProfSpan_t prof( LOADPROF_IMGDDSREAD );
+		file = allowStream ? R_StreamOpen( ddsName, fileName, flags, &len ) : 0;
+	}
+	// a stored DDS without mipmaps (FMA's nomipmaps maps) reads its header and then only the level it uploads
+	// by range; the whole-file read took 0.4-0.6 s for an 8192 map of which r_ddsMaxSize keeps the 4096 level
+	qboolean rangeOnly = qfalse;
+	if ( !file && allowStream && vk.active && !( flags & ( IMGFLAG_MIPMAP | IMGFLAG_CUBEMAP | IMGFLAG_ARRAY | IMGFLAG_STORAGE ) )
+		&& r_ddsRangeRead->integer && ri.FS_RangeOpen && ri.FS_RangeRead && ri.FS_RangeClose ) {
+		ddsProfSpan_t prof( LOADPROF_IMGDDSREAD );
+		file = ri.FS_RangeOpen( ddsName, &len );
+		rangeOnly = file ? qtrue : qfalse;
+	}
+	if ( file ) {
+		ddsProfSpan_t prof( LOADPROF_IMGDDSREAD );
+		if ( len < 128 || ri.FS_RangeRead( file, 0, MIN( len, (int)sizeof( header ) ), header ) < 0 ) {
+			ri.FS_RangeClose( file );
+			file = 0;
+		}
+	}
+	// r_loadProfile above 1: an image whose load takes over 5 ms prints LOADIMG with its read and the rest
+	const double tProf0 = ( r_loadProfile->integer > 1 ) ? R_SunProfNow() : 0.0;
+	double tProfRead = 0.0;
+	if ( file ) {
+		b = header;
+	} else {
+		{
+			ddsProfSpan_t prof( LOADPROF_IMGDDSREAD );
+			len = ri.FS_ReadFile( ddsName, (void **)&b );
+		}
+		if ( len <= 0 || !b )
+			return NULL;
+		if ( tProf0 > 0.0 )
+			tProfRead = R_SunProfNow() - tProf0;
+	}
+#define DDS_FAIL() do { if ( file ) ri.FS_RangeClose( file ); else ri.FS_FreeFile( b ); return NULL; } while ( 0 )
+
+	{
+		ddsPlan_t plan;
+		if ( !R_DDSPlan( b, len, ddsName, fileName, flags, file ? qfalse : qtrue, qfalse, &plan ) )
+			DDS_FAIL();
+		format = plan.format;
+		deviceMax = plan.deviceMax;
+		w = plan.w;
+		h = plan.h;
+		mips = plan.mips;
+		skip = plan.skip;
+		n = plan.n;
+		dataOffset = plan.dataOffset;
+		levelBytes = plan.levelBytes;
+		blockBytes = plan.blockBytes;
+		memcpy( levelOffset, plan.levelOffset, sizeof( levelOffset ) );
 	}
 #undef DDS_FAIL
 
@@ -242,7 +314,12 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 		const int from = levelOffset[tailLevel];
 		const int bytes = dataOffset + levelBytes - from;
 		data = DDS_AllocRange( bytes, &dataPages );
-		if ( ri.FS_RangeRead( file, from, bytes, data ) < 0 ) {
+		int got;
+		{
+			ddsProfSpan_t prof( LOADPROF_IMGDDSREAD );
+			got = ri.FS_RangeRead( file, from, bytes, data );
+		}
+		if ( got < 0 ) {
 			DDS_FreeRange( data, dataPages );
 			ri.FS_RangeClose( file );
 			ri.Printf( PRINT_WARNING, "DDS: %s: range read failed, reading the whole file\n", ddsName );
@@ -257,6 +334,7 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 		tailLevel = R_StreamTailLevel( fileName, w, h, n );
 	}
 
+	ddsProfSpan_t profUp( LOADPROF_IMGDDSUP );
 	image = R_NewImage( imageName, w, h, flags, format, type );
 	image->uploadWidth = w;
 	image->uploadHeight = h;
@@ -294,6 +372,31 @@ static image_t *R_LoadDDSImageFrom( const char *imageName, const char *fileName,
 
 image_t *R_LoadDDSImage( const char *imageName, const char *fileName, imgFlags_t flags, uint32_t type ) {
 	return R_LoadDDSImageFrom( imageName, fileName, flags, type, qtrue );
+}
+
+/*
+xenjk: a DDS loaded on worker threads (vk_image_threads.cpp), for the whole-read case of R_LoadDDSImageFrom only (not
+streamed, not range-read): what that path does with the whole file's bytes, the fit included, in request order.
+qfalse (its messages printed as that path prints them): not usable, the other loaders are tried.
+*/
+qboolean R_DDSDeferFinish( image_t *image, const char *ddsName, const char *fileName, imgFlags_t flags, const byte *b, int len ) {
+	ddsPlan_t plan;
+	int w, h;
+
+	if ( len < 128 || !R_DDSPlan( b, len, ddsName, fileName, flags, qtrue, qfalse, &plan ) )
+		return qfalse;
+	w = MAX( plan.w >> plan.skip, 1 );
+	h = MAX( plan.h >> plan.skip, 1 );
+	image->width = w;
+	image->height = h;
+	image->internalFormat = plan.format;
+	image->uploadWidth = w;
+	image->uploadHeight = h;
+	image->layers = 1;
+	image->mipLevels = plan.n;
+	vk_create_image( image, w, h, plan.n );
+	vk_upload_image_data( image, 0, 0, w, h, plan.n, (byte *)b + plan.dataOffset, plan.levelBytes, qfalse );
+	return qtrue;
 }
 
 /*

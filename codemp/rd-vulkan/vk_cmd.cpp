@@ -103,6 +103,9 @@ void vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location
 
     cmdbuf[0] = command_buffer;
 
+#ifdef USE_UPLOAD_QUEUE
+	vk_staging_settle();	// xenjk: a map load's image copies still in flight in the spare staging buffer (vk_image.cpp)
+#endif
     VK_CHECK(qvkEndCommandBuffer(command_buffer));
 
     submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;

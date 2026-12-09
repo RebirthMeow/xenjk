@@ -316,6 +316,8 @@ typedef struct image_s {
 	uint32_t				mipLevels;		// gl texture binding
 	VkSamplerAddressMode	wrapClampMode;	
 	struct streamImage_s	*stream;		// a streamed texture (vk_stream.cpp): handle, view and set are the bound level's
+	struct imageJob_s		*job;			// read and decoded on a worker (vk_image_threads.cpp): no handle until it is finished
+	uint64_t				uploadHash;		// r_imageHash: FNV-1a of every byte vk_upload_image_data took (imagehashes)
 } image_t;
 
 typedef struct cubemap_s {
@@ -2518,12 +2520,40 @@ typedef enum {
 	LOADPROF_MAPPROBES,		// FinishShader's search for unnamed PBR physical / normal maps (suffix x extension lookups)
 	LOADPROF_STREAM,		// R_StreamVkBeginFrame: texture streaming's per-frame work (count = frames)
 	LOADPROF_ARRAYS,		// R_FindImageArray: materials' layer arrays (DDS or RGBA8; inside shaders, apart from images)
+	// inside images (outermost R_FindImageFile calls only)
+	LOADPROF_IMGREAD,		// ri.FS_ReadFile inside R_LoadImage, misses included (count = reads)
+	LOADPROF_IMGMISS,		// those reads that found no file (time = theirs)
+	LOADPROF_IMGFALLBACK,	// images R_LoadImage found under another extension after the name's own (jpg/png/tga) failed (count only)
+	LOADPROF_IMGDECODE,		// R_LoadImage less its reads: PNG / JPG / TGA decoding
+	LOADPROF_IMGDDS,		// R_LoadDDSImage, hits and misses (count = hits)
+	LOADPROF_IMGDDSMISS,	// those R_LoadDDSImage calls that found no usable DDS (count = misses, time = theirs)
+	LOADPROF_IMGDDSREAD,	// R_LoadDDSImage's file reads (stream open, range opens and reads, FS_ReadFile; count = calls)
+	LOADPROF_IMGDDSUP,		// R_LoadDDSImage's R_NewImage, vk_create_image, upload and stream attach (and its frees)
+	LOADPROF_IMGPREP,		// vk_generate_image_upload_data: resample, mipmaps, light scale, compression
+	LOADPROF_IMGUPLOAD,		// vk_create_image and vk_upload_image_data (staging flushes, fence waits; streamed attach)
+	LOADPROF_IMGGREY,		// the r_mapGreyScale pass
+	LOADPROF_IMGREQ,		// r_imageThreads: a deferred request (locating the file, its header; count = images deferred)
+	LOADPROF_IMGSYNC,		// requests inside the window that took the synchronous path (count only)
+	LOADPROF_IMGWAIT,		// the main thread waiting for a worker's job
+	LOADPROF_IMGFINISH,		// creating and uploading the deferred images (imgprep and imgupload include theirs)
+	LOADPROF_IMGWREAD,		// the workers' reads (summed over workers, not wall time)
+	LOADPROF_IMGWDECODE,	// the workers' PNG / JPG / TGA decoding (summed over workers)
+	LOADPROF_IMGVRAMDRAIN,	// pending images finished because something asked the VRAM budget (count = such drains)
+	// every image's Vulkan work, wherever it is created (vk_image.cpp; r_loadProfile)
+	LOADPROF_UPCREATE,		// vkCreateImage and its view
+	LOADPROF_UPBIND,		// its memory: a chunk found or allocated, and the bind
+	LOADPROF_UPDESC,		// its descriptor set allocated and written
+	LOADPROF_UPCOPY,		// its bytes copied into the staging buffer (and the commands recorded)
+	LOADPROF_UPFLUSH,		// staging submits that wait for the GPU (the buffer full, or the last frame's), count = waits
+	LOADPROF_UPGROW,		// the staging buffer made again larger
+	LOADPROF_IMGVRAMSKIP,	// count: budget reads with images pending whose drain was skipped (room for them all)
 	LOADPROF_COUNT
 } loadProfSlot_t;
 extern cvar_t	*r_loadProfile;
 extern double	tr_loadProf[LOADPROF_COUNT];
 extern int		tr_loadProfCount[LOADPROF_COUNT];
 extern int		tr_loadProfDepth[LOADPROF_COUNT];
+extern qboolean	tr_imgProfDds;	// vk_dds.cpp
 
 // r_loadProfile: adds its scope's time to one slot; a scope nested in one of the same slot adds nothing
 struct loadProfScope_t {
@@ -2546,6 +2576,27 @@ struct loadProfScope_t {
 	}
 };
 void R_LoadProfile_f( void );
+void R_ImgDecodeTest_f( void );	// vk_image_threads.cpp
+// r_imageThreads (vk_image_threads.cpp): map-load images read and decoded on worker threads
+extern cvar_t	*r_imageThreads;
+extern cvar_t	*r_imageHash;
+qboolean	R_ImageJobsWanted( imgFlags_t flags );
+qboolean	R_ImageJobRequest( const char *name, imgFlags_t flags, uint32_t type, image_t **out );
+qboolean	R_ImageJobsPending( void );
+void		R_ImageJobsDrain( void );
+void		R_ImageJobsCancel( void );
+void		R_ImageJobsShutdown( void );
+void		R_ImageJobsSceneWindow( qboolean on );
+void		R_ImageJobsSyncFallback( void );
+void		R_ImageJobsBeforeVram( void );
+qboolean	R_ImageJobsVramPending( size_t *bytes );
+void		vk_staging_reserve( VkDeviceSize size );	// vk_image.cpp
+void		vk_staging_settle( void );	// vk_image.cpp: the spare staging buffer's copies complete
+void		vk_staging_ring( qboolean on );	// vk_image.cpp: a full staging buffer swapped for the spare
+void		R_ImageHashes_f( void );
+qboolean	R_DDSDeferFinish( image_t *image, const char *ddsName, const char *fileName, imgFlags_t flags, const byte *b, int len );
+void		R_MapGreyScale( byte *pic, int width, int height );	// vk_image.cpp
+extern qboolean	tr_imgProfCreate;	// vk_image.cpp: vk_upload_image splits its time into imgprep and imgupload
 void R_LoadHitchFrame( void );
 void R_SunProfAdd( int slot, double ms );
 void		R_AddMD3Surfaces( trRefEntity_t *ent, int entityNum );

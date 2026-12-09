@@ -70,6 +70,43 @@ void LoadJPG( const char *filename, byte **pic, int *width, int *height );
 void LoadPNG( const char *filename, byte **data, int *width, int *height );
 void LoadPNGFromBuffer( char *buf, byte **data, int *width, int *height );	// xenjk: any size; frees buf
 
+/*
+xenjk: decoding from memory, callable from any thread. No FS, zone, hunk, cvar or print call is made: the pixels
+come from `alloc` (malloc when NULL; the caller frees them), a failure is a status with its message in `error`, and the messages the
+file-reading loaders print (libpng and libjpeg warnings) are collected in `warnings`. Pixels are RGBA, as the
+loaders above give them: LoadPNG, LoadJPG and LoadTGA are built on these (LoadPNGFromBuffer is not).
+*/
+typedef enum {
+	IMGDEC_OK,
+	IMGDEC_NOMEM,		// the allocation failed
+	IMGDEC_UNSUPPORTED,	// a header the loader refuses (format, colour type, size)
+	IMGDEC_CORRUPT		// the decoder's own error, or the data ends early
+} imgDecodeStatus_t;
+
+#define IMGDEC_ANYSIZE	1	// PNG: accept sizes that are not powers of two
+
+// where the pixels go: NULL for malloc / free
+typedef struct imgDecodeAlloc_s {
+	void	*( *alloc )( size_t bytes, void *ctx );
+	void	( *release )( void *p, void *ctx );		// for a failure after the allocation
+	void	*ctx;
+} imgDecodeAlloc_t;
+
+typedef struct imgDecoded_s {
+	byte	*pic;				// from alloc (or malloc); NULL unless status is IMGDEC_OK
+	int		width, height;		// set as soon as the header is read (TGA: also on a later failure)
+	int		status;				// imgDecodeStatus_t
+	char	error[256];
+	char	warnings[512];		// newline-separated, truncated
+} imgDecoded_t;
+
+int R_DecodePNG( const byte *buf, size_t len, int flags, const imgDecodeAlloc_t *alloc, imgDecoded_t *out );
+int R_DecodeJPG( const byte *buf, size_t len, int flags, const imgDecodeAlloc_t *alloc, imgDecoded_t *out );
+int R_DecodeTGA( const byte *buf, size_t len, int flags, const imgDecodeAlloc_t *alloc, imgDecoded_t *out );
+void R_DecodeWarn( imgDecoded_t *out, const char *msg );	// appends a line to out->warnings
+void *R_DecodeAlloc( const imgDecodeAlloc_t *alloc, size_t bytes );	// (the decoders' own: alloc or malloc)
+void R_DecodeRelease( const imgDecodeAlloc_t *alloc, void *p );
+
 
 /*
 ================================================================================

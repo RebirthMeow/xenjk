@@ -621,6 +621,13 @@ int		FS_RangeState( int id );
 void	FS_RangeCancel( int id );
 // <fs_homepath>/<gamedir>/qpath only (never a pk3, not refused on a pure server); freed with FS_FreeFile
 long	FS_ReadHomeFile( const char *qpath, void **buffer );
+// qpath found as FS_ReadFile finds it (main thread), opening nothing: where its bytes are; its size, -1 when not found,
+// -2 when found but not readable by FS_ReadEntry (use FS_ReadFile)
+int		FS_LocateEntry( const char *qpath, fsEntryLoc_t *loc );
+// any thread: loc's loc->size bytes into dest (a deflated pk3 entry inflated); 0, or -1 failed. The thread keeps a few
+// packs open until FS_ReadEntryRelease (called by that thread)
+int		FS_ReadEntry( const fsEntryLoc_t *loc, void *dest );
+void	FS_ReadEntryRelease( void );
 void	FS_PrefetchShutdown( void );	// stops the prefetch/range worker; FS_Shutdown and Com_Shutdown
 
 char   *FS_BuildOSPath( const char *base, const char *game, const char *qpath );

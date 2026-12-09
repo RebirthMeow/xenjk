@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include <thread>
 
 static void* R_LocalMalloc(size_t size)
 {
@@ -680,12 +681,26 @@ static void vk_upload_cube( image_t *image ) {
 	vk_clear_cube_color( image, { 1.0, 1.0, 1.0, 1.0 } );
 }
 
+// r_loadProfile: set while the outermost R_FindImageFile_Load creates its image, for vk_upload_image and
+// R_CreateStreamedRawImage to split that into imgprep (the chain) and imgupload (the Vulkan image and its upload)
+qboolean tr_imgProfCreate;
+
+static void R_ImgProfAdd( int slot, double ms ) {
+	tr_loadProf[slot] += ms;
+	tr_loadProfCount[slot]++;
+}
+
 void vk_upload_image( image_t *image, byte *pic ) {
 
 	Image_Upload_Data upload_data;
 	int w, h;
+	const qboolean prof = tr_imgProfCreate;
+	const double tPrep = prof ? R_SunProfNow() : 0.0;
 
 	vk_generate_image_upload_data( image, pic, &upload_data );
+	const double tUpload = prof ? R_SunProfNow() : 0.0;
+	if ( prof )
+		R_ImgProfAdd( LOADPROF_IMGPREP, tUpload - tPrep );
 
 	w = upload_data.base_level_width;
 	h = upload_data.base_level_height;
@@ -697,6 +712,8 @@ void vk_upload_image( image_t *image, byte *pic ) {
 
 	vk_create_image( image, w, h, upload_data.mip_levels );
 	vk_upload_image_data( image, 0, 0, w, h, upload_data.mip_levels, upload_data.buffer, upload_data.buffer_size, qfalse );
+	if ( prof )
+		R_ImgProfAdd( LOADPROF_IMGUPLOAD, R_SunProfNow() - tUpload );
 
 	//ri.Hunk_FreeTempMemory( upload_data.buffer );
 	//upload_data.buffer = NULL;
@@ -971,7 +988,27 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 
 static VkCommandBuffer staging_command_buffer = VK_NULL_HANDLE;
 
-void vk_clean_staging_buffer( void )
+/*
+xenjk: a second staging buffer while a map's images load (vk_staging_reserve, vk_image_threads.cpp). A full buffer is
+submitted and the copying goes on in the other one; it is waited for only when its turn comes again, so the CPU fills
+one while the GPU copies from the other (with one, every submit waited for its copy: Beauclair 0.33 s in 87 waits).
+The spare slot holds the buffer, its command buffer and fence not in use; vk_flush_staging_buffer swaps them with vk's.
+Gone with vk_clean_staging_buffer (each map change, shutdown).
+*/
+#ifdef USE_UPLOAD_QUEUE
+static struct {
+	VkBuffer		handle;
+	VkDeviceMemory	memory;
+	byte			*ptr;
+	VkDeviceSize	size;
+	VkCommandBuffer	cmd;
+	VkFence			fence;
+	qboolean		busy;		// submitted, its fence not yet waited for
+	qboolean		made;
+} s_stagingSpare;
+#endif
+
+static void vk_free_staging_current( void )
 {
 	if ( vk.staging_buffer.handle != VK_NULL_HANDLE ) {
 		VK_DESTROY_BUFFER( vk.device, vk.staging_buffer.handle );
@@ -989,10 +1026,42 @@ void vk_clean_staging_buffer( void )
 #endif
 }
 
+void vk_clean_staging_buffer( void )
+{
+	vk_free_staging_current();
+#ifdef USE_UPLOAD_QUEUE
+	if ( s_stagingSpare.made ) {
+		if ( s_stagingSpare.busy )
+			qvkWaitForFences( vk.device, 1, &s_stagingSpare.fence, VK_TRUE, 5 * 1000000000ULL );
+		if ( s_stagingSpare.handle != VK_NULL_HANDLE )
+			VK_DESTROY_BUFFER( vk.device, s_stagingSpare.handle );
+		if ( s_stagingSpare.memory != VK_NULL_HANDLE )
+			VK_FREE_MEMORY( vk.device, s_stagingSpare.memory );
+		qvkFreeCommandBuffers( vk.device, vk.command_pool, 1, &s_stagingSpare.cmd );
+		qvkDestroyFence( vk.device, s_stagingSpare.fence, NULL );
+		Com_Memset( &s_stagingSpare, 0, sizeof( s_stagingSpare ) );
+	}
+#endif
+}
+
+// r_loadProfile: a span of an image's Vulkan work (the up* slots), main thread
+struct upProfSpan_t {
+	int		slot;
+	double	t0;
+	explicit upProfSpan_t( int s ) : slot( s ), t0( r_loadProfile && r_loadProfile->integer ? R_SunProfNow() : 0.0 ) {}
+	~upProfSpan_t() {
+		if ( t0 > 0.0 ) {
+			tr_loadProf[slot] += R_SunProfNow() - t0;
+			tr_loadProfCount[slot]++;
+		}
+	}
+};
+
 #ifdef USE_UPLOAD_QUEUE
 static qboolean vk_wait_staging_buffer( void )
 {
 	if ( vk.aux_fence_wait ) {
+		upProfSpan_t prof( LOADPROF_UPFLUSH );
 		VkResult res = qvkWaitForFences( vk.device, 1, &vk.aux_fence, VK_TRUE, 5 * 1000000000ULL );
 
 		if ( res != VK_SUCCESS ) {
@@ -1009,13 +1078,41 @@ static qboolean vk_wait_staging_buffer( void )
 }
 
 
+// the spare staging buffer's copies complete (before anything else is submitted that could read their images)
+void vk_staging_settle( void )
+{
+	if ( s_stagingSpare.busy ) {
+		upProfSpan_t prof( LOADPROF_UPFLUSH );
+		VkResult res = qvkWaitForFences( vk.device, 1, &s_stagingSpare.fence, VK_TRUE, 5 * 1000000000ULL );
+		if ( res != VK_SUCCESS ) {
+			ri.Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
+		}
+		qvkResetFences( vk.device, 1, &s_stagingSpare.fence );
+		VK_CHECK( qvkResetCommandBuffer( s_stagingSpare.cmd, 0 ) );
+		s_stagingSpare.busy = qfalse;
+	}
+}
+
+// set by vk_upload_image_data while a map's images load (vk_staging_reserve made the spare): its flush for room
+// swaps buffers instead of waiting
+static qboolean s_stagingRing;
+static qboolean s_stagingRingOn;	// vk_staging_ring: an image job's finish (vk_image_threads.cpp)
+
+void vk_staging_ring( qboolean on )
+{
+	s_stagingRingOn = on;
+}
+
 void vk_flush_staging_buffer( qboolean final )
 {
 	const VkPipelineStageFlags wait_dst_stage_mask = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
 	VkSemaphore waits;
 	VkSubmitInfo submit_info;
 	VkResult res;
+	const qboolean ring = ( s_stagingRing && !final && s_stagingSpare.made ) ? qtrue : qfalse;
 
+	if ( !ring )
+		vk_staging_settle();
 	if ( vk.staging_buffer.offset == 0 ) {
 		return;
 	}
@@ -1055,8 +1152,34 @@ void vk_flush_staging_buffer( qboolean final )
 		vk.image_uploaded = vk.image_uploaded2;
 		VK_CHECK( qvkQueueSubmit( vk.queue, 1, &submit_info, vk.aux_fence ) );
 		vk.aux_fence_wait = qtrue;
+	} else if ( ring ) {
+		// xenjk: submitted, and the copying goes on in the spare buffer; this one is waited for when its turn comes
+		submit_info.signalSemaphoreCount = 0;
+		submit_info.pSignalSemaphores = NULL;
+		VK_CHECK( qvkQueueSubmit( vk.queue, 1, &submit_info, vk.aux_fence ) );
+		const qboolean spareBusy = s_stagingSpare.busy;
+		{
+			VkBuffer h = vk.staging_buffer.handle; vk.staging_buffer.handle = s_stagingSpare.handle; s_stagingSpare.handle = h;
+			VkDeviceMemory m = vk.staging_buffer.memory; vk.staging_buffer.memory = s_stagingSpare.memory; s_stagingSpare.memory = m;
+			byte *p = vk.staging_buffer.ptr; vk.staging_buffer.ptr = s_stagingSpare.ptr; s_stagingSpare.ptr = p;
+			VkDeviceSize z = vk.staging_buffer.size; vk.staging_buffer.size = s_stagingSpare.size; s_stagingSpare.size = z;
+			VkCommandBuffer c = vk.staging_command_buffer; vk.staging_command_buffer = s_stagingSpare.cmd; s_stagingSpare.cmd = c;
+			VkFence f = vk.aux_fence; vk.aux_fence = s_stagingSpare.fence; s_stagingSpare.fence = f;
+		}
+		s_stagingSpare.busy = qtrue;
+		vk.staging_buffer.offset = 0;
+		if ( spareBusy ) {	// (its previous batch)
+			upProfSpan_t prof( LOADPROF_UPFLUSH );
+			res = qvkWaitForFences( vk.device, 1, &vk.aux_fence, VK_TRUE, 5 * 1000000000ULL );
+			if ( res != VK_SUCCESS ) {
+				ri.Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
+			}
+			qvkResetFences( vk.device, 1, &vk.aux_fence );
+			VK_CHECK( qvkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
+		}
 	} else {
 		// if submission before another upload then do explicit wait
+		upProfSpan_t prof( LOADPROF_UPFLUSH );
 		submit_info.signalSemaphoreCount = 0;
 		submit_info.pSignalSemaphores = NULL;
 		VK_CHECK( qvkQueueSubmit( vk.queue, 1, &submit_info, vk.aux_fence ) );
@@ -1070,6 +1193,60 @@ void vk_flush_staging_buffer( qboolean final )
 }
 #endif // USE_UPLOAD_QUEUE
 
+void vk_alloc_staging_buffer( VkDeviceSize size );
+
+// xenjk (vk_image_threads.cpp): the staging buffer at least this large, for a map load's many images to share each
+// submit: a 2 MB buffer (or one the size of the largest image so far) made the GPU be waited for every few images
+// (Beauclair: 255 waits, 0.47 s). Kept afterwards (host memory, not VRAM)
+void vk_staging_reserve( VkDeviceSize size )
+{
+#ifdef USE_UPLOAD_QUEUE
+	if ( vk.staging_buffer.size >= size && s_stagingSpare.made )
+		return;
+	upProfSpan_t prof( LOADPROF_UPGROW );
+	vk_wait_staging_buffer();
+	vk_flush_staging_buffer( qfalse );
+	if ( vk.staging_buffer.size < size )
+		vk_alloc_staging_buffer( size );
+	if ( !s_stagingSpare.made ) {	// the second buffer: made as vk's, then moved to the spare slot
+		const VkBuffer h = vk.staging_buffer.handle;
+		const VkDeviceMemory m = vk.staging_buffer.memory;
+		byte *const p = vk.staging_buffer.ptr;
+		const VkDeviceSize z = vk.staging_buffer.size;
+		vk.staging_buffer.handle = VK_NULL_HANDLE;
+		vk.staging_buffer.memory = VK_NULL_HANDLE;
+		vk_alloc_staging_buffer( z );
+		s_stagingSpare.handle = vk.staging_buffer.handle;
+		s_stagingSpare.memory = vk.staging_buffer.memory;
+		s_stagingSpare.ptr = vk.staging_buffer.ptr;
+		s_stagingSpare.size = vk.staging_buffer.size;
+		vk.staging_buffer.handle = h;
+		vk.staging_buffer.memory = m;
+		vk.staging_buffer.ptr = p;
+		vk.staging_buffer.size = z;
+		vk.staging_buffer.offset = 0;
+
+		VkCommandBufferAllocateInfo alloc_info;
+		alloc_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+		alloc_info.pNext = NULL;
+		alloc_info.commandPool = vk.command_pool;
+		alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+		alloc_info.commandBufferCount = 1;
+		VK_CHECK( qvkAllocateCommandBuffers( vk.device, &alloc_info, &s_stagingSpare.cmd ) );
+		VkFenceCreateInfo fence_desc;
+		fence_desc.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+		fence_desc.pNext = NULL;
+		fence_desc.flags = 0;
+		VK_CHECK( qvkCreateFence( vk.device, &fence_desc, NULL, &s_stagingSpare.fence ) );
+		s_stagingSpare.busy = qfalse;
+		s_stagingSpare.made = qtrue;
+	}
+#else
+	if ( vk.staging_buffer.size < size )
+		vk_alloc_staging_buffer( size );
+#endif
+}
+
 void vk_alloc_staging_buffer( VkDeviceSize size )
 {
 	VkBufferCreateInfo buffer_desc;
@@ -1078,7 +1255,7 @@ void vk_alloc_staging_buffer( VkDeviceSize size )
 	uint32_t memory_type;
 	void *data;
 
-	vk_clean_staging_buffer();
+	vk_free_staging_current();
 
 	vk.staging_buffer.size = MAX( size, STAGING_BUFFER_SIZE  );
 	vk.staging_buffer.size = PAD( vk.staging_buffer.size, 1024 * 1024 );
@@ -1278,6 +1455,16 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 		if (height < 1) height = 1;
 	}
 
+	// r_imageHash: every byte this image is given, over all its uploads (imagehashes compares two loads)
+	if ( r_imageHash && r_imageHash->integer ) {
+		uint64_t hsh = image->uploadHash ? image->uploadHash : 1469598103934665603ULL;
+		for ( int b = 0; b < buffer_size; b++ ) {
+			hsh ^= buf[b];
+			hsh *= 1099511628211ULL;
+		}
+		image->uploadHash = hsh;
+	}
+
 #ifdef USE_UPLOAD_QUEUE
 	if ( vk_wait_staging_buffer() ) {
 		// wait for vkQueueSubmit() completion before new upload
@@ -1288,14 +1475,18 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 	}
 
 	if ( vk.staging_buffer.size - vk.staging_buffer.offset < buffer_size ) {
-		// try to flush staging buffer and reset offset
+		// try to flush staging buffer and reset offset (xenjk: with the spare, swapped instead of waited for)
+		s_stagingRing = s_stagingRingOn && s_stagingSpare.made && buffer_size <= (int)s_stagingSpare.size ? qtrue : qfalse;
 		vk_flush_staging_buffer( qfalse );
+		s_stagingRing = qfalse;
 	}
 
 	if ( vk.staging_buffer.size /* - vk_world.staging_buffer_offset */ < buffer_size ) {
 		// if still not enough - reallocate staging buffer
+		upProfSpan_t prof( LOADPROF_UPGROW );
 		vk_alloc_staging_buffer( buffer_size );
 	}
+	upProfSpan_t profCopy( LOADPROF_UPCOPY );
 
 	for ( n = 0; n < num_regions; n++ ) {
 		regions[n].bufferOffset += vk.staging_buffer.offset;
@@ -1629,8 +1820,11 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 		desc.queueFamilyIndexCount = 0;
 		desc.pQueueFamilyIndices = NULL;
 		desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		VK_CHECK( qvkCreateImage( vk.device, &desc, NULL, &image->handle ) );
-
+		{
+			upProfSpan_t prof( LOADPROF_UPCREATE );
+			VK_CHECK( qvkCreateImage( vk.device, &desc, NULL, &image->handle ) );
+		}
+		upProfSpan_t prof( LOADPROF_UPBIND );
 		allocate_and_bind_image_memory( image->handle );
 	}
 
@@ -1649,11 +1843,13 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 		desc.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
 		desc.subresourceRange.baseArrayLayer = 0;
 		desc.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
+		upProfSpan_t prof( LOADPROF_UPCREATE );
 		VK_CHECK( qvkCreateImageView( vk.device, &desc, NULL, &image->view ) );
 	}
 
 	if ( !vk.active ) // splash screen does not require a descriptorset
 		return;
+	upProfSpan_t profDesc( LOADPROF_UPDESC );
 
 	// create associated descriptor set
 	if ( image->descriptor_set == VK_NULL_HANDLE )
@@ -1685,6 +1881,7 @@ static void vk_destroy_image_resources( VkImage *image, VkImageView *imageView )
 void vk_delete_textures( void ) {
 	int i;
 
+	R_ImageJobsCancel();	// (vk_image_threads.cpp) the pending images go with the rest
 	vk_wait_idle();
 
 	R_StreamShutdown();	// streamed textures back to their tails, the larger levels freed
@@ -1826,10 +2023,15 @@ static image_t *R_CreateStreamedRawImage( const char *name, const char *fileName
 	Image_Upload_Data up;
 	uint32_t offset[16];
 	int w, h, n, tailLevel, i;
+	const qboolean prof = tr_imgProfCreate;
+	const double tPrep = prof ? R_SunProfNow() : 0.0;
 
 	s_streamWholeCreate = qtrue;
 	vk_generate_image_upload_data( image, pic, &up );
 	s_streamWholeCreate = qfalse;
+	const double tUpload = prof ? R_SunProfNow() : 0.0;
+	if ( prof )
+		R_ImgProfAdd( LOADPROF_IMGPREP, tUpload - tPrep );
 	w = up.base_level_width;
 	h = up.base_level_height;
 	n = up.mip_levels;
@@ -1841,6 +2043,8 @@ static image_t *R_CreateStreamedRawImage( const char *name, const char *fileName
 	if ( !tailLevel ) {
 		vk_create_image( image, w, h, n );
 		vk_upload_image_data( image, 0, 0, w, h, n, up.buffer, up.buffer_size, qfalse );
+		if ( prof )
+			R_ImgProfAdd( LOADPROF_IMGUPLOAD, R_SunProfNow() - tUpload );
 		return image;
 	}
 	offset[0] = 0;
@@ -1854,6 +2058,8 @@ static image_t *R_CreateStreamedRawImage( const char *name, const char *fileName
 		R_StreamTailReady( image );
 		R_StreamWholeLoaded( image, up.buffer, up.buffer_size );
 	}
+	if ( prof )
+		R_ImgProfAdd( LOADPROF_IMGUPLOAD, R_SunProfNow() - tUpload );
 	return image;
 }
 
@@ -1882,6 +2088,59 @@ byte *R_StreamedRawLevels( image_t *image, const char *fileName, int *bytes ) {
 	return up.buffer;
 }
 
+/*
+r_loadProfile: R_LoadImage's file reads (imgread, imgmiss, imgfallback), as an ri.FS_ReadFile in place of the engine's
+for that call only (rd-common's loaders unchanged); a read from another thread meanwhile passes through uncounted
+*/
+static long ( *s_imgProfRealRead )( const char *qpath, void **buffer );
+static char s_imgProfHit[MAX_QPATH];
+static std::thread::id s_imgProfThread;
+
+static long R_ImgProfRead( const char *qpath, void **buffer ) {
+	if ( std::this_thread::get_id() != s_imgProfThread )
+		return s_imgProfRealRead( qpath, buffer );
+	const double t0 = R_SunProfNow();
+	const long len = s_imgProfRealRead( qpath, buffer );
+	const double ms = R_SunProfNow() - t0;
+
+	R_ImgProfAdd( LOADPROF_IMGREAD, ms );
+	if ( len <= 0 || ( buffer && !*buffer ) )
+		R_ImgProfAdd( LOADPROF_IMGMISS, ms );
+	else
+		Q_strncpyz( s_imgProfHit, qpath, sizeof( s_imgProfHit ) );
+	return len;
+}
+
+// R_LoadImage with its reads and decoding apart; at r_loadProfile 2+ it gives a LOADIMG line's figures
+static void R_LoadImageProf( const char *name, byte **pic, int *width, int *height, double *readMs, double *decodeMs ) {
+	const double read0 = tr_loadProf[LOADPROF_IMGREAD];
+	double t0, ms;
+
+	if ( ri.FS_ReadFile != R_ImgProfRead ) {	// (an error out of a loader leaves it in place: never wrap it twice)
+		s_imgProfRealRead = ri.FS_ReadFile;
+		ri.FS_ReadFile = R_ImgProfRead;
+	}
+	s_imgProfThread = std::this_thread::get_id();
+	s_imgProfHit[0] = 0;
+	t0 = R_SunProfNow();
+	R_LoadImage( name, pic, width, height );
+	ms = R_SunProfNow() - t0;
+	ri.FS_ReadFile = s_imgProfRealRead;
+	*readMs = tr_loadProf[LOADPROF_IMGREAD] - read0;
+	*decodeMs = ms - *readMs;
+	tr_loadProf[LOADPROF_IMGDECODE] += *decodeMs;
+	if ( *pic ) {
+		const char *ext = COM_GetExtension( name );
+		tr_loadProfCount[LOADPROF_IMGDECODE]++;
+		// (an extensionless name always goes through the loader loop: jpg, png, tga)
+		if ( ( !Q_stricmp( ext, "jpg" ) || !Q_stricmp( ext, "png" ) || !Q_stricmp( ext, "tga" ) ) && Q_stricmp( s_imgProfHit, name ) )
+			tr_loadProfCount[LOADPROF_IMGFALLBACK]++;
+	}
+}
+
+// set for the outermost R_FindImageFile_Load only (nested finds clear it on entry)
+static qboolean s_imgProfOuter;
+
 // r_loadProfile: the outermost calls' time
 image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type )
 {
@@ -1893,11 +2152,33 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type )
 		return R_FindImageFile_Load( name, flags, type );
 	depth++;
 	t0 = R_SunProfNow();
+	s_imgProfOuter = qtrue;
 	image = R_FindImageFile_Load( name, flags, type );
+	s_imgProfOuter = qfalse;
 	tr_loadProf[LOADPROF_IMAGES] += R_SunProfNow() - t0;
 	tr_loadProfCount[LOADPROF_IMAGES]++;
 	depth--;
 	return image;
+}
+
+// r_mapGreyScale: a map's texture towards its luma (also vk_image_threads.cpp's deferred images)
+void R_MapGreyScale( byte *pic, int width, int height ) {
+    byte *img;
+    int i;
+    for (i = 0, img = pic; i < width * height; i++, img += 4) {
+        if (r_mapGreyScale->integer) {
+            byte luma = LUMA(img[0], img[1], img[2]);
+            img[0] = luma;
+            img[1] = luma;
+            img[2] = luma;
+        }
+        else {
+            float luma = LUMA(img[0], img[1], img[2]);
+            img[0] = LERP(img[0], luma, r_mapGreyScale->value);
+            img[1] = LERP(img[1], luma, r_mapGreyScale->value);
+            img[2] = LERP(img[2], luma, r_mapGreyScale->value);
+        }
+    }
 }
 
 static image_t *R_FindImageFile_Load( const char *name, imgFlags_t flags, uint32_t type ){
@@ -1905,7 +2186,10 @@ static image_t *R_FindImageFile_Load( const char *name, imgFlags_t flags, uint32
         int			width, height;
         byte		*pic;
         int			hash;
+		const qboolean prof = s_imgProfOuter;
+		double profT0 = 0.0, readMs = 0.0, decodeMs = 0.0, prep0 = 0.0, upload0 = 0.0;
 
+		s_imgProfOuter = qfalse;
 		if (!name || ri.Cvar_VariableIntegerValue("dedicated"))	// stop ghoul2 horribleness as regards image loading from server
 		{
 			return NULL;
@@ -1933,8 +2217,32 @@ static image_t *R_FindImageFile_Load( const char *name, imgFlags_t flags, uint32
             }
         }
 
+        // xenjk (vk_image_threads.cpp, r_imageThreads): while a map loads, read and decoded on worker threads;
+        // anything else waits for what is pending, so images are still created in the order they were asked for
+        if (R_ImageJobsWanted(flags)) {
+            image_t *deferred;
+            if (R_ImageJobRequest(name, flags, type, &deferred))
+                return deferred;
+            R_ImageJobsSyncFallback();
+        } else if (R_ImageJobsPending()) {
+            R_ImageJobsDrain();
+        }
+
         // xenjk: a block-compressed DDS beside the name wins (R_LoadDDSImage)
+        if (prof)
+            profT0 = R_SunProfNow();
+        tr_imgProfDds = prof;
         image = R_LoadDDSImage(name, name, flags, type);
+        tr_imgProfDds = qfalse;
+        if (prof) {
+            const double now = R_SunProfNow();
+            tr_loadProf[LOADPROF_IMGDDS] += now - profT0;
+            if (image)
+                tr_loadProfCount[LOADPROF_IMGDDS]++;
+            else
+                R_ImgProfAdd(LOADPROF_IMGDDSMISS, now - profT0);
+            profT0 = now;
+        }
         if (image) {
             return image;
         }
@@ -1942,7 +2250,10 @@ static image_t *R_FindImageFile_Load( const char *name, imgFlags_t flags, uint32
         //
         // load the pic from disk
         //
-        R_LoadImage(name, &pic, &width, &height);
+        if (prof)
+            R_LoadImageProf(name, &pic, &width, &height, &readMs, &decodeMs);
+        else
+            R_LoadImage(name, &pic, &width, &height);
         if (pic == NULL) {
             return NULL;
         }
@@ -1956,30 +2267,31 @@ static image_t *R_FindImageFile_Load( const char *name, imgFlags_t flags, uint32
 		}
 
         if (tr.mapLoading && r_mapGreyScale->value > 0) {
-            byte *img;
-            int i;
-            for (i = 0, img = pic; i < width * height; i++, img += 4) {
-                if (r_mapGreyScale->integer) {
-                    byte luma = LUMA(img[0], img[1], img[2]);
-                    img[0] = luma;
-                    img[1] = luma;
-                    img[2] = luma;
-                }
-                else {
-                    float luma = LUMA(img[0], img[1], img[2]);
-                    img[0] = LERP(img[0], luma, r_mapGreyScale->value);
-                    img[1] = LERP(img[1], luma, r_mapGreyScale->value);
-                    img[2] = LERP(img[2], luma, r_mapGreyScale->value);
-                }
-            }
+            const double greyT0 = prof ? R_SunProfNow() : 0.0;
+            R_MapGreyScale(pic, width, height);
+            if (prof)
+                R_ImgProfAdd(LOADPROF_IMGGREY, R_SunProfNow() - greyT0);
 		}
 
         // xenjk: a character texture is held in the stream pool (vk_stream.cpp, r_streamWhole), not in the image chunks
+        if (prof) {
+            prep0 = tr_loadProf[LOADPROF_IMGPREP];
+            upload0 = tr_loadProf[LOADPROF_IMGUPLOAD];
+            tr_imgProfCreate = qtrue;
+        }
         if ( R_StreamWholeWanted( name, flags ) && !( tr.mapLoading && r_mapGreyScale->value > 0 ) )
             image = R_CreateStreamedRawImage( name, name, pic, width, height, flags, type );
         else
             image = R_CreateImage(name, pic, width, height, flags, 0, type);
+        tr_imgProfCreate = qfalse;
         ri.Z_Free(pic);
+        // r_loadProfile above 1: a decoded image whose load (past its DDS lookup) takes over 5 ms prints LOADIMG
+        if (prof && r_loadProfile->integer > 1) {
+            const double total = R_SunProfNow() - profT0;
+            if (total > 5.0)
+                ri.Printf(PRINT_ALL, "LOADIMG %s %.1f ms: read %.1f ms, decode %.1f, prep %.1f, upload %.1f, %dx%d\n", name, total, readMs,
+                    decodeMs, tr_loadProf[LOADPROF_IMGPREP] - prep0, tr_loadProf[LOADPROF_IMGUPLOAD] - upload0, width, height);
+        }
         return image;
 }
 

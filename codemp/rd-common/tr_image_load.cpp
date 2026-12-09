@@ -138,3 +138,29 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height ) {
 		}
 	}
 }
+
+
+// xenjk: the from-memory decoders' helpers (any thread)
+void R_DecodeWarn( imgDecoded_t *out, const char *msg ) {
+	size_t used = strlen( out->warnings ), n = strlen( msg );
+	while ( n && ( msg[n - 1] == '\n' || msg[n - 1] == '\r' ) )
+		n--;
+	if ( used + n + 2 > sizeof( out->warnings ) )
+		return;
+	memcpy( out->warnings + used, msg, n );
+	out->warnings[used + n] = '\n';
+	out->warnings[used + n + 1] = 0;
+}
+
+void *R_DecodeAlloc( const imgDecodeAlloc_t *alloc, size_t bytes ) {
+	return alloc ? alloc->alloc( bytes, alloc->ctx ) : malloc( bytes );
+}
+
+void R_DecodeRelease( const imgDecodeAlloc_t *alloc, void *p ) {
+	if ( !p )
+		return;
+	if ( alloc )
+		alloc->release( p, alloc->ctx );
+	else
+		free( p );
+}

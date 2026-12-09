@@ -2639,8 +2639,9 @@ void CL_InitRef( void ) {
 	CL_SetVideoCaptureHooks( NULL );
 
 	// pk3 prefetch for the renderer's model warm-up; fs_prefetchApi tells it the table has the entries
-	// 2: also partial read-ahead and range reads (FS_PrefetchDirEx, FS_Range*); 3: also home-folder reads (FS_ReadHomeFile)
-	Cvar_Get( "fs_prefetchApi", "3", CVAR_ROM, "The engine reads files for renderers: 1 pk3 read-ahead (FS_PrefetchDir), 2 also range reads (FS_Range*), 3 also home-folder reads (FS_ReadHomeFile)" );
+	// 2: also partial read-ahead and range reads (FS_PrefetchDirEx, FS_Range*); 3: also home-folder reads (FS_ReadHomeFile);
+	// 4: also direct entry reads for renderer workers (FS_LocateEntry, FS_ReadEntry, FS_ReadEntryRelease)
+	Cvar_Get( "fs_prefetchApi", "4", CVAR_ROM, "The engine reads files for renderers: 1 pk3 read-ahead (FS_PrefetchDir), 2 also range reads (FS_Range*), 3 also home-folder reads (FS_ReadHomeFile), 4 also direct entry reads (FS_LocateEntry, FS_ReadEntry)" );
 	ri.FS_PrefetchDir = FS_PrefetchDir;
 	ri.FS_PrefetchDone = FS_PrefetchDone;
 	ri.FS_PrefetchDirEx = FS_PrefetchDirEx;
@@ -2651,6 +2652,9 @@ void CL_InitRef( void ) {
 	ri.FS_RangeState = FS_RangeState;
 	ri.FS_RangeCancel = FS_RangeCancel;
 	ri.FS_ReadHomeFile = FS_ReadHomeFile;
+	ri.FS_LocateEntry = FS_LocateEntry;
+	ri.FS_ReadEntry = FS_ReadEntry;
+	ri.FS_ReadEntryRelease = FS_ReadEntryRelease;
 
 	// xenjk: only the renderer loaded now may advertise its appended exports (a renderer built against the stock
 	// refexport_t has none). r_modelWarmupApi is cleared and marked as user-set, so that the renderer's

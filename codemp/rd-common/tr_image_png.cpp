@@ -289,18 +289,47 @@ void user_read_data( png_structp png_ptr, png_bytep data, png_size_t length ) {
 	reader->ReadBytes (data, length);
 }
 
-// Loads a PNG image from file.
+static void *PNGZoneAlloc( size_t bytes, void *ctx ) {
+	return ri.Z_Malloc( (int)bytes, TAG_TEMP_PNG, qfalse, 4 );
+}
+
+static void PNGZoneRelease( void *p, void *ctx ) {
+	ri.Z_Free( p );
+}
+
+// Loads a PNG image from file: R_DecodePNG (below), its messages printed here as before.
 void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 {
+	static const imgDecodeAlloc_t zone = { PNGZoneAlloc, PNGZoneRelease, NULL };
 	char *buf = NULL;
+	imgDecoded_t dec;
+	const char *w, *nl;
+
+	*data = NULL;
+	*width = 0;
+	*height = 0;
 	int len = ri.FS_ReadFile (filename, (void **)&buf);
 	if ( len < 0 || buf == NULL )
 	{
 		return;
 	}
-
-	PNGFileReader reader (buf);
-	reader.Read (data, width, height);
+	R_DecodePNG( (const byte *)buf, (size_t)len, 0, &zone, &dec );
+	ri.FS_FreeFile( buf );
+	for ( w = dec.warnings; *w; w = nl + 1 ) {	// libpng's warnings, one a line
+		nl = strchr( w, '\n' );
+		ri.Printf( PRINT_WARNING, "%.*s\n", (int)( nl - w ), w );
+	}
+	if ( dec.status == IMGDEC_CORRUPT ) {
+		ri.Printf( PRINT_ERROR, "%s\n", dec.error );
+	} else if ( dec.status != IMGDEC_OK ) {
+		ri.Printf( PRINT_ERROR, "%s", dec.error );
+	}
+	if ( dec.status != IMGDEC_OK ) {
+		return;
+	}
+	*data = dec.pic;
+	*width = dec.width;
+	*height = dec.height;
 }
 
 // xenjk: a PNG already in memory (from FS_ReadFile or FS_ReadHomeFile; the buffer is freed here), any size; RGBA,
@@ -314,6 +343,115 @@ void LoadPNGFromBuffer( char *buf, byte **data, int *width, int *height )
 	}
 	PNGFileReader reader (buf);
 	reader.Read (data, width, height, true);
+}
+
+// xenjk: R_DecodePNG, LoadPNG's decoding from memory for any thread (tr_common.h)
+struct pngDecodeIn_t {
+	const byte		*data;
+	size_t			len, pos;
+	imgDecoded_t	*out;
+};
+
+static void PNGDecodeRead( png_structp png_ptr, png_bytep dest, png_size_t length ) {
+	pngDecodeIn_t *in = (pngDecodeIn_t *)png_get_io_ptr( png_ptr );
+	if ( length > in->len - in->pos ) {
+		png_error( png_ptr, "PNG data ends early" );
+	}
+	memcpy( dest, in->data + in->pos, length );
+	in->pos += length;
+}
+
+static void PNGDecodeError( png_structp png_ptr, png_const_charp err ) {
+	imgDecoded_t *out = (imgDecoded_t *)png_get_error_ptr( png_ptr );
+	Q_strncpyz( out->error, err, sizeof( out->error ) );
+	// libpng's own longjmp follows
+}
+
+static void PNGDecodeWarning( png_structp png_ptr, png_const_charp warning ) {
+	R_DecodeWarn( (imgDecoded_t *)png_get_error_ptr( png_ptr ), warning );
+}
+
+static int PNGDecodeFail( imgDecoded_t *out, int status, const char *msg ) {
+	out->status = status;
+	Q_strncpyz( out->error, msg, sizeof( out->error ) );
+	return status;
+}
+
+int R_DecodePNG( const byte *buf, size_t len, int flags, const imgDecodeAlloc_t *alloc, imgDecoded_t *out ) {
+	const int SIGNATURE_LEN = 8;
+	pngDecodeIn_t in = { buf, len, (size_t)SIGNATURE_LEN, out };
+	png_structp png_ptr = NULL;
+	png_infop info_ptr = NULL;
+	byte *volatile pic = NULL;
+	png_bytep *volatile rows = NULL;
+
+	memset( out, 0, sizeof( *out ) );
+	if ( !buf || len < (size_t)SIGNATURE_LEN || !png_check_sig( (png_bytep)buf, SIGNATURE_LEN ) ) {
+		return PNGDecodeFail( out, IMGDEC_UNSUPPORTED, "PNG signature not found in given image." );
+	}
+	png_ptr = png_create_read_struct( PNG_LIBPNG_VER_STRING, out, PNGDecodeError, PNGDecodeWarning );
+	if ( !png_ptr ) {
+		return PNGDecodeFail( out, IMGDEC_NOMEM, "Could not allocate enough memory to load the image." );
+	}
+	info_ptr = png_create_info_struct( png_ptr );
+	if ( !info_ptr ) {
+		png_destroy_read_struct( &png_ptr, NULL, NULL );
+		return PNGDecodeFail( out, IMGDEC_NOMEM, "Could not allocate enough memory to load the image." );
+	}
+	if ( setjmp( png_jmpbuf( png_ptr ) ) ) {	// libpng's error (PNGDecodeError has its message)
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		free( rows );
+		R_DecodeRelease( alloc, pic );
+		out->status = IMGDEC_CORRUPT;
+		return IMGDEC_CORRUPT;
+	}
+	png_set_read_fn( png_ptr, &in, PNGDecodeRead );
+#ifdef PNG_HANDLE_AS_UNKNOWN_SUPPORTED
+	png_set_keep_unknown_chunks( png_ptr, PNG_HANDLE_CHUNK_NEVER, NULL, -1 );
+#endif
+	png_set_sig_bytes( png_ptr, SIGNATURE_LEN );
+	png_read_info( png_ptr, info_ptr );
+
+	png_uint_32 w, h;
+	int depth, colortype;
+	png_get_IHDR( png_ptr, info_ptr, &w, &h, &depth, &colortype, NULL, NULL, NULL );
+	out->width = (int)w;
+	out->height = (int)h;
+	if ( !( flags & IMGDEC_ANYSIZE ) && ( !IsPowerOfTwo( w ) || !IsPowerOfTwo( h ) ) ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		return PNGDecodeFail( out, IMGDEC_UNSUPPORTED, "Width or height is not a power-of-two.\n" );
+	}
+	if ( colortype != PNG_COLOR_TYPE_RGB && colortype != PNG_COLOR_TYPE_RGBA ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		return PNGDecodeFail( out, IMGDEC_UNSUPPORTED, "Image is not 24-bit or 32-bit." );
+	}
+	if ( colortype == PNG_COLOR_TYPE_RGB ) {
+		png_set_add_alpha( png_ptr, 0xff, PNG_FILLER_AFTER );	// RGB -> RGBA
+	}
+	png_read_update_info( png_ptr, info_ptr );
+	// (16-bit channels: LoadPNG's rows were too short for them)
+	if ( png_get_rowbytes( png_ptr, info_ptr ) != (size_t)w * 4 ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		return PNGDecodeFail( out, IMGDEC_UNSUPPORTED, "Image is not 8 bits a channel." );
+	}
+	pic = (byte *)R_DecodeAlloc( alloc, (size_t)w * h * 4 );
+	rows = (png_bytep *)malloc( sizeof( png_bytep ) * ( h ? h : 1 ) );
+	if ( !pic || !rows ) {
+		png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+		free( rows );
+		R_DecodeRelease( alloc, pic );
+		return PNGDecodeFail( out, IMGDEC_NOMEM, "Could not allocate enough memory to load the image." );
+	}
+	for ( png_uint_32 y = 0; y < h; y++ ) {
+		rows[y] = pic + (size_t)y * w * 4;
+	}
+	png_read_image( png_ptr, rows );
+	png_read_end( png_ptr, NULL );
+	png_destroy_read_struct( &png_ptr, &info_ptr, NULL );
+	free( rows );
+	out->pic = pic;
+	out->status = IMGDEC_OK;
+	return IMGDEC_OK;
 }
 
 // xenjk: an RGBA image, top row first, as a PNG with alpha (the stage portraits, rd-vulkan tr_portrait.cpp).

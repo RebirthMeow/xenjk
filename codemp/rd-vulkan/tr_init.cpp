@@ -238,6 +238,8 @@ cvar_t	*r_charShadowSoftness;
 cvar_t	*r_charShadowLightSize;
 cvar_t	*r_charShadowFloor;
 cvar_t	*r_loadProfile;
+cvar_t	*r_imageThreads;
+cvar_t	*r_imageHash;
 cvar_t	*r_tangentCache;
 cvar_t	*r_pipelineCache;
 cvar_t	*r_modelWarmupBudget;
@@ -944,6 +946,8 @@ static consoleCommand_t	commands[] = {
 	{ "screenshot",			R_ScreenShot_f },
 	{ "charshadowdump",		R_CharShadowDump_f },
 	{ "loadprofile",		R_LoadProfile_f },
+	{ "imgdecodetest",		R_ImgDecodeTest_f },
+	{ "imagehashes",		R_ImageHashes_f },
 	{ "warmmodel",			R_WarmModel_f },
 	{ "streaminfo",			R_StreamInfo_f },
 	{ "screenshot_png",		R_ScreenShot_f },
@@ -1205,6 +1209,8 @@ void R_Register( void )
 	r_charShadowSoftness				= ri.Cvar_Get("r_charShadowSoftness",				"2",						CVAR_ARCHIVE_ND, "Character shadows: smallest filter radius in atlas texels (at contact)");
 	r_charShadowLightSize				= ri.Cvar_Get("r_charShadowLightSize",				"10",						CVAR_ARCHIVE_ND, "Character shadows: angular size of the light in degrees; the penumbra widens with the distance from the caster (0 = hard)");
 	ri.Cvar_CheckRange( r_charShadowLightSize, 0, 45, qfalse );
+	r_imageThreads						= ri.Cvar_Get("r_imageThreads",						"-1",						CVAR_ARCHIVE_ND, "Worker threads that read and decode a map's images while it loads (-1: the machine's threads less two, at most 6; 0: none, all on the main thread)");
+	r_imageHash							= ri.Cvar_Get("r_imageHash",						"0",						0, "Hash every byte uploaded to each image, for imagehashes to compare two loads");
 	r_loadProfile						= ri.Cvar_Get("r_loadProfile",						"0",						0, "Time each map load by phase (images, pipelines, world, probes); print with loadprofile");
 	r_tangentCache						= ri.Cvar_Get("r_tangentCache",						"1",						0, "Ghoul2 model tangents: 0 = computed by each user at every load, 1 = computed once and kept in cache/tangents, 2 = cache and verify against a fresh computation");
 	r_pipelineCache						= ri.Cvar_Get("r_pipelineCache",					"1",						CVAR_LATCH, "Keep the Vulkan pipeline cache in cache/vk_pipelines.bin between launches");
@@ -1621,6 +1627,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		vk_delete_textures();
 		vk_release_resources();
 	//}
+	R_ImageJobsShutdown();	// the workers stop (made again at the next deferred request)
 
 	//vk_release_resources(); not merged yet (https://github.com/ec-/Quake3e/commit/d31b84ebf2ab702686e98dff40b7673473026b30)
 
@@ -1646,6 +1653,7 @@ Touch all images to make sure they are resident
 =============
 */
 void RE_EndRegistration( void ) {
+	R_ImageJobsDrain();	// (vk_image_threads.cpp) before the scratch buffers go
 	vk_wait_idle();
 
 	// the image scratch buffers (64 MB upload and 32 MB resample at least, more after a large texture) go
@@ -1786,6 +1794,11 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	}
 	if ( ri.Cvar_VariableIntegerValue( "fs_prefetchApi" ) >= 3 ) {
 		ri.FS_ReadHomeFile = rimp->FS_ReadHomeFile;
+	}
+	if ( ri.Cvar_VariableIntegerValue( "fs_prefetchApi" ) >= 4 ) {	// (else r_imageThreads acts as 0)
+		ri.FS_LocateEntry = rimp->FS_LocateEntry;
+		ri.FS_ReadEntry = rimp->FS_ReadEntry;
+		ri.FS_ReadEntryRelease = rimp->FS_ReadEntryRelease;
 	}
 
 	memset( &re, 0, sizeof( re ) );

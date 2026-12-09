@@ -57,6 +57,8 @@ static void Scene_LoadPleReflection( const char *scnName )
 	COM_StripExtension( scnName, name, sizeof( name ) );
 	Q_strcat( name, sizeof( name ), "_refl" );
 	image_t *image = Scene_Image( name, &found );
+	if ( found && image->job )	// (vk_image_threads.cpp) its levels as created
+		R_ImageJobsDrain();
 	if ( !found || image->internalFormat != VK_FORMAT_BC6H_UFLOAT_BLOCK )
 		return;
 	for ( size_t k = 0; k < sceneSlotImages.size() && scenePleRefl < 0; k++ )

@@ -285,6 +285,7 @@ typedef struct fileHandleData_s {
 	qboolean	zipFile;
 	char		name[MAX_ZPATH];
 	const char	*pakFilename;	// the pack of a zipFile handle (FS_RangeOpen)
+	const directory_t	*looseDir;	// the folder of a loose file FS_FOpenFileRead opened (FS_LocateEntry)
 } fileHandleData_t;
 
 static fileHandleData_t	fsh[MAX_FILE_HANDLES];
@@ -1573,6 +1574,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 #endif
 				Q_strncpyz( fsh[*file].name, filename, sizeof( fsh[*file].name ) );
 				fsh[*file].zipFile = qfalse;
+				fsh[*file].looseDir = dir;
 				if ( fs_debug->integer ) {
 					Com_Printf( "FS_FOpenFileRead: %s (found in '%s%c%s')\n", filename,
 						dir->path, PATH_SEP, dir->gamedir );
@@ -3796,6 +3798,226 @@ int FS_RangeRead( int handle, int offset, int length, void *dest ) {
 		return -1;
 	}
 	return length;
+}
+
+/*
+xenjk: direct entry reads for renderer workers (fs_prefetchApi 4). FS_LocateEntry runs on the main thread and walks
+the search path as FS_FOpenFileRead does (order, pure paks, a pure server's loose-file rule) but opens nothing: a pk3
+entry is its pack and its central-directory record, a loose file its path and size. FS_ReadEntry touches no file system
+state, zone or handle table: it reads the entry's headers and bytes with its own FILE (kept per thread until
+FS_ReadEntryRelease), malloc and zlib, so any thread may call it while the main thread keeps the file system.
+*/
+int FS_LocateEntry( const char *qpath, fsEntryLoc_t *loc ) {
+	searchpath_t *search;
+
+	Com_Memset( loc, 0, sizeof( *loc ) );
+	loc->central = -1;
+	if ( !fs_searchpaths || !qpath || !qpath[0] ) {
+		return -1;
+	}
+	if ( qpath[0] == '/' || qpath[0] == '\\' ) {
+		qpath++;
+	}
+	if ( strstr( qpath, ".." ) || strstr( qpath, "::" ) ) {
+		return -1;
+	}
+	if ( fs_copyfiles->integer ) {	// (cdpath copies and date checks: the full open)
+		return -2;
+	}
+	const int l = (int)strlen( qpath );
+	for ( search = fs_searchpaths; search; search = search->next ) {
+		if ( search->pack ) {
+			const long hash = FS_HashFileName( qpath, search->pack->hashSize );
+			if ( !search->pack->hashTable[hash] || !FS_PakIsPure( search->pack ) ) {
+				continue;
+			}
+			for ( fileInPack_t *pakFile = search->pack->hashTable[hash]; pakFile; pakFile = pakFile->next ) {
+				if ( !FS_FilenameCompare( pakFile->name, qpath ) ) {
+					if ( strlen( search->pack->pakFilename ) >= sizeof( loc->path ) ) {
+						return -2;
+					}
+					Q_strncpyz( loc->path, search->pack->pakFilename, sizeof( loc->path ) );
+					loc->central = (long long)pakFile->pos;
+					loc->offset = -1;
+					loc->csize = -1;
+					loc->method = -1;
+					loc->size = (int)pakFile->len;
+					return loc->size;
+				}
+			}
+		} else if ( search->dir ) {
+			if ( fs_numServerPaks && !FS_IsExt( qpath, ".cfg", l ) && !FS_IsExt( qpath, ".fcf", l ) && !FS_IsExt( qpath, ".menu", l )
+				&& !FS_IsExt( qpath, ".game", l ) && !FS_IsExt( qpath, ".dat", l ) && !FS_IsDemoExt( qpath, l ) ) {
+				continue;
+			}
+			const char *netpath = FS_BuildOSPath( search->dir->path, search->dir->gamedir, qpath );
+#ifdef _WIN32
+			struct _stat64 st;
+			if ( _stat64( netpath, &st ) != 0 || !( st.st_mode & _S_IFREG ) ) {
+				continue;
+			}
+#else
+			struct stat st;
+			if ( stat( netpath, &st ) != 0 || !S_ISREG( st.st_mode ) ) {
+				continue;
+			}
+#endif
+			if ( st.st_size > 0x7fffffff || strlen( netpath ) >= sizeof( loc->path ) ) {
+				return -2;
+			}
+			Q_strncpyz( loc->path, netpath, sizeof( loc->path ) );
+			loc->size = loc->csize = (int)st.st_size;
+			return loc->size;
+		}
+	}
+	return -1;
+}
+
+static voidpf FS_EntryZAlloc( voidpf opaque, uInt items, uInt size ) {
+	return calloc( items, size );
+}
+
+static void FS_EntryZFree( voidpf opaque, voidpf address ) {
+	free( address );
+}
+
+// the calling thread's open packs (FS_ReadEntry): a few, closed by FS_ReadEntryRelease
+#define FS_ENTRY_FILES 16	// (maps pull textures from many packs; at most 6 workers x 16 handles)
+struct fsEntryFile_t {
+	char	path[MAX_OSPATH];
+	FILE	*f;
+};
+static thread_local fsEntryFile_t	fs_entryFiles[FS_ENTRY_FILES];
+static thread_local int				fs_entryNext;
+
+static FILE *FS_EntryFile( const char *path ) {
+	int i;
+	for ( i = 0; i < FS_ENTRY_FILES; i++ ) {
+		if ( fs_entryFiles[i].f && !strcmp( fs_entryFiles[i].path, path ) ) {
+			return fs_entryFiles[i].f;
+		}
+	}
+	FILE *f = fopen( path, "rb" );
+	if ( !f ) {
+		return NULL;
+	}
+	setvbuf( f, NULL, _IONBF, 0 );	// whole entries and small headers: no copy through the stdio buffer
+	fsEntryFile_t &slot = fs_entryFiles[fs_entryNext];
+	fs_entryNext = ( fs_entryNext + 1 ) % FS_ENTRY_FILES;
+	if ( slot.f ) {
+		fclose( slot.f );
+	}
+	Q_strncpyz( slot.path, path, sizeof( slot.path ) );
+	slot.f = f;
+	return f;
+}
+
+void FS_ReadEntryRelease( void ) {
+	for ( int i = 0; i < FS_ENTRY_FILES; i++ ) {
+		if ( fs_entryFiles[i].f ) {
+			fclose( fs_entryFiles[i].f );
+			fs_entryFiles[i].f = NULL;
+		}
+	}
+}
+
+static bool FS_EntrySeek( FILE *f, long long pos ) {
+#ifdef _WIN32
+	return _fseeki64( f, pos, SEEK_SET ) == 0;
+#else
+	return fseeko( f, (off_t)pos, SEEK_SET ) == 0;
+#endif
+}
+
+static unsigned FS_EntryLE16( const byte *p ) {
+	return p[0] | ( p[1] << 8 );
+}
+
+static unsigned long long FS_EntryLE32( const byte *p ) {
+	return (unsigned long long)p[0] | ( (unsigned long long)p[1] << 8 ) | ( (unsigned long long)p[2] << 16 ) | ( (unsigned long long)p[3] << 24 );
+}
+
+// a pk3 entry's method, stored size and data offset from its central-directory record and local header (zip64 sizes
+// and offsets included); false when they are not as expected
+static bool FS_EntryResolve( FILE *f, fsEntryLoc_t *loc ) {
+	byte c[46], ex[256], h[30];
+
+	if ( !FS_EntrySeek( f, loc->central ) || fread( c, 1, sizeof( c ), f ) != sizeof( c ) || FS_EntryLE32( c ) != 0x02014b50 ) {
+		return false;
+	}
+	const unsigned method = FS_EntryLE16( c + 10 ), nameLen = FS_EntryLE16( c + 28 ), extraLen = FS_EntryLE16( c + 30 );
+	unsigned long long csize = FS_EntryLE32( c + 20 ), usize = FS_EntryLE32( c + 24 ), local = FS_EntryLE32( c + 42 );
+	if ( csize == 0xffffffffULL || usize == 0xffffffffULL || local == 0xffffffffULL ) {	// zip64: in its extra field
+		const unsigned n = extraLen < sizeof( ex ) ? extraLen : (unsigned)sizeof( ex );
+		if ( !FS_EntrySeek( f, loc->central + 46 + nameLen ) || fread( ex, 1, n, f ) != n ) {
+			return false;
+		}
+		for ( unsigned p = 0; p + 4 <= n; ) {
+			const unsigned id = FS_EntryLE16( ex + p ), len = FS_EntryLE16( ex + p + 2 );
+			if ( id == 0x0001 ) {
+				unsigned q = p + 4;
+				if ( usize == 0xffffffffULL && q + 8 <= n ) { usize = FS_EntryLE32( ex + q ) | ( FS_EntryLE32( ex + q + 4 ) << 32 ); q += 8; }
+				if ( csize == 0xffffffffULL && q + 8 <= n ) { csize = FS_EntryLE32( ex + q ) | ( FS_EntryLE32( ex + q + 4 ) << 32 ); q += 8; }
+				if ( local == 0xffffffffULL && q + 8 <= n ) { local = FS_EntryLE32( ex + q ) | ( FS_EntryLE32( ex + q + 4 ) << 32 ); }
+				break;
+			}
+			p += 4 + len;
+		}
+	}
+	if ( ( method != 0 && method != Z_DEFLATED ) || usize != (unsigned long long)loc->size || csize > 0x7fffffffULL ) {
+		return false;
+	}
+	if ( !FS_EntrySeek( f, (long long)local ) || fread( h, 1, sizeof( h ), f ) != sizeof( h ) || FS_EntryLE32( h ) != 0x04034b50 ) {
+		return false;
+	}
+	loc->method = (int)method;
+	loc->csize = (int)csize;
+	loc->offset = (long long)local + 30 + FS_EntryLE16( h + 26 ) + FS_EntryLE16( h + 28 );
+	return true;
+}
+
+int FS_ReadEntry( const fsEntryLoc_t *where, void *dest ) {
+	fsEntryLoc_t loc;
+	int ok = 0;
+
+	if ( !where || !where->path[0] || !dest || where->size < 0 ) {
+		return -1;
+	}
+	if ( where->size == 0 ) {
+		return 0;
+	}
+	loc = *where;
+	FILE *fp = FS_EntryFile( loc.path );
+	if ( !fp ) {
+		return -1;
+	}
+	if ( loc.central >= 0 && !FS_EntryResolve( fp, &loc ) ) {
+		return -1;
+	}
+	if ( FS_EntrySeek( fp, loc.offset ) ) {
+		if ( loc.method == 0 ) {
+			ok = fread( dest, 1, (size_t)loc.size, fp ) == (size_t)loc.size;
+		} else if ( loc.method == Z_DEFLATED ) {
+			byte *packed = (byte *)malloc( loc.csize ? (size_t)loc.csize : 1 );
+			if ( packed && fread( packed, 1, (size_t)loc.csize, fp ) == (size_t)loc.csize ) {
+				z_stream zs;
+				Com_Memset( &zs, 0, sizeof( zs ) );
+				zs.zalloc = FS_EntryZAlloc;
+				zs.zfree = FS_EntryZFree;
+				if ( inflateInit2( &zs, -MAX_WBITS ) == Z_OK ) {
+					zs.next_in = packed;
+					zs.avail_in = (uInt)loc.csize;
+					zs.next_out = (Bytef *)dest;
+					zs.avail_out = (uInt)loc.size;
+					const int r = inflate( &zs, Z_FINISH );
+					ok = ( r == Z_STREAM_END && zs.total_out == (uLong)loc.size );
+					inflateEnd( &zs );
+				}
+			}
+			free( packed );
+		}
+	}
+	return ok ? 0 : -1;
 }
 
 // on the worker into dest, which stays the caller's until FS_RangeState reports or FS_RangeCancel returns; 0 = refused
