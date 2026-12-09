@@ -88,6 +88,14 @@ static int XenHost_CursorY( void ) {
 	return uiInfo.uiDC.cursory;
 }
 
+static int XenHost_CursorPixelX( void ) {
+	return UI_CursorPixelX();
+}
+
+static int XenHost_CursorPixelY( void ) {
+	return UI_CursorPixelY();
+}
+
 static void XenHost_SetCatcher( int on ) {
 	const int catcher = trap->Key_GetCatcher();
 
@@ -109,6 +117,8 @@ static xenUIHost_t xenHost = {
 	XenHost_CursorY,
 	XenHost_SetCatcher,
 	xenRendererModule,
+	XenHost_CursorPixelX,
+	XenHost_CursorPixelY,
 };
 
 void UI_XenUIInit( void ) {

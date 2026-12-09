@@ -10173,7 +10173,9 @@ void UI_Refresh( int realtime )
 	if (Menu_Count() > 0) {
 		UI_PickerPrepass();	// a picker still taken under the menus (ui_picker.c)
 		// paint all the menus
+		UI_MenuAspectBegin();	// xenjk: at 4:3 in the centre of a wide window (ui_menuAspect, ui_aspect.c)
 		Menu_PaintAll();
+		UI_MenuAspectEnd();
 		// refresh server browser list
 		UI_DoServerRefresh();
 		// refresh server status
@@ -10187,7 +10189,7 @@ void UI_Refresh( int realtime )
 	// draw cursor
 	UI_SetColor( NULL );
 	if (Menu_Count() > 0 && (trap->Key_GetCatcher() & KEYCATCH_UI)) {
-		UI_DrawHandlePic( (float)uiInfo.uiDC.cursorx, (float)uiInfo.uiDC.cursory, 40.0f, 40.0f, uiInfo.uiDC.Assets.cursor);
+		UI_CursorDraw( uiInfo.uiDC.Assets.cursor );	// xenjk: at the window position, its own shape (ui_aspect.c)
 		//UI_DrawHandlePic( uiInfo.uiDC.cursorx, uiInfo.uiDC.cursory, 48, 48, uiInfo.uiDC.Assets.cursor);
 	}
 
@@ -10330,18 +10332,8 @@ UI_MouseEvent
 */
 void UI_MouseEvent( int dx, int dy )
 {
-	// update mouse screen position
-	uiInfo.uiDC.cursorx += dx;
-	if (uiInfo.uiDC.cursorx < 0)
-		uiInfo.uiDC.cursorx = 0;
-	else if (uiInfo.uiDC.cursorx > SCREEN_WIDTH)
-		uiInfo.uiDC.cursorx = SCREEN_WIDTH;
-
-	uiInfo.uiDC.cursory += dy;
-	if (uiInfo.uiDC.cursory < 0)
-		uiInfo.uiDC.cursory = 0;
-	else if (uiInfo.uiDC.cursory > SCREEN_HEIGHT)
-		uiInfo.uiDC.cursory = SCREEN_HEIGHT;
+	// update mouse screen position: xenjk keeps it in window pixels and derives the 640x480 cursor (ui_aspect.c)
+	UI_CursorMove( dx, dy );
 
 	if (Menu_Count() > 0) {
 		//menuDef_t *menu = Menu_GetFocused();
@@ -10704,7 +10696,12 @@ Q_EXPORT uiExport_t* QDECL GetModuleAPI( int apiVersion, uiImport_t *import )
 	static uiExport_t uie = {0};
 
 	assert( import );
-	trap = import;
+	{	// xenjk: a copy the module owns, so ui_aspect.c can filter the drawing calls (ui_menuAspect)
+		static uiImport_t uiImport;
+		uiImport = *import;
+		UI_Aspect_HookImports( &uiImport );
+		trap = &uiImport;
+	}
 	Com_Printf	= trap->Print;
 	Com_Error	= trap->Error;
 

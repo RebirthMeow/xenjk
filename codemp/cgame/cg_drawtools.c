@@ -182,8 +182,8 @@ the window's aspect so it keeps its 4:3 shape. Callers that right-align or centr
 float CG_HudCharWidth( float w ) {
 	float coef;
 
-	if ( !cg_hudCharAspect.integer || cgs.glconfig.vidWidth <= 0 || cgs.glconfig.vidHeight <= 0 )
-		return w;
+	if ( !CG_HudTextAspect() || cgs.glconfig.vidWidth <= 0 || cgs.glconfig.vidHeight <= 0 )
+		return w;	// off, or an anchored region already draws at the 4:3 shape (cg_hudanchor.c)
 	coef = ( (float)SCREEN_WIDTH * cgs.glconfig.vidHeight ) / ( (float)SCREEN_HEIGHT * cgs.glconfig.vidWidth );
 	return coef < 1.0f ? w * coef : w;
 }
@@ -650,6 +650,8 @@ void CG_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 	int iStyle = 0;
 	int iMenuFont = (style & UI_SMALLFONT) ? FONT_SMALL : FONT_MEDIUM;
 
+	// xenjk: CG_Text_Width and CG_Text_Paint keep the 4:3 glyph shapes on wide windows (cg_hudCharAspect, the
+	// renderer's STYLE_ASPECT), so the width measured here is the width drawn
 	switch (style & (UI_LEFT|UI_CENTER|UI_RIGHT))
 	{
 		default:
@@ -667,7 +669,7 @@ void CG_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 
 		case UI_RIGHT:
 		{
-			x -= CG_Text_Width(str, 1.0, iMenuFont) / 2;
+			x -= CG_Text_Width(str, 1.0, iMenuFont);	// xenjk: the right edge (stock took half the width, UI-047)
 		}
 		break;
 	}
@@ -682,18 +684,6 @@ void CG_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 		iStyle = ITEM_TEXTSTYLE_BLINK;
 	}
 
-	// xenjk: HUD text keeps its 4:3 glyph shapes on wide windows (cg_hudCharAspect, the renderer's STYLE_ASPECT)
-	if ( cg_hudCharAspect.integer ) {
-		const int iFont = MenuFontToHandle( iMenuFont ) | STYLE_ASPECT;
-		if ( ( style & (UI_LEFT|UI_CENTER|UI_RIGHT) ) == UI_CENTER || ( style & (UI_LEFT|UI_CENTER|UI_RIGHT) ) == UI_RIGHT ) {
-			// measured again at the aspect (the stock code above also halves the width for UI_RIGHT)
-			x += CG_Text_Width( str, 1.0, iMenuFont ) / 2 - trap->R_Font_StrLenPixels( str, iFont, 1.0f ) / 2;
-		}
-		trap->R_Font_DrawString( x, y, str, color,
-			iFont | ( iStyle == ITEM_TEXTSTYLE_SHADOWED ? (int)STYLE_DROPSHADOW : iStyle == ITEM_TEXTSTYLE_BLINK ? STYLE_BLINK : 0 ),
-			-1, 1.0f );
-		return;
-	}
 	CG_Text_Paint(x, y, 1.0, color, str, 0, 0, iStyle, iMenuFont);
 }
 
@@ -721,7 +711,7 @@ void CG_DrawScaledProportionalString( int x, int y, const char* str, int style, 
 
 		case UI_RIGHT:
 		{
-			x -= CG_Text_Width(str, scale, FONT_MEDIUM) / 2;
+			x -= CG_Text_Width(str, scale, FONT_MEDIUM);	// xenjk: the right edge (stock took half the width, UI-047)
 		}
 		break;
 	}

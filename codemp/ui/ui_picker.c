@@ -1190,8 +1190,10 @@ static qboolean Picker_FitSegment( const refdef_t *rd, const rectDef_t *rect, co
 	return qtrue;
 }
 
+// (the line is where the menus draw it: on a wide window, in their 4:3 area, xenjk ui_menuAspect)
 static float Picker_FitLine( float y ) {
-	return pickerFit.xTop + ( pickerFit.xBottom - pickerFit.xTop ) * y / 480.0f;
+	const float x = pickerFit.xTop + ( pickerFit.xBottom - pickerFit.xTop ) * y / 480.0f;
+	return pickerCovers ? UI_MenuAspectX( x ) : x;
 }
 
 // the slide (world units to the view's left) that takes the reach clear of the line with the figure drawn for span,
@@ -1205,7 +1207,8 @@ static qboolean Picker_FitSlide( refdef_t *rd, const rectDef_t *rect, float home
 	int s, i;
 
 	Picker_Camera( rd, rect, homeX, span, centerZ, faceZ, origin );
-	most = ( homeX - 640.0f * PICKER_FIT_LEFT ) * origin[0] / perUnit;
+	// (the left limit too is in the menus' 4:3 area on a wide window)
+	most = ( homeX - ( pickerCovers ? UI_MenuAspectX( 640.0f * PICKER_FIT_LEFT ) : 640.0f * PICKER_FIT_LEFT ) ) * origin[0] / perUnit;
 	for ( s = 0; r && s < PICKER_FIT_SAMPLES; s++ ) {
 		for ( i = 0; ( r->filled & ( 1 << s ) ) && i + 1 < r->n[s]; i += 2 ) {
 			float a[3], b[3];
@@ -1344,7 +1347,9 @@ static void Picker_PaintStage( const rectDef_t *rect, float scale, vec4_t color,
 		// covers it (the stage, the frame's first view, then gets the world's passes: character AO and contact
 		// shadows, which work on the full screen)
 		const rectDef_t screen = { 0, 0, 640, 480 }, *view = pickerCovers ? &screen : rect;
-		const float homeX = rect->x + rect->w * 0.5f;
+		// (a whole-screen view is not narrowed with the menus: the figure stands where the menus put the item,
+		// xenjk ui_menuAspect)
+		const float homeX = pickerCovers ? UI_MenuAspectX( rect->x + rect->w * 0.5f ) : rect->x + rect->w * 0.5f;
 
 		Picker_Frame( &frame );
 		span = picker.face ? 22.0f : height * 1.08f / frame.zoom;

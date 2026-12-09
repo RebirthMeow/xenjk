@@ -43,6 +43,8 @@ XCVAR_DEF( g_botsFile,						"",						NULL,				CVAR_INIT|CVAR_ROM )
 XCVAR_DEF( g_spSkill,						"2",					NULL,				CVAR_ARCHIVE|CVAR_INTERNAL )
 XCVAR_DEF( g_warmup,						"20",					NULL,				CVAR_ARCHIVE )
 XCVAR_DEF( se_language,						"english",				NULL,				CVAR_ARCHIVE|CVAR_NORESTART )
+XCVAR_DEF( ui_cursorSpeed,				"1.0",					NULL,				CVAR_ARCHIVE )	// xenjk: menu cursor speed; 1 = the stock vertical speed, the same across (window pixels)
+XCVAR_DEF( ui_menuAspect,				"1",					NULL,				CVAR_ARCHIVE )	// xenjk: the menus draw at 4:3 in the centre of a wide window (backgrounds still fill it); 0 = stretched over the window
 XCVAR_DEF( ui_playerScreen,				"1",					NULL,				CVAR_ARCHIVE )	// xenjk: the player screen replaces the stock player, saber, Force and join menus; 0 = the stock menus
 XCVAR_DEF( ui_PrecacheModels,				"0",					NULL,				CVAR_ARCHIVE )
 XCVAR_DEF( ui_actualNetGametype,			"3",					NULL,				CVAR_ARCHIVE|CVAR_INTERNAL )

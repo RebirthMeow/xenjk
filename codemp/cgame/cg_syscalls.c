@@ -944,4 +944,6 @@ static void TranslateSyscalls( void ) {
 	trap->G2API_GetSurfaceName				= trap_G2API_GetSurfaceName;
 
 	trap->ext.R_Font_StrLenPixels			= trap_R_Font_StrLenPixelsFloat;
+
+	CG_HudAnchor_HookImports( trap );	// xenjk: HUD anchoring (cg_hudanchor.c)
 }

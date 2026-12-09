@@ -2994,6 +2994,7 @@ Q_EXPORT cgameExport_t* QDECL GetModuleAPI( int apiVersion, cgameImport_t *impor
 		static cgameImport_t cgImport;
 		cgImport = *import;
 		CG_Movie_HookImports( &cgImport );
+		CG_HudAnchor_HookImports( &cgImport );	// HUD anchoring (cg_hudanchor.c), before cgDC captures R_DrawStretchPic
 		trap = &cgImport;
 	}
 	Com_Printf	= trap->Print;

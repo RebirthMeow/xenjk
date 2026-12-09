@@ -87,6 +87,8 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_director.h"
 	"${MPDir}/cgame/cg_draw.c"
 	"${MPDir}/cgame/cg_drawtools.c"
+	"${MPDir}/cgame/cg_hudanchor.c"
+	"${MPDir}/cgame/cg_hudanchor.h"
 	"${MPDir}/cgame/cg_effects.c"
 	"${MPDir}/cgame/cg_enemy.c"
 	"${MPDir}/cgame/cg_movie.c"

@@ -140,7 +140,8 @@ int MenuFontToHandle(int iMenuFont)
 
 int CG_Text_Width(const char *text, float scale, int iMenuFont)
 {
-	int iFontIndex = MenuFontToHandle(iMenuFont);
+	// xenjk: measured as CG_Text_Paint draws it, at the 4:3 glyph shape under cg_hudCharAspect (UI-030)
+	int iFontIndex = MenuFontToHandle(iMenuFont) | ( CG_HudTextAspect() ? (int)STYLE_ASPECT : 0 );
 
 	return trap->R_Font_StrLenPixels(text, iFontIndex, scale);
 }
@@ -167,6 +168,10 @@ void CG_Text_Paint(float x, float y, float scale, vec4_t color, const char *text
 	case  ITEM_TEXTSTYLE_OUTLINED:			iStyleOR = (int)STYLE_DROPSHADOW;break;	// JK2 drop shadow ( need a color for this )
 	case  ITEM_TEXTSTYLE_OUTLINESHADOWED:	iStyleOR = (int)STYLE_DROPSHADOW;break;	// JK2 drop shadow ( need a color for this )
 	case  ITEM_TEXTSTYLE_SHADOWEDMORE:		iStyleOR = (int)STYLE_DROPSHADOW;break;	// JK2 drop shadow ( need a color for this )
+	}
+
+	if ( CG_HudTextAspect() ) {	// xenjk: chat, scoreboard and HUD menu text keep their 4:3 glyph shapes (UI-030)
+		iStyleOR |= (int)STYLE_ASPECT;
 	}
 
 	trap->R_Font_DrawString(	x,		// int ox
@@ -1338,16 +1343,20 @@ void CG_DrawHUD(centity_t	*cent)
 
 		if (cg.predictedPlayerState.pm_type != PM_SPECTATOR)
 		{
+			CG_HudAnchorPush( HUDA_LEFT, HUDA_BOTTOM );
 			CG_DrawProportionalString( x+16, y+40, va( "%i", cg.snap->ps.stats[STAT_HEALTH] ), UI_SMALLFONT|UI_DROPSHADOW, colorTable[CT_HUD_RED] );
 
 			CG_DrawProportionalString( x+18+14, y+40+14, va( "%i", cg.snap->ps.stats[STAT_ARMOR] ), UI_SMALLFONT|UI_DROPSHADOW, colorTable[CT_HUD_GREEN] );
+			CG_HudAnchorPop();
 
+			CG_HudAnchorPush( HUDA_RIGHT, HUDA_BOTTOM );
 			CG_DrawSimpleForcePower( cent );
 
 			if ( cent->currentState.weapon == WP_SABER )
 				CG_DrawSimpleSaberStyle( cent );
 			else
 				CG_DrawSimpleAmmo( cent );
+			CG_HudAnchorPop();
 
 			//TODO Add score line
 		}
@@ -1359,12 +1368,15 @@ void CG_DrawHUD(centity_t	*cent)
 	{
 		// Draw the left HUD
 		menuHUD = Menus_FindByName("lefthud");
+		CG_HudAnchorPushItem( menuHUD, NULL );	// each part by where the HUD file puts it (cg_hudanchor.c)
 		Menu_Paint( menuHUD, qtrue );
+		CG_HudAnchorPop();
 
 		if (menuHUD)
 		{
 			itemDef_t *focusItem;
 
+			CG_HudAnchorPushItem( menuHUD, "frame" );
 			// Print scanline
 			focusItem = Menu_FindItemByName(menuHUD, "scanline");
 			if (focusItem)
@@ -1392,9 +1404,14 @@ void CG_DrawHUD(centity_t	*cent)
 					focusItem->window.background
 					);
 			}
+			CG_HudAnchorPop();
 
+			CG_HudAnchorPushItem( menuHUD, "armoramount" );
 			CG_DrawArmor(menuHUD);
+			CG_HudAnchorPop();
+			CG_HudAnchorPushItem( menuHUD, "healthamount" );
 			CG_DrawHealth(menuHUD);
+			CG_HudAnchorPop();
 		}
 		else
 		{
@@ -1441,7 +1458,9 @@ void CG_DrawHUD(centity_t	*cent)
 		}
 
 		menuHUD = Menus_FindByName("righthud");
+		CG_HudAnchorPushItem( menuHUD, NULL );
 		Menu_Paint( menuHUD, qtrue );
+		CG_HudAnchorPop();
 
 		if (menuHUD)
 		{
@@ -1450,16 +1469,19 @@ void CG_DrawHUD(centity_t	*cent)
 				focusItem = Menu_FindItemByName(menuHUD, "score_line");
 				if (focusItem)
 				{
+					CG_HudAnchorPushItem( menuHUD, "score_line" );
 					CG_DrawScaledProportionalString(
 						focusItem->window.rect.x,
 						focusItem->window.rect.y,
 						scoreStr,
-						UI_RIGHT|UI_DROPSHADOW,
+						UI_CENTER|UI_DROPSHADOW,	// xenjk: where UI_RIGHT put it before UI-047, so HUD files keep their look
 						focusItem->window.foreColor,
 						0.7f);
+					CG_HudAnchorPop();
 				}
 			}
 
+			CG_HudAnchorPushItem( menuHUD, "frame" );
 			// Print scanline
 			focusItem = Menu_FindItemByName(menuHUD, "scanline");
 			if (focusItem)
@@ -1487,16 +1509,24 @@ void CG_DrawHUD(centity_t	*cent)
 					);
 			}
 
+			CG_HudAnchorPop();
+
+			CG_HudAnchorPushItem( menuHUD, "forceamount" );
 			CG_DrawForcePower(menuHUD);
+			CG_HudAnchorPop();
 
 			// Draw ammo tics or saber style
 			if ( cent->currentState.weapon == WP_SABER )
 			{
+				CG_HudAnchorPushItem( menuHUD, "saberstyle_medium" );
 				CG_DrawSaberStyle(cent,menuHUD);
+				CG_HudAnchorPop();
 			}
 			else
 			{
+				CG_HudAnchorPushItem( menuHUD, "ammoamount" );
 				CG_DrawAmmo(cent,menuHUD);
+				CG_HudAnchorPop();
 			}
 		}
 		else
@@ -2589,6 +2619,7 @@ void CG_DrawVehicleDamageHUD(const centity_t *veh,int brokenLimbs,float percShie
 	{
 		return;
 	}
+	CG_HudAnchorPushItem( menuHUD, NULL );
 
 	item = Menu_FindItemByName(menuHUD, "background");
 	if (item)
@@ -2665,6 +2696,7 @@ void CG_DrawVehicleDamageHUD(const centity_t *veh,int brokenLimbs,float percShie
 	CG_DrawVehicleDamage(veh,brokenLimbs,menuHUD,alpha,VEH_DAMAGE_BACK);
 	CG_DrawVehicleDamage(veh,brokenLimbs,menuHUD,alpha,VEH_DAMAGE_LEFT);
 	CG_DrawVehicleDamage(veh,brokenLimbs,menuHUD,alpha,VEH_DAMAGE_RIGHT);
+	CG_HudAnchorPop();
 }
 
 qboolean CG_DrawVehicleHud( const centity_t *cent )
@@ -2813,7 +2845,9 @@ static void CG_DrawStats( void )
 
 		if ( (ps->m_iVehicleNum ) )	// In a vehicle???
 		{
+			CG_HudAnchorPushItem( Menus_FindByName( "swoopvehiclehud" ), NULL );
 			drawHUD = CG_DrawVehicleHud( cent );
+			CG_HudAnchorPop();
 		}
 	}
 
@@ -5243,9 +5277,13 @@ static void CG_DrawCrosshair( vec3_t worldPoint, int chEntValid ) {
 		hShader = cgs.media.crosshairShader[Com_Clampi( 1, NUM_CROSSHAIRS, cg_drawCrosshair.integer ) - 1];
 	}
 
-	chX = x + cg.refdef.x + 0.5 * (640 - w);
-	chY = y + cg.refdef.y + 0.5 * (480 - h);
-	trap->R_DrawStretchPic( chX, chY, w, h, 0, 0, 1, 1, hShader );
+	// xenjk: refdef.x/y are window pixels, the rest 640x480 units (cg_viewsize below 100; UI-042)
+	chX = x + cg.refdef.x / cgs.screenXScale + 0.5 * (640 - w);
+	chY = y + cg.refdef.y / cgs.screenYScale + 0.5 * (480 - h);
+	{	// xenjk: square on any window under cg_hudAspect (UI-040); the bars below keep the stock width
+		const float cw = w * CG_HudAspectCoef();
+		trap->R_DrawStretchPic( chX + 0.5f * (w - cw), chY, cw, h, 0, 0, 1, 1, hShader );
+	}
 
 	//draw a health bar directly under the crosshair if we're looking at something
 	//that takes damage
@@ -5298,9 +5336,9 @@ static void CG_DrawCrosshair( vec3_t worldPoint, int chEntValid ) {
 		w *= 2.0f;
 		h *= 2.0f;
 
-		trap->R_DrawStretchPic( x + cg.refdef.x + 0.5 * (640 - w),
-			y + cg.refdef.y + 0.5 * (480 - h),
-			w, h, 0, 0, 1, 1, cgs.media.forceCoronaShader );
+		trap->R_DrawStretchPic( x + cg.refdef.x / cgs.screenXScale + 0.5 * (640 - w * CG_HudAspectCoef()),
+			y + cg.refdef.y / cgs.screenYScale + 0.5 * (480 - h),
+			w * CG_HudAspectCoef(), h, 0, 0, 1, 1, cgs.media.forceCoronaShader );
 	}
 
 	trap->R_SetColor( NULL );
@@ -7424,6 +7462,7 @@ void CG_ChatBox_AddString(char *chatStr)
 
 	chat->lines = 1;
 
+	CG_HudAnchorPush( HUDA_LEFT, HUDA_BOTTOM );	// xenjk: measured as it is drawn (CG_ChatBox_DrawStrings), 550 of its units
 	chatLen = CG_Text_Width(chat->string, 1.0f, FONT_SMALL);
 	if (chatLen > CHATBOX_CUTOFF_LEN)
 	{ //we have to break it into segments...
@@ -7463,6 +7502,8 @@ void CG_ChatBox_AddString(char *chatStr)
 			i++;
 		}
 	}
+
+	CG_HudAnchorPop();
 
 	cg.chatItemActive++;
 	if (cg.chatItemActive >= MAX_CHATBOX_ITEMS)
@@ -8006,6 +8047,7 @@ static void CG_Draw2D( void ) {
 	if ( cg.levelShot ) {
 		return;
 	}
+	CG_HudAnchorReset();	// HUD anchoring (cg_hudanchor.c): regions below push their screen edge
 
 	if (cgs.clientinfo[cg.snap->ps.clientNum].team == TEAM_SPECTATOR)
 	{
@@ -8044,8 +8086,12 @@ static void CG_Draw2D( void ) {
 	}
 
 	if ( cg.snap->ps.pm_type == PM_INTERMISSION ) {
+		CG_HudAnchorPushFixed( HUDA_CENTER, HUDA_CENTER );
 		CG_DrawIntermission();
+		CG_HudAnchorPop();
+		CG_HudAnchorPush( HUDA_LEFT, HUDA_BOTTOM );
 		CG_ChatBox_DrawStrings();
+		CG_HudAnchorPop();
 		return;
 	}
 
@@ -8064,13 +8110,18 @@ static void CG_Draw2D( void ) {
 
 	if (cg.snap->ps.holocronBits)
 	{
+		CG_HudAnchorPush( HUDA_LEFT, HUDA_TOP );
 		CG_DrawHolocronIcons();
+		CG_HudAnchorPop();
 	}
 	if (cg.snap->ps.fd.forcePowersActive || cg.snap->ps.fd.forceRageRecoveryTime > cg.time || CG_BE_DrainDebuffed()) // base_enhanced protocol: drain debuff icon (cg_be.c)
 	{
+		CG_HudAnchorPush( HUDA_LEFT, HUDA_BOTTOM );
 		CG_DrawActivePowers();
+		CG_HudAnchorPop();
 	}
 
+	CG_HudAnchorPush( HUDA_RIGHT, HUDA_CENTER );	// jetpack, cloak and e-web bars
 	if (cg.snap->ps.jetpackFuel < 100)
 	{ //draw it as long as it isn't full
         CG_DrawJetpackFuel();
@@ -8088,9 +8139,14 @@ static void CG_Draw2D( void ) {
 			CG_DrawEWebHealth();
 		}
 	}
+	CG_HudAnchorPop();
 
 	// Draw this before the text so that any text won't get clipped off
-	CG_DrawZoomMask();
+	if ( cg.predictedPlayerState.zoomMode ) {
+		CG_HudPillarboxBegin();	// 4:3 with black sides (cg_hudAspect)
+		CG_DrawZoomMask();
+		CG_HudPillarboxEnd();
+	}
 
 /*
 	if (cg.cameraMode) {
@@ -8098,9 +8154,13 @@ static void CG_Draw2D( void ) {
 	}
 */
 	if ( cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR ) {
+		CG_HudAnchorPush( HUDA_CENTER, HUDA_BOTTOM );
 		CG_DrawSpectator();
+		CG_HudAnchorPop();
 		CG_DrawCrosshair(NULL, 0);
+		CG_HudAnchorPush( HUDA_CENTER, HUDA_CENTER );
 		CG_DrawCrosshairNames();
+		CG_HudAnchorPop();
 		CG_SaberClashFlare();
 	} else {
 		// don't draw any status if dead or the scoreboard is being explicitly shown
@@ -8114,10 +8174,13 @@ static void CG_Draw2D( void ) {
 
 			//CG_DrawTemporaryStats();
 
+			CG_HudAnchorPush( HUDA_CENTER, HUDA_CENTER );
 			CG_DrawAmmoWarning();
 
 			CG_DrawCrosshairNames();
+			CG_HudAnchorPop();
 
+			CG_HudAnchorPush( HUDA_CENTER, HUDA_BOTTOM );	// weapon, inventory and force select
 			if (cg_drawStatus.integer)
 			{
 				CG_DrawIconBackground();
@@ -8153,13 +8216,16 @@ static void CG_Draw2D( void ) {
 			default:
 				break;
 			}
+			CG_HudAnchorPop();
 
 			if (cg_drawStatus.integer)
 			{
 				//Powerups now done with upperright stuff
 				//CG_DrawPowerupIcons();
 
+				CG_HudAnchorPush( HUDA_LEFT, HUDA_BOTTOM );
 				CG_DrawFlagStatus();
+				CG_HudAnchorPop();
 			}
 
 			CG_SaberClashFlare();
@@ -8169,7 +8235,9 @@ static void CG_Draw2D( void ) {
 				CG_DrawStats();
 			}
 
+			CG_HudAnchorPushRect( 573, 320, ICON_SIZE, ICON_SIZE );
 			CG_DrawPickupItem();
+			CG_HudAnchorPop();
 			//Do we want to use this system again at some point?
 			//CG_DrawReward();
 		}
@@ -8219,22 +8287,33 @@ static void CG_Draw2D( void ) {
 		}
 	}
 
+	CG_HudAnchorPush( HUDA_LEFT, HUDA_TOP );
 	CG_DrawVote();
 	CG_DrawTeamVote();
+	CG_HudAnchorPop();
 
+	CG_HudAnchorPush( HUDA_RIGHT, HUDA_BOTTOM );
 	CG_DrawLagometer();
 	CG_NetReadout_Draw();	// cg_netreadout.c
+	CG_HudAnchorPop();
+
+	CG_HudAnchorPush( HUDA_LEFT, HUDA_TOP );
 	CG_FrameTime_Draw();	// cg_frametime.c, cg_frameTime (UI-093)
+	CG_HudAnchorPop();
 
 
 	if (!cl_paused.integer) {
 		CG_DrawBracketedEntities();
+		CG_HudAnchorPush( HUDA_RIGHT, HUDA_TOP );
 		CG_DrawUpperRight();
+		CG_HudAnchorPop();
 	}
 
+	CG_HudAnchorPush( HUDA_CENTER, HUDA_TOP );
 	if ( !CG_DrawFollow() ) {
 		CG_DrawWarmup();
 	}
+	CG_HudAnchorPop();
 
 	if (cgSiegeRoundState)
 	{
@@ -8416,13 +8495,19 @@ static void CG_Draw2D( void ) {
 	CG_ConcTraceVisual_Draw();
 
 	// don't draw center string if scoreboard is up
+	CG_HudAnchorPushFixed( HUDA_CENTER, HUDA_CENTER );
 	cg.scoreBoardShowing = CG_DrawScoreboard();
+	CG_HudAnchorPop();
 	if ( !cg.scoreBoardShowing) {
+		CG_HudAnchorPush( HUDA_CENTER, HUDA_CENTER );
 		CG_DrawCenterString();
+		CG_HudAnchorPop();
 	}
 
 	// always draw chat
+	CG_HudAnchorPush( HUDA_LEFT, HUDA_BOTTOM );
 	CG_ChatBox_DrawStrings();
+	CG_HudAnchorPop();
 }
 
 qboolean CG_CullPointAndRadius( const vec3_t pt, float radius);

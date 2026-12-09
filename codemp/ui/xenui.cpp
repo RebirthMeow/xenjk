@@ -1085,16 +1085,27 @@ extern "C" void XenUI_FrameMark( int end )
 	}
 }
 
+// the cursor in window pixels: the UI keeps it there (xenjk ui_aspect.c), so RmlUi gets every pixel
+static int CursorPixelX()
+{
+	return host->CursorPixelX ? host->CursorPixelX() : host->CursorX() * width / 640;
+}
+
+static int CursorPixelY()
+{
+	return host->CursorPixelY ? host->CursorPixelY() : host->CursorY() * height / 480;
+}
+
 extern "C" void XenUI_MouseMove( void )
 {
 	static int lastX = -1, lastY = -1;
-	const int x = host->CursorX(), y = host->CursorY();
+	const int x = CursorPixelX(), y = CursorPixelY();
 
 	// only when the stock cursor moved, so a scripted hover (ui_xenSend <selector> hover) holds
 	if ( re && context && ( x != lastX || y != lastY ) ) {
 		lastX = x;
 		lastY = y;
-		context->ProcessMouseMove( x * width / 640, y * height / 480, 0 );
+		context->ProcessMouseMove( x, y, 0 );
 	}
 }
 
@@ -1113,7 +1124,7 @@ extern "C" int XenUI_KeyEvent( int key, int down )
 	}
 
 	if ( key == A_MOUSE1 || key == A_MOUSE2 ) {
-		context->ProcessMouseMove( host->CursorX() * width / 640, host->CursorY() * height / 480, 0 );
+		context->ProcessMouseMove( CursorPixelX(), CursorPixelY(), 0 );
 		if ( down )
 			context->ProcessMouseButtonDown( key == A_MOUSE1 ? 0 : 1, 0 );
 		else
@@ -1386,7 +1397,7 @@ extern "C" int XenUI_OverlayMouse( int key, int down )
 {
 	if ( !re || !context || !ShownOverlay() )
 		return 0;
-	context->ProcessMouseMove( host->CursorX() * width / 640, host->CursorY() * height / 480, 0 );
+	context->ProcessMouseMove( CursorPixelX(), CursorPixelY(), 0 );
 	if ( key == A_MOUSE1 || key == A_MOUSE2 ) {
 		if ( down )
 			context->ProcessMouseButtonDown( key == A_MOUSE1 ? 0 : 1, 0 );

@@ -454,6 +454,17 @@ void		UI_PlayerFrame( void );
 
 // ui_xenui_host.c: xenui (RmlUi) beside the stock menus; xenui.h has the rest
 void		UI_XenUIInit( void );
+
+// ui_aspect.c (xenjk): menus at 4:3 on wide windows, the cursor in window pixels
+void		UI_Aspect_HookImports( uiImport_t *imp );
+float		UI_MenuAspectCoef( void );
+float		UI_MenuAspectX( float x );
+void		UI_MenuAspectBegin( void );
+void		UI_MenuAspectEnd( void );
+void		UI_CursorMove( int dx, int dy );
+void		UI_CursorDraw( qhandle_t shader );
+int			UI_CursorPixelX( void );
+int			UI_CursorPixelY( void );
 void		UI_XenUIShutdown( void );
 qboolean	UI_XenUIConsoleCommand( void );
 #include "xenui.h"

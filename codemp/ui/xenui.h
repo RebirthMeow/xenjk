@@ -39,6 +39,8 @@ typedef struct xenUIHost_s {
 	int		(*CursorY)( void );
 	void	(*SetCatcher)( int on );				// KEYCATCH_UI for an open document
 	const char *rendererModule;						// the loaded renderer's file name, e.g. rd-vulkan_x86.dll
+	int		(*CursorPixelX)( void );				// xenjk: the cursor in window pixels (NULL: from CursorX/Y)
+	int		(*CursorPixelY)( void );
 } xenUIHost_t;
 
 int		XenUI_Init( const xenUIHost_t *host );		// 0 when the renderer has no xenui interface (stock menus only)

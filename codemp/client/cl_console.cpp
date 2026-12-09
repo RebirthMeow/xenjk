@@ -435,7 +435,14 @@ void Con_CheckResize (void)
 
 	assert(SMALLCHAR_HEIGHT >= SMALLCHAR_WIDTH);
 
-	scale = ((con_scale->value > 0.0f) ? con_scale->value : 1.0f);
+	// xenjk: con_scale 0 (the default) is automatic, one step per 720 window rows, so 3 at 2160 (UI-080)
+	if ( con_scale->value > 0.0f ) {
+		scale = con_scale->value;
+	} else {
+		scale = (float)(int)( cls.glconfig.vidHeight / 720.0f + 0.5f );
+		if ( scale < 1.0f )
+			scale = 1.0f;
+	}
 	charWidth = scale * SMALLCHAR_WIDTH;
 
 	if (charWidth < 1) {
@@ -497,7 +504,7 @@ void Con_Init (void) {
 	con_autoclear = Cvar_Get ("con_autoclear", "1", CVAR_ARCHIVE_ND, "Automatically clear console input on close");
 	con_height = Cvar_Get ("con_height", "0.5", CVAR_ARCHIVE_ND);
 
-	con_scale = Cvar_Get ("con_scale", "1", CVAR_ARCHIVE_ND, "Scale console font");
+	con_scale = Cvar_Get ("con_scale", "0", CVAR_ARCHIVE_ND, "Scale console font (0 = automatic: 1 per 720 window rows)");
 	con_timestamps = Cvar_Get ("con_timestamps", "0", CVAR_ARCHIVE_ND, "Display timestamps infront of console lines");
 
 	Field_Clear( &g_consoleField );
@@ -829,22 +836,21 @@ void Con_DrawNotify (void)
 	// draw the chat line
 	if ( Key_GetCatcher( ) & KEYCATCH_MESSAGE )
 	{
-		if (chat_team)
-		{
-			chattext = SE_GetString("MP_SVGAME", "SAY_TEAM");
-			SCR_DrawBigString (8, v, chattext, 1.0f, qfalse );
-			skip = strlen(chattext)+1;
-		}
-		else
-		{
-			chattext = SE_GetString("MP_SVGAME", "SAY");
-			SCR_DrawBigString (8, v, chattext, 1.0f, qfalse );
-			skip = strlen(chattext)+1;
-		}
+		// xenjk: console-size characters in window pixels below the notify lines (v counts pixels), so the field keeps
+		// its shape on any window and shows as many characters as fit across it (UI-074). It was 16-unit big
+		// characters in the 640x480 space at a pixel row, too big at 4:3 and running off the right edge.
+		float	white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+		int		fit;
 
-		Field_BigDraw( &chatField, skip * BIGCHAR_WIDTH, v, qtrue, qtrue );
+		chattext = SE_GetString( "MP_SVGAME", chat_team ? "SAY_TEAM" : "SAY" );
+		SCR_DrawSmallStringExt( con.charWidth, v, chattext, white, qfalse, qfalse );
+		skip = strlen( chattext ) + 2;
 
-		v += BIGCHAR_HEIGHT;
+		fit = cls.glconfig.vidWidth / con.charWidth - skip - 1;
+		chatField.widthInChars = fit < 2 ? 2 : fit > MAX_EDIT_LINE ? MAX_EDIT_LINE : fit;
+		Field_Draw( &chatField, skip * con.charWidth, v, qtrue, qtrue );
+
+		v += con.charHeight;
 	}
 
 }

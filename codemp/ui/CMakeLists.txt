@@ -70,6 +70,7 @@ source_group("common/safe" FILES ${MPUICommonSafeFiles})
 set(MPUIFiles ${MPUIFiles} ${MPUICommonSafeFiles})
 
 set(MPUIUIFiles
+	"${MPDir}/ui/ui_aspect.c"
 	"${MPDir}/ui/ui_atoms.c"
 	"${MPDir}/ui/ui_cvar.c"
 	"${MPDir}/ui/ui_force.c"
