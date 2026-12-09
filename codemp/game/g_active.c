@@ -1888,6 +1888,7 @@ void ClientThink_real( gentity_t *ent ) {
 	qboolean	controlledByPlayer = qfalse;
 	qboolean	killJetFlags = qtrue;
 	qboolean	isFollowing;
+	int			pmoveMsec;
 
 	client = ent->client;
 
@@ -2043,15 +2044,21 @@ void ClientThink_real( gentity_t *ent ) {
 		msec = 200;
 	}
 
-	if ( pmove_msec.integer < 8 ) {
+	// Cvar_Set reaches pmove_msec.integer only at the next cvar update, so
+	// clamp a local copy for this frame's divide (WLD-582); Bot2 bots take
+	// the fixed path even with pmove_fixed 0.
+	pmoveMsec = pmove_msec.integer;
+	if ( pmoveMsec < 8 ) {
 		trap->Cvar_Set("pmove_msec", "8");
+		pmoveMsec = 8;
 	}
-	else if (pmove_msec.integer > 33) {
+	else if (pmoveMsec > 33) {
 		trap->Cvar_Set("pmove_msec", "33");
+		pmoveMsec = 33;
 	}
 
 	if ( pmove_fixed.integer || client->pers.pmoveFixed ) {
-		ucmd->serverTime = ((ucmd->serverTime + pmove_msec.integer-1) / pmove_msec.integer) * pmove_msec.integer;
+		ucmd->serverTime = ((ucmd->serverTime + pmoveMsec-1) / pmoveMsec) * pmoveMsec;
 		//if (ucmd->serverTime - client->ps.commandTime <= 0)
 		//	return;
 	}
@@ -2867,7 +2874,7 @@ void ClientThink_real( gentity_t *ent ) {
 	pmove.noFootsteps = (dmflags.integer & DF_NO_FOOTSTEPS) > 0;
 
 	pmove.pmove_fixed = pmove_fixed.integer | client->pers.pmoveFixed;
-	pmove.pmove_msec = pmove_msec.integer;
+	pmove.pmove_msec = pmoveMsec;
 	pmove.pmove_float = pmove_float.integer;
 
 	pmove.animations = bgAllAnims[ent->localAnimIndex].anims;//NULL;

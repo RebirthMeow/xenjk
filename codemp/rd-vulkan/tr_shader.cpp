@@ -3856,6 +3856,7 @@ static void ScanAndLoadShaderFiles( void )
 	}
 
 	if (numShaderFiles > MAX_SHADER_FILES) {
+		ri.Printf( PRINT_WARNING, "WARNING: %d shader files found, only the first %d are loaded\n", numShaderFiles, MAX_SHADER_FILES );
 		numShaderFiles = MAX_SHADER_FILES;
 	}
 

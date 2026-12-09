@@ -1590,6 +1590,7 @@ void		vk_gputime_pass_end( void );
 void		vk_gputime_unregister_pass( VkRenderPass handle );
 void		vk_gputime_next_label( const char *name );
 void		vk_gputime_split( const char *name );
+const char	*vk_gputime_open_name( void );
 qboolean	vk_gputime_section_begin( const char *name );
 void		vk_gputime_section_end( qboolean opened );
 // r_cpuTimes: CPU milliseconds per frame in the renderer's parts and waits (VKCPU lines)

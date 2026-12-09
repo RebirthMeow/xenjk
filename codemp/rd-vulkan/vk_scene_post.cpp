@@ -963,7 +963,11 @@ void vk_scene_capture( qboolean haveDepthExtract )
 			sp->sky[k] = x / exposure;
 		}
 		sp->sky[3] = Com_Clamp( 0.02f, 1.0f, r_sceneSsrBlend->value );
-		sp->wet[0] = Com_Clamp( 0.0f, 1.0f, Env( r_sceneWet )->value );
+		// r_sceneReflect 0 with r_sceneAO on still runs this pass for the AO, but scene.frag takes no reflection
+		// (fr.ssr.x 0): no wet ground, water band or glossy trace then, and every texel stores an empty reflection,
+		// which a later frame's history test rejects, so turning reflections on again starts them fresh (RND-026)
+		const qboolean traceRefl = r_sceneReflect->value > 0.0f ? qtrue : qfalse;
+		sp->wet[0] = traceRefl ? Com_Clamp( 0.0f, 1.0f, Env( r_sceneWet )->value ) : 0.0f;
 		sp->wet[1] = Com_Clamp( 0.0f, 1.0f, r_sceneWetPuddles->value );
 		sp->wet[2] = exposure;
 		sp->wet[3] = (float)Env( r_sceneTonemap )->integer;
@@ -972,7 +976,7 @@ void vk_scene_capture( qboolean haveDepthExtract )
 		// the water's band (traced at the water's gloss, also when nothing else is wet)
 		sp->opts[1] = sc.waterLo;
 		sp->opts[2] = sc.waterHi;
-		sp->opts[3] = sc.numWater ? 1.0f : 0.0f;
+		sp->opts[3] = traceRefl && sc.numWater ? 1.0f : 0.0f;
 		sp->opts2[0] = r_sceneSsrFlat->value > 0.0f ? Com_Clamp( 0.5f, 1.0f, r_sceneSsrFlat->value ) : 2.0f;
 		// r_sceneAO: the reach (units), the samples (0 off), a new frame's share
 		const qboolean ao = Env( r_sceneAO )->value > 0.0f ? qtrue : qfalse;
@@ -993,7 +997,7 @@ void vk_scene_capture( qboolean haveDepthExtract )
 		sp->contact2[2] = Com_Clamp( 1.0f, 1000.0f, r_sceneContactFar->value ) * 37.5f;
 		sp->contact2[3] = 0.0f;
 		// r_sceneSsrGlossy, r_sceneBounce (both in this pass: the trace, the AO's samples)
-		sp->gloss[0] = sf->shade4[1] > 0.0f ? 1.0f : 0.0f;
+		sp->gloss[0] = traceRefl && sf->shade4[1] > 0.0f ? 1.0f : 0.0f;
 		sp->gloss[1] = sf->shade4[2];
 		sp->gloss[2] = sf->shade4[0] > 0.0f ? 1.0f : 0.0f;
 		sp->gloss[3] = 0.0f;

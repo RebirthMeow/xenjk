@@ -122,6 +122,16 @@ typedef struct imageScratch_s {
 
 static imageScratch_t s_imageScratch;
 
+// set once RE_EndRegistration has freed the scratch buffers, cleared when the next registration begins
+// (R_InitImagesPool): an image made during play grows a buffer only to the size it needs, not to the 64 MB and
+// 32 MB load-time floors, which stayed until the next map (RND-521)
+static qboolean s_imageScratchInPlay;
+
+static size_t R_ImageScratchFloor( size_t size, size_t loadFloor )
+{
+	return ( s_imageScratchInPlay || size >= loadFloor ) ? size : loadFloor;
+}
+
 static byte* R_ImageScratchAlloc( imageScratchBuffer_t *scratch, size_t size )
 {
 	if ( scratch->size < size ) 
@@ -166,10 +176,12 @@ void R_DestroyImageScratch( void )
 	R_FreeScratch( &s_imageScratch.convert );
 
 	Com_Memset( &s_imageScratch, 0, sizeof(s_imageScratch) );
+	s_imageScratchInPlay = qtrue;	// at RE_EndRegistration and at shutdown; the next registration clears it
 }
 
 void R_InitImagesPool( void )
 {
+    s_imageScratchInPlay = qfalse;	// a registration begins: the load-time scratch floors apply
     tr.images.capacity = IMAGE_POOL_INITIAL_CAPACITY;
     tr.images.count = 0;
 
@@ -838,7 +850,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 
 	upload_data->buffer = R_ImageScratchAlloc(
 		&s_imageScratch.upload,
-		MAX(upload_data->buffer_size, IMAGE_UPLOAD_SCRATCH_MIN)
+		R_ImageScratchFloor( (size_t)upload_data->buffer_size, IMAGE_UPLOAD_SCRATCH_MIN )
 	);
 
 	if (data == NULL) {
@@ -850,7 +862,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	if ((scaled_width != width || scaled_height != height) && data) {
 		resampled_buffer = R_ImageScratchAlloc(
 			&s_imageScratch.resample,
-			MAX(scaled_width * scaled_height * 4, IMAGE_RESAMPLE_SCRATCH_MIN)
+			R_ImageScratchFloor( (size_t)scaled_width * scaled_height * 4, IMAGE_RESAMPLE_SCRATCH_MIN )
 		);
 
 		ResampleTexture((unsigned*)data, width, height, (unsigned*)resampled_buffer, scaled_width, scaled_height);

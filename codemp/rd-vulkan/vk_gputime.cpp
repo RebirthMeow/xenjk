@@ -257,6 +257,16 @@ void vk_gputime_split( const char *name )
 	write_stamp();
 }
 
+// the name the open pass is timed under, or NULL when none is open; a later vk_gputime_split with it resumes that
+// pass's time after an inner split (the names stay valid for the frame)
+const char *vk_gputime_open_name( void )
+{
+	const gpuFrameTimes_t *f = &frames[vk.cmd_index];
+	if ( !active || !( f->numQueries & 1 ) )
+		return NULL;
+	return f->name[f->numPasses];
+}
+
 // outside any render pass: time the work up to vk_gputime_section_end (compute, copies) under this name (a static
 // string); returns whether it opened one (not inside an open pass), to be passed to the end
 qboolean vk_gputime_section_begin( const char *name )

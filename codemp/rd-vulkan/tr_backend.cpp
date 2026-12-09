@@ -1779,11 +1779,16 @@ static void RB_DrawMainSurfaces( const drawSurfsCommand_t *cmd ) {
 	}
 	const int opaqueCount = split - surfs;
 	RB_RenderDrawSurfList( surfs, opaqueCount );
-	const qboolean timed = vk_gputime_section_begin( "hair fringe" );
+	// inside the main render pass: split its open timestamp around the fringe, then resume the pass's own name
+	// (vk_gputime_section_begin only opens outside a pass, so the fringe was never timed: RND-027)
+	const char *outerPass = vk_gputime_open_name();
+	if ( outerPass )
+		vk_gputime_split( "hair fringe" );
 	backEnd.isHairFringePass = qtrue;
 	RB_RenderDrawSurfList( fringe.data(), (int)fringe.size() );
 	backEnd.isHairFringePass = qfalse;
-	vk_gputime_section_end( timed );
+	if ( outerPass )
+		vk_gputime_split( outerPass );
 	if ( count > opaqueCount )
 		RB_RenderDrawSurfList( surfs + opaqueCount, count - opaqueCount );
 }

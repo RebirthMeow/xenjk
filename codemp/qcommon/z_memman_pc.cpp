@@ -50,7 +50,7 @@ typedef struct zoneHeader_s
 {
 		int					iMagic;
 		memtag_t			eTag;
-		int					iSize;
+		int64_t				iSize;	// 64-bit like the totals below (RND-547); Z_Malloc's int parameter is RND-548's
 struct	zoneHeader_s		*pNext;
 struct	zoneHeader_s		*pPrev;
 } zoneHeader_t;
@@ -74,13 +74,13 @@ map <void*,int> mapAllocatedZones;
 typedef struct zoneStats_s
 {
 	int		iCount;
-	int		iCurrent;
-	int		iPeak;
+	int64_t	iCurrent;	// 64-bit: a 64-bit process's totals pass 2 GB, which wrapped Z_Details_f and stopped iPeak (RND-547)
+	int64_t	iPeak;
 
 	// I'm keeping these updated on the fly, since it's quicker for cache-pool
 	//	purposes rather than recalculating each time...
 	//
-	int		iSizesPerTag [TAG_COUNT];
+	int64_t	iSizesPerTag [TAG_COUNT];
 	int		iCountsPerTag[TAG_COUNT];
 
 } zoneStats_t;
@@ -424,7 +424,7 @@ int Z_Size(void *pvAddress)
 		return 0;	// won't get here
 	}
 
-	return pMemory->iSize;
+	return (int)pMemory->iSize;	// a block's size came in as Z_Malloc's int
 }
 
 
@@ -474,7 +474,8 @@ void Z_Free(void *pvAddress)
 
 int Z_MemSize(memtag_t eTag)
 {
-	return TheZone.Stats.iSizesPerTag[eTag];
+	const int64_t size = TheZone.Stats.iSizesPerTag[eTag];
+	return size > INT_MAX ? INT_MAX : (int)size;	// the int API saturates rather than wraps
 }
 
 // Frees all blocks with the specified tag...
@@ -538,14 +539,14 @@ static void Z_MemRecoverTest_f(void)
 
 static void Z_Stats_f(void)
 {
-	Com_Printf("\nThe zone is using %d bytes (%.2fMB) in %d memory blocks\n",
-								  TheZone.Stats.iCurrent,
+	Com_Printf("\nThe zone is using %lld bytes (%.2fMB) in %d memory blocks\n",
+								  (long long)TheZone.Stats.iCurrent,
 									        (float)TheZone.Stats.iCurrent / 1024.0f / 1024.0f,
 													  TheZone.Stats.iCount
 				);
 
-	Com_Printf("The zone peaked at %d bytes (%.2fMB)\n",
-									TheZone.Stats.iPeak,
+	Com_Printf("The zone peaked at %lld bytes (%.2fMB)\n",
+									(long long)TheZone.Stats.iPeak,
 									         (float)TheZone.Stats.iPeak / 1024.0f / 1024.0f
 				);
 }
@@ -560,7 +561,7 @@ static void Z_Details_f(void)
 	for (int i=0; i<TAG_COUNT; i++)
 	{
 		int iThisCount = TheZone.Stats.iCountsPerTag[i];
-		int iThisSize  = TheZone.Stats.iSizesPerTag	[i];
+		int64_t iThisSize = TheZone.Stats.iSizesPerTag	[i];
 
 		if (iThisCount)
 		{
@@ -570,11 +571,11 @@ static void Z_Details_f(void)
 			float	fSize		= (float)(iThisSize) / 1024.0f / 1024.0f;
 			int		iSize		= fSize;
 			int		iRemainder 	= 100.0f * (fSize - floor(fSize));
-			Com_Printf("%20s %9d (%2d.%02dMB) in %6d blocks (%9d average)\n",
+			Com_Printf("%20s %9lld (%2d.%02dMB) in %6d blocks (%9lld average)\n",
 					    psTagStrings[i],
-							  iThisSize,
+							  (long long)iThisSize,
 								iSize,iRemainder,
-								           iThisCount, iThisSize / iThisCount
+								           iThisCount, (long long)( iThisSize / iThisCount )
 					   );
 		}
 	}
@@ -593,7 +594,7 @@ void Com_ShutdownZoneMemory(void)
 
 	if(TheZone.Stats.iCount)
 	{
-		Com_Printf("Automatically freeing %d blocks making up %d bytes\n", TheZone.Stats.iCount, TheZone.Stats.iCurrent);
+		Com_Printf("Automatically freeing %d blocks making up %lld bytes\n", TheZone.Stats.iCount, (long long)TheZone.Stats.iCurrent);
 		Z_TagFree(TAG_ALL);
 
 		assert(!TheZone.Stats.iCount);
@@ -677,7 +678,7 @@ void Com_TouchMemory( void ) {
 	while (pMemory)
 	{
 		byte *pMem = (byte *) &pMemory[1];
-		j = pMemory->iSize >> 2;
+		j = (int)( pMemory->iSize >> 2 );
 		for (i=0; i<j; i+=64){
 			sum += ((unsigned int*)pMem)[i];
 		}

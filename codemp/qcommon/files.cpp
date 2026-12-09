@@ -2504,6 +2504,12 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 		}
 	}
 
+	// FS_AddFileToList stops at MAX_FOUND_FILES - 1 names and drops the rest without a word (RND-602)
+	if ( nfiles == MAX_FOUND_FILES - 1 ) {
+		Com_Printf( S_COLOR_YELLOW "WARNING: FS_ListFiles( \"%s\", \"%s\" ) reached its %d-name limit; any further files are left out\n",
+			path, extension ? extension : "", MAX_FOUND_FILES - 1 );
+	}
+
 	// return a copy of the list
 	*numfiles = nfiles;
 
@@ -3409,7 +3415,9 @@ PK3 PREFETCH AND RANGE READS (docs/character-loading-plan.md, M2 and M3)
 
 FS_PrefetchDir reads every pk3 entry under a path prefix into the OS file cache on a worker thread, so a following
 synchronous load (FS_ReadFile) reads memory instead of the disk: a hero's pack is 200-900 MB, ~140 MB/s from a hard
-drive. The bytes are dropped, not kept: the client is a 32-bit process. The main thread resolves the entries (the pack
+drive. The bytes are dropped, not kept, so a warm-up reads each file twice, the second time from the OS cache if it
+survived; a bounded x64 byte cache is only worth adding if r_loadProfile's modelread slot shows that second read
+(RND-605). The main thread resolves the entries (the pack
 list is not thread-safe); the worker opens each pack by path with its own handle, reads each entry's central
 directory record (fileInPack_t::pos) for its local header and compressed size, then streams the data in pack order.
 FS_PrefetchDirEx reads only the first and last bytes of the entries with a given extension (a streamed DDS: its

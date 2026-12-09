@@ -768,14 +768,13 @@ void vk_release_resources( void ) {
         // if we allocated more than 2 image chunks - use doubled default size
         vk.image_chunk_size = (IMAGE_CHUNK_SIZE * 2);
     }
-#if 0 // do not reduce chunk size
     else if (vk_world.num_image_chunks == 1) {
-        // otherwise set to default if used less than a half
+        // back to the default once a map's images would fit one default chunk with room to spare, so a large map
+        // does not leave every later map on 64 MB chunks (RND-542)
         if (vk_world.image_chunks[0].used < (IMAGE_CHUNK_SIZE - (IMAGE_CHUNK_SIZE / 10))) {
             vk.image_chunk_size = IMAGE_CHUNK_SIZE;
         }
     }
-#endif
 
     Com_Memset(&vk_world, 0, sizeof(vk_world));
 
