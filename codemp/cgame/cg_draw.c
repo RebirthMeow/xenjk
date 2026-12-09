@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cg_local.h"
 #include "cg_netreadout.h"
+#include "cg_frametime.h"
 
 #include "game/bg_saga.h"
 #include "ghoul2/G2.h"
@@ -8223,6 +8224,7 @@ static void CG_Draw2D( void ) {
 
 	CG_DrawLagometer();
 	CG_NetReadout_Draw();	// cg_netreadout.c
+	CG_FrameTime_Draw();	// cg_frametime.c, cg_frameTime (UI-093)
 
 
 	if (!cl_paused.integer) {
