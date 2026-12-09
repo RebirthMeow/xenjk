@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cg_local.h"
 #include "cg_netmissile.h"
+#include "cg_inputhud.h"
 #include "fx_local.h"
 #include "ui/ui_shared.h"
 #include "ui/ui_public.h"
@@ -1334,6 +1335,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	CG_SoundIndicators_OnEntityEvent( cent, position );
 	CG_AimFeedback_OnEntityEvent( cent, event );
 	CG_ConcTraceVisual_OnEntityEvent( cent, event );
+	CG_InputHud_OnEntityEvent( cent, event );
 
 	if (es->eType == ET_NPC)
 	{

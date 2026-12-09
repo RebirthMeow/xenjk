@@ -34,6 +34,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_public.h"
 #include "ui/ui_public.h"
 
+int Key_GetBindEvent( int index, keyBindEvent_t *out );	// cl_keys.cpp, the bind log (xenjk)
+
 #define	RETRANSMIT_TIMEOUT	3000	// time between connection packet retransmits
 
 // file full of random crap that gets used to create ja_guid

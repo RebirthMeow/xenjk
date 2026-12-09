@@ -115,6 +115,8 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_netreadout.h"
 	"${MPDir}/cgame/cg_frametime.c"
 	"${MPDir}/cgame/cg_frametime.h"
+	"${MPDir}/cgame/cg_inputhud.c"
+	"${MPDir}/cgame/cg_inputhud.h"
 	"${MPDir}/cgame/cg_netmissile.c"
 	"${MPDir}/cgame/cg_netmissile.h"
 	"${MPDir}/cgame/cg_screenpos.c"

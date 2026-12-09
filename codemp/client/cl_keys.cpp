@@ -1216,6 +1216,44 @@ static qboolean CL_BindUICommand( const char *cmd ) {
 
 /*
 ===================
+The bind log (xenjk)
+
+Each bind that fires in play, newest KEYBINDLOG_SIZE kept, read by the cgame's
+input overlay (cg_inputhud.c, cg_inputHud 3) through cgi.ext.Key_GetBindEvent
+to show which key ran which command. Presses are logged only when the binding
+actually runs (no console, menu or chat open); releases only for a binding
+with a +command, so the overlay can show how long it was held. The log stays
+in the client: nothing is sent or written anywhere.
+===================
+*/
+static keyBindEvent_t	bindLog[KEYBINDLOG_SIZE];
+static int				bindLogCount;
+
+static void CL_LogBind( int key, qboolean down, const char *binding ) {
+	keyBindEvent_t *ev = &bindLog[bindLogCount % KEYBINDLOG_SIZE];
+
+	ev->key = key;
+	ev->down = down ? 1 : 0;
+	ev->time = Sys_Milliseconds();
+	Q_strncpyz( ev->keyName, Key_KeynumToString( key ), sizeof( ev->keyName ) );
+	Q_strncpyz( ev->binding, binding, sizeof( ev->binding ) );
+	bindLogCount++;
+}
+
+int Key_GetBindEvent( int index, keyBindEvent_t *out ) {
+	if ( out ) {
+		if ( index >= 0 && index < bindLogCount && index >= bindLogCount - KEYBINDLOG_SIZE ) {
+			*out = bindLog[index % KEYBINDLOG_SIZE];
+		} else {
+			memset( out, 0, sizeof( *out ) );
+			out->key = -1;
+		}
+	}
+	return bindLogCount;
+}
+
+/*
+===================
 CL_ParseBinding
 
 Execute the commands in the bind string
@@ -1237,6 +1275,14 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 
 	// allow button up commands if in game even if key catcher is set
 	allowUpCmds = (qboolean)( cls.state != CA_DISCONNECTED );
+
+	if ( cls.state == CA_ACTIVE ) {	// the bind log, for the input overlay
+		if ( down && allCommands ) {
+			CL_LogBind( key, qtrue, buf );
+		} else if ( !down && allowUpCmds && strchr( buf, '+' ) ) {
+			CL_LogBind( key, qfalse, buf );
+		}
+	}
 
 	while( 1 )
 	{

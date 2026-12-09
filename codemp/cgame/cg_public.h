@@ -473,6 +473,16 @@ typedef enum cgameExportLegacy_e {
 	CG_FX_CAMERASHAKE,
 } cgameExportLegacy_t;
 
+// xenjk: one entry of the engine's bind log (cgi.ext.Key_GetBindEvent)
+#define KEYBINDLOG_SIZE		64
+typedef struct keyBindEvent_s {
+	int		key;			// keynum; -1 = no such entry
+	int		down;			// 1 pressed, 0 released (a release is logged only for a binding holding a +command)
+	int		time;			// Sys_Milliseconds, the same clock as trap->Milliseconds
+	char	keyName[32];	// Key_KeynumToString, e.g. "MOUSE1", "F"
+	char	binding[128];	// the whole bind text, e.g. "force_throw" or "+attack;say hi"
+} keyBindEvent_t;
+
 typedef struct cgameImport_s {
 	// common
 	void			(*Print)								( const char *msg, ... );
@@ -727,6 +737,10 @@ typedef struct cgameImport_s {
 		void			(*S_StartAmbientSound)					( const vec3_t origin, int entityNum, unsigned char volume, sfxHandle_t sfx );
 		// a description for a cvar the cgame registered (appended; an engine that has it sets com_cvarDescImport 1)
 		void			(*Cvar_SetDescription)					( const char *varName, const char *description );
+		// the bind log (appended; an engine that has it sets cl_cgameBindLogApi 1): each bind that fired in play, for
+		// the input overlay's feed (cg_inputhud.c). Returns how many were ever logged; fills *out with entry 'index'
+		// while it is still among the newest KEYBINDLOG_SIZE, else sets out->key to -1
+		int				(*Key_GetBindEvent)						( int index, keyBindEvent_t *out );
 	} ext;
 } cgameImport_t;
 
