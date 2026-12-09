@@ -121,6 +121,11 @@ the installed build): `.codex-research/hud-anchor-20261209/sheet_b_tp_gun.jpg`, 
 - **Fixed after review (3797b2bcf): the cursor in the side margins.** It was clamped to [0, 640] after the inverse map,
   so anywhere outside the 4:3 area it hovered and clicked items touching x 0 or 640; it is now clamped to [-1, 641].
 - **Fixed after review (4adbc35c1):** `HUD_RenderScene` clamps the view to at least 1x1 pixels, like `UIA_RenderScene`.
+- **Fixed at the merge spot check:** the crosshair was drawn twice narrowed (13x34 px at 3840x1080, 39x51 px at
+  1920x1080 with cg_hudScale 1.5) and sized by `cg_hudScale`: `CG_DrawCrosshairNames` runs the crosshair scan, which
+  draws it, inside the centre anchor. The scan now runs before that push (`CG_DrawCrosshairScan`), so the crosshair
+  is square, stock size and on its world point. The capture runs above never showed it: the installed config has
+  `cg_drawCrosshair 0`.
 - **For the merge with master (7d07cc042, cg_frametime.c, UI-093):** master calls `CG_FrameTime_Draw()` right after
   `CG_NetReadout_Draw()` in `CG_Draw2D`. Here those two calls sit inside `CG_HudAnchorPush( HUDA_RIGHT, HUDA_BOTTOM )`,
   so the merged line would land in the right/bottom anchor, although the overlay draws top-left (cg_frameTimeX/Y 4, 60).

@@ -6353,6 +6353,16 @@ static void CG_ScanForCrosshairEntity( void ) {
 CG_DrawCrosshairNames
 =====================
 */
+// xenjk: scan the known entities to see if the crosshair is sighted on one; this draws the crosshair, so it runs
+// outside any HUD anchor: the crosshair sits on its world point and squares itself (CG_HudAspectCoef in
+// CG_DrawCrosshair), where a centre anchor would narrow it a second time, size it by cg_hudScale and pull a
+// third-person crosshair's offset toward the middle
+static void CG_DrawCrosshairScan( void ) {
+	if ( cg_drawCrosshair.integer ) {
+		CG_ScanForCrosshairEntity();
+	}
+}
+
 static void CG_DrawCrosshairNames( void ) {
 	float		*color;
 	vec4_t		tcolor;
@@ -6360,12 +6370,10 @@ static void CG_DrawCrosshairNames( void ) {
 	int			baseColor;
 	qboolean	isVeh = qfalse;
 
+	// xenjk: the scan (which draws the crosshair) runs before this, outside the HUD anchors (CG_DrawCrosshairScan)
 	if ( !cg_drawCrosshair.integer ) {
 		return;
 	}
-
-	// scan the known entities to see if the crosshair is sighted on one
-	CG_ScanForCrosshairEntity();
 
 	if ( !cg_drawCrosshairNames.integer ) {
 		return;
@@ -8159,6 +8167,7 @@ static void CG_Draw2D( void ) {
 		CG_DrawSpectator();
 		CG_HudAnchorPop();
 		CG_DrawCrosshair(NULL, 0);
+		CG_DrawCrosshairScan();
 		CG_HudAnchorPush( HUDA_CENTER, HUDA_CENTER );
 		CG_DrawCrosshairNames();
 		CG_HudAnchorPop();
@@ -8175,6 +8184,7 @@ static void CG_Draw2D( void ) {
 
 			//CG_DrawTemporaryStats();
 
+			CG_DrawCrosshairScan();
 			CG_HudAnchorPush( HUDA_CENTER, HUDA_CENTER );
 			CG_DrawAmmoWarning();
 
