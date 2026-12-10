@@ -28,6 +28,7 @@ The records in `docs/` keep the full history, the measurements and the dead ends
 | [beauclair.md](beauclair.md) | extracting Beauclair from The Witcher 3: Blood and Wine from your own copy, and how xenjk renders it: vertex-blend materials, foliage, sun, distance shading | [levelport.md](levelport.md) |
 | [netcode.md](netcode.md) | 125 tick and one input clock, lag compensation with the exact pose, missile credit, scheduled self-pushes, the command budget, transport fixes, and the test bench (an impairment relay and a net readout) | an OpenJK tree; the pose rewind needs the Ghoul2 bone-state call |
 | [audio.md](audio.md) | OpenAL Soft at run time, the maps' EAX room data as EFX reverb, HRTF, and software mixer fixes | an OpenJK tree |
+| [bspz.md](bspz.md) | BSPZ: a map's `.bsp` coded by prediction and zstd, decoded byte for byte at load (Beauclair 603 MB to 173 MB); readable only by xenjk | an OpenJK tree and `lib/zstd` |
 | [dmpack.md](dmpack.md) | lossless compression for `.dm_26` demos (about 12% of their size, byte-for-byte unpack): a part-by-part tour of a demo file and how each part is predicted (player physics, angle grid, copies, encrypted spec info), what did not pay, the tool and the `.dmz` format | nothing: a standalone Rust tool |
 
 ```

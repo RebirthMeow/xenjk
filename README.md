@@ -28,9 +28,13 @@ With those out of the way: here is what is in the box.
 
 - **Renderer.** JKSunny's `rd-vulkan`, extended: sun shadow cascades, reflection probes, SSAO, bloom, PBR material
   sidecars, DDS/BC7, MSAA with alpha to coverage, a 64-bit client, and a render scene that draws dense modern levels
-  beside a gameplay BSP. Every map gets the lighting upgrades, stock or imported. Large terrain gets LODs, a virtual
-  texture of its baked material (`r_sceneTerrainVt`) and coarse far shading (`r_sceneTerrainVb`), and sun
-  shadows hold still through a day/night cycle (`r_sunShadowStep`). [Guide](docs/guide/renderer.md).
+  beside a gameplay BSP. Every map gets the lighting upgrades, stock or imported. [Guide](docs/guide/renderer.md).
+  - **4K without upscaling.** Beauclair's skyline aerial at 4K with MSAA 4 went from 57 fps to about 107: terrain
+    LODs, the terrain's material as a virtual texture (`r_sceneTerrainVt`) and far terrain shaded once per 2 x 2
+    block (`r_sceneTerrainVb`) ([how](docs/guide/beauclair.md#performance-at-4k)).
+  - **Steady sun shadows through a day/night cycle.** `r_sunShadowStep 1` holds the cascades for a degree of sun
+    and dissolves into the next set, so shadow edges no longer vibrate: flickering frames 216 of 540 to 0
+    ([how](docs/guide/beauclair.md#performance-at-4k)).
 - **Characters.** A pipeline from rigged models in other formats to JKA player models (skeleton fit, GLM/GLA,
   materials, packs) and the run-time side: Ghoul2 blending, hair chains, cloth, body springs and character shadows.
   [Pipeline](docs/guide/characters-converting.md), [rendering](docs/guide/characters-rendering.md).
@@ -50,8 +54,9 @@ With those out of the way: here is what is in the box.
   sound card, HRTF for headphones, and fixes to the software mixer's voice stealing, clock, Doppler and WAV loading.
   [Guide](docs/guide/audio.md).
 - **Loading.** Images read and decoded on worker threads (`r_imageThreads`), faster pk3 reads, and BSPZ: a map's
-  `.bsp` coded by prediction and zstd, decoded byte for byte at load
-  ([threaded images](docs/renderer-threaded-image-load.md), [BSPZ](docs/levelport-bspz.md)).
+  `.bsp` coded by prediction and zstd, decoded byte for byte at load: Beauclair's map pack went from 603 MB to
+  173 MB. BSPZ packs only load in xenjk ([BSPZ guide](docs/guide/bspz.md),
+  [threaded images](docs/renderer-threaded-image-load.md)).
 - **Demo compression.** `dmpack` packs `.dm_26` demos to about 12% of their size (a quarter of `xz -9e`) and
   unpacks them byte for byte, checked by SHA-256. A standalone Rust tool for archiving demo collections.
   [Guide](docs/guide/dmpack.md).

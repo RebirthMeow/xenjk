@@ -386,9 +386,7 @@ switches: `--no-layers`, `--no-water`, `--no-vcache`, `--no-autohide`. `--card-m
 billboard card's light match to its 3D tree. The tool that measures those matches is local research, not part of the
 repo. Without it the cards draw unmatched, a little paler than their trees. The city build takes about 17 minutes.
 
-Terrain LODs come as an overlay: `python -I tools/levelport/terrain_lod.py <scene pk3> zz_w3_city_scene_tlod.pk3
---map w3_city` writes a pack holding only a new `maps/w3_city.xscn` whose regular terrain chunks gain coarser LODs
-(every 2nd to 16th vertex, crack-free, no new vertices). Name it to sort after the scene pack it overrides.
+Terrain LODs come as an overlay pack: see [Performance at 4K](#performance-at-4k).
 
 ### 6. Decals, daylight, grade, effects
 
@@ -519,6 +517,83 @@ From the air the frame was geometry-bound (24 M triangles before the game's hide
 billboards). Of the shading, the terrain was the largest single cost until shared layers were read once (11-19% off every path).
 The CPU is under 1.1 ms a frame in every view. The installed packs are 3.85 GB (the scene 3.43 GB, nearly all of it
 BC7/BC1 textures).
+
+## Performance at 4K
+
+Beauclair's skyline aerial at 3840 x 2160 with MSAA 4 ran at **57 fps** (17.2 ms GPU), with no upscaling. With the
+four pieces below, the same view runs at **about 107 fps** (8.7 to 8.8 ms GPU). The measurements are from one machine
+with a 12 GB GPU, with the launcher's cvars (`r_sceneVrs 150 150 150`, `r_ssaoWorld 0`).
+
+**Where the time went.** Terrain was about 9.8 of the 17.2 ms: 2.7 M triangles for 4.7 M fragment invocations. At
+1080p it still cost 8.2 ms, so its cost followed its triangle count, not its pixels. The fixes go after the
+triangles first, then the shading.
+
+| Step | What it does | Aerial, GPU ms |
+|---|---|---|
+| Start | the full terrain shader on every LOD 0 triangle | 17.2 (57 fps) |
+| Terrain LODs | coarser LODs for the regular terrain chunks; triangles 2.7 M to 1.3 M or fewer | about 14 |
+| `r_sceneTerrainVt 1` | the terrain's material baked from above into a virtual texture: one page read a pixel instead of its 4 to 48 layers | about 11.7 (-2.35) |
+| `r_sceneTerrainVb 1` | far terrain (the `r_sceneVrs` 2 x 2 band) recorded per 2 x 2 block and shaded once per block from the virtual texture | 8.7 to 8.8 (106 to 109 fps) |
+| Sort | the scene's determinism sort at 256 threads, same order | 0.75 to 0.15 for the sort |
+
+**Terrain LODs.** `tools/levelport/terrain_lod.py` writes an overlay pack holding only a new `maps/w3_city.xscn`.
+1,210 of the 1,264 terrain chunks gain LODs at every 2nd, 4th, 8th and 16th vertex. The other 54 have hole cuts or
+stitched edges and keep one LOD. The coarse LODs share the chunk's vertices and keep its border whole, so there are
+no cracks against any neighbour and no new vertices. Name the pack so it sorts after the scene pack it overrides:
+
+```
+python -I tools/levelport/terrain_lod.py zz_w3_city_scene_banquet.pk3 zz_w3_city_scene_tlod.pk3 --map w3_city --px 1000 --cell-px 24
+```
+
+- **The pack to use with the virtual texture.** `--px 1000 --cell-px 24` switches LODs by cell size alone. It is
+  the coarsest geometry that still looks right with the virtual texture on, because the baked normal comes from
+  LOD 0, so coarse drawn geometry costs little image.
+- **Without the virtual texture.** Use `--px 4 --cell-px 16 --pct 99` instead.
+- **Crossfades.** LOD switches crossfade over `r_sceneLodFade`.
+
+**Virtual texture (`r_sceneTerrainVt`).** The terrain shader's result depends on the ground alone, so
+`vk_scene_tvt.cpp` bakes it from above into 112-texel pages over the map: 12 levels from 4 cm on Beauclair. The lit
+pass reads one page per pixel, and where no page is baked yet it reads a coarser one or runs the full shader. It
+marks the pages it wants, and they are baked a few frames later, the coarsest first, into a fixed pool. At rest it
+bakes about 5 pages a frame. `r_sceneTerrainVtSharp 1.3` is the default. At 1.0 the aerial overflows the pool, and
+at 2.0 it is still close to the full shader. Stills sit within launch-to-launch noise of the full shader, with
+vineyard rows slightly softer.
+
+**Visibility buffer (`r_sceneTerrainVb`).** The lit pass records each covered 2 x 2 block's terrain sample
+(instance, material, normal, point, UV and gradients) and drops it. Then one full-screen pass shades each block once
+from the virtual texture. It needs MSAA and `VK_EXT_post_depth_coverage`, and it must be set before the map loads.
+Against VB off the image differs by a mean of 3.2, with 0.84% of pixels over 32, which is the 2 x 2 shading's
+blockiness on the far hills.
+
+**Sun shadows through a day/night cycle (`r_sunShadowStep`).** The cascades used to turn with the sun every frame,
+and a turning light moves every shadow texel, so every shadow edge vibrated during a fast cycle. With
+`r_sunShadowStep 1`, the cascades hold the sun's direction until it has turned 1 degree. The previous step's set
+then dissolves into the new one as the sun turns, so shadows still travel, smoothly and one step behind. On a
+1-minute day, the frames with visible flicker in a town crop went from 216 of 540 to 0, at about 0.2 ms GPU while the
+sun moves. A 0.5-degree step also gave 0 flicker frames. `r_sceneShadowSoft 2` widens the shadow filter and further
+cuts what flicker is left, for about no cost: flickering pixels went from 0.28% to 0.09% before stepping existed.
+
+**VRAM.** Set these before the map loads, and leave room for them:
+
+| What | Cost |
+|---|---|
+| `r_sceneTerrainVtPool 64` (pages a side) | 640 MB, made only when `r_sceneTerrainVt` is on at the load |
+| `r_sceneTerrainVb` | about 110 MB at 4K |
+| `r_sunShadowStep` | three more shadow layers, 96 MB at a 4096 shadow map |
+
+In one run, with another process holding about 2.3 GB, the peak was 11.5 of 12 GB.
+
+**Recommended settings for 4K.** Install the terrain LOD pack, then add:
+
+```
++set r_sceneTerrainVt 1 +set r_sceneTerrainVb 1 +set r_sunShadowStep 1 +set r_sceneShadowSoft 2
+```
+
+`r_sceneTerrainFar 400` saves another 0.4 ms by dropping far terrain normal maps, but it is a visible look change,
+so it is off by default.
+
+**Still open.** With terrain skipped, the frame held near 10 ms on 7.2 ms of GPU passes. Something besides the GPU
+passes holds the frame there, and that has to be found before 120 fps.
 
 ## Limits and open issues
 

@@ -89,6 +89,31 @@ longer make its player warp. It was written from a description of ET: Legacy's a
 
 All three are measured in [the stock-fixes record](../gameplay/records/2026-12-07-stock-fixes.md).
 
+**The announcement table (Layer J).** Configstring 33 (`CS_NET_TABLE`) holds every net rule the server runs, as an
+info string. The game module writes it once a second, and only when something changed. Each feature writes its own
+rows (`G_NetTableSet`), so a server announces exactly what its build runs. Demos record the table, so a demo replays
+with the rules it was recorded under. A stock client never reads it. With `cg_netReadout 1`, the readout shows the
+rules that are on as a second line, and `cg_netReadout 2` also prints that line to the console when it changes.
+
+| Key | Cvar | Meaning |
+|---|---|---|
+| `v` | | the table's version (1); readers ignore keys they don't know |
+| `fps` | `sv_fps` | server frames a second |
+| `pmf`, `pmx`, `pmms` | `pmove_float`, `pmove_fixed`, `pmove_msec` | player physics: unrounded velocity, fixed steps, the step |
+| `grav` | `g_gravity` | gravity |
+| `hist` | `g_netHistory` | 1: the pose history is recorded |
+| `rw` | `g_netRewind` | 1 only when shots are rewound (`g_netRewind 2`); a server that only counts (`1`) shows 0 |
+| `rwms` | `g_netRewindMs` | the most a shot is rewound, ms |
+| `rwd` | `g_netRewindDrawn` | 1: rewound to the drawn place, not the server's |
+| `rwf` | `g_netRewindForce` | the most a Force power's target pick is rewound, ms (80 by default; 0 when rewind is off) |
+| `mc`, `mcf`, `mcc`, `mcw` | `g_netMissileCredit`, `Floor`, `Cap`, `Weapons` | missile credit: on, the floor, the cap, the weapons it covers |
+| `sps` | `g_netSpreadSeed` | 1: spread drawn from a seed the client knows |
+| `smc` | `g_smoothClients` | 1: other players pushed ahead between snapshots |
+| `ps` | `g_netPushSelf` | 1: your own splash push is predicted on your screen |
+| `bud` | `g_netBudget` | 1: commands run no faster than game time, so no warping after a stall |
+
+The full list is in `codemp/game/bg_nettable.h`. Slot 33 is free in stock and in base_enhanced (which uses 26 and 34).
+
 ## Take this piece
 
 Each layer lives in its own files, with short calls from stock code. `rg -n xenjk <file>` lists the hooks.
@@ -113,8 +138,7 @@ measurement tools, off by default. Some labs change the game while they are set.
 
 - The adaptive client clock (Layer C) is off by default: it drops frames with no next snapshot well below stock's,
   at the cost of more delay on a clean link.
-- The announcement table (Layer J) carries the stock rows (fps, physics, gravity, smoothing), the history, rewind
-  and missile rows. Pushes and the command budget still announce only through serverinfo cvars.
+- Some features still set serverinfo keys beside their table rows, until every reader has moved to the table.
 - Levelling pings (Layer I) is not built.
 - `g_netMissileFloor` follows the true ping, which moves with `sv_fps` and `cl_maxpackets`. Re-measure it when
   either changes.
