@@ -2465,6 +2465,7 @@ void CL_StartHunkUsers( void ) {
 	if ( !cls.rendererStarted ) {
 		cls.rendererStarted = qtrue;
 		CL_InitRenderer();
+		Com_LoadMark("hu_renderer");
 	}
 
 	if ( !cls.soundStarted ) {
@@ -2475,11 +2476,13 @@ void CL_StartHunkUsers( void ) {
 	if ( !cls.soundRegistered ) {
 		cls.soundRegistered = qtrue;
 		S_BeginRegistration();
+		Com_LoadMark("hu_sound");
 	}
 
 	if ( !cls.uiStarted ) {
 		cls.uiStarted = qtrue;
 		CL_InitUI();
+		Com_LoadMark("hu_ui");
 	}
 }
 

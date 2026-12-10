@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  *****************************************************************************/
 
 #include "qcommon/qcommon.h"
+#include "cm_bspz.h"
 
 #ifndef DEDICATED
 #ifndef FINAL_BUILD
@@ -46,6 +47,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // FS_PrefetchDir's worker
 #include <algorithm>
 #include <chrono>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -53,7 +55,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <set>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vector>
+#ifndef _WIN32
+#include <dirent.h>
+#endif
 
 // for rmdir
 #if defined (_MSC_VER)
@@ -228,10 +234,13 @@ typedef struct pack_s {
 	fileInPack_t*	buildBuffer;				// buffer with the filenames etc.
 } pack_t;
 
+struct fsLooseIndex_t;
+
 typedef struct directory_s {
 	char		path[MAX_OSPATH];		// c:\jediacademy\gamedata
 	char		fullpath[MAX_OSPATH];	// c:\jediacademy\gamedata\base
 	char		gamedir[MAX_OSPATH];	// base
+	fsLooseIndex_t	*loose;				// FS_LooseMissing: the files under fullpath, listed on the first image lookup
 } directory_t;
 
 typedef struct searchpath_s {
@@ -244,6 +253,9 @@ typedef struct searchpath_s {
 static char		fs_gamedir[MAX_OSPATH];	// this will be a single file name with no separators
 static cvar_t		*fs_debug;
 static cvar_t		*fs_storedFast;
+static cvar_t		*fs_deflateFast;
+static cvar_t		*fs_deflateParts;
+static cvar_t		*fs_looseIndex;
 static cvar_t		*fs_homepath;
 
 #ifdef MACOS_X
@@ -386,7 +398,8 @@ qboolean FS_PakIsPure( pack_t *pack ) {
 return a hash value for the filename
 ================
 */
-static long FS_HashFileName( const char *fname, int hashSize ) {
+// the hash before the table mask: an open walks hundreds of packs, so it is computed once and masked per pack
+static long FS_HashFileNameFull( const char *fname ) {
 	int		i;
 	long	hash;
 	char	letter;
@@ -402,8 +415,205 @@ static long FS_HashFileName( const char *fname, int hashSize ) {
 		i++;
 	}
 	hash = (hash ^ (hash >> 10) ^ (hash >> 20));
-	hash &= (hashSize-1);
 	return hash;
+}
+
+static long FS_HashFileName( const char *fname, int hashSize ) {
+	return FS_HashFileNameFull( fname ) & (hashSize-1);
+}
+
+/*
+=================
+Loose-file index
+
+A failed image lookup tries every loose search folder with an open that fails (the renderer's suffix and extension
+probes make thousands on a large map). Each folder's files are listed once, on its first image lookup, and a name not
+in the list is skipped without the open. Only image extensions are answered: a config or data file another process
+drops mid-session is still opened. Any listing that cannot finish (a folder that cannot be read, too deep, too many
+files) leaves the answer "unknown" and the open happens as before. An image written through the FS (screenshots,
+portraits) discards the lists; FS_Shutdown frees them. fs_looseIndex 0 turns it off.
+=================
+*/
+struct fsLooseIndex_t {
+	std::unordered_set<std::string>	files;	// relative to fullpath, '/' separated (lowercase on Windows)
+	bool							complete;
+};
+
+static std::mutex	fs_looseLock;
+
+#define FS_LOOSE_MAX_DEPTH	32
+#define FS_LOOSE_MAX_FILES	2000000
+
+static bool FS_LooseImageExt( const char *name ) {
+	static const char *exts[] = { "dds", "png", "jpg", "jpeg", "tga", "bmp", "ktx", "ktx2", "webp" };
+	const char *dot = strrchr( name, '.' );
+	const char *sep = strrchr( name, '/' );
+	const char *bsep = strrchr( name, '\\' );
+	if ( !dot || ( sep && sep > dot ) || ( bsep && bsep > dot ) ) {
+		return false;
+	}
+	for ( size_t i = 0; i < ARRAY_LEN( exts ); i++ ) {
+		if ( !Q_stricmp( dot + 1, exts[i] ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// qpath as the index keys it; false for anything the key could get wrong (the open then decides)
+static bool FS_LooseKey( const char *qpath, std::string &key ) {
+	key.clear();
+	size_t start = 0;
+	for ( const char *c = qpath; *c; c++ ) {
+		unsigned char ch = (unsigned char)*c;
+		if ( ch >= 0x80 || ch == ':' ) {
+			return false;
+		}
+		if ( ch == '\\' ) {
+			ch = '/';
+		}
+		if ( ch == '/' ) {
+			if ( key.empty() || key.back() == '/' ) {
+				continue;	// leading or doubled separator
+			}
+			if ( key.size() > start && ( key.back() == '.' || key.back() == ' ' ) ) {
+				return false;	// "a./" or "a /": Windows trims these
+			}
+			key.push_back( '/' );
+			start = key.size();
+			continue;
+		}
+#ifdef _WIN32
+		if ( ch >= 'A' && ch <= 'Z' ) {
+			ch = ch - 'A' + 'a';
+		}
+#endif
+		key.push_back( (char)ch );
+	}
+	if ( key.empty() || key.back() == '/' || key.back() == '.' || key.back() == ' ' ) {
+		return false;
+	}
+	return true;
+}
+
+static bool FS_LooseScan( const std::string &osDir, const std::string &rel, int depth, fsLooseIndex_t *idx ) {
+	if ( depth > FS_LOOSE_MAX_DEPTH ) {
+		return false;
+	}
+#ifdef _WIN32
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileExA( ( osDir + "\\*" ).c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH );
+	if ( h == INVALID_HANDLE_VALUE ) {
+		const DWORD err = GetLastError();
+		return depth == 0 && ( err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND );	// no folder: nothing in it
+	}
+	bool ok = true;
+	do {
+		const char *name = fd.cFileName;
+		if ( !strcmp( name, "." ) || !strcmp( name, ".." ) ) {
+			continue;
+		}
+		std::string key;
+		if ( !FS_LooseKey( ( rel + name ).c_str(), key ) ) {
+			continue;	// never asked for: lookups of such names are not answered
+		}
+		if ( fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) {
+			if ( !FS_LooseScan( osDir + "\\" + name, key + "/", depth + 1, idx ) ) {
+				ok = false;
+				break;
+			}
+		} else {
+			idx->files.insert( key );
+			if ( idx->files.size() > FS_LOOSE_MAX_FILES ) {
+				ok = false;
+				break;
+			}
+		}
+	} while ( FindNextFileA( h, &fd ) );
+	if ( ok && GetLastError() != ERROR_NO_MORE_FILES ) {
+		ok = false;
+	}
+	FindClose( h );
+	return ok;
+#else
+	DIR *d = opendir( osDir.c_str() );
+	if ( !d ) {
+		return depth == 0 && errno == ENOENT;
+	}
+	bool ok = true;
+	struct dirent *e;
+	while ( ( e = readdir( d ) ) != NULL ) {
+		const char *name = e->d_name;
+		if ( !strcmp( name, "." ) || !strcmp( name, ".." ) ) {
+			continue;
+		}
+		std::string key;
+		if ( !FS_LooseKey( ( rel + name ).c_str(), key ) ) {
+			continue;
+		}
+		const std::string full = osDir + "/" + name;
+		struct stat st;
+		if ( stat( full.c_str(), &st ) != 0 ) {
+			continue;	// a dangling link: fopen fails on it too
+		}
+		if ( S_ISDIR( st.st_mode ) ) {
+			if ( !FS_LooseScan( full, key + "/", depth + 1, idx ) ) {
+				ok = false;
+				break;
+			}
+		} else {
+			idx->files.insert( key );
+			if ( idx->files.size() > FS_LOOSE_MAX_FILES ) {
+				ok = false;
+				break;
+			}
+		}
+	}
+	closedir( d );
+	return ok;
+#endif
+}
+
+// true only when the folder's list is complete and has no such image file
+static bool FS_LooseMissing( directory_t *dir, const char *qpath ) {
+	if ( !fs_looseIndex || !fs_looseIndex->integer || !FS_LooseImageExt( qpath ) ) {
+		return false;
+	}
+	std::string key;
+	if ( !FS_LooseKey( qpath, key ) ) {
+		return false;
+	}
+	std::lock_guard<std::mutex> lock( fs_looseLock );
+	if ( !dir->loose ) {
+		dir->loose = new fsLooseIndex_t;
+		dir->loose->complete = FS_LooseScan( dir->fullpath, "", 0, dir->loose );
+		if ( !dir->loose->complete ) {
+			dir->loose->files.clear();
+		}
+		if ( fs_debug && fs_debug->integer ) {
+			Com_Printf( "FS loose index: %s: %d files%s\n", dir->fullpath, (int)dir->loose->files.size(),
+				dir->loose->complete ? "" : " (incomplete, not used)" );
+		}
+	}
+	return dir->loose->complete && !dir->loose->files.count( key );
+}
+
+static void FS_LooseFree( directory_t *dir ) {
+	delete dir->loose;
+	dir->loose = NULL;
+}
+
+// a file is being written: an image drops every list (rebuilt on the next lookup)
+static void FS_LooseWritten( const char *name ) {
+	if ( !name || !FS_LooseImageExt( name ) ) {
+		return;
+	}
+	std::lock_guard<std::mutex> lock( fs_looseLock );
+	for ( searchpath_t *s = fs_searchpaths; s; s = s->next ) {
+		if ( s->dir ) {
+			FS_LooseFree( s->dir );
+		}
+	}
 }
 
 static fileHandle_t FS_HandleForFile(void) {
@@ -623,6 +833,7 @@ void FS_CopyFile( char *fromOSPath, char *toOSPath ) {
 	byte	*buf;
 
 	FS_CheckFilenameIsMutable( fromOSPath, __func__ );
+	FS_LooseWritten( toOSPath );
 
 	Com_Printf( "copy %s to %s\n", fromOSPath, toOSPath );
 
@@ -816,6 +1027,7 @@ fileHandle_t FS_SV_FOpenFileWrite( const char *filename ) {
 	fileHandle_t	f;
 
 	FS_AssertInitialised();
+	FS_LooseWritten( filename );
 
 	ospath = FS_BuildOSPath( fs_homepath->string, filename, "" );
 	ospath[strlen(ospath)-1] = '\0';
@@ -856,6 +1068,7 @@ fileHandle_t FS_SV_FOpenFileAppend( const char *filename ) {
 	fileHandle_t	f;
 
 	FS_AssertInitialised();
+	FS_LooseWritten( filename );
 
 	f = FS_HandleForFile();
 	fsh[f].zipFile = qfalse;
@@ -978,6 +1191,7 @@ void FS_SV_Rename( const char *from, const char *to, qboolean safe ) {
 	char			*from_ospath, *to_ospath;
 
 	FS_AssertInitialised();
+	FS_LooseWritten( to );
 
 	// don't let sound stutter
 	S_ClearSoundBuffer();
@@ -1012,6 +1226,7 @@ void FS_Rename( const char *from, const char *to ) {
 	char			*from_ospath, *to_ospath;
 
 	FS_AssertInitialised();
+	FS_LooseWritten( to );
 
 	// don't let sound stutter
 	S_ClearSoundBuffer();
@@ -1081,6 +1296,7 @@ fileHandle_t FS_FOpenFileWrite( const char *filename, qboolean safe ) {
 	fileHandle_t	f;
 
 	FS_AssertInitialised();
+	FS_LooseWritten( filename );
 
 	f = FS_HandleForFile();
 	fsh[f].zipFile = qfalse;
@@ -1124,6 +1340,7 @@ fileHandle_t FS_FOpenFileAppend( const char *filename ) {
 	fileHandle_t	f;
 
 	FS_AssertInitialised();
+	FS_LooseWritten( filename );
 
 	f = FS_HandleForFile();
 	fsh[f].zipFile = qfalse;
@@ -1371,6 +1588,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 	}
 
 	isUserConfig = !Q_stricmp( filename, "autoexec.cfg" ) || !Q_stricmp( filename, Q3CONFIG_CFG );
+	const long fullHash = FS_HashFileNameFull( filename );
 
 	//
 	// search through the path, one element at a time
@@ -1393,7 +1611,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 		for ( search = fs_searchpaths ; search ; search = search->next ) {
 			//
 			if ( search->pack ) {
-				hash = FS_HashFileName(filename, search->pack->hashSize);
+				hash = fullHash & (search->pack->hashSize-1);
 			}
 			// is the element a pak file?
 			if ( search->pack && search->pack->hashTable[hash] ) {
@@ -1541,6 +1759,9 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 				}
 
 				dir = search->dir;
+				if ( FS_LooseMissing( dir, filename ) ) {
+					continue;
+				}
 
 				netpath = FS_BuildOSPath( dir->path, dir->gamedir, filename );
 				fsh[*file].handleFiles.file.o = fopen (netpath, "rb");
@@ -1964,6 +2185,7 @@ a null buffer will just return the file length without loading
 ============
 */
 static qboolean FS_ReadStored( fileHandle_t h, void *dest, long len );
+static qboolean FS_ReadDeflated( fileHandle_t h, void *dest, long len, void (*progress)( int done, void *ctx ), void *ctx );
 
 long FS_ReadFile( const char *qpath, void **buffer ) {
 	fileHandle_t	h;
@@ -2057,13 +2279,33 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 //	Z_Label(buf, qpath);
 
-	if ( !FS_ReadStored( h, buf, len ) ) {
+	if ( !FS_ReadStored( h, buf, len ) && !FS_ReadDeflated( h, buf, len, NULL, NULL ) ) {
 		FS_Read (buf, len, h);
 	}
 
 	// guarantee that it will have a trailing 0 for string operations
 	buf[len] = 0;
 	FS_FCloseFile( h );
+
+	// xenjk: a BSPZ map file (qcommon/cm_bspz.cpp) reads as the BSP it codes: a renderer re-reading the world after a
+	// vid_restart, or a sub-BSP, gets the same bytes the map load did
+	if ( CM_BspzIs( buf, len ) && !Q_stricmp( COM_GetExtension( qpath ), "bsp" ) ) {
+		int decodedLen = 0;
+		uint32_t sum;
+		void *decoded;
+		try {
+			decoded = CM_BspzDecode( qpath, buf, len, &decodedLen, &sum, 1 );
+		} catch ( ... ) {
+			Z_Free( buf );
+			*buffer = NULL;
+			throw;
+		}
+		Z_Free( buf );
+		buf = (byte *)decoded;
+		len = decodedLen;
+		buf[len] = 0;
+		*buffer = buf;
+	}
 
 	// if we are journalling and it is a config file, write it to the journal file
 	if ( isConfig && com_journal && com_journal->integer == 1 ) {
@@ -2454,10 +2696,16 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 					nfiles = FS_AddFileToList( name, list, nfiles );
 				}
 				else {
+					// xenjk: the prefix test first, which rejects nearly every entry of every pak before
+					// FS_ReturnPath copies its path (the same test as before, in a cheaper order: the UI's
+					// player-model list calls this once per model folder, 1.2 s over 63,000 pk3 entries)
+					if ( Q_stricmpn( name, path, pathLength ) ) {
+						continue;
+					}
 
 					zpathLen = FS_ReturnPath(name, zpath, &depth);
 
-					if ( (depth-pathDepth)>2 || pathLength > zpathLen || Q_stricmpn( name, path, pathLength ) ) {
+					if ( (depth-pathDepth)>2 || pathLength > zpathLen ) {
 						continue;
 					}
 
@@ -3530,6 +3778,298 @@ static qboolean FS_ReadStored( fileHandle_t h, void *dest, long len ) {
 	return qtrue;
 }
 
+/*
+xenjk: a deflate entry written in independent parts (tools/pk3_parts.py). Each part of partSize uncompressed bytes
+(the last one shorter) was deflated by its own compressor and ended with a full flush, so the parts together are one
+ordinary deflate stream that any unzip reads, and each part can also be inflated alone from its own start. The
+entry's central-directory extra field FS_PARTS_ID lists where each part starts in the packed data:
+	u8 version (1), u32 partSize, u32 count, count x u64 packed offset (the first is 0), all little-endian
+Other readers skip an extra field they do not know.
+*/
+#define FS_PARTS_ID			0x6A78	// "xj"
+#define FS_PARTS_MIN_SIZE	( 32 << 20 )
+
+struct fsPartsIndex_t {
+	unsigned					partSize;
+	std::vector<unsigned long long>	offsets;	// count + 1: the packed size last
+};
+
+static bool FS_PartsIndexRead( const byte *extra, unsigned long extraLen, unsigned long long packed, unsigned long long len,
+							   fsPartsIndex_t *ix ) {
+	for ( unsigned long p = 0; p + 4 <= extraLen; ) {
+		const unsigned id = extra[p] | ( extra[p + 1] << 8 ), n = extra[p + 2] | ( extra[p + 3] << 8 );
+		if ( p + 4 + n > extraLen ) {
+			return false;
+		}
+		if ( id == FS_PARTS_ID && n >= 9 && extra[p + 4] == 1 ) {
+			const byte *d = extra + p + 5;
+			const unsigned size = d[0] | ( d[1] << 8 ) | ( d[2] << 16 ) | ( (unsigned)d[3] << 24 );
+			const unsigned count = d[4] | ( d[5] << 8 ) | ( d[6] << 16 ) | ( (unsigned)d[7] << 24 );
+			if ( !size || !count || 9 + 8ULL * count != n || ( len + size - 1 ) / size != count ) {
+				return false;
+			}
+			ix->partSize = size;
+			ix->offsets.resize( count + 1 );
+			for ( unsigned i = 0; i < count; i++ ) {
+				unsigned long long o = 0;
+				for ( int b = 7; b >= 0; b-- ) {
+					o = ( o << 8 ) | d[8 + 8 * i + b];
+				}
+				if ( ( i == 0 && o ) || ( i && o <= ix->offsets[i - 1] ) || o >= packed ) {
+					return false;
+				}
+				ix->offsets[i] = o;
+			}
+			ix->offsets[count] = packed;
+			return true;
+		}
+		p += 4 + n;
+	}
+	return false;
+}
+
+/*
+The parts of an indexed entry inflated on worker threads, each with its own FILE on the pack; the caller's progress
+is told the bytes done from the start (the parts finished in a row) as they complete. false if any part fails (dest
+is then partly written; the caller reads the entry again the old way).
+*/
+static bool FS_InflateParts( const char *pakPath, long long start, const fsPartsIndex_t &ix, byte *dest, long len,
+							 void (*progress)( int done, void *ctx ), void *ctx ) {
+	const int count = (int)ix.offsets.size() - 1;
+	int threads = (int)std::thread::hardware_concurrency() - 2;
+	threads = threads < 1 ? 1 : ( threads > 8 ? 8 : threads );
+	threads = threads > count ? count : threads;
+
+	std::mutex mtx;
+	std::condition_variable cv;
+	std::vector<char> state( count, 0 );	// 0 waiting, 1 done, -1 failed
+	std::atomic<int> next( 0 );
+	int finished = 0;
+
+	auto work = [&]() {
+		FILE *f = fopen( pakPath, "rb" );
+		std::vector<byte> in;
+		for ( ;; ) {
+			const int i = next++;
+			if ( i >= count ) {
+				break;
+			}
+			bool ok = false;
+			const unsigned long long a = ix.offsets[i], b = ix.offsets[i + 1];
+			const long long outStart = (long long)i * ix.partSize;
+			const long outLen = (long)( ( i == count - 1 ) ? len - outStart : (long long)ix.partSize );
+			if ( f && b - a <= 0x7fffffffULL && outLen > 0 ) {
+				in.resize( (size_t)( b - a ) );
+				if ( !FS_RANGE_SEEK( f, start + (long long)a ) && fread( in.data(), 1, in.size(), f ) == in.size() ) {
+					z_stream zs;
+					Com_Memset( &zs, 0, sizeof( zs ) );
+					if ( inflateInit2( &zs, -MAX_WBITS ) == Z_OK ) {
+						zs.next_in = in.data();
+						zs.avail_in = (uInt)in.size();
+						zs.next_out = dest + outStart;
+						zs.avail_out = (uInt)outLen;
+						const int r = inflate( &zs, Z_SYNC_FLUSH );
+						// a part ends with a full flush (the last with the stream's end): all its input used, all its output
+						ok = zs.total_out == (uLong)outLen && !zs.avail_in
+							&& ( i == count - 1 ? r == Z_STREAM_END : ( r == Z_OK || r == Z_BUF_ERROR ) );
+						inflateEnd( &zs );
+					}
+				}
+			}
+			{
+				std::lock_guard<std::mutex> lock( mtx );
+				state[i] = ok ? 1 : -1;
+				finished++;
+			}
+			cv.notify_one();
+			if ( !ok ) {
+				next = count;	// stop the others: the caller reads the entry the old way
+			}
+		}
+		if ( f ) {
+			fclose( f );
+		}
+	};
+
+	std::vector<std::thread> pool;
+	for ( int t = 0; t < threads; t++ ) {
+		pool.emplace_back( work );
+	}
+	bool failed = false;
+	int inRow = 0;
+	{
+		std::unique_lock<std::mutex> lock( mtx );
+		for ( ;; ) {
+			while ( inRow < count && state[inRow] == 1 ) {
+				inRow++;
+			}
+			for ( int i = 0; i < count; i++ ) {
+				failed |= state[i] < 0;
+			}
+			const int done = ( inRow == count ) ? (int)len : (int)( (long long)inRow * ix.partSize );
+			if ( progress && !failed && inRow ) {
+				lock.unlock();
+				progress( done, ctx );
+				lock.lock();
+			}
+			if ( failed || inRow == count || finished == count ) {
+				break;
+			}
+			const int seen = finished;
+			cv.wait( lock, [&]() { return finished != seen; } );
+		}
+	}
+	for ( size_t t = 0; t < pool.size(); t++ ) {
+		pool[t].join();
+	}
+	return !failed && inRow == count;
+}
+
+// FS_ReadFile and FS_ReadWhole: a deflated (method 8) pk3 entry inflated straight from its pack with zlib, in 4 MB
+// reads, instead of through minizip's 16 KB stream with its CRC (never checked: FS_FCloseFile drops
+// unzCloseCurrentFile's result). The CRC was a fifth of a 1.5 GB BSP's read (0.8 s). progress, when given, is called
+// with the bytes written so far after each part. Main thread. qfalse: not such an entry, or the read failed; the
+// unzip stream was not touched, so the caller reads the entry the old way.
+static qboolean FS_ReadDeflated( fileHandle_t h, void *dest, long len, void (*progress)( int done, void *ctx ), void *ctx ) {
+	unz_file_info info;
+	const size_t part = 4 << 20;
+
+	if ( !fs_deflateFast || !fs_deflateFast->integer || !fsh[h].zipFile || !fsh[h].pakFilename || len <= 0 ) {
+		return qfalse;
+	}
+	unzFile z = fsh[h].handleFiles.file.z;
+	byte extra[4096];
+	if ( unzGetCurrentFileInfo( z, &info, NULL, 0, extra, sizeof( extra ), NULL, 0 ) != UNZ_OK || info.compression_method != Z_DEFLATED
+		|| info.uncompressed_size != (uLong)len ) {
+		return qfalse;
+	}
+	const long long start = (long long)unzGetCurrentFileZStreamPos64( z );
+	if ( start <= 0 ) {
+		return qfalse;
+	}
+	fsPartsIndex_t parts;
+	const unsigned long extraLen = info.size_file_extra < sizeof( extra ) ? info.size_file_extra : (unsigned long)sizeof( extra );
+	if ( len >= FS_PARTS_MIN_SIZE && fs_deflateFast->integer >= 1 && fs_deflateParts && fs_deflateParts->integer
+		&& FS_PartsIndexRead( extra, extraLen, info.compressed_size, (unsigned long long)len, &parts ) ) {
+		if ( FS_InflateParts( fsh[h].pakFilename, start, parts, (byte *)dest, len, progress, ctx ) ) {
+			fs_readCount += len;
+			return qtrue;
+		}
+		if ( progress ) {
+			progress( 0, ctx );	// the parts failed: the read below starts over
+		}
+	}
+	FILE *f = FS_RangePack( fs_rangeMainFiles, fsh[h].pakFilename );
+	if ( !f || FS_RANGE_SEEK( f, start ) ) {
+		return qfalse;
+	}
+	const size_t inSize = (size_t)( info.compressed_size < part ? ( info.compressed_size ? info.compressed_size : 1 ) : part );
+	byte *in = (byte *)malloc( inSize );
+	if ( !in ) {
+		return qfalse;
+	}
+	z_stream zs;
+	Com_Memset( &zs, 0, sizeof( zs ) );
+	if ( inflateInit2( &zs, -MAX_WBITS ) != Z_OK ) {
+		free( in );
+		return qfalse;
+	}
+	unsigned long long left = info.compressed_size;
+	int r = Z_OK;
+	zs.next_out = (Bytef *)dest;
+	zs.avail_out = (uInt)len;
+	while ( r == Z_OK ) {
+		if ( !zs.avail_in ) {
+			const size_t n = (size_t)( left < inSize ? left : inSize );
+			if ( !n || fread( in, 1, n, f ) != n ) {
+				break;
+			}
+			left -= n;
+			zs.next_in = in;
+			zs.avail_in = (uInt)n;
+		}
+		r = inflate( &zs, Z_NO_FLUSH );
+		if ( progress && ( r == Z_OK || r == Z_STREAM_END ) ) {
+			progress( (int)zs.total_out, ctx );
+		}
+	}
+	const qboolean ok = ( r == Z_STREAM_END && zs.total_out == (uLong)len ) ? qtrue : qfalse;
+	inflateEnd( &zs );
+	free( in );
+	if ( ok ) {
+		fs_readCount += len;
+	}
+	return ok;
+}
+
+/*
+FS_EntryIdentity: a pk3 entry's identity for caching what is computed from its bytes: the pack's path, size and
+modification time and the entry's CRC-32 and sizes from the central directory. qfalse for a loose file (no stored
+content hash) or when the pack cannot be examined.
+*/
+qboolean FS_EntryIdentity( fileHandle_t h, char *out, int size ) {
+	unz_file_info info;
+
+	if ( !h || !fsh[h].zipFile || !fsh[h].pakFilename ) {
+		return qfalse;
+	}
+	if ( unzGetCurrentFileInfo( fsh[h].handleFiles.file.z, &info, NULL, 0, NULL, 0, NULL, 0 ) != UNZ_OK ) {
+		return qfalse;
+	}
+#ifdef _WIN32
+	struct _stat64 st;
+	if ( _stat64( fsh[h].pakFilename, &st ) != 0 ) {
+		return qfalse;
+	}
+#else
+	struct stat st;
+	if ( stat( fsh[h].pakFilename, &st ) != 0 ) {
+		return qfalse;
+	}
+#endif
+	Com_sprintf( out, size, "%s|%s|%lld|%lld|%08lx|%lu|%lu", fsh[h].pakFilename, fsh[h].name, (long long)st.st_size,
+		(long long)st.st_mtime, (unsigned long)info.crc, (unsigned long)info.compressed_size, (unsigned long)info.uncompressed_size );
+	return qtrue;
+}
+
+/*
+FS_ReadWhole: an open file's len bytes into dest (from its start), reporting progress( bytes so far, ctx ) as parts
+arrive: a stored pk3 entry or a loose file in 16 MB reads, a deflated entry through FS_ReadDeflated. qfalse when it
+could not (the file's position is then unchanged only for pk3 entries: use FS_Read only on a fresh handle).
+*/
+qboolean FS_ReadWhole( fileHandle_t h, void *dest, int len, void (*progress)( int done, void *ctx ), void *ctx ) {
+	const int part = 16 << 20;
+
+	FS_AssertInitialised();
+	if ( !h || len <= 0 ) {
+		return qfalse;
+	}
+	if ( FS_ReadStored( h, dest, len ) ) {
+		if ( progress ) {
+			progress( len, ctx );
+		}
+		return qtrue;
+	}
+	if ( FS_ReadDeflated( h, dest, len, progress, ctx ) ) {
+		return qtrue;
+	}
+	if ( progress ) {
+		progress( 0, ctx );	// (after a failed fast read: the parts start over, which a caller may need to know)
+	}
+	int got = 0;
+	while ( got < len ) {
+		const int n = FS_Read( (byte *)dest + got, Q_min( part, len - got ), h );
+		if ( n <= 0 ) {
+			break;
+		}
+		got += n;
+		if ( progress ) {
+			progress( got, ctx );
+		}
+	}
+	return got == len ? qtrue : qfalse;
+}
+
 static void FS_RangeCloseAll( std::map<std::string, FILE *> &files ) {
 	for ( std::map<std::string, FILE *>::iterator it = files.begin(); it != files.end(); ++it ) {
 		fclose( it->second );
@@ -3825,9 +4365,10 @@ int FS_LocateEntry( const char *qpath, fsEntryLoc_t *loc ) {
 		return -2;
 	}
 	const int l = (int)strlen( qpath );
+	const long fullHash = FS_HashFileNameFull( qpath );
 	for ( search = fs_searchpaths; search; search = search->next ) {
 		if ( search->pack ) {
-			const long hash = FS_HashFileName( qpath, search->pack->hashSize );
+			const long hash = fullHash & ( search->pack->hashSize - 1 );
 			if ( !search->pack->hashTable[hash] || !FS_PakIsPure( search->pack ) ) {
 				continue;
 			}
@@ -3848,6 +4389,9 @@ int FS_LocateEntry( const char *qpath, fsEntryLoc_t *loc ) {
 		} else if ( search->dir ) {
 			if ( fs_numServerPaks && !FS_IsExt( qpath, ".cfg", l ) && !FS_IsExt( qpath, ".fcf", l ) && !FS_IsExt( qpath, ".menu", l )
 				&& !FS_IsExt( qpath, ".game", l ) && !FS_IsExt( qpath, ".dat", l ) && !FS_IsDemoExt( qpath, l ) ) {
+				continue;
+			}
+			if ( FS_LooseMissing( search->dir, qpath ) ) {
 				continue;
 			}
 			const char *netpath = FS_BuildOSPath( search->dir->path, search->dir->gamedir, qpath );
@@ -4137,6 +4681,10 @@ void FS_Shutdown( qboolean closemfp, qboolean keepModuleFiles ) {
 			FS_FreePak( p->pack );
 		}
 		if ( p->dir ) {
+			{
+				std::lock_guard<std::mutex> lock( fs_looseLock );
+				FS_LooseFree( p->dir );
+			}
 			Z_Free( p->dir );
 		}
 		Z_Free( p );
@@ -4334,6 +4882,9 @@ void FS_Startup( const char *gameName ) {
 
 	fs_debug = Cvar_Get( "fs_debug", "0", 0 );
 	fs_storedFast = Cvar_Get( "fs_storedFast", "1", 0, "FS_ReadFile reads a stored (uncompressed) pk3 entry with one read; 0 through the unzip stream" );
+	fs_deflateParts = Cvar_Get( "fs_deflateParts", "1", 0, "a deflated pk3 entry written in independent parts (tools/pk3_parts.py) is inflated on several threads; 0 in one stream" );
+	fs_looseIndex = Cvar_Get( "fs_looseIndex", "1", 0, "loose search folders are listed once and an image lookup skips the open of a name not in the list (the map's texture probes); 0 opens every folder" );
+	fs_deflateFast = Cvar_Get( "fs_deflateFast", "1", 0, "FS_ReadFile and the map load inflate a deflated pk3 entry straight from its pack (no CRC pass); 0 through the unzip stream" );
 	fs_copyfiles = Cvar_Get( "fs_copyfiles", "0", CVAR_INIT );
 	fs_cdpath = Cvar_Get ("fs_cdpath", "", CVAR_INIT|CVAR_PROTECTED, "(Read Only) Location for development files" );
 	fs_basepath = Cvar_Get ("fs_basepath", Sys_DefaultInstallPath(), CVAR_INIT|CVAR_PROTECTED, "(Read Only) Location for game files" );

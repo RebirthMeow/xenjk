@@ -9487,10 +9487,86 @@ bIsImageFile
 builds path and scans for valid image extentions
 =================
 */
+// xenjk: the icons the pk3 listings show, "<folder>/icon_<skin>.<ext>" sorted, so bIsImageFile can answer from a
+// list instead of opening each icon: a pk3 open reopens the whole pack (its central directory), about 1 s over the
+// model grid's 2,000 icons. Only a "yes" is taken from the list; a name it lacks is still opened as before (a loose
+// icon in a model folder is not in these listings), so the answers are the same.
+static char		*uiIconList;
+static char		**uiIconNames;
+static int		uiIconCount;
+
+static int UI_IconNameCompare( const void *a, const void *b )
+{
+	return Q_stricmp( *(const char * const *)a, *(const char * const *)b );
+}
+
+static void UI_IconListBuild( void )
+{
+	static const char *exts[] = { "jpg", "png", "tga" };
+	const int listSize = 1 << 20;
+	int counts[3], total = 0, e, j;
+	char *p;
+
+	uiIconCount = 0;
+	uiIconList = (char *)malloc( listSize * 3 );
+	if ( !uiIconList ) {
+		return;
+	}
+	for ( e = 0; e < 3; e++ ) {
+		// "models/players" with an extension lists the files one folder down too: "<folder>/<file>.<ext>"
+		counts[e] = trap->FS_GetFileList( "models/players", exts[e], uiIconList + e * listSize, listSize );
+		total += counts[e];
+	}
+	uiIconNames = (char **)malloc( sizeof( char * ) * ( total + 1 ) );
+	if ( !uiIconNames ) {
+		free( uiIconList );
+		uiIconList = NULL;
+		return;
+	}
+	for ( e = 0; e < 3; e++ ) {
+		p = uiIconList + e * listSize;
+		for ( j = 0; j < counts[e]; j++, p += strlen( p ) + 1 ) {
+			if ( Q_stristr( p, "/icon_" ) ) {
+				uiIconNames[uiIconCount++] = p;
+			}
+		}
+	}
+	qsort( uiIconNames, uiIconCount, sizeof( char * ), UI_IconNameCompare );
+}
+
+static void UI_IconListFree( void )
+{
+	free( uiIconNames );
+	free( uiIconList );
+	uiIconNames = NULL;
+	uiIconList = NULL;
+	uiIconCount = 0;
+}
+
+static qboolean UI_IconListed( const char *dirptr, const char *skinname )
+{
+	static const char *exts[] = { "jpg", "png", "tga" };
+	char name[MAX_QPATH];
+	const char *key = name;
+	int e;
+
+	for ( e = 0; e < 3 && uiIconCount; e++ ) {
+		Com_sprintf( name, sizeof( name ), "%s/icon_%s.%s", dirptr, skinname, exts[e] );
+		if ( bsearch( &key, uiIconNames, uiIconCount, sizeof( char * ), UI_IconNameCompare ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 static qboolean bIsImageFile(const char* dirptr, const char* skinname)
 {
 	char fpath[MAX_QPATH];
 	int f;
+
+	if ( UI_IconListed( dirptr, skinname ) ) {
+		return qtrue;
+	}
 
 	Com_sprintf(fpath, MAX_QPATH, "models/players/%s/icon_%s.jpg", dirptr, skinname);
 	trap->FS_Open(fpath, &f, FS_READ);
@@ -9539,6 +9615,8 @@ static void UI_BuildQ3Model_List( void )
 	int		dirFirst;	// the first entry of this folder: a duplicate can only be one of its own
 
 	uiInfo.q3HeadCount = 0;
+
+	UI_IconListBuild();
 
 	// iterate directory of all player models
 	numdirs = trap->FS_GetFileList("models/players", "/", dirlist, sizeof( dirlist ) );
@@ -9628,11 +9706,13 @@ static void UI_BuildQ3Model_List( void )
 			if (uiInfo.q3HeadCount >= MAX_Q3PLAYERMODELS)
 			{
 				Com_Printf( S_COLOR_YELLOW "WARNING: the model grid is full (%d entries): the rest are left out\n", MAX_Q3PLAYERMODELS );
+				UI_IconListFree();
 				return;
 			}
 		}
 	}
 
+	UI_IconListFree();
 }
 
 // UI_RosterBuild's reader: models/players/<folder>/character.cfg
@@ -9967,8 +10047,11 @@ static qhandle_t UI_RegisterShaderNoMip( const char *name ) {
 UI_Init
 =================
 */
+// xenjk: com_loadMarks 1 (engine cvar) times UI_Init's steps in the console log
+#define UIMARK(l) do { if ( trap->Cvar_VariableValue( "com_loadMarks" ) ) Com_Printf( "LOADMARK ui_%s %d\n", l, trap->Milliseconds() ); } while ( 0 )
 void UI_Init( qboolean inGameLoad ) {
 	const char *menuSet;
+	UIMARK("init");
 
 	Rand_Init( trap->Milliseconds() );
 	UI_PickerStageCoversReset();
@@ -9982,11 +10065,13 @@ void UI_Init( qboolean inGameLoad ) {
 	UI_SiegeSetCvarsForClass( NULL );
 
 	UI_SiegeInit();
+	UIMARK("siege");
 
 	UI_UpdateForcePowers();
 
 	UI_RegisterCvars();
 	UI_InitMemory();
+	UIMARK("cvars");
 
 	// cache redundant calulations
 	trap->GetGlconfig( &uiInfo.uiDC.glconfig );
@@ -10067,8 +10152,10 @@ void UI_Init( qboolean inGameLoad ) {
 	uiInfo.uiDC.ext.menuRedirect				= UI_PlayerRedirect;
 
 	Init_Display(&uiInfo.uiDC);
+	UIMARK("display");
 
 	UI_BuildPlayerModel_List(inGameLoad);
+	UIMARK("playermodels");
 
 	String_Init();
 
@@ -10076,12 +10163,14 @@ void UI_Init( qboolean inGameLoad ) {
 	uiInfo.uiDC.whiteShader = trap->R_RegisterShaderNoMip( "white" );
 
 	AssetCache();
+	UIMARK("assetcache");
 
 	uiInfo.teamCount = 0;
 	uiInfo.characterCount = 0;
 	uiInfo.aliasCount = 0;
 
 	UI_ParseGameInfo("ui/jamp/gameinfo.txt");
+	UIMARK("gameinfo");
 
 	menuSet = UI_Cvar_VariableString("ui_menuFilesMP");
 	if (menuSet == NULL || menuSet[0] == '\0') {
@@ -10111,14 +10200,19 @@ void UI_Init( qboolean inGameLoad ) {
 	Menus_CloseAll();
 
 	trap->LAN_LoadCachedServers();
+	UIMARK("menus");
 
 	UI_BuildQ3Model_List();
+	UIMARK("q3models");
 	UI_BuildCharacterRoster();
+	UIMARK("roster");
 	UI_LoadBots();
 
 	UI_LoadForceConfig_List();
+	UIMARK("bots_force");
 
 	UI_InitForceShaders();
+	UIMARK("forceshaders");
 
 	// sets defaults for ui temp cvars
 	uiInfo.currentCrosshair = (int)trap->Cvar_VariableValue("cg_drawCrosshair");
@@ -10134,6 +10228,7 @@ void UI_Init( qboolean inGameLoad ) {
 	trap->Cvar_Update(&ui_actualNetGametype);
 
 	UI_XenUIInit();	// RmlUi documents beside the stock menus (xenui.h)
+	UIMARK("xenui");
 }
 
 #define	UI_FPS_FRAMES	4

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cmodel.c -- model loading
 #include "cm_local.h"
 #include "cm_chunk.h"
+#include "cm_bspz.h"
 #ifdef USE_INTERNAL_ZLIB
 #include "zlib/zlib.h"
 #else
@@ -37,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 #include "qcommon/qfiles.h"
@@ -793,6 +795,174 @@ qboolean CM_DeleteCachedMap(qboolean bGuaranteedOkToDelete)
 
 
 
+#ifndef BSPC
+/*
+==================
+CM_ReadMapAndChecksum
+
+xenjk: reads the map file into buf (FS_ReadWhole: a deflated pk3 entry is inflated straight from its pack, without
+minizip's CRC pass) while a worker thread hashes each part as it arrives, and returns Com_BlockChecksum( buf, len ).
+The checksum is the same value (Com_BlockChecksumBegin/Blocks/End are that MD4 in parts); it no longer takes a second
+pass over the whole file after the read: 2 s for a 1.5 GB BSP, now hidden behind its inflate. As before, the whole
+buffer is hashed even if the read comes up short. If the read starts over (the fast inflate failed and the entry was
+read again through the unzip stream), the checksum is taken again over the final buffer.
+==================
+*/
+struct cmReadHash_t {
+	std::mutex				mtx;
+	std::condition_variable	cv;
+	int						ready = 0;			// bytes the worker may hash
+	bool					done = false;		// no more parts
+	bool					restarted = false;	// a part came in below an earlier one
+};
+
+static void CM_ReadMapProgress( int done, void *ctx )
+{
+	cmReadHash_t *r = (cmReadHash_t *)ctx;
+	{
+		std::lock_guard<std::mutex> lock( r->mtx );
+		if ( done < r->ready ) {
+			r->restarted = true;
+		} else {
+			r->ready = done;
+		}
+	}
+	r->cv.notify_one();
+}
+
+static uint32_t CM_ReadMapAndChecksum( fileHandle_t h, byte *buf, int len )
+{
+	const int part = 16 << 20;
+
+	if ( len < 2 * part ) {
+		FS_ReadWhole( h, buf, len, NULL, NULL );
+		return Com_BlockChecksum( buf, len );
+	}
+
+	blockChecksum_t ck;
+	cmReadHash_t r;
+	const int whole = len & ~63;
+
+	Com_BlockChecksumBegin( &ck );
+	std::thread worker( [&]() {
+		int hashed = 0;
+		for ( ;; ) {
+			int upto;
+			bool last;
+			{
+				std::unique_lock<std::mutex> lock( r.mtx );
+				r.cv.wait( lock, [&]() { return r.done || r.restarted || ( r.ready & ~63 ) > hashed; } );
+				if ( r.restarted ) {
+					return;
+				}
+				upto = r.ready & ~63;
+				last = r.done;
+			}
+			if ( upto > hashed ) {
+				Com_BlockChecksumBlocks( &ck, buf + hashed, (size_t)( upto - hashed ) );
+				hashed = upto;
+			}
+			if ( last && hashed >= whole ) {
+				return;
+			}
+		}
+	} );
+
+	try {
+		FS_ReadWhole( h, buf, len, CM_ReadMapProgress, &r );
+	} catch ( ... ) {	// a fatal read error: stop the worker before the error leaves (a joinable thread would abort)
+		{
+			std::lock_guard<std::mutex> lock( r.mtx );
+			r.restarted = true;
+		}
+		r.cv.notify_one();
+		worker.join();
+		throw;
+	}
+	{
+		std::lock_guard<std::mutex> lock( r.mtx );
+		r.ready = len;	// a short read still hashes the whole buffer, as Com_BlockChecksum( buf, len ) did
+		r.done = true;
+	}
+	r.cv.notify_one();
+	worker.join();
+	if ( r.restarted ) {
+		return Com_BlockChecksum( buf, len );
+	}
+	return Com_BlockChecksumEnd( &ck, buf + whole, len - whole );
+}
+#endif
+
+#ifndef BSPC
+/*
+==================
+CM_ChecksumCache
+
+xenjk: the map checksums already taken, in mapchecksums.txt under the home path: one line per map file,
+"<checksum> <identity>", the identity being FS_EntryIdentity's (the pack's path, size and time and the entry's
+CRC-32 and sizes). A map in a pack that has not changed reuses its checksum instead of hashing 1.5 GB again
+(2.0 s on Beauclair). Loose map files are always hashed. cm_checksumCache 0 hashes every load.
+==================
+*/
+#define CM_SUMS_FILE	"mapchecksums.txt"
+#define CM_SUMS_MAX		64
+
+static qboolean CM_ChecksumCacheFind( const char *identity, uint32_t *sum )
+{
+	char *buf = NULL;
+	qboolean found = qfalse;
+
+	if ( FS_ReadFile( CM_SUMS_FILE, (void **)&buf ) <= 0 || !buf ) {
+		return qfalse;
+	}
+	for ( char *line = buf; line && *line; ) {
+		char *end = strchr( line, '\n' );
+		if ( end ) {
+			*end = '\0';
+		}
+		char *sp = strchr( line, ' ' );
+		if ( sp && !strcmp( sp + 1, identity ) ) {
+			*sum = (uint32_t)strtoul( line, NULL, 16 );
+			found = qtrue;
+			break;
+		}
+		line = end ? end + 1 : NULL;
+	}
+	FS_FreeFile( buf );
+	return found;
+}
+
+static void CM_ChecksumCacheStore( const char *identity, uint32_t sum )
+{
+	char *old = NULL;
+	std::string text = va( "%08x %s\n", sum, identity );
+	int lines = 1;
+
+	if ( FS_ReadFile( CM_SUMS_FILE, (void **)&old ) > 0 && old ) {
+		// keep the other maps' lines, newest first, up to CM_SUMS_MAX; an older line for this pack entry (the same
+		// pack path and entry name: the identity up to its second '|') is dropped
+		const char *bar = strchr( identity, '|' );
+		bar = bar ? strchr( bar + 1, '|' ) : NULL;
+		const size_t keyLen = bar ? (size_t)( bar - identity + 1 ) : strlen( identity );
+		for ( char *line = old; line && *line && lines < CM_SUMS_MAX; ) {
+			char *end = strchr( line, '\n' );
+			if ( end ) {
+				*end = '\0';
+			}
+			char *sp = strchr( line, ' ' );
+			if ( sp && strncmp( sp + 1, identity, keyLen ) ) {
+				text += line;
+				text += "\n";
+				lines++;
+			}
+			line = end ? end + 1 : NULL;
+		}
+		FS_FreeFile( old );
+	}
+	FS_WriteFile( CM_SUMS_FILE, text.c_str(), (int)text.size() );
+}
+#endif
+
 static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *checksum, clipMap_t &cm )
 { //rwwRMG - function needs heavy modification
 	int				*buf;
@@ -860,12 +1030,62 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 	//
 	buf = NULL;
 	fileHandle_t h;
-	const int iBSPLen = FS_FOpenFileRead( name, &h, qfalse );
-	if (h)
+	uint32_t	bspChecksum = 0;
+	int iBSPLen = FS_FOpenFileRead( name, &h, qfalse );
+	qboolean bspz = qfalse;
+	if ( h && iBSPLen >= 12 ) {
+		// xenjk: a BSPZ container (cm_bspz.cpp) is read whole and decoded; its checksum comes with it
+		byte magic[12];
+		if ( FS_Read( magic, sizeof( magic ), h ) == (int)sizeof( magic ) && CM_BspzIs( magic, sizeof( magic ) ) ) {
+			bspz = qtrue;
+		}
+		FS_FCloseFile( h );
+		iBSPLen = FS_FOpenFileRead( name, &h, qfalse );	// (from the start again)
+	}
+	if ( h && bspz )
+	{
+		void *packed = Z_Malloc( iBSPLen, TAG_TEMP_WORKSPACE, qfalse );
+		const qboolean whole = FS_ReadWhole( h, packed, iBSPLen, NULL, NULL );
+		FS_FCloseFile( h );
+		Com_LoadMark("cm_read");
+		if ( !whole ) {
+			Z_Free( packed );
+			Com_Error( ERR_DROP, "CM_LoadMap: %s: short read", name );
+		}
+		int decodedLen = 0;
+		try {
+			newBuff = CM_BspzDecode( name, packed, iBSPLen, &decodedLen, &bspChecksum );
+		} catch ( ... ) {
+			Z_Free( packed );
+			throw;
+		}
+		Z_Free( packed );
+		Com_LoadMark("cm_bspz");
+		buf = (int*) newBuff;
+		if (&cm == &cmg)
+		{
+			gpvCachedMapDiskImage = newBuff;
+			newBuff = 0;
+		}
+	}
+	else if (h)
 	{
 		newBuff = Z_Malloc( iBSPLen, TAG_BSP_DISKIMAGE );
-		FS_Read( newBuff, iBSPLen, h);
+		static cvar_t *cm_checksumCache = Cvar_Get( "cm_checksumCache", "1", 0, "reuse a map's checksum while its pack is unchanged (mapchecksums.txt); 0 hashes the map on every load" );
+		char identity[MAX_OSPATH * 2];
+		const qboolean cacheable = ( cm_checksumCache->integer && FS_EntryIdentity( h, identity, sizeof( identity ) ) ) ? qtrue : qfalse;
+		if ( cacheable && CM_ChecksumCacheFind( identity, &bspChecksum ) ) {
+			if ( !FS_ReadWhole( h, newBuff, iBSPLen, NULL, NULL ) ) {
+				bspChecksum = Com_BlockChecksum( newBuff, iBSPLen );	// (a short read: what the buffer holds, as before)
+			}
+		} else {
+			bspChecksum = CM_ReadMapAndChecksum( h, (byte *)newBuff, iBSPLen );
+			if ( cacheable ) {
+				CM_ChecksumCacheStore( identity, bspChecksum );
+			}
+		}
 		FS_FCloseFile( h );
+		Com_LoadMark("cm_read");
 
 		buf = (int*) newBuff;	// so the rest of the code works as normal
 		if (&cm == &cmg)
@@ -885,10 +1105,15 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 		Com_Error (ERR_DROP, "Couldn't load %s", name);
 	}
 
+#ifndef BSPC
+	last_checksum = LittleLong (bspChecksum);
+#else
 	last_checksum = LittleLong (Com_BlockChecksum (buf, iBSPLen));
+#endif
 	if ( checksum )
 		*checksum = last_checksum;
 
+	Com_LoadMark("cm_checksum");
 	header = *(dheader_t *)buf;
 	for (size_t i=0 ; i<sizeof(dheader_t)/4 ; i++) {
 		((int *)&header)[i] = LittleLong ( ((int *)&header)[i]);
@@ -917,6 +1142,7 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 	CMod_LoadVisibility( &header.lumps[LUMP_VISIBILITY], cm );
 	CMod_LoadPatches( &header.lumps[LUMP_SURFACES], &header.lumps[LUMP_DRAWVERTS], cm );
 
+	Com_LoadMark("cm_lumps");
 	TotalSubModels += cm.numSubModels;
 
 	if (&cm == &cmg)
@@ -954,6 +1180,7 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 #endif
 
 	CM_FloodAreaConnections (cm);
+	Com_LoadMark("cm_flood");
 
 	// allow this to be cached if it is loaded by the server
 	if ( !clientload ) {
@@ -976,6 +1203,7 @@ void CM_LoadMap( const char *name, qboolean clientload, int *checksum )
 
 	gbUsingCachedMapDataRightNow = qfalse;	// !!!!!!!!!!!!!!!!!!
 	CM_LoadMapChunks( name, clientload );
+	Com_LoadMark("cm_chunks");
 }
 
 

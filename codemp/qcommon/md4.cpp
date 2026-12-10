@@ -53,7 +53,7 @@ static  mdfour_ctx *m;
 #define ROUND3(a,b,c,d,k,s) a = lshift(a + H(b,c,d) + X[k] + 0x6ED9EBA1,s)
 
 /* this applies md4 to 64 byte chunks */
-static void mdfour64(uint32_t *M)
+static void mdfour64_ctx(mdfour_ctx *m, uint32_t *M)
 {
 	int j;
 	uint32_t AA, BB, CC, DD;
@@ -99,6 +99,11 @@ static void mdfour64(uint32_t *M)
 		X[j] = 0;
 
 	m->A = A; m->B = B; m->C = C; m->D = D;
+}
+
+static void mdfour64(uint32_t *M)
+{
+	mdfour64_ctx(m, M);
 }
 
 static void copy64(uint32_t *M, byte *in)
@@ -194,6 +199,68 @@ static void mdfour(byte *out, byte *in, int n)
 }
 
 //===================================================================
+
+// xenjk: Com_BlockChecksum in parts, with its own context (no file-static state), so a worker thread can hash a
+// buffer while the main thread is still filling it: Begin, then Blocks for every whole 64-byte block in order, then
+// End with the remaining 0..63 bytes. The value equals Com_BlockChecksum's for any length above 0 (its message length
+// is the same 32-bit byte count, multiplied by 8 in 32 bits).
+void Com_BlockChecksumBegin( blockChecksum_t *c )
+{
+	mdfour_ctx md;
+	mdfour_begin( &md );
+	c->A = md.A; c->B = md.B; c->C = md.C; c->D = md.D; c->totalN = md.totalN;
+}
+
+void Com_BlockChecksumBlocks( blockChecksum_t *c, const void *data, size_t len )
+{
+	mdfour_ctx md;
+	uint32_t M[16];
+	const byte *in = (const byte *)data;
+
+	md.A = c->A; md.B = c->B; md.C = c->C; md.D = c->D; md.totalN = c->totalN;
+	while ( len >= 64 ) {
+		copy64( M, (byte *)in );
+		mdfour64_ctx( &md, M );
+		in += 64;
+		len -= 64;
+		md.totalN += 64;
+	}
+	c->A = md.A; c->B = md.B; c->C = md.C; c->D = md.D; c->totalN = md.totalN;
+}
+
+uint32_t Com_BlockChecksumEnd( blockChecksum_t *c, const void *tail, int n )
+{
+	// mdfour_tail and mdfour_result on this context (they use the file-static pointer, which another thread may hold)
+	mdfour_ctx md;
+	byte buf[128];
+	uint32_t M[16];
+	uint32_t b;
+
+	md.A = c->A; md.B = c->B; md.C = c->C; md.D = c->D; md.totalN = c->totalN;
+	md.totalN += n;
+	b = md.totalN * 8;
+	Com_Memset( buf, 0, 128 );
+	if ( n ) Com_Memcpy( buf, tail, n );
+	buf[n] = 0x80;
+	if ( n <= 55 ) {
+		copy4( buf+56, b );
+		copy64( M, buf );
+		mdfour64_ctx( &md, M );
+	} else {
+		copy4( buf+120, b );
+		copy64( M, buf );
+		mdfour64_ctx( &md, M );
+		copy64( M, buf+64 );
+		mdfour64_ctx( &md, M );
+	}
+	{	// as Com_BlockChecksum reads its digest: the words as stored bytes, read back as ints
+		byte out[16];
+		int digest[4];
+		copy4( out, md.A ); copy4( out+4, md.B ); copy4( out+8, md.C ); copy4( out+12, md.D );
+		Com_Memcpy( digest, out, sizeof( digest ) );
+		return digest[0] ^ digest[1] ^ digest[2] ^ digest[3];
+	}
+}
 
 uint32_t Com_BlockChecksum (const void *buffer, int length)
 {

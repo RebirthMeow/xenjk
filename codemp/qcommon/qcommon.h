@@ -783,6 +783,7 @@ void		Info_Print( const char *s );
 void		Com_BeginRedirect (char *buffer, int buffersize, void (*flush)(char *));
 void		Com_EndRedirect( void );
 void 		QDECL Com_Printf( const char *fmt, ... );
+void Com_LoadMark( const char *label );
 void 		QDECL Com_DPrintf( const char *fmt, ... );
 void		QDECL Com_OPrintf( const char *fmt, ...); // Outputs to the VC / Windows Debug window (only in debug compile)
 void 		NORETURN QDECL Com_Error( int code, const char *fmt, ... );
@@ -790,6 +791,12 @@ void 		NORETURN Com_Quit_f( void );
 int			Com_EventLoop( void );
 int			Com_Milliseconds( void );	// will be journaled properly
 uint32_t	Com_BlockChecksum( const void *buffer, int length );
+qboolean	FS_ReadWhole( fileHandle_t h, void *dest, int len, void (*progress)( int done, void *ctx ), void *ctx );
+qboolean	FS_EntryIdentity( fileHandle_t h, char *out, int size );
+typedef struct blockChecksum_s { uint32_t A, B, C, D, totalN; } blockChecksum_t;
+void		Com_BlockChecksumBegin( blockChecksum_t *c );
+void		Com_BlockChecksumBlocks( blockChecksum_t *c, const void *data, size_t len );	// len: whole 64-byte blocks
+uint32_t	Com_BlockChecksumEnd( blockChecksum_t *c, const void *tail, int n );			// n: the last 0..63 bytes
 char		*Com_MD5File(const char *filename, int length, const char *prefix, int prefix_len);
 int      Com_HashKey(char *string, int maxlen);
 int			Com_Filter(char *filter, char *name, int casesensitive);

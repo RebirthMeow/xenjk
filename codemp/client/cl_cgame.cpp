@@ -539,6 +539,7 @@ void CL_InitCGame( void ) {
 	int					t1, t2;
 
 	t1 = Sys_Milliseconds();
+	Com_LoadMark("cg_start");
 
 	// put away the console
 	Con_Close();
@@ -550,6 +551,7 @@ void CL_InitCGame( void ) {
 
 	// load the dll
 	CL_BindCGame();
+	Com_LoadMark("cg_bound");
 
 	cls.state = CA_LOADING;
 

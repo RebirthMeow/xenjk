@@ -126,6 +126,17 @@ to the appropriate place.
 A raw string should NEVER be passed as fmt, because of "%f" type crashers.
 =============
 */
+void QDECL Com_Printf( const char *fmt, ... );
+// xenjk: com_loadMarks 1 prints "LOADMARK <label> <ms>" at the map load's steps (server, collision map, ui and cgame
+// init), for timing a load from the console log; the ui and cgame print theirs when the cvar is set
+void Com_LoadMark( const char *label ) {
+	static cvar_t *marks;
+	if ( !marks )
+		marks = Cvar_Get( "com_loadMarks", "0", 0, "1: print LOADMARK lines with Sys_Milliseconds at the map load's steps" );
+	if ( marks->integer )
+		Com_Printf( "LOADMARK %s %d\n", label, Sys_Milliseconds() );
+}
+
 void QDECL Com_Printf( const char *fmt, ... ) {
 	va_list		argptr;
 	char		msg[MAXPRINTMSG];

@@ -49,6 +49,7 @@ CL_InitUI
 void CL_InitUI( void ) {
 	// load the dll
 	CL_BindUI();
+	Com_LoadMark("ui_bound");
 
 	// init for this gamestate
 	//rww - changed to <= CA_ACTIVE, because that is the state when we did a vid_restart

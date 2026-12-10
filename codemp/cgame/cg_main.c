@@ -2401,6 +2401,14 @@ Called after every level change or subsystem restart
 Will perform callbacks to make the loading info screen update.
 =================
 */
+// xenjk: com_loadMarks 1 (engine cvar) times CG_Init's steps in the console log
+static void CG_LoadMark( const char *label ) {
+	char v[8];
+	trap->Cvar_VariableStringBuffer( "com_loadMarks", v, sizeof( v ) );
+	if ( atoi( v ) )
+		trap->Print( "LOADMARK cgi_%s %d\n", label, trap->Milliseconds() );
+}
+#define CGMARK(l) CG_LoadMark( l )
 void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum )
 {
 	static gitem_t *item;
@@ -2409,6 +2417,7 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum )
 	int i = 0;
 
 	Rand_Init( trap->Milliseconds() );
+	CGMARK("init");
 
 	BG_InitAnimsets(); //clear it out
 
@@ -2591,34 +2600,43 @@ Ghoul2 Insert End
 	CG_ParseServerinfo();
 
 	// load the new map
+	CGMARK("serverinfo");
 //	CG_LoadingString( "collision map" );
 
 	trap->CM_LoadMap( cgs.mapname, qfalse );
 
 	String_Init();
+	CGMARK("cmload");
 
 	cg.loading = qtrue;		// force players to load instead of defer
 
 	//make sure saber data is loaded before this! (so we can precache the appropriate hilts)
 	CG_InitSiegeMode();
+	CGMARK("siege");
 
 	CG_RegisterSounds();
+	CGMARK("sounds");
 	CG_Ambience_Init();		// maps/<map>.amb, if any
+	CGMARK("amb");
 
 //	CG_LoadingString( "graphics" );
 
 	CG_RegisterGraphics();
+	CGMARK("graphics");
 	CG_ChuteRegister();	// xenjk: chute and airship models and sounds (cg_chute.c)
 	CG_BladeMode_Init();	// xenjk: MGR-style Blade Mode slicing (cg_blademode.c)
 	CG_Eva_Init();			// xenjk: Playable EVA Unit-01 (cg_eva.c)
 	CG_Kaiju_Init();		// xenjk: Giant Kaiju Heisei Gojira (cg_kaiju.c)
+	CGMARK("xenextras");
 
 //	CG_LoadingString( "clients" );
 
 	CG_RegisterClients();		// if low on memory, some clients will be deferred
+	CGMARK("clients");
 
 	CG_AssetCache();
 	CG_LoadHudMenu();      // load new hud stuff
+	CGMARK("hud");
 
 	cg.loading = qfalse;	// future players will be deferred
 
@@ -2634,6 +2652,7 @@ Ghoul2 Insert End
 	CG_SetConfigValues();
 
 	CG_StartMusic(qfalse);
+	CGMARK("music");
 
 //	CG_LoadingString( "Clearing light styles" );
 	CG_ClearLightStyles();
@@ -2641,6 +2660,7 @@ Ghoul2 Insert End
 //	CG_LoadingString( "Creating automap data" );
 	//init automap
 	trap->R_InitializeWireframeAutomap();
+	CGMARK("automap");
 
 	CG_LoadingString( "" );
 
@@ -2651,7 +2671,9 @@ Ghoul2 Insert End
 	cg.distanceCull = trap->R_GetDistanceCull();
 
 	CG_ParseEntitiesFromString();
+	CGMARK("entities");
 	CG_Crowd_Load(); // maps/<map>.crowd (cg_crowd.c)
+	CGMARK("crowd");
 
 	BG_FixSaberMoveData();
 	BG_FixWeaponAttackAnim();

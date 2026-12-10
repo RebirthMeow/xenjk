@@ -485,13 +485,16 @@ Ghoul2 Insert End
 
 	// if not running a dedicated server CL_MapLoading will connect the client to the server
 	// also print some status stuff
+	Com_LoadMark("sv_start");
 	CL_MapLoading();
+	Com_LoadMark("sv_cl_maploading");
 
 #ifndef DEDICATED
 	// make sure all the client stuff is unloaded
 	CL_ShutdownAll( qfalse );
 #endif
 
+	Com_LoadMark("sv_cl_shutdownall");
 	CM_ClearMap();
 
 	// clear the whole hunk because we're (re)loading the server
@@ -588,7 +591,9 @@ Ghoul2 Insert End
 	// get a new checksum feed and restart the file system
 	srand(Com_Milliseconds());
 	sv.checksumFeed = ( ((int) rand() << 16) ^ rand() ) ^ Com_Milliseconds();
+	Com_LoadMark("sv_pre_fsrestart");
 	FS_Restart( sv.checksumFeed );
+	Com_LoadMark("sv_fsrestart");
 
 	CM_LoadMap( va("maps/%s.bsp", server), qfalse, &checksum );
 
@@ -616,7 +621,9 @@ Ghoul2 Insert End
 	sv.state = SS_LOADING;
 
 	// load and spawn all other entities
+	Com_LoadMark("sv_cmloaded");
 	SV_InitGameProgs();
+	Com_LoadMark("sv_gameprogs");
 
 	// don't allow a map_restart if game is modified
 	sv_gametype->modified = qfalse;
@@ -744,7 +751,9 @@ Ghoul2 Insert End
 	// don't call when running dedicated
 	if ( !com_dedicated->integer ) {
 		// note that this is called after setting the hunk mark with Hunk_SetMark
+		Com_LoadMark("sv_pre_hunkusers");
 		CL_StartHunkUsers();
+		Com_LoadMark("sv_hunkusers");
 	}
 	*/
 

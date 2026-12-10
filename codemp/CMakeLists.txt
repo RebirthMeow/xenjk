@@ -195,6 +195,11 @@ if(BuildMPEngine OR BuildMPDed)
 	list(APPEND MPEngineAndDedIncludeDirectories ${ZSTD_INCLUDE_DIRS})
 	list(APPEND MPEngineAndDedLibraries          ${ZSTD_LIBRARIES})
 	set_source_files_properties("${MPDir}/qcommon/cm_zbsp.cpp" PROPERTIES COMPILE_DEFINITIONS XENJK_ZSTD_LINKED)
+	# BSPZ maps (qcommon/cm_bspz.cpp): the decode's predictions must round as the encoder's did, so no fused multiply-adds
+	set_source_files_properties("${MPDir}/qcommon/cm_bspz.cpp" PROPERTIES COMPILE_DEFINITIONS XENJK_ZSTD_LINKED)
+	if(NOT MSVC)
+		set_source_files_properties("${MPDir}/qcommon/cm_bspz.cpp" PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+	endif()
 
 	# Transparently use either bundled or system zlib.
 	list(APPEND MPEngineAndDedIncludeDirectories ${ZLIB_INCLUDE_DIR})
@@ -228,6 +233,9 @@ if(BuildMPEngine OR BuildMPDed)
 	set(MPEngineAndDedCommonFiles
 		"${MPDir}/qcommon/q_shared.h"
 		"${SharedDir}/qcommon/q_platform.h"
+		"${MPDir}/qcommon/bspz_codec.h"
+		"${MPDir}/qcommon/cm_bspz.cpp"
+		"${MPDir}/qcommon/cm_bspz.h"
 		"${MPDir}/qcommon/cm_chunk.cpp"
 		"${MPDir}/qcommon/cm_chunk.h"
 		"${MPDir}/qcommon/cm_load.cpp"
