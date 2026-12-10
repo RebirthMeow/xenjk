@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #define __STDC_FORMAT_MACROS
 #include <inttypes.h>
+#include <chrono>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -211,7 +212,12 @@ typedef struct
 	bool	bRelative;
 } loopSound_t;
 
-#define	MAX_LOOP_SOUNDS		32
+// xenjk (MOV-537): stock held 32, counted before identical loops merge, and dropped the rest silently; the map's
+// ambience is added last, so it was what went. S_AddLoopSounds gives voices to the loudest merged loops first.
+#define	MAX_LOOP_SOUNDS		128
+int			s_channelSteals;	// MOV-543: playing sounds cut to start another, shown by soundinfo
+static long long s_dmaBase;		// MOV-575: device samples before the clock's zero, a whole number of rings
+static void S_PrintPaintTiming( void );
 
 int			numLoopSounds;
 loopSound_t	loopSounds[MAX_LOOP_SOUNDS];
@@ -254,86 +260,32 @@ void UpdateLoopingSounds();
 void AL_UpdateRawSamples();
 void S_SetLipSyncs();
 
-// EAX Related
+// xenjk: Creative's EAX 4 and EaxMan.dll are gone. Room reverb, the neighbour-room blend and the underwater effect
+// are EFX on OpenAL Soft, from sound/rooms/<map>.rooms (snd_al_rooms.cpp).
+#include "snd_al_rooms.h"
 
-typedef struct ENVTABLE_s {
-	ALuint		ulNumApertures;
-	ALint		lFXSlotID;
-	ALboolean	bUsed;
-	struct
-	{
-		ALfloat vPos1[3];
-		ALfloat vPos2[3];
-		ALfloat vCenter[3];
-	} Aperture[64];
-} ENVTABLE, *LPENVTABLE;
+cvar_t		*s_alDriver;	// the OpenAL Soft library to load (never OpenAL32.dll)
+cvar_t		*s_alDevice;	// output device name; empty = the system default
+cvar_t		*s_alHRTF;		// 0 off, 1 on, -1 OpenAL Soft decides (it turns HRTF on for headphones)
 
-typedef struct REVERBDATA_s {
-	long lEnvID;
-	long lApertureNum;
-	float flDist;
-} REVERBDATA, *LPREVERBDATA;
-
-typedef struct FXSLOTINFO_s {
-	GUID	FXSlotGuid;
-	ALint	lEnvID;
-} FXSLOTINFO, *LPFXSLOTINFO;
-
-ALboolean				s_bEAX;					// Is EAX 4.0 support available
-bool					s_bEALFileLoaded;		// Has an .eal file been loaded for the current level
-bool					s_bInWater;				// Underwater effect currently active
-int						s_EnvironmentID;		// EAGLE ID of current environment
-
-LPEAXMANAGER			s_lpEAXManager;			// Pointer to EAXManager object
-HINSTANCE				s_hEAXManInst;			// Handle of EAXManager DLL
-EAXSet					s_eaxSet;				// EAXSet() function
-EAXGet					s_eaxGet;				// EAXGet() function
-EAXREVERBPROPERTIES		s_eaxLPCur;				// Current EAX Parameters
-LPENVTABLE				s_lpEnvTable=NULL;		// Stores information about each environment zone
-long					s_lLastEnvUpdate;		// Time of last EAX update
-long					s_lNumEnvironments;		// Number of environment zones
-long					s_NumFXSlots;			// Number of EAX 4.0 FX Slots
-FXSLOTINFO				s_FXSlotInfo[EAX_MAX_FXSLOTS];	// Stores information about the EAX 4.0 FX Slots
-
-void InitEAXManager();
-void ReleaseEAXManager();
-bool LoadEALFile(char *szEALFilename);
-void UnloadEALFile();
-void UpdateEAXListener();
-void UpdateEAXBuffer(channel_t *ch);
-void EALFileInit(const char *level);
-float CalcDistance(EMPOINT A, EMPOINT B);
-
-void Normalize(EAXVECTOR *v)
+// xenjk: the software mixer's distance curve, per channel class, as OpenAL's linear clamped model: full volume to
+// the reference distance, silent at the maximum. Stock's AL path used an inverse model with no silent distance,
+// which would have changed how far sounds carry (a rule, MOV-530).
+void S_AL_SetFalloff( ALuint source, int entchannel )
 {
-	float flMagnitude;
-
-	flMagnitude = (float)sqrt(sqr(v->x) + sqr(v->y) + sqr(v->z));
-
-	v->x = v->x / flMagnitude;
-	v->y = v->y / flMagnitude;
-	v->z = v->z / flMagnitude;
+	float ref = SOUND_FULLVOLUME, rolloff = SOUND_ATTENUATE;
+	if ( entchannel == CHAN_VOICE ) {
+		ref = SOUND_FULLVOLUME * 3.0f;
+	} else if ( entchannel == CHAN_LESS_ATTEN ) {
+		ref = SOUND_FULLVOLUME * 8.0f;
+	} else if ( entchannel == CHAN_VOICE_ATTEN ) {
+		ref = SOUND_FULLVOLUME * 1.35f;
+		rolloff = VOICE_ATTENUATE;
+	}
+	alSourcef( source, AL_REFERENCE_DISTANCE, ref );
+	alSourcef( source, AL_MAX_DISTANCE, ref + 1.0f / rolloff );
+	alSourcef( source, AL_ROLLOFF_FACTOR, 1.0f );
 }
-
-// EAX 4.0 GUIDS ... confidential information ...
-
-const GUID EAXPROPERTYID_EAX40_FXSlot0 = { 0xc4d79f1e, 0xf1ac, 0x436b, { 0xa8, 0x1d, 0xa7, 0x38, 0xe7, 0x4, 0x54, 0x69} };
-
-const GUID EAXPROPERTYID_EAX40_FXSlot1 = { 0x8c00e96, 0x74be, 0x4491, { 0x93, 0xaa, 0xe8, 0xad, 0x35, 0xa4, 0x91, 0x17} };
-
-const GUID EAXPROPERTYID_EAX40_FXSlot2 = { 0x1d433b88, 0xf0f6, 0x4637, { 0x91, 0x9f, 0x60, 0xe7, 0xe0, 0x6b, 0x5e, 0xdd} };
-
-const GUID EAXPROPERTYID_EAX40_FXSlot3 = { 0xefff08ea, 0xc7d8, 0x44ab, { 0x93, 0xad, 0x6d, 0xbd, 0x5f, 0x91, 0x0, 0x64} };
-
-const GUID EAXPROPERTYID_EAX40_Context = { 0x1d4870ad, 0xdef, 0x43c0, { 0xa4, 0xc, 0x52, 0x36, 0x32, 0x29, 0x63, 0x42} };
-
-const GUID EAXPROPERTYID_EAX40_Source = { 0x1b86b823, 0x22df, 0x4eae, { 0x8b, 0x3c, 0x12, 0x78, 0xce, 0x54, 0x42, 0x27} };
-
-const GUID EAX_NULL_GUID = { 0x00000000, 0x0000, 0x0000, { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } };
-
-const GUID EAX_PrimaryFXSlotID = { 0xf317866d, 0x924c, 0x450c, { 0x86, 0x1b, 0xe6, 0xda, 0xa2, 0x5e, 0x7c, 0x20} };
-
-const GUID EAX_REVERB_EFFECT = { 0xcf95c8f, 0xa3cc, 0x4849, { 0xb0, 0xb6, 0x83, 0x2e, 0xcc, 0x18, 0x22, 0xdf} };
 
 /**************************************************************************************************\
 *
@@ -395,10 +347,7 @@ void S_SoundInfo_f(void) {
 #ifdef USE_OPENAL
 		if (s_UseOpenAL)
 		{
-			Com_Printf("EAX 4.0 %s supported\n",s_bEAX?"is":"not");
-			Com_Printf("Eal file %s loaded\n",s_bEALFileLoaded?"is":"not");
-			Com_Printf("s_EnvironmentID = %d\n",s_EnvironmentID);
-			Com_Printf("s_bInWater = %s\n",s_bInWater?"true":"false");
+			S_AL_SoundInfo();
 		}
 		else
 		{
@@ -409,6 +358,8 @@ void S_SoundInfo_f(void) {
 			Com_Printf("%5d submission_chunk\n", dma.submission_chunk);
 			Com_Printf("%5d speed\n", dma.speed);
 			Com_Printf( "0x%" PRIxPTR " dma buffer\n", dma.buffer );
+			Com_Printf("%5d voices, %d stolen since start\n", MAX_CHANNELS, s_channelSteals);
+			S_PrintPaintTiming();
 #ifdef USE_OPENAL
 		}
 #endif
@@ -450,7 +401,9 @@ void S_Init( void ) {
 
 	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND );
 	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       CVAR_CHEAT );
-	s_doppler           = Cvar_Get( "s_doppler",           "1",       CVAR_ARCHIVE_ND );
+	// xenjk (MOV-548): default 0. The software Doppler uses squared distances, so a close, fast loop (a rocket within
+	// about 100 units) is raised up to 50x in pitch, moving toward or away. The OpenAL path does not read it.
+	s_doppler           = Cvar_Get( "s_doppler",           "0",       CVAR_ARCHIVE_ND );
 	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE );
 	s_khz               = Cvar_Get( "s_khz",               "44",      CVAR_ARCHIVE | CVAR_LATCH );
 	s_language          = Cvar_Get( "s_language",          "english", CVAR_ARCHIVE | CVAR_NORESTART, "Sound language" );
@@ -487,26 +440,68 @@ void S_Init( void ) {
 	Cmd_AddCommand("s_dynamic", S_SetDynamicMusic_f, "Change dynamic music state" );
 
 #ifdef USE_OPENAL
-	cvar_t *cv = Cvar_Get("s_UseOpenAL" , "0",CVAR_ARCHIVE|CVAR_LATCH);
-	s_UseOpenAL = !!(cv->integer);
+	// xenjk (MOV-512, MOV-513): s_UseOpenAL 1 plays through OpenAL Soft, loaded at run time; any failure falls back to
+	// the software mixer below. Off by default until it has been compared by ear. A video recording always uses the
+	// software mixer (S_AL_CaptureBackend), which is what writes the capture's sound.
+	cvar_t *cv = Cvar_Get("s_UseOpenAL" , "0",CVAR_ARCHIVE|CVAR_LATCH, "1 plays sound through OpenAL Soft (s_alDriver), with HRTF (s_alHRTF) and the maps' room reverb (s_alRooms); 0 is the software mixer");
+	s_alDriver = Cvar_Get( "s_alDriver", "soft_oal.dll", CVAR_ARCHIVE|CVAR_LATCH, "OpenAL Soft library for s_UseOpenAL 1" );
+	s_alDevice = Cvar_Get( "s_alDevice", "", CVAR_ARCHIVE|CVAR_LATCH, "OpenAL output device name; empty is the system default" );
+	s_alHRTF = Cvar_Get( "s_alHRTF", "0", CVAR_ARCHIVE|CVAR_LATCH, "OpenAL HRTF (3D sound for headphones): 0 off, 1 on, -1 OpenAL Soft decides" );
+	S_AL_RegisterCvars();
+	s_UseOpenAL = !!(cv->integer) && !S_AL_CaptureForcesSoftware();
+
+	ALCdevice *ALCDevice = NULL;
+	ALCcontext *ALCContext = NULL;
+	if (s_UseOpenAL)
+	{
+		s_UseOpenAL = 0;
+		if ( QAL_Init( s_alDriver->string ) )
+		{
+			ALCDevice = alcOpenDevice( s_alDevice->string[0] ? s_alDevice->string : NULL );
+			if ( !ALCDevice )
+				Com_Printf( "OpenAL: cannot open device \"%s\"\n", s_alDevice->string );
+		}
+		if ( ALCDevice )
+		{
+			ALCint attribs[16];
+			int n = 0;
+			attribs[n++] = ALC_MAX_AUXILIARY_SENDS;	// a source sends to the room it is in (snd_al_rooms.cpp)
+			attribs[n++] = 2;
+			if ( alcIsExtensionPresent( ALCDevice, "ALC_SOFT_HRTF" ) && s_alHRTF->integer >= 0 )
+			{
+				attribs[n++] = ALC_HRTF_SOFT;
+				attribs[n++] = s_alHRTF->integer ? ALC_TRUE : ALC_FALSE;
+			}
+			if ( alcIsExtensionPresent( ALCDevice, "ALC_SOFT_output_limiter" ) )
+			{
+				// a soft limiter on the mix instead of clipping (MOV-559); OpenAL Soft leaves it off for float output
+				attribs[n++] = ALC_OUTPUT_LIMITER_SOFT;
+				attribs[n++] = ALC_TRUE;
+			}
+			attribs[n++] = 0;
+			ALCContext = alcCreateContext( ALCDevice, attribs );
+			if ( ALCContext && alcMakeContextCurrent( ALCContext ) && alcGetError( ALCDevice ) == ALC_NO_ERROR )
+				s_UseOpenAL = 1;
+			else
+				Com_Printf( "OpenAL: cannot create a context\n" );
+		}
+		if ( !s_UseOpenAL )
+		{
+			if ( ALCContext )
+			{
+				alcMakeContextCurrent( NULL );
+				alcDestroyContext( ALCContext );
+			}
+			if ( ALCDevice )
+				alcCloseDevice( ALCDevice );
+			QAL_Shutdown();
+			Com_Printf( S_COLOR_YELLOW "OpenAL is not available; using the software mixer\n" );
+		}
+	}
 
 	if (s_UseOpenAL)
 	{
 		int i, j;
-
-		ALCdevice *ALCDevice = alcOpenDevice((ALubyte*)"DirectSound3D");
-		if (!ALCDevice)
-			return;
-
-		//Create context(s)
-		ALCcontext *ALCContext = alcCreateContext(ALCDevice, NULL);
-		if (!ALCContext)
-			return;
-
-		//Set active context
-		alcMakeContextCurrent(ALCContext);
-		if (alcGetError(ALCDevice) != ALC_NO_ERROR)
-			return;
 
 		s_soundStarted = 1;
 		s_soundMuted = qtrue;
@@ -516,8 +511,6 @@ void S_Init( void ) {
 
 		S_StopAllSounds();
 
-		S_SoundInfo_f();
-
 		// Set Listener attributes
 		ALfloat listenerPos[]={0.0,0.0,0.0};
 		ALfloat listenerVel[]={0.0,0.0,0.0};
@@ -526,7 +519,9 @@ void S_Init( void ) {
 		alListenerfv(AL_VELOCITY,listenerVel);
 		alListenerfv(AL_ORIENTATION,listenerOri);
 
-		InitEAXManager();
+		// The software mixer's distance curve per source (S_AL_SetFalloff), no Doppler: no rule changes
+		alDistanceModel( AL_LINEAR_DISTANCE_CLAMPED );
+		alDopplerFactor( 0.0f );
 
 		memset(s_channels, 0, sizeof(s_channels));
 
@@ -541,27 +536,14 @@ void S_Init( void ) {
 				// Reached limit of sources
 				break;
 			}
-			alSourcef(s_channels[i].alSource, AL_REFERENCE_DISTANCE, DEFAULT_REF_DISTANCE);
+			S_AL_SetFalloff(s_channels[i].alSource, CHAN_AUTO);
 			if (alGetError() != AL_NO_ERROR)
 			{
 				break;
 			}
 
-			// Sources / Channels are not sending to any Slots (other than the Listener / Primary FX Slot)
+			// Sources / Channels are not sending to any room yet
 			s_channels[i].lSlotID = -1;
-
-			if (s_bEAX)
-			{
-				// Remove the RoomAuto flag from each Source (to remove Reverb Engine Statistical
-				// model that is assuming units are in metres)
-				// Without this call reverb sends from the sources will attenuate too quickly
-				// with distance, especially for the non-primary reverb zones.
-
-				unsigned long ulFlags = 0;
-
-				s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_FLAGS,
-							s_channels[i].alSource, &ulFlags, sizeof(ulFlags));
-			}
 
 			s_numChannels++;
 		}
@@ -581,8 +563,9 @@ void S_Init( void ) {
 		// clear out the lip synching override array
 		memset(s_entityWavVol, 0, sizeof(s_entityWavVol));
 
-		// These aren't really relevant for Open AL, but for completeness ...
-		dma.speed = 22050;
+		// Buffers are uploaded at this rate; stock used 22050, which halved every 44 kHz sound (MOV-507). OpenAL Soft
+		// resamples to the device itself.
+		dma.speed = 44100;
 		dma.channels = 2;
 		dma.samplebits = 16;
 		dma.samples = 0;
@@ -608,14 +591,17 @@ void S_Init( void ) {
 		// s_init could be called in game, if so there may be an .eal file
 		// for this level
 
-		const char *mapname = Cvar_VariableString( "mapname" );
-		EALFileInit(mapname);
+		S_AL_Rooms_Init();
+		S_AL_Rooms_LoadMap( Cvar_VariableString( "mapname" ) );
+
+		S_SoundInfo_f();
 
 	}
 	else
 	{
 #endif
 		r = SNDDMA_Init(s_khz->integer);
+		s_dmaBase = 0;
 
 		if ( r ) {
 			s_soundStarted = 1;
@@ -676,6 +662,8 @@ void S_Shutdown( void )
 	if (s_UseOpenAL)
 	{
 		int i, j;
+		S_AL_Rooms_Shutdown();
+
 		// Release all the AL Sources (including Music channel (Source 0))
 		for (i = 0; i < s_numChannels; i++)
 		{
@@ -704,13 +692,14 @@ void S_Shutdown( void )
 		// Get device for active context
 		ALCdevice *ALCDevice = alcGetContextsDevice(ALCContext);
 		// Release context(s)
+		alcMakeContextCurrent(NULL);
 		alcDestroyContext(ALCContext);
 		// Close device
 		alcCloseDevice(ALCDevice);
 
-		ReleaseEAXManager();
-
 		s_numChannels = 0;
+		s_UseOpenAL = 0;
+		QAL_Shutdown();
 
 	}
 	else
@@ -915,16 +904,10 @@ void S_BeginRegistration( void )
 	s_soundMuted = qfalse;		// we can play again
 
 #ifdef USE_OPENAL
-	// Find name of level so we can load in the appropriate EAL file
+	// Load the level's rooms (sound/rooms/<map>.rooms) for the reverb
 	if (s_UseOpenAL)
 	{
-		const char *mapname = Cvar_VariableString( "mapname" );
-		EALFileInit(mapname);
-		// clear carry crap from previous map
-		for (int i = 0; i < EAX_MAX_FXSLOTS; i++)
-		{
-			s_FXSlotInfo[i].lEnvID = -1;
-		}
+		S_AL_Rooms_LoadMap( Cvar_VariableString( "mapname" ) );
 	}
 #endif
 
@@ -945,49 +928,6 @@ void S_BeginRegistration( void )
 }
 
 #ifdef USE_OPENAL
-void EALFileInit(const char *level)
-{
-	// If an EAL File is already unloaded, remove it
-	if (s_bEALFileLoaded)
-	{
-		UnloadEALFile();
-	}
-
-	// Reset variables
-	s_bInWater = false;
-
-	// Try and load an EAL file for the new level
-	char		name[MAX_QPATH];
-	char		szEALFilename[MAX_QPATH];
-	COM_StripExtension(level, name, sizeof( name ));
-	Com_sprintf(szEALFilename, MAX_QPATH, "eagle/%s.eal", name);
-
-	s_bEALFileLoaded = LoadEALFile(szEALFilename);
-
-	if (!s_bEALFileLoaded)
-	{
-		Com_sprintf(szEALFilename, MAX_QPATH, "base/eagle/%s.eal", name);
-		s_bEALFileLoaded = LoadEALFile(szEALFilename);
-	}
-
-	if (s_bEALFileLoaded)
-	{
-		s_lLastEnvUpdate = timeGetTime();
-	}
-	else
-	{
-		// Mute reverbs if no EAL file is found
-		if ((s_bEAX)&&(s_eaxSet))
-		{
-			long lRoom = -10000;
-			for (int i = 0; i < s_NumFXSlots; i++)
-			{
-				s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXREVERB_ROOM, NULL,
-					&lRoom, sizeof(long));
-			}
-		}
-	}
-}
 #endif
 
 /*
@@ -1104,7 +1044,9 @@ channel_t *S_PickChannel(int entnum, int entchannel)
 
 	// Check for replacement sound, or find the best one to replace
 
-    firstToDie = &s_channels[0];
+	// xenjk (MOV-542): start with no victim. Stock started at slot 0, which the protections below never applied to,
+	// so a loop or the local player's sound in slot 0 was cut whenever every voice was busy.
+	firstToDie = NULL;
 
 	for ( int pass = 0; (pass < ((entchannel == CHAN_AUTO || entchannel == CHAN_LESS_ATTEN)?1:2)) && !foundChan; pass++ )
 	{
@@ -1141,10 +1083,18 @@ channel_t *S_PickChannel(int entnum, int entchannel)
 				continue;
 			}
 
-			if ( ch->startSample < firstToDie->startSample ) {
+			if ( !firstToDie || ch->startSample < firstToDie->startSample ) {
 				firstToDie = ch;
 			}
 		}
+	}
+
+	if ( !firstToDie ) {
+		firstToDie = &s_channels[0];	// every voice holds a protected sound: stock's choice
+	}
+
+	if ( firstToDie->thesfx && !foundChan ) {
+		s_channelSteals++;	// MOV-543: a playing sound of another entity or channel was cut for this one
 	}
 
 	if ( s_show->integer == 1 && firstToDie->thesfx ) {
@@ -2043,6 +1993,12 @@ void S_AddLoopSounds (void)
 	loopSound_t	*loop, *loop2;
 	static int	loopFrame;
 
+	// xenjk (MOV-537): merge first, then hand out voices loudest first, so a crowd of quiet loops cannot take the
+	// voices of a loud one. Merging and spatialising are stock.
+	struct mergedLoop_t { int first, left, right; };
+	static mergedLoop_t merged[MAX_LOOP_SOUNDS];
+	int numMerged = 0;
+
 	loopFrame++;
 	for ( i = 0 ; i < numLoopSounds ; i++) {
 		loop = &loopSounds[i];
@@ -2068,6 +2024,27 @@ void S_AddLoopSounds (void)
 
 		if (left_total == 0 && right_total == 0)
 			continue;		// not audible
+
+		merged[numMerged].first = i;
+		merged[numMerged].left = left_total;
+		merged[numMerged].right = right_total;
+		numMerged++;
+	}
+
+	// insertion sort by the louder side, descending; ties keep the stock order
+	for ( i = 1; i < numMerged; i++ ) {
+		const mergedLoop_t m = merged[i];
+		const int gain = Q_max( m.left, m.right );
+		for ( j = i; j > 0 && Q_max( merged[j-1].left, merged[j-1].right ) < gain; j-- ) {
+			merged[j] = merged[j-1];
+		}
+		merged[j] = m;
+	}
+
+	for ( int k = 0; k < numMerged; k++ ) {
+		loop = &loopSounds[merged[k].first];
+		left_total = merged[k].left;
+		right_total = merged[k].right;
 
 		// allocate a channel
 		ch = S_PickChannel(0, 0);
@@ -2349,7 +2326,7 @@ void S_UpdateEntityPosition( int entityNum, const vec3_t origin )
 					pos[2] = -origin[1];
 					alSourcefv(s_channels[i].alSource, AL_POSITION, pos);
 
-					UpdateEAXBuffer(ch);
+					S_AL_Rooms_UpdateSource(ch);
 				}
 
 /*				pos[0] = origin[0];
@@ -2506,10 +2483,6 @@ Change the volumes of all the playing sounds for changes in their positions
 */
 void S_Respatialize( int entityNum, const vec3_t head, matrix3_t axis, int inwater )
 {
-#ifdef USE_OPENAL
-	EAXOCCLUSIONPROPERTIES eaxOCProp;
-	EAXACTIVEFXSLOTS eaxActiveSlots;
-#endif
 	int			i;
 	channel_t	*ch;
 	vec3_t		origin;
@@ -2534,77 +2507,16 @@ void S_Respatialize( int entityNum, const vec3_t head, matrix3_t axis, int inwat
 		listener_ori[5] = -axis[2][1];
 		alListenerfv(AL_ORIENTATION, listener_ori);
 
-		// Update EAX effects here
-		if (s_bEALFileLoaded)
-		{
-			// Check if the Listener is underwater
-			if (inwater)
-			{
-				// Check if we have already applied Underwater effect
-				if (!s_bInWater)
-				{
-					// New underwater fix
-					for (i = 0; i < EAX_MAX_FXSLOTS; i++)
-					{
-						s_FXSlotInfo[i].lEnvID = -1;
-					}
+		// xenjk: stock's AL path never set these, so entity 0 counted as the listener and the player's own sounds
+		// were placed at their entity instead of on the listener
+		listener_number = entityNum;
+		VectorCopy(head, listener_origin);
+		VectorCopy(axis[0], listener_axis[0]);
+		VectorCopy(axis[1], listener_axis[1]);
+		VectorCopy(axis[2], listener_axis[2]);
 
-					// Load underwater reverb effect into FX Slot 0, and set this as the Primary FX Slot
-					unsigned int ulEnvironment = EAX_ENVIRONMENT_UNDERWATER;
-					s_eaxSet(&EAXPROPERTYID_EAX40_FXSlot0, EAXREVERB_ENVIRONMENT,
-						NULL, &ulEnvironment, sizeof(unsigned int));
-					s_EnvironmentID = 999;
-
-					s_eaxSet(&EAXPROPERTYID_EAX40_Context, EAXCONTEXT_PRIMARYFXSLOTID, NULL, (ALvoid*)&EAXPROPERTYID_EAX40_FXSlot0,
-						sizeof(GUID));
-
-					// Occlude all sounds into this environment, and mute all their sends to other reverbs
-					eaxOCProp.lOcclusion = -3000;
-					eaxOCProp.flOcclusionLFRatio = 0.0f;
-					eaxOCProp.flOcclusionRoomRatio = 1.37f;
-					eaxOCProp.flOcclusionDirectRatio = 1.0f;
-
-					eaxActiveSlots.guidActiveFXSlots[0] = EAX_NULL_GUID;
-					eaxActiveSlots.guidActiveFXSlots[1] = EAX_PrimaryFXSlotID;
-
-					ch = s_channels + 1;
-					for (i = 1; i < s_numChannels; i++, ch++)
-					{
-						// New underwater fix
-						s_channels[i].lSlotID = -1;
-
-						s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_OCCLUSIONPARAMETERS,
-							ch->alSource, &eaxOCProp, sizeof(EAXOCCLUSIONPROPERTIES));
-
-						s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_ACTIVEFXSLOTID, ch->alSource,
-							&eaxActiveSlots, 2*sizeof(GUID));
-					}
-
-					s_bInWater = true;
-				}
-			}
-			else
-			{
-				// Not underwater ... check if the underwater effect is still present
-				if (s_bInWater)
-				{
-					s_bInWater = false;
-
-					// Remove underwater Reverb effect, and reset Occlusion / Obstruction amount on all Sources
-					UpdateEAXListener();
-
-					ch = s_channels + 1;
-					for (i = 1; i < s_numChannels; i++, ch++)
-					{
-						UpdateEAXBuffer(ch);
-					}
-				}
-				else
-				{
-					UpdateEAXListener();
-				}
-			}
-		}
+		// The listener's room, its neighbours and the underwater effect (stock: EAX 4 through EaxMan.dll)
+		S_AL_Rooms_UpdateListener( head, axis, inwater );
 	}
 	else
 	{
@@ -2788,11 +2700,37 @@ void S_Update( void ) {
 	S_Update_();
 }
 
+// xenjk (MOV-562, MOV-573, MOV-600): paint timing for soundinfo
+static long long S_Micros( void )
+{
+	return std::chrono::duration_cast<std::chrono::microseconds>( std::chrono::steady_clock::now().time_since_epoch() ).count();
+}
+
+static int		s_paintCount;
+static long long	s_paintMicrosTotal;
+static int		s_paintMicrosMax;
+
+static void S_NotePaint( int micros, unsigned endtime )
+{
+	s_paintCount++;
+	s_paintMicrosTotal += micros;
+	if ( micros > s_paintMicrosMax )
+		s_paintMicrosMax = micros;
+	SNDDMA_SetPaintedTotal( s_dmaBase + (long long)endtime * dma.channels );
+}
+
+static void S_PrintPaintTiming( void )
+{
+	Com_Printf( "%5d underruns since start (the device read unpainted ring; loads count too)\n", SNDDMA_GetUnderruns() );
+	if ( s_paintCount ) {
+		Com_Printf( "paint (device locked): %.3f ms average, %.3f ms max over %d frames\n",
+			s_paintMicrosTotal / 1000.0 / s_paintCount, s_paintMicrosMax / 1000.0, s_paintCount );
+	}
+	Com_Printf( "pre-step %.0f ms, mix-ahead %.0f ms\n", s_mixPreStep->value * 1000.0f, s_mixahead->value * 1000.0f );
+}
+
 void S_GetSoundtime(void)
 {
-	int		samplepos;
-	static	int		buffers;
-	static	int		oldsamplepos;
 	static	qboolean	wasRecording;
 	int		fullsamples;
 
@@ -2810,23 +2748,20 @@ void S_GetSoundtime(void)
 	}
 	const int captureSoundtime = s_soundtime;
 
-	// it is possible to miscount buffers if it has wrapped twice between
-	// calls to S_Update.  Oh well.
-	samplepos = SNDDMA_GetDMAPos();
-	if (samplepos < oldsamplepos)
-	{
-		buffers++;					// buffer wrapped
-
-		if (s_paintedtime > 0x40000000)
-		{	// time to chop things off to avoid 32 bit limits
-			buffers = 0;
-			s_paintedtime = fullsamples;
-			S_StopAllSounds ();
-		}
+	// xenjk (MOV-575): the clock comes from the callback's count of consumed samples. Stock inferred one wrap from a
+	// cursor that went backwards, so a stall longer than the ring (about 370 ms) lost a whole ring and sounds replayed.
+	// The base is always a whole number of rings, so the clock stays in step with the ring position.
+	const long long total = SNDDMA_GetDMATotal();
+	if (total < s_dmaBase)
+		s_dmaBase = 0;				// the device was restarted
+	if (s_paintedtime > 0x40000000)
+	{	// time to chop things off to avoid 32 bit limits
+		s_dmaBase = total - (total % dma.samples);
+		s_paintedtime = fullsamples;
+		S_StopAllSounds ();
 	}
-	oldsamplepos = samplepos;
 
-	s_soundtime = buffers*fullsamples + samplepos/dma.channels;
+	s_soundtime = (int)((total - s_dmaBase) / dma.channels);
 
 	// A recording advances the sound clock by capture time and stops counting the DMA buffer's wraps, so when it ends
 	// the clock jumps to the device's position, seconds away. Move the playing channels' start times with it: left
@@ -2946,31 +2881,30 @@ void S_Update_(void) {
 				if (ch->entchannel == CHAN_VOICE)
 				{
 					// Reduced fall-off (Large Reference Distance), affected by Voice Volume
-					alSourcef(s_channels[source].alSource, AL_REFERENCE_DISTANCE, DEFAULT_VOICE_REF_DISTANCE);
+					S_AL_SetFalloff(s_channels[source].alSource, ch->entchannel);
 					alSourcef(s_channels[source].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volumeVoice->value) / 255.0f);
 				}
 				else if (ch->entchannel == CHAN_VOICE_ATTEN)
 				{
 					// Normal fall-off, affected by Voice Volume
-					alSourcef(s_channels[source].alSource, AL_REFERENCE_DISTANCE, DEFAULT_REF_DISTANCE);
+					S_AL_SetFalloff(s_channels[source].alSource, ch->entchannel);
 					alSourcef(s_channels[source].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volumeVoice->value) / 255.0f);
 				}
 				else if (ch->entchannel == CHAN_LESS_ATTEN)
 				{
 					// Reduced fall-off, affected by Sound Effect Volume
-					alSourcef(s_channels[source].alSource, AL_REFERENCE_DISTANCE, DEFAULT_VOICE_REF_DISTANCE);
+					S_AL_SetFalloff(s_channels[source].alSource, ch->entchannel);
 					alSourcef(s_channels[source].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volume->value) / 255.f);
 				}
 				else
 				{
 					// Normal fall-off, affect by Sound Effect Volume
-					alSourcef(s_channels[source].alSource, AL_REFERENCE_DISTANCE, DEFAULT_REF_DISTANCE);
+					S_AL_SetFalloff(s_channels[source].alSource, ch->entchannel);
 					alSourcef(s_channels[source].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volume->value) / 255.f);
 				}
 			}
 
-			if (s_bEALFileLoaded)
-				UpdateEAXBuffer(ch);
+			S_AL_Rooms_UpdateSource(ch);
 
 			int nBytesDecoded = 0;
 			int nTotalBytesDecoded = 0;
@@ -2986,14 +2920,15 @@ void S_Update_(void) {
 				for (i = 0; i < NUM_STREAMING_BUFFERS; i++)
 					ch->buffers[i].Status = UNQUEUED;
 
-				// Decode (STREAMING_BUFFER_SIZE / 1152) MP3 frames for each of the NUM_STREAMING_BUFFERS AL Buffers
+				// Decode STREAMING_FRAMES MP3 frames for each of the NUM_STREAMING_BUFFERS AL Buffers
 				for (i = 0; i < NUM_STREAMING_BUFFERS; i++)
 				{
 					nTotalBytesDecoded = 0;
 
-					for (j = 0; j < (STREAMING_BUFFER_SIZE / 1152); j++)
+					for (j = 0; j < STREAMING_FRAMES; j++)
 					{
 						nBytesDecoded = C_MP3Stream_Decode(&ch->MP3StreamHeader, 0);	// added ,0 ?
+						nBytesDecoded = Com_Clampi(0, STREAMING_BUFFER_SIZE - nTotalBytesDecoded, nBytesDecoded);	// xenjk: never past the buffer
 						memcpy(ch->buffers[i].Data + nTotalBytesDecoded, ch->MP3StreamHeader.bDecodeBuffer, nBytesDecoded);
 						if (ch->entchannel == CHAN_VOICE || ch->entchannel == CHAN_VOICE_ATTEN || ch->entchannel == CHAN_VOICE_GLOBAL )
 						{
@@ -3029,7 +2964,7 @@ void S_Update_(void) {
 				for (i = 0; i < nBuffersToAdd; i++)
 				{
 					// Copy decoded data to AL Buffer
-					alBufferData(ch->buffers[i].BufferID, AL_FORMAT_MONO16, ch->buffers[i].Data, STREAMING_BUFFER_SIZE, 22050);
+					alBufferData(ch->buffers[i].BufferID, AL_FORMAT_MONO16, ch->buffers[i].Data, STREAMING_BUFFER_SIZE, dma.speed);
 
 					// Queue AL Buffer on Source
 					alSourceQueueBuffers(s_channels[source].alSource, 1, &(ch->buffers[i].BufferID));
@@ -3131,11 +3066,17 @@ void S_Update_(void) {
 			endtime = s_soundtime + samps;
 
 
+		// xenjk (MOV-562, MOV-573, MOV-600): time the paint, which holds the device lock throughout, and tell the
+		// callback how far the ring is painted so it can count underruns. soundinfo prints both.
+		const long long paintStart = S_Micros();
+
 		SNDDMA_BeginPainting ();
 
 		S_PaintChannels (endtime);
 
 		SNDDMA_Submit ();
+
+		S_NotePaint( (int)(S_Micros() - paintStart), endtime );
 
 		S_DoLipSynchs( s_oldpaintedtime );
 #ifdef USE_OPENAL
@@ -3229,9 +3170,11 @@ void UpdateSingleShotSounds()
 						{
 							nTotalBytesDecoded = 0;
 
-							for (k = 0; k < (STREAMING_BUFFER_SIZE / 1152); k++)
+							for (k = 0; k < STREAMING_FRAMES; k++)
 							{
 								nBytesDecoded = C_MP3Stream_Decode(&ch->MP3StreamHeader, 0); // added ,0
+								if (nBytesDecoded > STREAMING_BUFFER_SIZE - nTotalBytesDecoded)
+									nBytesDecoded = STREAMING_BUFFER_SIZE - nTotalBytesDecoded;	// xenjk: never past the buffer
 
 								if (nBytesDecoded > 0)
 								{
@@ -3268,7 +3211,7 @@ void UpdateSingleShotSounds()
 								memset(ch->buffers[j].Data + nTotalBytesDecoded, 0, (STREAMING_BUFFER_SIZE - nTotalBytesDecoded));
 
 								// Move data to buffer
-								alBufferData(ch->buffers[j].BufferID, AL_FORMAT_MONO16, ch->buffers[j].Data, STREAMING_BUFFER_SIZE, 22050);
+								alBufferData(ch->buffers[j].BufferID, AL_FORMAT_MONO16, ch->buffers[j].Data, STREAMING_BUFFER_SIZE, dma.speed);
 
 								// Queue Buffer on Source
 								alSourceQueueBuffers(ch->alSource, 1, &(ch->buffers[j].BufferID));
@@ -3281,7 +3224,7 @@ void UpdateSingleShotSounds()
 							else
 							{
 								// Move data to buffer
-								alBufferData(ch->buffers[j].BufferID, AL_FORMAT_MONO16, ch->buffers[j].Data, STREAMING_BUFFER_SIZE, 22050);
+								alBufferData(ch->buffers[j].BufferID, AL_FORMAT_MONO16, ch->buffers[j].Data, STREAMING_BUFFER_SIZE, dma.speed);
 
 								// Queue Buffer on Source
 								alSourceQueueBuffers(ch->alSource, 1, &(ch->buffers[j].BufferID));
@@ -3401,8 +3344,7 @@ void UpdateLoopingSounds()
 					ch->master_vol = loop->volume;
 					alSourcef(s_channels[i].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volume->value) / 255.f);
 
-					if (s_bEALFileLoaded)
-						UpdateEAXBuffer(ch);
+					S_AL_Rooms_UpdateSource(ch);
 
 					ch->bProcessed = true;
 					loop->bProcessed = true;
@@ -3471,12 +3413,11 @@ void UpdateLoopingSounds()
 			alSourcei(s_channels[source].alSource, AL_BUFFER, ch->thesfx->Buffer);
 			alSourcefv(s_channels[source].alSource, AL_POSITION, pos);
 			alSourcei(s_channels[source].alSource, AL_LOOPING, AL_TRUE);
-			alSourcef(s_channels[source].alSource, AL_REFERENCE_DISTANCE, DEFAULT_REF_DISTANCE);
+			S_AL_SetFalloff(s_channels[source].alSource, ch->entchannel);
 			alSourcef(s_channels[source].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volume->value) / 255.0f);
 			alSourcei(s_channels[source].alSource, AL_SOURCE_RELATIVE, ch->fixed_origin ? AL_TRUE : AL_FALSE);
 
-			if (s_bEALFileLoaded)
-				UpdateEAXBuffer(ch);
+			S_AL_Rooms_UpdateSource(ch);
 
 			alGetError();
 			alSourcePlay(s_channels[source].alSource);
@@ -3558,12 +3499,12 @@ void AL_UpdateRawSamples()
 
 			if (size > largestBufferSize)
 			{
-				alBufferData(buffer, AL_FORMAT_STEREO16, (char*)(s_rawdata + ((iterations * largestBufferSize)>>1)), largestBufferSize, 22050);
+				alBufferData(buffer, AL_FORMAT_STEREO16, (char*)(s_rawdata + ((iterations * largestBufferSize)>>1)), largestBufferSize, dma.speed);
 				size -= largestBufferSize;
 			}
 			else
 			{
-				alBufferData(buffer, AL_FORMAT_STEREO16, (char*)(s_rawdata + ((iterations * largestBufferSize)>>1)), size, 22050);
+				alBufferData(buffer, AL_FORMAT_STEREO16, (char*)(s_rawdata + ((iterations * largestBufferSize)>>1)), size, dma.speed);
 				size = 0;
 			}
 
@@ -3666,7 +3607,7 @@ void S_SetLipSyncs()
 			{
 				// There is a new computed lip-sync value every 1000 samples - so find out how many samples
 				// have been played and lookup the value in the lip-sync table
-				samples = (timePlayed * 22050) / 1000;
+				samples = (timePlayed * dma.speed) / 1000;
 
 				if (ch->thesfx->lipSyncData == NULL)
 				{
@@ -5321,1048 +5262,3 @@ qboolean SND_RegisterAudio_LevelLoadEnd(qboolean bDeleteEverythingNotUsedThisLev
 	return bAtLeastOneSoundDropped;
 }
 
-#ifdef USE_OPENAL
-/****************************************************************************************************\
-*
-*	EAX Related
-*
-\****************************************************************************************************/
-
-/*
-	Initialize the EAX Manager
-*/
-void InitEAXManager()
-{
-	LPEAXMANAGERCREATE lpEAXManagerCreateFn;
-	EAXFXSLOTPROPERTIES FXSlotProp;
-	GUID	Effect;
-	GUID	FXSlotGuids[4];
-	int i;
-
-	s_bEALFileLoaded = false;
-
-	// Check for EAX 4.0 support
-	s_bEAX = alIsExtensionPresent((ALubyte*)"EAX4.0");
-
-	if (s_bEAX)
-	{
-		Com_Printf("Found EAX 4.0 native support\n");
-	}
-	else
-	{
-		// Support for EAXUnified (automatic translation of EAX 4.0 calls into EAX 3.0)
-		if ((alIsExtensionPresent((ALubyte*)"EAX3.0")) && (alIsExtensionPresent((ALubyte*)"EAX4.0Emulated")))
-		{
-			s_bEAX = AL_TRUE;
-			Com_Printf("Found EAX 4.0 EMULATION support\n");
-		}
-	}
-
-	if (s_bEAX)
-	{
-		s_eaxSet = (EAXSet)alGetProcAddress((ALubyte*)"EAXSet");
-		if (s_eaxSet == NULL)
-			s_bEAX = false;
-		s_eaxGet = (EAXGet)alGetProcAddress((ALubyte*)"EAXGet");
-		if (s_eaxGet == NULL)
-			s_bEAX = false;
-	}
-
-	// If we have detected EAX support, then try and load the EAX Manager DLL
-	if (s_bEAX)
-	{
-		s_hEAXManInst = LoadLibrary("EAXMan.dll");
-		if (s_hEAXManInst)
-		{
-			lpEAXManagerCreateFn = (LPEAXMANAGERCREATE)GetProcAddress(s_hEAXManInst, "EaxManagerCreate");
-			if (lpEAXManagerCreateFn)
-			{
-				if (lpEAXManagerCreateFn(&s_lpEAXManager)==EM_OK)
-				{
-					// Configure our EAX 4.0 Effect Slots
-
-					s_NumFXSlots = 0;
-					for (i = 0; i < EAX_MAX_FXSLOTS; i++)
-					{
-						s_FXSlotInfo[i].FXSlotGuid = EAX_NULL_GUID;
-						s_FXSlotInfo[i].lEnvID = -1;
-					}
-
-					FXSlotGuids[0] = EAXPROPERTYID_EAX40_FXSlot0;
-					FXSlotGuids[1] = EAXPROPERTYID_EAX40_FXSlot1;
-					FXSlotGuids[2] = EAXPROPERTYID_EAX40_FXSlot2;
-					FXSlotGuids[3] = EAXPROPERTYID_EAX40_FXSlot3;
-
-					// For each effect slot, try and load a reverb and lock the slot
-					FXSlotProp.guidLoadEffect = EAX_REVERB_EFFECT;
-					FXSlotProp.lVolume = 0;
-					FXSlotProp.lLock = EAXFXSLOT_LOCKED;
-					FXSlotProp.ulFlags = EAXFXSLOTFLAGS_ENVIRONMENT;
-
-					for (i = 0; i < EAX_MAX_FXSLOTS; i++)
-					{
-						if (s_eaxSet(&FXSlotGuids[i], EAXFXSLOT_ALLPARAMETERS, NULL, &FXSlotProp, sizeof(EAXFXSLOTPROPERTIES))==AL_NO_ERROR)
-						{
-							// We can use this slot
-							s_FXSlotInfo[s_NumFXSlots].FXSlotGuid = FXSlotGuids[i];
-							s_NumFXSlots++;
-						}
-						else
-						{
-							// If this slot already contains a reverb, then we will use it anyway (Slot 0 will
-							// be in this category).  (It probably means that Slot 0 is locked)
-							if (s_eaxGet(&FXSlotGuids[i], EAXFXSLOT_LOADEFFECT, NULL, &Effect, sizeof(GUID))==AL_NO_ERROR)
-							{
-								if (Effect == EAX_REVERB_EFFECT)
-								{
-									// We can use this slot
-									// Make sure the environment flag is on
-									s_eaxSet(&FXSlotGuids[i], EAXFXSLOT_FLAGS, NULL, &FXSlotProp.ulFlags, sizeof(unsigned long));
-									s_FXSlotInfo[s_NumFXSlots].FXSlotGuid = FXSlotGuids[i];
-									s_NumFXSlots++;
-								}
-							}
-						}
-					}
-
-					return;
-				}
-			}
-		}
-	}
-
-	// If the EAXManager library was loaded (and there was a problem), then unload it
-	if (s_hEAXManInst)
-	{
-		FreeLibrary(s_hEAXManInst);
-		s_hEAXManInst = NULL;
-	}
-
-	s_lpEAXManager = NULL;
-	s_bEAX = false;
-
-	return;
-}
-
-/*
-	Release the EAX Manager
-*/
-void ReleaseEAXManager()
-{
-	s_bEAX = false;
-
-	UnloadEALFile();
-
-	if (s_lpEAXManager)
-	{
-		s_lpEAXManager->Release();
-		s_lpEAXManager = NULL;
-	}
-	if (s_hEAXManInst)
-	{
-		FreeLibrary(s_hEAXManInst);
-		s_hEAXManInst = NULL;
-	}
-}
-
-/*
-	Try to load the given .eal file
-*/
-bool LoadEALFile(char *szEALFilename)
-{
-	char		*ealData = NULL;
-	HRESULT		hr;
-	long		i, j, lID, lEnvID;
-	EMPOINT		EMPoint;
-	char		szAperture[128];
-	char		szFullEALFilename[MAX_QPATH];
-	long		lNumInst, lNumInstA, lNumInstB;
-	bool		bLoaded = false;
-	bool		bValid = true;
-	int			result;
-	char		szString[256];
-
-	if ((!s_lpEAXManager) || (!s_bEAX))
-		return false;
-
-	if (strstr(szEALFilename, "nomap"))
-		return false;
-
-	s_EnvironmentID = 0xFFFFFFFF;
-
-	// Assume there is no aperture information in the .eal file
-	s_lpEnvTable = NULL;
-
-	// Load EAL file from PAK file
-	result = FS_ReadFile(szEALFilename, (void **)&ealData);
-
-	if ((ealData) && (result != -1))
-	{
-		hr = s_lpEAXManager->LoadDataSet(ealData, EMFLAG_LOADFROMMEMORY);
-
-		// Unload EAL file
-		FS_FreeFile (ealData);
-
-		if (hr == EM_OK)
-		{
-			Com_DPrintf("Loaded %s by Quake loader\n", szEALFilename);
-			bLoaded = true;
-		}
-	}
-	else
-	{
-		// Failed to load via Quake loader, try manually
-		Com_sprintf(szFullEALFilename, MAX_QPATH, "base/%s", szEALFilename);
-		if (SUCCEEDED(s_lpEAXManager->LoadDataSet(szFullEALFilename, 0)))
-		{
-			Com_DPrintf("Loaded %s by EAXManager\n", szEALFilename);
-			bLoaded = true;
-		}
-	}
-
-	if (bLoaded)
-	{
-		// For a valid eal file ... need to find 'Center' tag, record num of instances,  and then find
-		// the right number of instances of 'Aperture0a' and 'Aperture0b'.
-
-		if (s_lpEAXManager->GetSourceID("Center", &lID)==EM_OK)
-		{
-			if (s_lpEAXManager->GetSourceNumInstances(lID, &s_lNumEnvironments)==EM_OK)
-			{
-				if (s_lpEAXManager->GetSourceID("Aperture0a", &lID)==EM_OK)
-				{
-					if (s_lpEAXManager->GetSourceNumInstances(lID, &lNumInst)==EM_OK)
-					{
-						if (lNumInst == s_lNumEnvironments)
-						{
-							if (s_lpEAXManager->GetSourceID("Aperture0b", &lID)==EM_OK)
-							{
-								if (s_lpEAXManager->GetSourceNumInstances(lID, &lNumInst)==EM_OK)
-								{
-									if (lNumInst == s_lNumEnvironments)
-									{
-										// Check equal numbers of ApertureXa and ApertureXb
-										i = 1;
-										while (true)
-										{
-											lNumInstA = lNumInstB = 0;
-
-											sprintf(szAperture,"Aperture%da",i);
-											if ((s_lpEAXManager->GetSourceID(szAperture, &lID)==EM_OK) && (s_lpEAXManager->GetSourceNumInstances(lID, &lNumInstA)==EM_OK))
-											{
-												sprintf(szAperture,"Aperture%db",i);
-												s_lpEAXManager->GetSourceID(szAperture, &lID);
-												s_lpEAXManager->GetSourceNumInstances(lID, &lNumInstB);
-
-												if (lNumInstA!=lNumInstB)
-												{
-													Com_DPrintf( S_COLOR_YELLOW "Invalid EAL file - %d Aperture%da tags, and %d Aperture%db tags\n", lNumInstA, i, lNumInstB, i);
-													bValid = false;
-												}
-											}
-											else
-											{
-												break;
-											}
-
-											i++;
-										}
-
-										if (bValid)
-										{
-											s_lpEnvTable = (LPENVTABLE)Z_Malloc(s_lNumEnvironments * sizeof(ENVTABLE), TAG_GENERAL, qtrue);
-										}
-									}
-									else
-										Com_DPrintf( S_COLOR_YELLOW "Invalid EAL File - expected %d instances of Aperture0b, found %d\n", s_lNumEnvironments, lNumInst);
-								}
-								else
-									Com_DPrintf( S_COLOR_YELLOW "EAXManager- failed GetSourceNumInstances()\n");
-							}
-							else
-								Com_DPrintf( S_COLOR_YELLOW "Invalid EAL File - no instances of 'Aperture0b' source-tag\n");
-						}
-						else
-							Com_DPrintf( S_COLOR_YELLOW "Invalid EAL File - found %d instances of the 'Center' tag, but only %d instances of 'Aperture0a'\n", s_lNumEnvironments, lNumInst);
-					}
-					else
-						Com_DPrintf( S_COLOR_YELLOW "EAXManager- failed GetSourceNumInstances()\n");
-				}
-				else
-					Com_DPrintf( S_COLOR_YELLOW "Invalid EAL File - no instances of 'Aperture0a' source-tag\n");
-			}
-			else
-				Com_DPrintf( S_COLOR_YELLOW "EAXManager- failed GetSourceNumInstances()\n");
-		}
-		else
-			Com_DPrintf( S_COLOR_YELLOW "Invalid EAL File - no instances of 'Center' source-tag\n");
-
-
-		if (s_lpEnvTable)
-		{
-			i = 0;
-			while (true)
-			{
-				sprintf(szAperture, "Aperture%da", i);
-				if (s_lpEAXManager->GetSourceID(szAperture, &lID)==EM_OK)
-				{
-					if (s_lpEAXManager->GetSourceNumInstances(lID, &lNumInst)==EM_OK)
-					{
-						for (j = 0; j < s_lNumEnvironments; j++)
-						{
-							s_lpEnvTable[j].bUsed = false;
-						}
-
-						for (j = 0; j < lNumInst; j++)
-						{
-							if (s_lpEAXManager->GetSourceInstancePos(lID, j, &EMPoint)==EM_OK)
-							{
-								if (s_lpEAXManager->GetListenerDynamicAttributes(0, &EMPoint, &lEnvID, 0)==EM_OK)
-								{
-									if ((lEnvID >= 0) && (lEnvID < s_lNumEnvironments))
-									{
-										if (!s_lpEnvTable[lEnvID].bUsed)
-										{
-											s_lpEnvTable[lEnvID].bUsed = true;
-											s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[0] = EMPoint.fX;
-											s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[1] = EMPoint.fY;
-											s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[2] = EMPoint.fZ;
-										}
-										else
-										{
-											s_lpEAXManager->GetEnvironmentName(lEnvID, szString, 256);
-											Com_DPrintf( S_COLOR_YELLOW "Found more than one occurance of Aperture%da in %s sub-space\n", i, szString);
-											Com_DPrintf( S_COLOR_YELLOW "One tag at %.3f,%.3f,%.3f, other at %.3f,%.3f,%.3f\n", EMPoint.fX, EMPoint.fY, EMPoint.fZ,
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[0], s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[1],
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[2]);
-											bValid = false;
-										}
-									}
-									else
-									{
-										if (lEnvID==-1)
-											Com_DPrintf( S_COLOR_YELLOW "%s (%.3f,%.3f,%.3f) in Default Environment - please remove\n", szAperture, EMPoint.fX, EMPoint.fY, EMPoint.fZ);
-										else
-											Com_DPrintf( S_COLOR_YELLOW "Detected more reverb presets than zones - please delete unused presets\n");
-										bValid = false;
-									}
-								}
-							}
-						}
-					}
-				}
-				else
-				{
-					break;
-				}
-
-				if (bValid)
-				{
-					sprintf(szAperture, "Aperture%db", i);
-					if (s_lpEAXManager->GetSourceID(szAperture, &lID)==EM_OK)
-					{
-						if (s_lpEAXManager->GetSourceNumInstances(lID, &lNumInst)==EM_OK)
-						{
-							for (j = 0; j < s_lNumEnvironments; j++)
-							{
-								s_lpEnvTable[j].bUsed = false;
-							}
-
-							for (j = 0; j < lNumInst; j++)
-							{
-								if (s_lpEAXManager->GetSourceInstancePos(lID, j, &EMPoint)==EM_OK)
-								{
-									if (s_lpEAXManager->GetListenerDynamicAttributes(0, &EMPoint, &lEnvID, 0)==EM_OK)
-									{
-										if ((lEnvID >= 0) && (lEnvID < s_lNumEnvironments))
-										{
-											if (!s_lpEnvTable[lEnvID].bUsed)
-											{
-												s_lpEnvTable[lEnvID].bUsed = true;
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos2[0] = EMPoint.fX;
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos2[1] = EMPoint.fY;
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos2[2] = EMPoint.fZ;
-											}
-											else
-											{
-												s_lpEAXManager->GetEnvironmentName(lEnvID, szString, 256);
-												Com_DPrintf( S_COLOR_YELLOW "Found more than one occurance of Aperture%db in %s sub-space\n", i, szString);
-												bValid = false;
-											}
-
-											// Calculate center position of aperture (average of 2 points)
-
-											s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vCenter[0] =
-												(s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[0] +
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos2[0]) / 2;
-
-											s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vCenter[1] =
-												(s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[1] +
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos2[1]) / 2;
-
-											s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vCenter[2] =
-												(s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos1[2] +
-												s_lpEnvTable[lEnvID].Aperture[s_lpEnvTable[lEnvID].ulNumApertures].vPos2[2]) / 2;
-
-											s_lpEnvTable[lEnvID].ulNumApertures++;
-										}
-										else
-										{
-											if (lEnvID==-1)
-												Com_DPrintf( S_COLOR_YELLOW "%s (%.3f,%.3f,%.3f) in Default Environment - please remove\n", szAperture, EMPoint.fX, EMPoint.fY, EMPoint.fZ);
-											else
-												Com_DPrintf( S_COLOR_YELLOW "Detected more reverb presets than zones - please delete unused presets\n");
-											bValid = false;
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-
-				if (!bValid)
-				{
-					// Found a problem
-					Com_DPrintf( S_COLOR_YELLOW "EAX legacy behaviour invoked (one reverb)\n");
-
-					Z_Free( s_lpEnvTable );
-					s_lpEnvTable = NULL;
-					break;
-				}
-
-				i++;
-			}
-		}
-		else
-		{
-			Com_DPrintf( S_COLOR_YELLOW "EAX legacy behaviour invoked (one reverb)\n");
-		}
-
-		return true;
-	}
-
-	Com_DPrintf( S_COLOR_YELLOW "Failed to load %s\n", szEALFilename);
-	return false;
-}
-
-/*
-	Unload current .eal file
-*/
-void UnloadEALFile()
-{
-	HRESULT hr;
-
-	if ((!s_lpEAXManager) || (!s_bEAX))
-		return;
-
-	hr = s_lpEAXManager->FreeDataSet(0);
-	s_bEALFileLoaded = false;
-
-	if (s_lpEnvTable)
-	{
-		Z_Free( s_lpEnvTable );
-		s_lpEnvTable = NULL;
-	}
-
-	return;
-}
-
-/*
-	Updates the current EAX Reverb setting, based on the location of the listener
-*/
-void UpdateEAXListener()
-{
-	EMPOINT ListPos, ListOri;
-	EMPOINT EMAperture;
-	EMPOINT EMSourcePoint;
-	long lID, lSourceID, lApertureNum;
-	int i, j, k;
-	float flDistance, flNearest;
-	EAXREVERBPROPERTIES Reverb;
-	bool bFound;
-	long lVolume;
-	long lCurTime;
-	channel_t	*ch;
-	EAXVECTOR	LR, LP1, LP2, Pan;
-	REVERBDATA ReverbData[3]; // Hardcoded to three (maximum no of reverbs)
-#ifdef DISPLAY_CLOSEST_ENVS
-	char szEnvName[256];
-#endif
-
-	if ((!s_lpEAXManager) || (!s_bEAX))
-		return;
-
-	lCurTime = timeGetTime();
-
-	if ((s_lLastEnvUpdate + ENV_UPDATE_RATE) < lCurTime)
-	{
-		// Update closest reverbs
-		s_lLastEnvUpdate = lCurTime;
-
-		// No panning information in .eal file, or we only have 1 FX Slot to use, revert to legacy
-		// behaviour (i.e only one reverb)
-		if ((!s_lpEnvTable) || (s_NumFXSlots==1))
-		{
-			// Convert Listener co-ordinate to left-handed system
-			ListPos.fX = listener_pos[0];
-			ListPos.fY = listener_pos[1];
-			ListPos.fZ = -listener_pos[2];
-
-			if (SUCCEEDED(s_lpEAXManager->GetListenerDynamicAttributes(0, &ListPos, &lID, EMFLAG_LOCKPOSITION)))
-			{
-				if (lID != s_EnvironmentID)
-				{
-#ifdef DISPLAY_CLOSEST_ENVS
-					if (SUCCEEDED(s_lpEAXManager->GetEnvironmentName(lID, szEnvName, 256)))
-						Com_Printf("Changing to '%s' zone !\n", szEnvName);
-#endif
-					// Get EAX Preset info.
-					if (SUCCEEDED(s_lpEAXManager->GetEnvironmentAttributes(lID, &s_eaxLPCur)))
-					{
-						// Override
-						s_eaxLPCur.flAirAbsorptionHF = 0.0f;
-
-						// Set Environment
-						s_eaxSet(&EAXPROPERTYID_EAX40_FXSlot0, EAXREVERB_ALLPARAMETERS,
-							NULL, &s_eaxLPCur, sizeof(EAXREVERBPROPERTIES));
-
-						s_EnvironmentID = lID;
-					}
-				}
-			}
-
-			return;
-		}
-
-		// Convert Listener position and orientation to left-handed system
-		ListPos.fX = listener_pos[0];
-		ListPos.fY = listener_pos[1];
-		ListPos.fZ = -listener_pos[2];
-
-		ListOri.fX = listener_ori[0];
-		ListOri.fY = listener_ori[1];
-		ListOri.fZ = -listener_ori[2];
-
-		// Need to find closest s_NumFXSlots (including the Listener's slot)
-
-		if (s_lpEAXManager->GetListenerDynamicAttributes(0, &ListPos, &lID, EMFLAG_LOCKPOSITION)==EM_OK)
-		{
-			if (lID == -1)
-			{
-				// Found default environment
-//				Com_Printf( S_COLOR_YELLOW "Listener in default environment - ignoring zone !\n");
-				return;
-			}
-
-			ReverbData[0].lEnvID = -1;
-			ReverbData[0].lApertureNum = -1;
-			ReverbData[0].flDist = FLT_MAX;
-
-			ReverbData[1].lEnvID = -1;
-			ReverbData[1].lApertureNum = -1;
-			ReverbData[1].flDist = FLT_MAX;
-
-			ReverbData[2].lEnvID = lID;
-			ReverbData[2].lApertureNum = -1;
-			ReverbData[2].flDist = 0.0f;
-
-			for (i = 0; i < s_lNumEnvironments; i++)
-			{
-				// Ignore Environment id lID as this one will always be used
-				if (i != lID)
-				{
-					flNearest = FLT_MAX;
-					lApertureNum = 0;	//shut up compile warning
-
-					for (j = 0; j < s_lpEnvTable[i].ulNumApertures; j++)
-					{
-						EMAperture.fX = s_lpEnvTable[i].Aperture[j].vCenter[0];
-						EMAperture.fY = s_lpEnvTable[i].Aperture[j].vCenter[1];
-						EMAperture.fZ = s_lpEnvTable[i].Aperture[j].vCenter[2];
-
-						flDistance = CalcDistance(EMAperture, ListPos);
-
-						if (flDistance < flNearest)
-						{
-							flNearest = flDistance;
-							lApertureNum = j;
-						}
-					}
-
-					// Now have closest point for this Environment - see if this is closer than any others
-
-					if (flNearest < ReverbData[1].flDist)
-					{
-						if (flNearest < ReverbData[0].flDist)
-						{
-							ReverbData[1] = ReverbData[0];
-							ReverbData[0].flDist = flNearest;
-							ReverbData[0].lApertureNum = lApertureNum;
-							ReverbData[0].lEnvID = i;
-						}
-						else
-						{
-							ReverbData[1].flDist = flNearest;
-							ReverbData[1].lApertureNum = lApertureNum;
-							ReverbData[1].lEnvID = i;
-						}
-					}
-				}
-			}
-
-		}
-
-#ifdef DISPLAY_CLOSEST_ENVS
-		char szEnvName1[256] = {0};
-		char szEnvName2[256] = {0};
-		char szEnvName3[256] = {0};
-
-		s_lpEAXManager->GetEnvironmentName(ReverbData[0].lEnvID, szEnvName1, 256);
-		s_lpEAXManager->GetEnvironmentName(ReverbData[1].lEnvID, szEnvName2, 256);
-		s_lpEAXManager->GetEnvironmentName(ReverbData[2].lEnvID, szEnvName3, 256);
-
-		Com_Printf("Closest zones are %s, %s (Listener in %s)\n", szEnvName1,
-			szEnvName2, szEnvName3);
-#endif
-
-		// Mute any reverbs no longer required ...
-
-		for (i = 0; i < s_NumFXSlots; i++)
-		{
-			if ((s_FXSlotInfo[i].lEnvID != -1) && (s_FXSlotInfo[i].lEnvID != ReverbData[0].lEnvID) && (s_FXSlotInfo[i].lEnvID != ReverbData[1].lEnvID)
-				&& (s_FXSlotInfo[i].lEnvID != ReverbData[2].lEnvID))
-			{
-				// This environment is no longer needed
-
-				// Mute it
-				lVolume = -10000;
-				if (s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXFXSLOT_VOLUME, NULL, &lVolume, sizeof(long))!=AL_NO_ERROR)
-					Com_OPrintf("Failed to Mute FX Slot\n");
-
-				// If any source is sending to this Slot ID then we need to stop them sending to the slot
-				for (j = 1; j < s_numChannels; j++)
-				{
-					if (s_channels[j].lSlotID == i)
-					{
-						if (s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_ACTIVEFXSLOTID, s_channels[j].alSource, (void*)&EAX_NULL_GUID, sizeof(GUID))!=AL_NO_ERROR)
-						{
-							Com_OPrintf("Failed to set Source ActiveFXSlotID to NULL\n");
-						}
-
-						s_channels[j].lSlotID = -1;
-					}
-				}
-
-				assert(s_FXSlotInfo[i].lEnvID < s_lNumEnvironments && s_FXSlotInfo[i].lEnvID >= 0);
-				if (s_FXSlotInfo[i].lEnvID < s_lNumEnvironments && s_FXSlotInfo[i].lEnvID >= 0)
-				{
-					s_lpEnvTable[s_FXSlotInfo[i].lEnvID].lFXSlotID = -1;
-				}
-				s_FXSlotInfo[i].lEnvID = -1;
-			}
-		}
-
-
-		// Make sure all the reverbs we want are being rendered, if not, find an empty slot
-		// and apply appropriate reverb settings
-		for (j = 0; j < 3; j++)
-		{
-			bFound = false;
-
-			for (i = 0; i < s_NumFXSlots; i++)
-			{
-				if (s_FXSlotInfo[i].lEnvID == ReverbData[j].lEnvID)
-				{
-					bFound = true;
-					break;
-				}
-			}
-
-			if (!bFound)
-			{
-				// Find the first available slot and use that one
-				for (i = 0; i < s_NumFXSlots; i++)
-				{
-					if (s_FXSlotInfo[i].lEnvID == -1)
-					{
-						// Found slot
-
-						// load reverb here
-
-						// Retrieve reverb properties from EAX Manager
-						if (s_lpEAXManager->GetEnvironmentAttributes(ReverbData[j].lEnvID, &Reverb)==EM_OK)
-						{
-							// Override Air Absorption HF
-							Reverb.flAirAbsorptionHF = 0.0f;
-
-							s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXREVERB_ALLPARAMETERS, NULL, &Reverb, sizeof(EAXREVERBPROPERTIES));
-
-							// See if any Sources are in this environment, if they are, enable their sends
-							ch = s_channels + 1;
-							for (k = 1; k < s_numChannels; k++, ch++)
-							{
-								if (ch->fixed_origin)
-								{
-									// Converting from Quake -> DS3D (for EAGLE) ... swap Y and Z
-									EMSourcePoint.fX = ch->origin[0];
-									EMSourcePoint.fY = ch->origin[2];
-									EMSourcePoint.fZ = ch->origin[1];
-								}
-								else
-								{
-									if (ch->entnum == listener_number)
-									{
-										// Source at same position as listener
-										// Probably won't be any Occlusion / Obstruction effect -- unless the listener is underwater
-										// Converting from Open AL -> DS3D (for EAGLE) ... invert Z
-										EMSourcePoint.fX = listener_pos[0];
-										EMSourcePoint.fY = listener_pos[1];
-										EMSourcePoint.fZ = -listener_pos[2];
-									}
-									else
-									{
-										// Get position of Entity
-										// Converting from Quake -> DS3D (for EAGLE) ... swap Y and Z
-										EMSourcePoint.fX = loopSounds[ ch->entnum ].origin[0];
-										EMSourcePoint.fY = loopSounds[ ch->entnum ].origin[2];
-										EMSourcePoint.fZ = loopSounds[ ch->entnum ].origin[1];
-									}
-								}
-
-								// Get Source Environment point
-								if (s_lpEAXManager->GetListenerDynamicAttributes(0, &EMSourcePoint, &lSourceID, 0)!=EM_OK)
-									Com_OPrintf("Failed to get environment zone for Source\n");
-
-								if (lSourceID == i)
-								{
-									if (s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_ACTIVEFXSLOTID, ch->alSource, (void*)&(s_FXSlotInfo[i].FXSlotGuid), sizeof(GUID))!=AL_NO_ERROR)
-									{
-										Com_OPrintf("Failed to set Source ActiveFXSlotID to new environment\n");
-									}
-
-									ch->lSlotID = i;
-								}
-							}
-
-							assert(ReverbData[j].lEnvID < s_lNumEnvironments && ReverbData[j].lEnvID >= 0);
-							if (ReverbData[j].lEnvID < s_lNumEnvironments && ReverbData[j].lEnvID >= 0)
-							{
-								s_FXSlotInfo[i].lEnvID = ReverbData[j].lEnvID;
-								s_lpEnvTable[ReverbData[j].lEnvID].lFXSlotID = i;
-							}
-							break;
-						}
-					}
-				}
-			}
-		}
-
-		// Make sure Primary FX Slot ID is set correctly
-		if (s_EnvironmentID != ReverbData[2].lEnvID)
-		{
-			s_eaxSet(&EAXPROPERTYID_EAX40_Context, EAXCONTEXT_PRIMARYFXSLOTID, NULL, &(s_FXSlotInfo[s_lpEnvTable[ReverbData[2].lEnvID].lFXSlotID].FXSlotGuid), sizeof(GUID));
-			s_EnvironmentID = ReverbData[2].lEnvID;
-		}
-
-		// Have right reverbs loaded ... now to pan them and adjust volume
-
-
-		// We need to rotate the vector from the Listener to the reverb Aperture by minus the listener
-		// orientation
-
-		// Need dot product of Listener Orientation and the straight ahead vector (0, 0, 1)
-
-		// Since both vectors are already normalized, and two terms cancel out (0's), the angle
-		// is the arc cosine of the z component of the Listener Orientation
-
-		float flTheta = (float)acos(ListOri.fZ);
-
-		// If the Listener Orientation is to the left of straight ahead, then invert the angle
-		if (ListOri.fX < 0)
-			flTheta = -flTheta;
-
-		float flSin = (float)sin(-flTheta);
-		float flCos = (float)cos(-flTheta);
-
-		for (i = 0; i < Q_min(s_NumFXSlots,s_lNumEnvironments); i++)
-		{
-			if (s_FXSlotInfo[i].lEnvID == s_EnvironmentID)
-			{
-				// Listener's environment
-
-				// Find the closest Aperture in *this* environment
-
-				flNearest = FLT_MAX;
-				lApertureNum = 0;	//shut up compile warning
-
-				for (j = 0; j < s_lpEnvTable[s_EnvironmentID].ulNumApertures; j++)
-				{
-					EMAperture.fX = s_lpEnvTable[s_EnvironmentID].Aperture[j].vCenter[0];
-					EMAperture.fY = s_lpEnvTable[s_EnvironmentID].Aperture[j].vCenter[1];
-					EMAperture.fZ = s_lpEnvTable[s_EnvironmentID].Aperture[j].vCenter[2];
-
-					flDistance = CalcDistance(EMAperture, ListPos);
-
-					if (flDistance < flNearest)
-					{
-						flNearest = flDistance;
-						lApertureNum = j;
-					}
-				}
-
-				// Have closest environment, work out pan vector direction
-
-				LR.x = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vCenter[0] - ListPos.fX;
-				LR.y = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vCenter[1] - ListPos.fY;
-				LR.z = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vCenter[2] - ListPos.fZ;
-
-				Pan.x = (LR.x * flCos) + (LR.z * flSin);
-				Pan.y = 0.0f;
-				Pan.z = (LR.x * -flSin) + (LR.z * flCos);
-
-				Normalize(&Pan);
-
-
-				// Adjust magnitude ...
-
-				// Magnitude is based on the angle subtended by the aperture, so compute the angle between
-				// the vector from the Listener to Pos1 of the aperture, and the vector from the
-				// Listener to Pos2 of the aperture.
-
-
-				LP1.x = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vPos1[0] - ListPos.fX;
-				LP1.y = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vPos1[1] - ListPos.fY;
-				LP1.z = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vPos1[2] - ListPos.fZ;
-
-				LP2.x = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vPos2[0] - ListPos.fX;
-				LP2.y = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vPos2[1] - ListPos.fY;
-				LP2.z = s_lpEnvTable[s_EnvironmentID].Aperture[lApertureNum].vPos2[2] - ListPos.fZ;
-
-				Normalize(&LP1);
-				Normalize(&LP2);
-
-				float flGamma = acos((LP1.x * LP2.x) + (LP1.y * LP2.y) + (LP1.z * LP2.z));
-
-				// We want opposite magnitude (because we are 'in' this environment)
-				float flMagnitude = 1.0f - ((2.0f * (float)sin(flGamma/2.0f)) / flGamma);
-
-				// Negative (because pan should be 180 degrees)
-				Pan.x *= -flMagnitude;
-				Pan.y *= -flMagnitude;
-				Pan.z *= -flMagnitude;
-
-				if (s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXREVERB_REVERBPAN, NULL, &Pan, sizeof(EAXVECTOR))!=AL_NO_ERROR)
-					Com_OPrintf("Failed to set Listener Reverb Pan\n");
-
-				if (s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXREVERB_REFLECTIONSPAN, NULL, &Pan, sizeof(EAXVECTOR))!=AL_NO_ERROR)
-					Com_OPrintf("Failed to set Listener Reflections Pan\n");
-			}
-			else
-			{
-				// Find out which Reverb this is
-				if (ReverbData[0].lEnvID == s_FXSlotInfo[i].lEnvID)
-					k = 0;
-				else
-					k = 1;
-
-				LR.x = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vCenter[0] - ListPos.fX;
-				LR.y = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vCenter[1] - ListPos.fY;
-				LR.z = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vCenter[2] - ListPos.fZ;
-
-				// Rotate the vector
-
-				Pan.x = (LR.x * flCos) + (LR.z * flSin);
-				Pan.y = 0.0f;
-				Pan.z = (LR.x * -flSin) + (LR.z * flCos);
-
-				Normalize(&Pan);
-
-				// Adjust magnitude ...
-
-				// Magnitude is based on the angle subtended by the aperture, so compute the angle between
-				// the vector from the Listener to Pos1 of the aperture, and the vector from the
-				// Listener to Pos2 of the aperture.
-
-
-				LP1.x = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vPos1[0] - ListPos.fX;
-				LP1.y = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vPos1[1] - ListPos.fY;
-				LP1.z = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vPos1[2] - ListPos.fZ;
-
-				LP2.x = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vPos2[0] - ListPos.fX;
-				LP2.y = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vPos2[1] - ListPos.fY;
-				LP2.z = s_lpEnvTable[ReverbData[k].lEnvID].Aperture[ReverbData[k].lApertureNum].vPos2[2] - ListPos.fZ;
-
-				Normalize(&LP1);
-				Normalize(&LP2);
-
-				float flGamma = acos((LP1.x * LP2.x) + (LP1.y * LP2.y) + (LP1.z * LP2.z));
-				float flMagnitude = (2.0f * (float)sin(flGamma/2.0f)) / flGamma;
-
-				Pan.x *= flMagnitude;
-				Pan.y *= flMagnitude;
-				Pan.z *= flMagnitude;
-
-				if (s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXREVERB_REVERBPAN, NULL, &Pan, sizeof(EAXVECTOR))!=AL_NO_ERROR)
-					Com_OPrintf("Failed to set Reverb Pan\n");
-
-				if (s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXREVERB_REFLECTIONSPAN, NULL, &Pan, sizeof(EAXVECTOR))!=AL_NO_ERROR)
-					Com_OPrintf("Failed to set Reflections Pan\n");
-			}
-		}
-
-		lVolume = 0;
-		for (i = 0; i < s_NumFXSlots; i++)
-		{
-			if (s_eaxSet(&s_FXSlotInfo[i].FXSlotGuid, EAXFXSLOT_VOLUME, NULL, &lVolume, sizeof(long))!=AL_NO_ERROR)
-				Com_OPrintf("Failed to set FX Slot Volume to 0\n");
-		}
-	}
-
-	return;
-}
-
-/*
-	Updates the EAX Buffer related effects on the given Source
-*/
-void UpdateEAXBuffer(channel_t *ch)
-{
-	HRESULT hr;
-	EMPOINT EMSourcePoint;
-	EMPOINT EMVirtualSourcePoint;
-	EAXOBSTRUCTIONPROPERTIES eaxOBProp;
-	EAXOCCLUSIONPROPERTIES eaxOCProp;
-	int i;
-	long lSourceID;
-
-	// If EAX Manager is not initialized, or there is no EAX support, or the listener
-	// is underwater, return
-	if ((!s_lpEAXManager) || (!s_bEAX) || (s_bInWater))
-		return;
-
-	// Set Occlusion Direct Ratio to the default value (it won't get set by the current version of
-	// EAX Manager)
-	eaxOCProp.flOcclusionDirectRatio = EAXSOURCE_DEFAULTOCCLUSIONDIRECTRATIO;
-
-	// Convert Source co-ordinate to left-handed system
-	if (ch->fixed_origin)
-	{
-		// Converting from Quake -> DS3D (for EAGLE) ... swap Y and Z
-		EMSourcePoint.fX = ch->origin[0];
-		EMSourcePoint.fY = ch->origin[2];
-		EMSourcePoint.fZ = ch->origin[1];
-	}
-	else
-	{
-		if (ch->entnum == listener_number)
-		{
-			// Source at same position as listener
-			// Probably won't be any Occlusion / Obstruction effect -- unless the listener is underwater
-			// Converting from Open AL -> DS3D (for EAGLE) ... invert Z
-			EMSourcePoint.fX = listener_pos[0];
-			EMSourcePoint.fY = listener_pos[1];
-			EMSourcePoint.fZ = -listener_pos[2];
-		}
-		else
-		{
-			// Get position of Entity
-			// Converting from Quake -> DS3D (for EAGLE) ... swap Y and Z
-			if (ch->bLooping)
-			{
-				EMSourcePoint.fX = loopSounds[ ch->entnum ].origin[0];
-				EMSourcePoint.fY = loopSounds[ ch->entnum ].origin[2];
-				EMSourcePoint.fZ = loopSounds[ ch->entnum ].origin[1];
-			}
-			else
-			{
-				EMSourcePoint.fX = s_entityPosition[ch->entnum][0];
-				EMSourcePoint.fY = s_entityPosition[ch->entnum][2];
-				EMSourcePoint.fZ = s_entityPosition[ch->entnum][1];
-			}
-		}
-	}
-
-	long lExclusion;
-
-	// Just determine what environment the source is in
-	if (s_lpEAXManager->GetListenerDynamicAttributes(0, &EMSourcePoint, &lSourceID, 0)==EM_OK)
-	{
-		// See if a Slot is rendering this environment
-		for (i = 0; i < s_NumFXSlots; i++)
-		{
-			if (s_FXSlotInfo[i].lEnvID == lSourceID)
-			{
-				// If the Source is not sending to this slot, then enable the send now
-				if (ch->lSlotID != i)
-				{
-					// Set this
-					if (s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_ACTIVEFXSLOTID, ch->alSource, &s_FXSlotInfo[i].FXSlotGuid, sizeof(GUID))!=AL_NO_ERROR)
-						Com_OPrintf("UpdateEAXBuffer = failed to set ActiveFXSlotID\n");
-
-					ch->lSlotID = i;
-				}
-
-				break;
-			}
-		}
-	}
-	else
-	{
-		Com_OPrintf("UpdateEAXBuffer::Failed to get Source environment zone\n");
-	}
-
-	// Add some Exclusion to sounds that are not located in the Listener's environment
-	if (s_FXSlotInfo[ch->lSlotID].lEnvID == s_EnvironmentID)
-	{
-		lExclusion = 0;
-		if (s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_EXCLUSION, ch->alSource, &lExclusion, sizeof(long))!=AL_NO_ERROR)
-			Com_OPrintf("UpdateEAXBuffer : Failed to set exclusion to 0\n");
-	}
-	else
-	{
-		lExclusion = -1000;
-		if (s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_EXCLUSION, ch->alSource, &lExclusion, sizeof(long))!=AL_NO_ERROR)
-			Com_OPrintf("UpdateEAXBuffer : Failed to set exclusion to -1000\n");
-	}
-
-	if ((ch->entchannel == CHAN_VOICE) || (ch->entchannel == CHAN_VOICE_ATTEN) || (ch->entchannel == CHAN_VOICE_GLOBAL))
-	{
-		// Remove any Occlusion + Obstruction
-		eaxOBProp.lObstruction = EAXSOURCE_DEFAULTOBSTRUCTION;
-		eaxOBProp.flObstructionLFRatio = EAXSOURCE_DEFAULTOBSTRUCTIONLFRATIO;
-
-		eaxOCProp.lOcclusion = EAXSOURCE_DEFAULTOCCLUSION;
-		eaxOCProp.flOcclusionLFRatio = EAXSOURCE_DEFAULTOCCLUSIONLFRATIO;
-		eaxOCProp.flOcclusionRoomRatio = EAXSOURCE_DEFAULTOCCLUSIONROOMRATIO;
-		eaxOCProp.flOcclusionDirectRatio = EAXSOURCE_DEFAULTOCCLUSIONDIRECTRATIO;
-
-		s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_OBSTRUCTIONPARAMETERS,
-			ch->alSource, &eaxOBProp, sizeof(EAXOBSTRUCTIONPROPERTIES));
-
-		s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_OCCLUSIONPARAMETERS,
-			ch->alSource, &eaxOCProp, sizeof(EAXOCCLUSIONPROPERTIES));
-	}
-	else
-	{
-		// Check for Occlusion + Obstruction
-		hr = s_lpEAXManager->GetSourceDynamicAttributes(0, &EMSourcePoint, &eaxOBProp.lObstruction, &eaxOBProp.flObstructionLFRatio,
-			&eaxOCProp.lOcclusion, &eaxOCProp.flOcclusionLFRatio, &eaxOCProp.flOcclusionRoomRatio, &EMVirtualSourcePoint, 0);
-		if (hr == EM_OK)
-		{
-			// Set EAX effect !
-			s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_OBSTRUCTIONPARAMETERS,
-				ch->alSource, &eaxOBProp, sizeof(EAXOBSTRUCTIONPROPERTIES));
-
-			s_eaxSet(&EAXPROPERTYID_EAX40_Source, EAXSOURCE_OCCLUSIONPARAMETERS,
-				ch->alSource, &eaxOCProp, sizeof(EAXOCCLUSIONPROPERTIES));
-		}
-	}
-
-	return;
-}
-
-float CalcDistance(EMPOINT A, EMPOINT B)
-{
-	return (float)sqrt(sqr(A.fX - B.fX)+sqr(A.fY - B.fY) + sqr(A.fZ - B.fZ));
-}
-#endif

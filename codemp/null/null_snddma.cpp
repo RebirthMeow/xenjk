@@ -38,6 +38,20 @@ int	SNDDMA_GetDMAPos(void)
 	return 0;
 }
 
+long long SNDDMA_GetDMATotal(void)
+{
+	return 0;
+}
+
+void SNDDMA_SetPaintedTotal(long long paintedTotal)
+{
+}
+
+int SNDDMA_GetUnderruns(void)
+{
+	return 0;
+}
+
 void SNDDMA_Shutdown(void)
 {
 }

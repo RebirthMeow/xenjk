@@ -28,22 +28,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_public.h"
 #include "mp3code/mp3struct.h"
 
-#if defined(_MSC_VER) && !defined(WIN64)
+// xenjk (MOV-512): the OpenAL path is built into every client and chosen at run time with s_UseOpenAL. It runs on
+// OpenAL Soft, loaded at run time (snd_qal.h), with EFX room reverb from sound/rooms/<map>.rooms (snd_al_rooms.cpp)
+// in place of Creative's EAX 4 and EaxMan.dll. Without the library the software mixer runs, as before.
 #define USE_OPENAL
-#endif
 
-// Open AL Specific
 #ifdef USE_OPENAL
-#include "OpenAL/al.h"
-#include "OpenAL/alc.h"
-#include "eax/eax.h"
-#include "eax/EaxMan.h"
-/*#elif defined MACOS_X
-#include <OpenAL/al.h>
-#include <OpenAL/alc.h>
-#else
-#include <AL/al.h>
-#include <AL/alc.h>*/
+#include "snd_qal.h"
 #endif
 // Added for Open AL to know when to mute all sounds (e.g when app. loses focus)
 void S_AL_MuteAllSounds(qboolean bMute);
@@ -119,7 +110,8 @@ typedef struct STREAMINGBUFFER_s {
 #endif
 
 #define NUM_STREAMING_BUFFERS	4
-#define STREAMING_BUFFER_SIZE	4608		// 4 decoded MP3 frames
+#define STREAMING_BUFFER_SIZE	9216		// 4 decoded MP3 frames at 44.1 kHz (xenjk: stock was 4608, 4 frames at 22.05 kHz; lip sync reads 4 per buffer)
+#define STREAMING_FRAMES		4			// MP3 frames decoded into each streaming buffer (stock wrote it as STREAMING_BUFFER_SIZE / 1152)
 
 #define QUEUED		1
 #define UNQUEUED	2

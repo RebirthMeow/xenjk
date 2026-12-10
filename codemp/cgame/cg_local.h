@@ -1889,6 +1889,7 @@ void CG_DestroyNPCClient(clientInfo_t **ci);
 
 void CG_Player( centity_t *cent );
 void CG_ResetPlayerEntity( centity_t *cent );
+void CG_FootstepSound( const vec3_t origin, int entityNum, int soundType );	// cg_players.c
 // cg_xenanims.c: the xenjk animation set
 int CG_AnimSet( centity_t *cent );
 int CG_EventSet( centity_t *cent );

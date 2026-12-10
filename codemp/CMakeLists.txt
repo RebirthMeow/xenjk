@@ -389,22 +389,9 @@ if(BuildMPEngine)
 		set(MPEngineLibraries ${MPEngineLibraries} ${OPENGL_LIBRARIES})
 	endif()
 
-	# OpenAL (is optionally included for Windows)
-	if (MSVC AND NOT WIN64)
-		if(UseInternalOpenAL)
-			# There's a libs/OpenAL32.lib
-			# (mrw) TODO Is this actually required on windows? It is loaded at runtime, should not be linked?
-			find_library(OpenALLibrary NAMES OpenAL32 PATHS ${OpenJKLibDir})
-			if(NOT OpenALLibrary)
-				message(FATAL_ERROR "UseInternalOpenAL enabled, but lib/OpenAL32.lib not found!")
-			endif(NOT OpenALLibrary)
-			set(MPEngineLibraries ${MPEngineLibraries} ${OpenALLibrary})
-		else(UseInternalOpenAL)
-			find_package(OpenAL REQUIRED)
-			set(MPEngineIncludeDirectories ${MPEngineIncludeDirectories} ${OPENAL_INCLUDE_DIR})
-			set(MPEngineLibraries ${MPEngineLibraries} ${OPENAL_LIBRARY})
-		endif(UseInternalOpenAL)
-	endif()
+	# OpenAL: xenjk loads OpenAL Soft at run time (codemp/client/snd_qal.cpp); nothing links against it. The headers
+	# are OpenAL Soft 1.25.2's (lib/openal-soft, see lib/VENDORED.md).
+	set(MPEngineIncludeDirectories ${MPEngineIncludeDirectories} "${OpenJKLibDir}/openal-soft/include")
 
 	if(UseInternalSDL2)
 		if(CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -493,6 +480,9 @@ if(BuildMPEngine)
 		"${MPDir}/client/FxTemplate.cpp"
 		"${MPDir}/client/FxUtil.cpp"
 		"${MPDir}/client/FxUtil.h"
+		"${MPDir}/client/snd_al_presets.h"
+		"${MPDir}/client/snd_al_rooms.cpp"
+		"${MPDir}/client/snd_al_rooms.h"
 		"${MPDir}/client/snd_ambient.cpp"
 		"${MPDir}/client/snd_ambient.h"
 		"${MPDir}/client/snd_dma.cpp"
@@ -503,6 +493,8 @@ if(BuildMPEngine)
 		"${MPDir}/client/snd_mp3.h"
 		"${MPDir}/client/snd_music.cpp"
 		"${MPDir}/client/snd_music.h"
+		"${MPDir}/client/snd_qal.cpp"
+		"${MPDir}/client/snd_qal.h"
 		)
 	source_group("client" FILES ${MPEngineClientFiles})
 	set(MPEngineFiles ${MPEngineFiles} ${MPEngineClientFiles})

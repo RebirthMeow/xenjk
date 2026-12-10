@@ -38,3 +38,17 @@ Built into the engine and the dedicated server: `codemp/qcommon/cm_zbsp.cpp` dec
 | zstd | `lib/zstd` | 1.5.7, release tarball `zstd-1.5.7.tar.gz` (sha256 `eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3`), github.com/facebook/zstd | BSD (`LICENSE`) or GPLv2 (`COPYING`) | decoder only: `lib/zstd.h`, `lib/zstd_errors.h`, `lib/common` (headers and the six sources the decoder needs) and `lib/decompress` without its x86-64 assembly, byte-identical; own `CMakeLists.txt` (static, `ZSTD_DISABLE_ASM`, no legacy formats, no threads) |
 
 A binary distribution must carry zstd's BSD notice (`lib/zstd/LICENSE`) in its documentation.
+
+## OpenAL Soft (2026-12-09)
+
+The client loads OpenAL Soft at run time (`codemp/client/snd_qal.cpp`, cvar `s_alDriver`, default `soft_oal.dll`);
+nothing links against it, and without the library the software mixer plays as before. Only the headers are vendored.
+
+| Library | Path | Upstream version | License | Fork changes |
+| --- | --- | --- | --- | --- |
+| OpenAL Soft | `lib/openal-soft` | 1.25.2, Windows binary release `openal-soft-1.25.2-bin.zip` (sha256 `67a0c4b800bd860c93c04f38caf8cbe4875f9c84700ac430efc451f70e265434`), github.com/kcat/openal-soft | LGPL-2.1 or later (`COPYING`) | `include/AL/*.h` only, unchanged |
+
+The DLL is not committed. An install copies `bin/Win64/soft_oal.dll` from that zip next to the executable, keeping its
+name (never `OpenAL32.dll`, the name of Creative's router, which the client refuses to load). A binary distribution
+with the DLL must carry `COPYING` and say where its source is (LGPL: the user may replace the DLL).
+

@@ -1925,6 +1925,8 @@ void CL_BindCGame( void ) {
 		Cvar_Get( "cl_cgameSoundApi", "1", CVAR_ROM, "This engine's cgame import table has S_AddAmbientLoopingSound / S_StartAmbientSound" );
 		cgi.ext.Key_GetBindEvent				= Key_GetBindEvent;
 		Cvar_Get( "cl_cgameBindLogApi", "1", CVAR_ROM, "This engine's cgame import table has Key_GetBindEvent (the input overlay's bind feed)" );
+		cgi.ext.S_SetReverbPreset				= S_AL_Rooms_SetZonePreset;
+		Cvar_Get( "cl_cgameReverbApi", "1", CVAR_ROM, "This engine's cgame import table has S_SetReverbPreset (room reverb by ambience zone)" );
 
 		GetCGameAPI = (GetCGameAPI_t)cgvm->GetModuleAPI;
 		ret = GetCGameAPI( CGAME_API_VERSION, &cgi );

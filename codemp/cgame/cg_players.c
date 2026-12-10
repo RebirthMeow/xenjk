@@ -2057,6 +2057,29 @@ PLAYER ANIMATION
 =============================================================================
 */
 
+/*
+CG_FootstepSound
+
+xenjk (MOV-544, MOV-545). Stock played footsteps on CHAN_BODY at the entity, where each step cut off the one before
+it and the roll sound, and chose the variant with rand()&3, so a sample repeated one step in four. Footsteps play on
+CHAN_AUTO, at the foot's trace end when there is one, and never repeat the entity's last variant.
+*/
+void CG_FootstepSound( const vec3_t origin, int entityNum, int soundType )
+{
+	static signed char lastVariant[MAX_GENTITIES];
+	int variant;
+
+	if ( entityNum < 0 || entityNum >= MAX_GENTITIES || soundType < 0 || soundType >= FOOTSTEP_TOTAL ) {
+		return;
+	}
+	variant = rand() % 3;
+	if ( variant >= lastVariant[entityNum] ) {
+		variant++;	// one of the other three
+	}
+	lastVariant[entityNum] = (signed char)variant;
+	trap->S_StartSound( origin, entityNum, CHAN_AUTO, cgs.media.footsteps[soundType][variant] );
+}
+
 #define	FOOTSTEP_DISTANCE	32
 static void _PlayerFootStep( const vec3_t origin,
 								const float orientation,
@@ -2199,7 +2222,7 @@ static void _PlayerFootStep( const vec3_t origin,
 	}
 	if (soundType < FOOTSTEP_TOTAL)
 	{
-	 	trap->S_StartSound( NULL, cent->currentState.clientNum, CHAN_BODY, cgs.media.footsteps[soundType][rand()&3] );
+		CG_FootstepSound( trace.endpos, cent->currentState.clientNum, soundType );
 	}
 
 	if ( cg_footsteps.integer < 4 )

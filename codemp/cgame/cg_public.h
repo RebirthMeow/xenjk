@@ -741,6 +741,9 @@ typedef struct cgameImport_s {
 		// the input overlay's feed (cg_inputhud.c). Returns how many were ever logged; fills *out with entry 'index'
 		// while it is still among the newest KEYBINDLOG_SIZE, else sets out->key to -1
 		int				(*Key_GetBindEvent)						( int index, keyBindEvent_t *out );
+		// room reverb by ambience zone (appended; an engine that has it sets cl_cgameReverbApi 1): a reverb preset
+		// name for the zone the listener is in ("" none); used by the OpenAL backend where the map has no room data
+		void			(*S_SetReverbPreset)					( const char *preset );
 	} ext;
 } cgameImport_t;
 

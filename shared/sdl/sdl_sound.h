@@ -27,6 +27,14 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz);
 // gets the current DMA position
 int		SNDDMA_GetDMAPos(void);
 
+// xenjk (MOV-575): samples (interleaved) the device has consumed since SNDDMA_Init, counted by the callback
+long long	SNDDMA_GetDMATotal(void);
+
+// xenjk (MOV-600): the mixer reports how far it has painted (same count as SNDDMA_GetDMATotal); the callback counts
+// the copies that reached past it, which play stale ring contents
+void		SNDDMA_SetPaintedTotal(long long paintedTotal);
+int			SNDDMA_GetUnderruns(void);
+
 // shutdown the DMA xfer.
 void	SNDDMA_Shutdown(void);
 

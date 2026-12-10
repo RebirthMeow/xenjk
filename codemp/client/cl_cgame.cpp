@@ -523,6 +523,7 @@ void CL_ShutdownCGame( void ) {
 	cls.cgameStarted = qfalse;
 
 	CL_UnbindCGame();
+	S_AL_Rooms_SetZonePreset( "" );	// the zone reverb was the cgame's
 }
 
 /*

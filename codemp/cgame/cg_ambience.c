@@ -41,6 +41,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //                                                      engine-like curve (1 - d/reach)^2)
 //   zone <set> <zmin> <zmax> <n> <x> <y> ...           an area of that set
 //   point <set> <x> <y> <z>                            a point of that set
+//   reverb <set> <preset>                              while you are inside one of the set's areas, the room reverb
+//                                                      is this preset (OpenAL, maps without room data; the names
+//                                                      are the EFX ones, e.g. stoneroom, as in snd_al_presets.h)
 
 #include "cg_local.h"
 
@@ -74,6 +77,7 @@ typedef struct {
 	float		fade;			// 0..1 by the hours
 	int			nextGrain;		// cg.time of the next one-shot
 	int			lastGrain;		// the last one-shot's sound (no immediate repeat)
+	char		reverb[32];		// a reverb preset inside its areas ("" none)
 } ambSet_t;
 
 typedef struct {
@@ -93,6 +97,8 @@ static qboolean		amb_loaded;
 static int			amb_lastTime;
 static float		amb_hour = -1.0f;
 static int			amb_hourTime;
+static char			amb_reverb[32];		// the preset last given to the engine
+static qboolean		amb_hasReverb;		// some set names one
 
 static vmCvar_t		cg_ambience;
 static vmCvar_t		cg_ambienceVolume;
@@ -104,6 +110,23 @@ static qboolean CG_Ambience_Api( void ) {
 
 	trap->Cvar_VariableStringBuffer( "cl_cgameSoundApi", api, sizeof( api ) );	// the import table is that long
 	return (qboolean)( atoi( api ) >= 1 && trap->ext.S_AddAmbientLoopingSound && trap->ext.S_StartAmbientSound );
+}
+
+// the engine's reverb import (cl_cgameReverbApi), read only when the engine says its table is that long
+static void CG_Ambience_SetReverb( const char *preset ) {
+	char api[16];
+
+	if ( !Q_stricmp( preset, amb_reverb ) ) {
+		return;
+	}
+	Q_strncpyz( amb_reverb, preset, sizeof( amb_reverb ) );
+	trap->Cvar_VariableStringBuffer( "cl_cgameReverbApi", api, sizeof( api ) );
+	if ( atoi( api ) >= 1 && trap->ext.S_SetReverbPreset ) {
+		trap->ext.S_SetReverbPreset( preset );
+	}
+	if ( cg_ambienceDebug.integer ) {
+		trap->Print( "amb reverb \"%s\"\n", preset );
+	}
 }
 
 static char *CG_Ambience_Word( char **p ) {
@@ -179,6 +202,15 @@ static qboolean CG_Ambience_Line( char *line ) {
 		amb_numSets = AMB_MAX( amb_numSets, i + 1 );
 		return s->reach > 0.0f && s->numSounds > 0 && ( s->kind != AMB_WALLA || s->numSounds == 4 );
 	}
+	if ( !Q_stricmp( cmd, "reverb" ) ) {
+		const char *preset;
+		i = CG_Ambience_Int( &p );
+		preset = CG_Ambience_Word( &p );
+		if ( i < 0 || i >= amb_numSets || !preset ) return qfalse;
+		Q_strncpyz( amb_sets[i].reverb, preset, sizeof( amb_sets[i].reverb ) );
+		amb_hasReverb = qtrue;
+		return qtrue;
+	}
 	if ( !Q_stricmp( cmd, "curve" ) ) {
 		ambSet_t *s;
 		i = CG_Ambience_Int( &p );
@@ -242,6 +274,9 @@ void CG_Ambience_Init( void ) {
 	amb_lastTime = 0;
 	amb_hour = -1.0f;
 	amb_hourTime = -100000;
+	amb_hasReverb = qfalse;
+	amb_reverb[0] = 'x';	// differs from anything: the next call reaches the engine
+	CG_Ambience_SetReverb( "" );
 
 	COM_StripExtension( cgs.mapname, name, sizeof( name ) );
 	Q_strcat( name, sizeof( name ), ".amb" );
@@ -406,6 +441,9 @@ void CG_Ambience_Frame( void ) {
 	int i, numLoops = 0, maxLoops;
 
 	if ( !amb_loaded || !cg_ambience.integer || volume <= 0.0f ) {
+		if ( amb_hasReverb ) {
+			CG_Ambience_SetReverb( "" );
+		}
 		return;
 	}
 	dt = amb_lastTime && cg.time > amb_lastTime ? AMB_MIN( ( cg.time - amb_lastTime ) * 0.001f, 0.25f ) : 0.0f;
@@ -438,6 +476,18 @@ void CG_Ambience_Frame( void ) {
 			VectorCopy( at, bestPos[in->set] );
 			bestInside[in->set] = inside;
 		}
+	}
+
+	// the room reverb: the first set you are inside that names one
+	if ( amb_hasReverb ) {
+		const char *preset = "";
+		for ( i = 0; i < amb_numSets; i++ ) {
+			if ( amb_sets[i].reverb[0] && best[i] > 0.0f && bestInside[i] ) {
+				preset = amb_sets[i].reverb;
+				break;
+			}
+		}
+		CG_Ambience_SetReverb( preset );
 	}
 
 	for ( i = 0; i < amb_numSets; i++ ) {

@@ -22,6 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 #include "snd_local.h"
+#include "snd_al_rooms.h"
+
+static qboolean aviSplitting;	// xenjk: a 2 GB split closes and reopens; the sound backend stays put
 
 #define INDEX_FILE_EXTENSION ".index.dat"
 
@@ -395,6 +398,10 @@ qboolean CL_OpenAVIForWriting( const char *fileName )
     return qfalse;
   }
 
+  // xenjk (MOV-585): an OpenAL session records through the software mixer, which writes the capture's sound
+  if( !aviSplitting )
+    S_AL_CaptureBegin( );
+
   Q_strncpyz( afd.fileName, fileName, MAX_QPATH );
 
   afd.frameRate = cl_aviFrameRate->integer;
@@ -450,9 +457,9 @@ qboolean CL_OpenAVIForWriting( const char *fileName )
   {
     afd.audio = qfalse;
   }
-  else if( Cvar_VariableIntegerValue( "s_UseOpenAL" ) == 0 )
-  //else if( Q_stricmp( Cvar_VariableString( "s_backend" ), "OpenAL" ) )
+  else
   {
+    // xenjk (MOV-585): S_AL_CaptureBegin (above) moved an OpenAL session to the software mixer for the recording
     if( afd.a.bits != 16 || afd.a.channels != 2 )
     {
       Com_Printf( S_COLOR_YELLOW "WARNING: Audio format of %d bit/%d channels not supported",
@@ -461,12 +468,6 @@ qboolean CL_OpenAVIForWriting( const char *fileName )
     }
     else
       afd.audio = qtrue;
-  }
-  else
-  {
-    afd.audio = qfalse;
-    Com_Printf( S_COLOR_YELLOW "WARNING: Audio capture is not supported "
-        "with OpenAL. Set s_UseOpenAL to 0 for audio capture\n" );
   }
 
   if( CL_VideoPipe_Wanted( ) )
@@ -489,12 +490,18 @@ qboolean CL_OpenAVIForWriting( const char *fileName )
   }
 
   if( ( afd.f = FS_FOpenFileWrite( fileName ) ) <= 0 )
+  {
+    if( !aviSplitting )
+      S_AL_CaptureEnd( );
     return qfalse;
+  }
 
   if( ( afd.idxF = FS_FOpenFileWrite(
           va( "%s" INDEX_FILE_EXTENSION, fileName ) ) ) <= 0 )
   {
     FS_FCloseFile( afd.f );
+    if( !aviSplitting )
+      S_AL_CaptureEnd( );
     return qfalse;
   }
 
@@ -540,10 +547,14 @@ static qboolean CL_CheckFileSize( int bytesToAdd )
     if ( newFileSize > INT_MAX )
     {
       // Close the current file...
+      aviSplitting = qtrue;
       CL_CloseAVI();
 
       // ...And open a new one
       CL_OpenAVIForWriting( va( "%s_", afd.fileName ) );
+      aviSplitting = qfalse;
+      if( !afd.fileOpen )
+        S_AL_CaptureEnd( );	// the next part did not open: the recording is over
 
       return qtrue;
     }
@@ -723,6 +734,8 @@ qboolean CL_CloseAVI( void )
   idxFileName = va( "%s" INDEX_FILE_EXTENSION, afd.fileName );
 
   afd.fileOpen = qfalse;
+  if( !aviSplitting )
+    S_AL_CaptureEnd( );	// back to OpenAL if the recording moved it to the software mixer
 
   if( afd.pipe )
   {

@@ -24,6 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdio.h>
 
 #include <SDL.h>
+#include <atomic>
+#include <climits>
 
 #include "qcommon/q_shared.h"
 #include "client/client.h"
@@ -42,6 +44,11 @@ cvar_t *s_sdlMixSamps;
 /* The audio callback. All the magic happens here. */
 static int dmapos = 0;
 static int dmasize = 0;
+// xenjk (MOV-575): every sample the callback hands the device, so the main thread never infers wraps from the cursor
+static std::atomic<long long> dmatotal( 0 );
+// xenjk (MOV-600): how far the mixer has painted, and the callbacks that copied past it
+static std::atomic<long long> dmapainted( LLONG_MAX );
+static std::atomic<int> dmaunderruns( 0 );
 
 /*
 ===============
@@ -71,6 +78,9 @@ static void SNDDMA_AudioCallback(void *userdata, Uint8 *stream, int len)
 			len2 = len - len1;
 		}
 		memcpy(stream, dma.buffer + pos, len1);
+		dmatotal += len / (dma.samplebits/8);
+		if (dmatotal.load() > dmapainted.load())
+			dmaunderruns++;
 		if (len2 <= 0)
 			dmapos += (len1 / (dma.samplebits/8));
 		else  /* wraparound? */
@@ -226,9 +236,20 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	// 32768 is what the OSS driver filled in here on my system. I don't
 	//  know if it's a good value overall, but at least we know it's
 	//  reasonable...this is why I let the user override.
+	// xenjk (MOV-576): mono or stereo only, and a ring of at least two callbacks. A smaller s_sdlMixSamps made the
+	// callback's wrapped copy read past the ring.
+	if (obtained.channels < 1 || obtained.channels > 2)
+	{
+		Com_Printf("SDL audio: %d channels are not supported\n", (int) obtained.channels);
+		SDL_CloseAudioDevice(dev);
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		return qfalse;
+	}
 	tmp = s_sdlMixSamps->value;
 	if (!tmp)
 		tmp = (obtained.samples * obtained.channels) * 10;
+	if (tmp < (obtained.samples * obtained.channels) * 2)
+		tmp = (obtained.samples * obtained.channels) * 2;
 
 	if (tmp & (tmp - 1))  // not a power of two? Seems to confuse something.
 	{
@@ -240,6 +261,9 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	}
 
 	dmapos = 0;
+	dmatotal = 0;
+	dmapainted = LLONG_MAX;
+	dmaunderruns = 0;
 	dma.samplebits = obtained.format & 0xFF;  // first byte of format is bits.
 	dma.channels = obtained.channels;
 	dma.samples = tmp;
@@ -247,6 +271,13 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	dma.speed = obtained.freq;
 	dmasize = (dma.samples * (dma.samplebits/8));
 	dma.buffer = (byte *)calloc(1, dmasize);
+	if (!dma.buffer)
+	{
+		Com_Printf("SDL audio: could not allocate %d bytes for the ring\n", dmasize);
+		SDL_CloseAudioDevice(dev);
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		return qfalse;
+	}
 
 	Com_Printf("Starting SDL audio callback...\n");
 	SDL_PauseAudioDevice(dev, 0);  // start callback.
@@ -264,6 +295,21 @@ SNDDMA_GetDMAPos
 int SNDDMA_GetDMAPos(void)
 {
 	return dmapos;
+}
+
+long long SNDDMA_GetDMATotal(void)
+{
+	return dmatotal.load();
+}
+
+void SNDDMA_SetPaintedTotal(long long paintedTotal)
+{
+	dmapainted = paintedTotal;
+}
+
+int SNDDMA_GetUnderruns(void)
+{
+	return dmaunderruns.load();
 }
 
 /*
