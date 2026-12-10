@@ -140,6 +140,7 @@ XCVAR_DEFD( g_netBudgetRate,			"1.10",			NULL,						CVAR_ARCHIVE,									qtrue,
 XCVAR_DEFD( g_netBudgetBurst,			"100",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: ms of command time that may run at once after a hiccup" )
 XCVAR_DEFD( g_netBudgetBacklog,		"4",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: server frames of queued command time kept; older movement is dropped, its presses carried" )
 XCVAR_DEFD( g_netBudgetLog,				"0",			NULL,						CVAR_NONE,										qfalse, "command budget lab: 1 a line a second per human, 2 also a line a frame" )
+XCVAR_DEFD( g_netSaberLab,			"0",			NULL,						CVAR_NONE,										qfalse, "saber lab (w_saber.c SaberLab): each blade sweep also judged with the others where they were this many ms ago; counts only" )
 XCVAR_DEF( g_rocketSurfing,				"1",			NULL,						CVAR_ARCHIVE,									qtrue )	// 0: moving into a rocket sets it off (base_enhanced)
 XCVAR_DEF( g_fixWeaponChargeTime,			"1",			NULL,						CVAR_NONE,										qtrue )
 XCVAR_DEF( g_improvedHoming,			"1",			NULL,						CVAR_NONE,										qtrue )

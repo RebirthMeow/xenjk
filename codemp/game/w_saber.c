@@ -2312,6 +2312,8 @@ static QINLINE qboolean G_ClientIdleInWorld(gentity_t *ent)
 	return qfalse;
 }
 
+static int saberLabTime;	// SaberLab (g_netSaberLab): the mesh test poses at this time while set; 0 the present
+
 static QINLINE qboolean G_G2TraceCollide(trace_t *tr, vec3_t lastValidStart, vec3_t lastValidEnd, vec3_t traceMins, vec3_t traceMaxs)
 { //Hit the ent with the normal trace, try the collision trace.
 	G2Trace_t		G2Trace;
@@ -2376,7 +2378,7 @@ static QINLINE qboolean G_G2TraceCollide(trace_t *tr, vec3_t lastValidStart, vec
 		}
 		else
 		{
-			trap->G2API_CollisionDetect ( G2Trace, g2Hit->ghoul2, angles, g2HitOrigin, level.time, g2Hit->s.number, lastValidStart, lastValidEnd, g2Hit->modelScale, 0, g_g2TraceLod.integer, fRadius );
+			trap->G2API_CollisionDetect ( G2Trace, g2Hit->ghoul2, angles, g2HitOrigin, saberLabTime ? saberLabTime : level.time, g2Hit->s.number, lastValidStart, lastValidEnd, g2Hit->modelScale, 0, g_g2TraceLod.integer, fRadius );
 		}
 
 		if (G2Trace[0].mEntityNum != g2Hit->s.number)
@@ -3832,6 +3834,84 @@ static float saberHitFraction = 1.0f;
 //This is a large function. I feel sort of bad inlining it. But it does get called tons of times per frame.
 qboolean BG_SuperBreakWinAnim( int anim );
 
+/*
+Saber lab (g_netSaberLab <ms>, netcode design Layer E; lab only, changes no hit). Each blade sweep CheckSaberDamage
+traces (the default SP-style path) is traced a second time with every other player put back where they were <ms>
+ago (box, yaw, pose and held saber's box, g_netrewind.c), as an attacker at that ping saw them, then everyone is put
+back. The live result is untouched. Each sweep's outcome is sorted, live against rewound: a body (the mesh test
+passed), a blade (another saber's box: a block or a clash), or nothing. A line a second, for sweeps made while
+attacking (SaberAttacking) and for all:
+  netsaber lab 100 ms: attacking 812 (live > rewound) body>body 20 body>none 6 none>body 9 blade>body 2 ...
+Needs g_netHistory. Every attacker is treated as at <ms>, bots included.
+*/
+#include "g_netrewind.h"
+
+enum { SL_NONE, SL_BODY, SL_BLADE, SL_COUNT };
+static const char	*slName[SL_COUNT] = { "none", "body", "blade" };
+static int			slCount[2][SL_COUNT][SL_COUNT], slWindow;
+
+static int SaberLabOutcome( const trace_t *tr ) {
+	if ( tr->entityNum < MAX_CLIENTS ) {
+		return SL_BODY;
+	}
+	if ( tr->entityNum < ENTITYNUM_WORLD && g_entities[tr->entityNum].inuse &&
+			( g_entities[tr->entityNum].r.contents & CONTENTS_LIGHTSABER ) ) {
+		return SL_BLADE;
+	}
+	return SL_NONE;
+}
+
+static void SaberLab( gentity_t *self, const trace_t *live, const vec3_t start, vec3_t mins, vec3_t maxs, const vec3_t end,
+	int trMask ) {
+	const int	time = level.time - g_netSaberLab.integer;
+	trace_t		tr;
+	vec3_t		s, e;
+	int			a = SaberLabOutcome( live ), b = a, k, i, j;
+
+	if ( G_NetRewindSegment( self->s.number, time, start, end, maxs[0], qtrue ) ) {
+		trap->Trace( &tr, start, mins, maxs, end, self->s.number, trMask, qfalse, 0, 0 );
+		if ( tr.entityNum < MAX_CLIENTS ) {
+			gentity_t	*h = &g_entities[tr.entityNum];
+			const float	yaw = h->client ? h->client->ps.viewangles[YAW] : 0;
+
+			if ( h->client ) {
+				h->client->ps.viewangles[YAW] = h->s.apos.trBase[YAW];	// the mesh test turns the body by this
+			}
+			VectorCopy( start, s );
+			VectorCopy( end, e );
+			saberLabTime = time;
+			G_G2TraceCollide( &tr, s, e, mins, maxs );
+			saberLabTime = 0;
+			if ( h->client ) {
+				h->client->ps.viewangles[YAW] = yaw;
+			}
+		}
+		G_NetRewindPutBack();
+		b = SaberLabOutcome( &tr );
+	}
+	slCount[0][a][b]++;
+	if ( SaberAttacking( self ) ) {
+		slCount[1][a][b]++;
+	}
+	if ( level.time - slWindow >= 1000 ) {
+		if ( slWindow ) {
+			for ( k = 1; k >= 0; k-- ) {
+				int n = 0;
+				for ( i = 0; i < SL_COUNT; i++ ) for ( j = 0; j < SL_COUNT; j++ ) n += slCount[k][i][j];
+				trap->Print( "netsaber lab %i ms: %s %i (live > rewound)", g_netSaberLab.integer, k ? "attacking" : "all", n );
+				for ( i = 0; i < SL_COUNT; i++ ) for ( j = 0; j < SL_COUNT; j++ ) {
+					if ( i != SL_NONE || j != SL_NONE ) {
+						trap->Print( " %s>%s %i", slName[i], slName[j], slCount[k][i][j] );
+					}
+				}
+				trap->Print( "\n" );
+			}
+		}
+		memset( slCount, 0, sizeof( slCount ) );
+		slWindow = level.time;
+	}
+}
+
 static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBladeNum, vec3_t saberStart, vec3_t saberEnd, qboolean doInterpolate, int trMask, qboolean extrapolate )
 {
 	static trace_t tr;
@@ -4045,6 +4125,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 				{ //hit a non-client entity with a g2 instance
 					G_G2TraceCollide(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs);
 				}
+			}
+			if ( g_netSaberLab.integer > 0 && self->client ) {
+				SaberLab( self, &tr, saberStart, saberTrMins, saberTrMaxs, saberEndExtrapolated, trMask );	// lab only
 			}
 		}
 
