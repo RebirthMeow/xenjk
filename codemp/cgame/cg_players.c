@@ -3391,7 +3391,7 @@ qboolean PM_JumpingAnim( int anim );
 xenjk (cg_airAnimDebounce): on uneven ground, terrain creases especially, pmove's kickoff check in PM_GroundTrace lifts
 a runner off the ground for a frame or two and forces BOTH_JUMP1; a brief ground-trace miss can force BOTH_INAIR1.
 For those 1-4 frames the legs flick into the jump pose and the pelvis drops 6-8 u, which reads as the model popping
-(measured on Beauclair, .codex-research/stepsmooth-beauclair-20261209). When an entity's legs or torso go from a
+(measured on Beauclair). When an entity's legs or torso go from a
 ground animation into the jump family while it is not rising like a jump (vertical speed under AIRANIM_JUMP_VZ), the
 ground animation keeps being drawn for up to cg_airAnimDebounce ms; if the entity is still in the jump family after
 that, or starts rising like a jump, the true animation is drawn. Draw only: playerState, the server's animation and

@@ -223,7 +223,7 @@ static void CG_CalcVrect (void) {
 //==============================================================================
 //==============================================================================
 /*
-xenjk (cg_stepSmooth, MOV-040, MOV-044, MOV-045): stock first person eases a step up by the size EV_STEP_4..16 names,
+xenjk (cg_stepSmooth): stock first person eases a step up by the size EV_STEP_4..16 names,
 so at most 16 u of the 18 u stock step (STEPSIZE), and 16 of the 22 to 48 u a CPM-style step climbs; the rest snaps.
 Nothing eases a step down (a short fall onto the next tread), and demos and follow view, which do not run EV_STEP,
 get no easing at all. Camera only: no movement, prediction or wire change.

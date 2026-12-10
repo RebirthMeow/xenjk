@@ -60,6 +60,8 @@ With those out of the way: here is what is in the box.
   keeps its 4:3 shape on wide screens, anchored to the edges and scalable (`cg_hudScale`, `cg_hudMaxAspect`), with
   4:3 menus and an automatic console size ([record](docs/ui/records/2026-12-09-hud-anchor.md)). Optional overlays
   show frame times with a graph (`cg_frameTime`), your inputs (`cg_inputHud`) and the connection (`cg_netReadout`).
+  Steps ease by their measured rise in first person, demos and follow view (`cg_stepSmooth`), and the third-person
+  model keeps its run through brief lift-offs instead of flicking into the jump pose (`cg_airAnimDebounce`).
 - **Other.**
   - **Gore.** Client-side blood drops that splat on floors and run down walls, pools, body marks, dismemberment,
     gibs, blade drip and bloody footprints, with its art built by the repository's own tools; `cg_gore 0` turns it

@@ -652,7 +652,7 @@ or bursted delayed packets.
 
 /*
 =================
-The adaptive clock and the fractional render time (netcode design, Layer C; NET-072, NET-078), off by default
+The adaptive clock (netcode design, Layer C), off by default
 
 cl_interpAdaptive 1: the render time is kept behind the newest snapshot by a margin that follows how unevenly
 snapshots arrive, in place of stock's fixed 5 ms and its +1/-2 ms sawtooth. Each new snapshot gives its arrival offset
@@ -661,8 +661,8 @@ snapshot just before the next one arrives unless serverTimeDelta <= o_next - I, 
     serverTimeDelta = mean(o) - I - ( cl_interpFloor + cl_interpJitterK * jitter )
 where jitter is RFC 3550's running mean of |o_i - o_(i-1)|. The offsets are read at client frames, so the frame
 length shows up as jitter too: at 125 fps a clean link reads about 1.7 ms. It moves at most 1 ms forward and 2 ms back
-per snapshot; resets and fast adjusts are stock's, and keep the jitter. Demos are never adjusted. Measured
-(2026-12-09): far fewer frames with no next snapshot than stock, for more delay on a clean link; see the record.
+per snapshot; resets and fast adjusts are stock's, and keep the jitter. Demos are never adjusted. Measured:
+far fewer frames with no next snapshot than stock, for more delay on a clean link.
 
 cl_clockLab 1 prints, every 5 s: frames, frames with no next snapshot ("overrun": the render time at or past the
 newest snapshot), frames within 5 ms of it, the buffer (how far the render time is behind the newest snapshot: the

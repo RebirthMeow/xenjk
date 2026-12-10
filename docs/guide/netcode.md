@@ -22,14 +22,14 @@ Code comments name the layers as "netcode design, Layer X". This chapter is wher
 | 0 | The test bench: `tools/netimpair.py` (a seeded localhost relay that adds delay, jitter, loss, reordering, stalls and a packet-size ceiling), the input journal (`g_netJournal`), and the net readout (`cg_netReadout`) | tools, game, cgame | in master |
 | A | Transport and pacing: 125 tick, rate guards, every fragment of a split snapshot sent at once, far clients' updates spaced to keep delta compression | server, client engine | in master, on |
 | B | One clock for input: movement commands on a fixed 8 ms clock at any frame rate, with clicks at their own frame | client engine | in master, on |
-| C | The client's view of other players | client engine, cgame | `cg_smoothClientsFPS` in master; the adaptive clock is on a branch |
+| C | The client's view of other players: `cg_smoothClientsFPS`, and an adaptive clock that keeps the render time behind the newest snapshot by a margin that follows arrival jitter (`cl_interpAdaptive`, `cl_interpFloor`, `cl_interpJitterK`) | client engine, cgame | in master, both off |
 | D | Prediction that matches the server | cgame | ongoing |
 | E | What the shooter saw: a position and pose history, and hitscan, melee and Force picks rewound to it | game, Ghoul2 | in master, on |
 | F | Projectiles: missile flight credited to the shooter, your own rocket drawn at the click, seeded spread | game, cgame | in master, on (seeded spread off) |
 | G | Scheduled pushes, starting with your own splash | game, cgame | in master, on |
 | H | The command budget for bursty connections | game | in master, on |
 | I | Levelling pings | not built | |
-| J | One announcement table of what the server runs | not merged | |
+| J | One announcement table: configstring 33 (`CS_NET_TABLE`) lists the net rules a server runs and their caps; demos record it, stock clients ignore it, and the net readout shows it as a "rules:" line | game, cgame | in master, on |
 
 ## What it does, with the defaults
 
@@ -58,7 +58,8 @@ skeleton itself goes back in time, not just the box. Other JKA mods move the box
 place. Melee, the stun baton and the DEMP2 burst take the same rewind. Force powers aimed at players pick their
 targets where the caster saw them, up to `g_netRewindForce 80` ms back. Only the pick is rewound: the effects and
 the checks on the target (Absorb, team, alive) run in the present. Bots are never rewound for, because they have no
-latency.
+latency. Sabers are not rewound. `g_netSaberLab <ms>` (off) only counts how each blade sweep would
+change if the other players were where they were that many ms ago.
 
 **Missiles (Layer F).** A human's missile used to start at the server frame when the command arrived, losing about
 the shooter's ping plus 25 to 30 ms of flight. With `g_netMissileCredit 1`, that flight is replayed one server frame
@@ -100,6 +101,8 @@ Each layer lives in its own files, with short calls from stock code. `rg -n xenj
 | Budget | `g_netbudget.c/h` | `g_active.c` (each frame's queued commands) and `g_main.c` |
 | Input clock and compat | `cl_input.cpp`, `cl_compat.cpp`, `cl_main.cpp` | client engine only, so it helps on any server |
 | Transport | `sv_snapshot.cpp`, `sv_client.cpp`, `sv_main.cpp`, `sv_init.cpp`, `net_chan.cpp` | server engine only, so it works with every existing client |
+| Announcement table | `g_nettable.c/h`, `bg_nettable.h` | `G_NetTableInit` and `G_NetTableFrame` in `g_main.c`; each feature calls `G_NetTableSet` for its own rows |
+| Adaptive clock | `cl_cgame.cpp` | client engine only |
 | Readout and bench | `cg_netreadout.c/h`, `g_netjournal.c/h`, `tools/netimpair.py` | `cg_draw.c`, `cg_snapshot.c`; the journal in `g_active.c`, `g_client.c`, `g_main.c` |
 
 The server-side layers (E, F, G, H) work with stock clients. A stock client simply doesn't predict the scheduled
@@ -108,8 +111,10 @@ measurement tools, off by default. Some labs change the game while they are set.
 
 ## Limits and open issues
 
-- The adaptive client clock (Layer C) and the announcement table (Layer J) are built on branches and not merged.
-  Until Layer J lands, clients learn what is on from serverinfo cvars.
+- The adaptive client clock (Layer C) is off by default: it drops frames with no next snapshot well below stock's,
+  at the cost of more delay on a clean link.
+- The announcement table (Layer J) carries the stock rows (fps, physics, gravity, smoothing), the history, rewind
+  and missile rows. Pushes and the command budget still announce only through serverinfo cvars.
 - Levelling pings (Layer I) is not built.
 - `g_netMissileFloor` follows the true ping, which moves with `sv_fps` and `cl_maxpackets`. Re-measure it when
   either changes.

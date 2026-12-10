@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-The net announcement table (netcode design, Layer J; NET-138, MS-051)
+The net announcement table (netcode design, Layer J)
 
 One configstring, CS_NET_TABLE, holds every net rule a server runs and its
 caps as an info string. It is the one place a client, a demo player or a
