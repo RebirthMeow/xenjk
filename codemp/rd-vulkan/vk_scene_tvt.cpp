@@ -84,6 +84,12 @@ static struct {
 	double		statAt;
 	PFN_vkCmdUpdateBuffer	update;
 	PFN_vkCmdFillBuffer		fill;
+	// r_sceneTerrainVb: the far terrain's 2 x 2 blocks recorded by the lit pass, lit once each by the resolve
+	sceneBuffer_t	vb;
+	uint32_t	vbW, vbH, vbBlocks;	// blocks a side, all (the coverage words; 8 a block after them)
+	int			vbScreen[2];		// the screen they were made for
+	VkPipeline	vbPipe;
+	qboolean	vbTried, vbNow;
 } tvt;
 
 static cvar_t *r_sceneTerrainVt;
@@ -92,15 +98,17 @@ static cvar_t *r_sceneTerrainVtPool;
 static cvar_t *r_sceneTerrainVtBakes;
 static cvar_t *r_sceneTerrainVtSharp;
 static cvar_t *r_sceneTerrainVtStats;
+static cvar_t *r_sceneTerrainVb;
 
 void Scene_TvtRegister( void )
 {
-	r_sceneTerrainVt		= ri.Cvar_Get( "r_sceneTerrainVt",		"0",	CVAR_ARCHIVE_ND, "Render scene: Witcher 3 terrain read from a virtual texture of its material baked from above (vk_scene_tvt.cpp), one page read a pixel in place of its layers' 4 to 48; the full shader where no page is baked yet or nearer than the finest level. On at the map's load makes its pool; then 0 and 1 switch it" );
+	r_sceneTerrainVt		= ri.Cvar_Get( "r_sceneTerrainVt",		"0",	CVAR_ARCHIVE_ND, "Render scene: Witcher 3 terrain read from a virtual texture of its material baked from above (vk_scene_tvt.cpp), one page read a pixel in place of its layers' 4 to 48; the full shader where no page is baked yet or nearer than the finest level. On at the map's load makes its pool; then 0 and 1 switch it (benches: 2 drops a baked pixel after its page lookup, 3 drops every terrain pixel)" );
 	r_sceneTerrainVtTexel	= ri.Cvar_Get( "r_sceneTerrainVtTexel",	"0.04",	CVAR_ARCHIVE_ND | CVAR_LATCH, "Render scene: r_sceneTerrainVt's finest texel, metres (the map's next load)" );
 	r_sceneTerrainVtPool	= ri.Cvar_Get( "r_sceneTerrainVtPool",	"64",	CVAR_ARCHIVE_ND | CVAR_LATCH, "Render scene: r_sceneTerrainVt's pool, pages a side (128 texels each, two RGBA8 images with a mip: 64 is 4096 pages, 640 MB; made only when r_sceneTerrainVt is on at the load); the map's next load" );
 	r_sceneTerrainVtBakes	= ri.Cvar_Get( "r_sceneTerrainVtBakes",	"64",	CVAR_ARCHIVE_ND, "Render scene: r_sceneTerrainVt's pages baked a frame at the most" );
 	r_sceneTerrainVtSharp	= ri.Cvar_Get( "r_sceneTerrainVtSharp",	"1.3",	CVAR_ARCHIVE_ND, "Render scene: r_sceneTerrainVt's level by the footprint times this (lower sharper, more pages: Beauclair's aerial at 4K wants about 2,000 pool pages at 2, 4,000 at 1.3 and more than 4,096 at 1)" );
 	r_sceneTerrainVtStats	= ri.Cvar_Get( "r_sceneTerrainVtStats",	"0",	CVAR_TEMP, "Render scene: r_sceneTerrainVt's pages wanted, baked and evicted, printed every 2 s" );
+	r_sceneTerrainVb		= ri.Cvar_Get( "r_sceneTerrainVb",		"0",	CVAR_ARCHIVE_ND, "Render scene: with r_sceneTerrainVt, the far (r_sceneVrs 2 x 2) terrain lit once a 2 x 2 block: the lit pass records the blocks whose page is baked (their samples, material, normal, point) and drops them; a full-screen pass after the opaque draws lights each recorded block once (its triangles each did before: 3.4 times a block on Beauclair's aerial). Needs MSAA, VK_EXT_post_depth_coverage and the pass split (r_sceneOcclusion); on at the map's load makes its records (about 110 MB at 4K)" );
 }
 
 // at the load, before the file's buffer goes: the terrain chunks (a material with detail -3 is known only later, so the
@@ -313,6 +321,15 @@ qboolean Scene_TvtCreate( void )
 		tvt.entries = total;
 		tvt.poolSide = (int)Com_Clamp( 4.0f, 128.0f, r_sceneTerrainVtPool->value );
 	}
+	// r_sceneTerrainVb's records: the screen's 2 x 2 blocks (made when on at the load)
+	tvt.vbW = tvt.vbH = tvt.vbBlocks = 0;
+	if ( have && r_sceneTerrainVb->integer && vk.postDepthCoverage && vk.shadingRate && vk.msaaActive ) {
+		tvt.vbW = ( (uint32_t)glConfig.vidWidth + 1 ) / 2;
+		tvt.vbH = ( (uint32_t)glConfig.vidHeight + 1 ) / 2;
+		tvt.vbBlocks = tvt.vbW * tvt.vbH;
+		tvt.vbScreen[0] = glConfig.vidWidth;
+		tvt.vbScreen[1] = glConfig.vidHeight;
+	}
 	// the table: the header, the levels, the entries (none baked)
 	std::vector<uint32_t> t( SCENE_TVT_HEADER / 4 + tvt.entries, 0u );
 	float *h = (float *)t.data();
@@ -322,6 +339,7 @@ qboolean Scene_TvtCreate( void )
 		t[8 + l * 4] = tvt.ofs[l];
 		t[8 + l * 4 + 1] = tvt.n[l];
 	}
+	t[8 + 15 * 4] = tvt.vbW, t[8 + 15 * 4 + 1] = tvt.vbH, t[8 + 15 * 4 + 2] = 2 * tvt.vbBlocks;	// (level 15: r_sceneTerrainVb's)
 	const VkBufferUsageFlags ssbo = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	const VkDeviceSize words = 4 * (VkDeviceSize)( ( tvt.entries + 31 ) / 32 );
 	if ( !Scene_StaticBuffer( &tvt.table, t.data(), (VkDeviceSize)t.size() * 4, ssbo, "scene terrain vt table" )
@@ -339,6 +357,10 @@ qboolean Scene_TvtCreate( void )
 	}
 	if ( !Tvt_CreatePool() )
 		return qfalse;
+	if ( tvt.vbBlocks && !Scene_CreateBuffer( &tvt.vb, 4 * (VkDeviceSize)tvt.vbBlocks * 13, ssbo, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, "scene terrain vb records" ) )
+		tvt.vbBlocks = 0;
+	tvt.vbPipe = VK_NULL_HANDLE;
+	tvt.vbTried = tvt.vbNow = qfalse;
 	const uint32_t pages = (uint32_t)( tvt.poolSide * tvt.poolSide );
 	tvt.pageOf.assign( pages, ~0u );
 	tvt.lastWant.assign( pages, 0u );
@@ -357,15 +379,18 @@ qboolean Scene_TvtCreate( void )
 		ri.Printf( PRINT_ALL, "scene terrain vt: %u chunks, %.0f m from (%.0f, %.0f), %d levels from %.3f m, %u pages; pool %d x %d pages (%.0f MB)\n",
 			(uint32_t)tvt.chunks.size(), tvt.extent, tvt.origin[0], tvt.origin[1], tvt.levels, tvt.texel, tvt.entries, tvt.poolSide, tvt.poolSide,
 			2.0 * 1.25 * 4.0 * (double)( tvt.poolSide * SCENE_TVT_PAGE ) * (double)( tvt.poolSide * SCENE_TVT_PAGE ) / 1048576.0 );
+	if ( tvt.vbBlocks )
+		ri.Printf( PRINT_ALL, "scene terrain vb: %u x %u blocks (%.0f MB)\n", tvt.vbW, tvt.vbH, 52.0 * tvt.vbBlocks / 1048576.0 );
 	return qtrue;
 }
 
-// draw set bindings 38..41: the table, the wants, the pool's two images
+// draw set bindings 38..42: the table, the wants, the pool's two images, r_sceneTerrainVb's records (the wants without)
 void Scene_TvtWriteSet( VkDescriptorSet set )
 {
 	VkDescriptorBufferInfo bi[2] = { { tvt.table.buf, 0, VK_WHOLE_SIZE }, { tvt.want.buf, 0, VK_WHOLE_SIZE } };
+	VkDescriptorBufferInfo vbi = { tvt.vb.buf ? tvt.vb.buf : tvt.want.buf, 0, VK_WHOLE_SIZE };
 	VkDescriptorImageInfo ii[2];
-	VkWriteDescriptorSet w[4];
+	VkWriteDescriptorSet w[5];
 	for ( int i = 0; i < 2; i++ ) {
 		ii[i].sampler = tvt.sampler;
 		ii[i].imageView = tvt.view[i];
@@ -383,7 +408,10 @@ void Scene_TvtWriteSet( VkDescriptorSet set )
 		else
 			w[i].pImageInfo = &ii[i - 2];
 	}
-	qvkUpdateDescriptorSets( vk.device, 4, w, 0, NULL );
+	w[4] = w[0];
+	w[4].dstBinding = 42;
+	w[4].pBufferInfo = &vbi;
+	qvkUpdateDescriptorSets( vk.device, 5, w, 0, NULL );
 }
 
 static qboolean Tvt_Pipeline( void )
@@ -627,6 +655,14 @@ void Scene_TvtFrame( VkCommandBuffer cb, int f )
 	}
 	tvt.wasOn = 1;
 	tvt.frame++;
+	tvt.vbNow = qfalse;
+	if ( tvt.vbBlocks && r_sceneTerrainVb->integer ) {	// r_sceneTerrainVb: no block recorded yet this frame
+		VkMemoryBarrier mb = Tvt_Mb( VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT );
+		qvkCmdPipelineBarrier( cb, frag, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL );
+		tvt.fill( cb, tvt.vb.buf, 0, 8 * (VkDeviceSize)tvt.vbBlocks, 0u );
+		mb = Tvt_Mb( VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT );
+		qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_TRANSFER_BIT, frag, 0, 1, &mb, 0, NULL, 0, NULL );
+	}
 
 	// the wants this slot copied out when it last ran (the frame before that one's), now done: the pages wanted
 	std::vector<std::pair<int, uint32_t> > need;	// (-level: the coarsest first, entry)
@@ -703,8 +739,12 @@ void Scene_TvtFrame( VkCommandBuffer cb, int f )
 		const uint32_t p = b.second, v = 0x80000000u | ( ( p / (uint32_t)tvt.poolSide ) << 8 ) | ( p % (uint32_t)tvt.poolSide );
 		tvt.update( cb, tvt.table.buf, SCENE_TVT_HEADER + 4 * (VkDeviceSize)b.first, 4, &v );
 	}
-	const float head[4] = { 1.0f, (float)( tvt.frame & 15u ), (float)( tvt.poolSide * SCENE_TVT_PAGE ), MAX( r_sceneTerrainVtSharp->value, 0.05f ) };
+	const float head[4] = { (float)Com_Clamp( 1, 3, r_sceneTerrainVt->integer ), (float)( tvt.frame & 15u ), (float)( tvt.poolSide * SCENE_TVT_PAGE ), MAX( r_sceneTerrainVtSharp->value, 0.05f ) };
 	tvt.update( cb, tvt.table.buf, 16, 16, head );
+	if ( tvt.vbBlocks ) {	// (r_sceneTerrainVb's mode: 2 and 3 debug views of the resolve)
+		const uint32_t mode = (uint32_t)Com_Clamp( 0, 4, r_sceneTerrainVb->integer );
+		tvt.update( cb, tvt.table.buf, 32 + 15 * 16 + 12, 4, &mode );
+	}
 	mb = Tvt_Mb( VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT );
 	qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_TRANSFER_BIT, frag, 0, 1, &mb, 0, NULL, 0, NULL );
 
@@ -735,6 +775,8 @@ void Scene_TvtFree( void )
 			if ( tvt.image[i] ) qvkDestroyImage( vk.device, tvt.image[i], NULL );
 			if ( tvt.mem[i] ) qvkFreeMemory( vk.device, tvt.mem[i], NULL );
 		}
+		if ( tvt.vbPipe ) qvkDestroyPipeline( vk.device, tvt.vbPipe, NULL );
+		Scene_DestroyBuffer( &tvt.vb );
 		Scene_DestroyBuffer( &tvt.table );
 		Scene_DestroyBuffer( &tvt.want );
 		for ( int f = 0; f < NUM_COMMAND_BUFFERS; f++ )
@@ -760,4 +802,151 @@ void Scene_TvtFree( void )
 	}
 	tvt.created = tvt.cleared = tvt.pipeTried = qfalse;
 	tvt.levels = 0;
+	tvt.vbPipe = VK_NULL_HANDLE;
+	tvt.vbTried = tvt.vbNow = qfalse;
+	tvt.vbW = tvt.vbH = tvt.vbBlocks = 0;
+}
+
+/* ------------------------------------------------------------------ r_sceneTerrainVb */
+
+// the resolve: scene_tvt_resolve.vert's triangle over the view, scene.frag's TVT_RESOLVE at 2 x 2 pixels a fragment (its
+// sample mask the block's recorded samples) over the main pass's colour; no depth test (the record is the test)
+static qboolean Tvb_Pipeline( void )
+{
+	if ( tvt.vbPipe || tvt.vbTried )
+		return tvt.vbPipe ? qtrue : qfalse;
+	tvt.vbTried = qtrue;
+	if ( !sc.gdPipeLayout || !vk.render_pass.main.handle )
+		return qfalse;
+	VkShaderModule vs = Scene_Shader( scene_vert_tvb_spv, scene_vert_tvb_spv_size );
+	VkShaderModule fs = Scene_Shader( scene_frag_tvb_spv, scene_frag_tvb_spv_size );
+	if ( !vs || !fs ) {
+		if ( vs ) qvkDestroyShaderModule( vk.device, vs, NULL );
+		if ( fs ) qvkDestroyShaderModule( vk.device, fs, NULL );
+		return qfalse;
+	}
+	VkPipelineVertexInputStateCreateInfo vi;
+	Com_Memset( &vi, 0, sizeof( vi ) );
+	vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+	VkPipelineInputAssemblyStateCreateInfo ia;
+	Com_Memset( &ia, 0, sizeof( ia ) );
+	ia.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+	ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+	VkPipelineViewportStateCreateInfo vp;
+	Com_Memset( &vp, 0, sizeof( vp ) );
+	vp.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+	vp.viewportCount = vp.scissorCount = 1;
+	VkPipelineRasterizationStateCreateInfo rs;
+	Com_Memset( &rs, 0, sizeof( rs ) );
+	rs.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+	rs.polygonMode = VK_POLYGON_MODE_FILL;
+	rs.cullMode = VK_CULL_MODE_NONE;
+	rs.frontFace = VK_FRONT_FACE_CLOCKWISE;
+	rs.lineWidth = 1.0f;
+	VkPipelineMultisampleStateCreateInfo ms;
+	Com_Memset( &ms, 0, sizeof( ms ) );
+	ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+	ms.rasterizationSamples = (VkSampleCountFlagBits)vkSamples;
+	ms.minSampleShading = 1.0f;
+	VkPipelineDepthStencilStateCreateInfo dss;
+	Com_Memset( &dss, 0, sizeof( dss ) );
+	dss.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+	dss.maxDepthBounds = 1.0f;
+	VkPipelineColorBlendAttachmentState ba;
+	Com_Memset( &ba, 0, sizeof( ba ) );
+	ba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+	if ( vk_frame_alpha_flag( -1 ) )
+		ba.colorWriteMask &= ~VK_COLOR_COMPONENT_A_BIT;	// (as the lit pipelines: the frame's alpha stays the grade's weight)
+	VkPipelineColorBlendStateCreateInfo cbs;
+	Com_Memset( &cbs, 0, sizeof( cbs ) );
+	cbs.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+	cbs.attachmentCount = 1;
+	cbs.pAttachments = &ba;
+	VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+	VkPipelineDynamicStateCreateInfo ds;
+	Com_Memset( &ds, 0, sizeof( ds ) );
+	ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+	ds.dynamicStateCount = 2;
+	ds.pDynamicStates = dyn;
+	const int32_t specData[2] = { 0, vk.sunShadow.image ? 1 : 0 };	// (scene.frag's kMode, kSun: as the lit pipelines)
+	VkSpecializationMapEntry se[2] = { { 0, 0, 4 }, { 1, 4, 4 } };
+	VkSpecializationInfo spec = { 2, se, sizeof( specData ), specData };
+	VkPipelineShaderStageCreateInfo st[2];
+	Com_Memset( st, 0, sizeof( st ) );
+	st[0].sType = st[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	st[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+	st[0].module = vs;
+	st[0].pName = "main";
+	st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+	st[1].module = fs;
+	st[1].pName = "main";
+	st[1].pSpecializationInfo = &spec;
+	VkPipelineFragmentShadingRateStateCreateInfoKHR rate;	// a fragment a 2 x 2 block, as the lit pass's far triangles
+	Com_Memset( &rate, 0, sizeof( rate ) );
+	rate.sType = VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR;
+	rate.fragmentSize.width = rate.fragmentSize.height = 2;
+	rate.combinerOps[0] = rate.combinerOps[1] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
+	VkGraphicsPipelineCreateInfo pi;
+	Com_Memset( &pi, 0, sizeof( pi ) );
+	pi.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+	pi.pNext = &rate;
+	pi.stageCount = 2;
+	pi.pStages = st;
+	pi.pVertexInputState = &vi;
+	pi.pInputAssemblyState = &ia;
+	pi.pViewportState = &vp;
+	pi.pRasterizationState = &rs;
+	pi.pMultisampleState = &ms;
+	pi.pDepthStencilState = &dss;
+	pi.pColorBlendState = &cbs;
+	pi.pDynamicState = &ds;
+	pi.layout = sc.gdPipeLayout;
+	pi.renderPass = vk.render_pass.main.handle;
+	const VkResult r = qvkCreateGraphicsPipelines( vk.device, VK_NULL_HANDLE, 1, &pi, NULL, &tvt.vbPipe );
+	qvkDestroyShaderModule( vk.device, vs, NULL );
+	qvkDestroyShaderModule( vk.device, fs, NULL );
+	if ( r != VK_SUCCESS ) {
+		tvt.vbPipe = VK_NULL_HANDLE;
+		ri.Printf( PRINT_WARNING, "WARNING: scene terrain vb: no resolve pipeline; r_sceneTerrainVb off\n" );
+		return qfalse;
+	}
+	return qtrue;
+}
+
+// the eye view's lit pass may record (vk_scene.cpp Scene_DrawView, before its lists): then the resolve must follow
+qboolean Scene_TvbBegin( void )
+{
+	tvt.vbNow = qfalse;
+	if ( !tvt.vbBlocks || !r_sceneTerrainVb->integer || tvt.wasOn != 1 || !sc.gdPipeLitVb
+		|| tvt.vbScreen[0] != glConfig.vidWidth || tvt.vbScreen[1] != glConfig.vidHeight
+		|| !vk.render_pass.main_reload.handle || !vk.mainPassKeeps || vk.renderPassIndex != RENDER_PASS_MAIN || !Tvb_Pipeline() )
+		return qfalse;
+	tvt.vbNow = qtrue;
+	return qtrue;
+}
+
+// after the eye view's lit lists: the pass ends (the records' writes then visible), and resumes for the resolve
+void Scene_TvbResolve( VkCommandBuffer cb, int f, int v, const void *push, uint32_t pushSize )
+{
+	if ( !tvt.vbNow )
+		return;
+	tvt.vbNow = qfalse;
+	vk_gputime_split( "scene terrain vb end" );
+	vk_end_render_pass();
+	VkMemoryBarrier mb = Tvt_Mb( VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT );
+	qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &mb, 0, NULL, 0, NULL );
+	vk_gputime_next_label( "scene terrain vb" );
+	vk_begin_main_reload_render_pass();
+	VkViewport viewport;
+	VkRect2D scissor;
+	get_viewport( &viewport, DEPTH_RANGE_NORMAL );
+	get_scissor_rect( &scissor );
+	qvkCmdSetViewport( cb, 0, 1, &viewport );
+	qvkCmdSetScissor( cb, 0, 1, &scissor );
+	VkDescriptorSet sets[3] = { sc.drawSet[f][v], sc.texSet, vk.sunShadow.descriptor };
+	qvkCmdBindDescriptorSets( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, sc.gdPipeLayout, 0, vk.sunShadow.descriptor ? 3 : 2, sets, 0, NULL );
+	qvkCmdBindPipeline( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, tvt.vbPipe );
+	qvkCmdPushConstants( cb, sc.gdPipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pushSize, push );
+	qvkCmdDraw( cb, 3, 1, 0, 0 );
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
 }

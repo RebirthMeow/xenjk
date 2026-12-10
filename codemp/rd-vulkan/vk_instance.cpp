@@ -619,7 +619,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 	// create VkDevice
 	{
 		char *str;
-		const char *device_extension_list[16];
+		const char *device_extension_list[24];
 		uint32_t device_extension_count;
 		const char *ext, *end;
 		const float priority = 1.0;
@@ -634,6 +634,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		qboolean memoryRequirements2 = qfalse;
 		qboolean debugMarker = qfalse;
 		qboolean toolingInfo = qfalse;
+		qboolean postDepthCoverage = qfalse;
 		qboolean executableProperties = qfalse;
 		VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR executable_features;
 		qboolean fragmentShadingRate = qfalse;
@@ -685,6 +686,9 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 			}
 			else if ( strcmp( ext, VK_EXT_TOOLING_INFO_EXTENSION_NAME ) == 0 ) {
 				toolingInfo = qtrue;
+			}
+			else if ( strcmp( ext, VK_EXT_POST_DEPTH_COVERAGE_EXTENSION_NAME ) == 0 ) {
+				postDepthCoverage = qtrue;
 			}
 			else if ( strcmp( ext, VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME ) == 0 ) {
 				fragmentShadingRate = qtrue;
@@ -747,6 +751,11 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 
 		if ( toolingInfo )
 			device_extension_list[device_extension_count++] = VK_EXT_TOOLING_INFO_EXTENSION_NAME;
+
+		// render scenes' r_sceneTerrainVb: the lit pass records a fragment's samples that passed the depth test
+		vk.postDepthCoverage = postDepthCoverage;
+		if ( postDepthCoverage )
+			device_extension_list[device_extension_count++] = VK_EXT_POST_DEPTH_COVERAGE_EXTENSION_NAME;
 
 		// the material maps are one pushed set (without it the lit shaders' 7 sets cannot be bound: the
 		// renderer then runs the fast light path, as it did before on devices binding fewer than 22 sets)

@@ -1336,6 +1336,7 @@ typedef struct {
 	qboolean gpuDriven;			// Vulkan 1.2: draw counts from a buffer, draw parameters, descriptor indexing (render
 								// scenes' GPU-driven draws, r_sceneGpuDriven)
 	qboolean subgroupOps;		// subgroup basic, vote, ballot and arithmetic in fragment and compute shaders
+	qboolean postDepthCoverage;	// VK_EXT_post_depth_coverage (render scenes' r_sceneTerrainVb)
 	qboolean shadingRate;		// VK_KHR_fragment_shading_rate's pipeline and primitive rates (render scenes' r_sceneVrs)
 	uint32_t instanceApiVersion;
 	uint32_t subgroupSize;

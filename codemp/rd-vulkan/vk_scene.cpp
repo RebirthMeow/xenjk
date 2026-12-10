@@ -1199,7 +1199,7 @@ static qboolean Scene_CreatePipelines( void )
 	// GPU-driven draws: 14 each list slot's material, 15 the materials (written by Scene_CreateGpuDriven); 16 the light
 	// clusters; 17 the lights' fades (scene_lightfade.comp); 18 the stand-ins; 19 the meshes (scene.vert: the hide fade's centre);
 	// 20, 21, 22 the DBuffer (mesh decals: albedo, normal, the receiver's depth); 23 the occlusion pyramids (the water's bed)
-	static const VkDescriptorType drawTypes[42] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+	static const VkDescriptorType drawTypes[43] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -1218,16 +1218,17 @@ static qboolean Scene_CreatePipelines( void )
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 36: the depth extract (RB_CharOcclusion: the hair's depth, the water's bed)
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 37: the grade's LUT (r_sceneGradeEncode; the haze volume until it loads)
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 38, 39: r_sceneTerrainVt's table and wants
-		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 40, 41: its pool's images
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 40, 41: its pool's images
+		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER };	// 42: r_sceneTerrainVb's block records
 	// (2, 3, 4, 13 and 17 also the vertex stage's: the particles' light, records and light fades, scene_fx.vert)
-	static const VkShaderStageFlags drawStages[42] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+	static const VkShaderStageFlags drawStages[43] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
-		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 38..41: r_sceneTerrainVt; 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
+		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 38..41: r_sceneTerrainVt; 42 r_sceneTerrainVb; 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
 	// the history's depth alone: ssr 4, capture 3
 	// 5, 6: r_sceneAO's image this frame and last frame's; 7: the area's baked reflection capture (maps/<map>_refl.dds,
 	// white when none): what a ray that misses takes
@@ -1266,7 +1267,7 @@ static qboolean Scene_CreatePipelines( void )
 	sc.groupCullLayout = Scene_SetLayout( cullTypes, cullStages, 2 );	// scene_groupcull.comp: the groups, the view's list
 	sc.sortLayout = Scene_SetLayout( sortTypes, sortStages, 5 );
 	sc.occLayout = Scene_SetLayout( occTypes, occStages, 2 );
-	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 42 );
+	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 43 );
 	sc.ssrLayout = Scene_SetLayout( ssrTypes, ssrStages, 11 );
 	sc.fogLayout = Scene_SetLayout( fogTypes, fogStages, 16 );
 	sc.captureLayout = Scene_SetLayout( captureTypes, captureStages, 4 );
@@ -1863,7 +1864,7 @@ static qboolean Scene_CreateViews( void )
 	// cull 16, draw 20, sort 5 (and 1 spare) a set; per slot the packing set's 3 x SCENE_MAX_VIEWS + 4, the haze's 10, two
 	// clusters' 9 (with the view's lights), the pyramid's 1, the touched sort's 5, the light fade's 5, the volume cull's
 	// 3, the stand-ins' 4; then headroom for every type (a binding added to a set must not fail the scene's load)
-	ps[0].descriptorCount = sets * 42 + NUM_COMMAND_BUFFERS * ( 42 + 3 * SCENE_MAX_VIEWS + 4 ) + 64
+	ps[0].descriptorCount = sets * 43 + NUM_COMMAND_BUFFERS * ( 42 + 3 * SCENE_MAX_VIEWS + 4 ) + 64
 		+ NUM_COMMAND_BUFFERS * ( 4 + SCENE_MAX_VIEWS )	// (the count-then-scan cull's scatter set a slot)
 		+ sets * 2	// (the group lists' sets)
 		+ sets * 2;	// (r_sceneTerrainVt's table and wants)
@@ -3753,6 +3754,8 @@ void R_SceneFree( void )
 	}
 	if ( sc.gdPipeLitCov ) qvkDestroyPipeline( vk.device, sc.gdPipeLitCov, NULL );
 	sc.gdPipeLitCov = VK_NULL_HANDLE;
+	if ( sc.gdPipeLitVb ) qvkDestroyPipeline( vk.device, sc.gdPipeLitVb, NULL );
+	sc.gdPipeLitVb = VK_NULL_HANDLE;
 	if ( sc.gdPipeWaterChars ) qvkDestroyPipeline( vk.device, sc.gdPipeWaterChars, NULL );
 	sc.gdPipeWaterChars = VK_NULL_HANDLE;
 	if ( sc.compact ) qvkDestroyPipeline( vk.device, sc.compact, NULL );
@@ -4194,6 +4197,13 @@ static qboolean Scene_CreateGpuDriven( void )
 		}
 		if ( fsLitCov )	// (optional: without it r_sceneCutoutCoverage is off)
 			sc.gdPipeLitCov = Scene_GraphicsPipeline( vs, fsLitCov, 0, qfalse, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD_LIT_EQUAL );
+		if ( fsLitCov && vk.postDepthCoverage && vk.shadingRate ) {	// (optional: without it r_sceneTerrainVb is off)
+			VkShaderModule fsLitVb = Scene_Shader( scene_frag_gdlit_vb_spv, scene_frag_gdlit_vb_spv_size );
+			if ( fsLitVb ) {
+				sc.gdPipeLitVb = Scene_GraphicsPipeline( vs, fsLitVb, 0, qfalse, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD_LIT_EQUAL );
+				qvkDestroyShaderModule( vk.device, fsLitVb, NULL );
+			}
+		}
 		sc.gdPipe[SCENE_GD_DEPTH_CUTOUT] = Scene_GraphicsPipeline( vs, fs, 4, qtrue, qfalse, SCENE_SHADOW_NONE, SCENE_VARIANT_GD );
 		if ( vk.waterMirror.render_pass )	// (optional: without it r_sceneWaterCharsOcclude is off)
 			sc.gdPipeWaterChars = Scene_GraphicsPipeline( vs, fs, 0, qtrue, qfalse, SCENE_SHADOW_WATERCHARS, SCENE_VARIANT_GD );
@@ -9994,7 +10004,7 @@ static void Scene_DrawLists( int pass, int v, scenePush_t *push )
 		if ( sc.cutoutCov && pipes[i] == SCENE_GD_DEPTH_CUTOUT )
 			gp = sc.gdPipeFadeMask[1];	// (r_sceneCutoutCoverage: the cutouts' depth at their covered samples)
 		if ( sc.cutoutCov && pipes[i] == SCENE_GD_LIT_EQUAL )
-			gp = sc.gdPipeLitCov;
+			gp = sc.tvbDraw ? sc.gdPipeLitVb : sc.gdPipeLitCov;	// (r_sceneTerrainVb: the eye view's records)
 		if ( !sc.listCap[k] || !gp )
 			continue;
 		qvkCmdBindPipeline( cb, VK_PIPELINE_BIND_POINT_GRAPHICS, gp );
@@ -10148,6 +10158,9 @@ static void Scene_DrawView( int pass, const int v )
 		const PFN_vkCmdEndQuery endQuery = sc.cmdEndQuery;
 		if ( inv && beginQuery )
 			beginQuery( cb, invPool[f], 0, 0 );
+		// r_sceneTerrainVb: the eye view's lit pass records the far terrain's blocks, which the resolve then lights
+		sc.tvbDraw = ( pass == SCENE_PASS_OPAQUE && v == sc.fogEyeView && !sc.occOnly && sc.cutoutCov && r_sceneLitEqual->integer
+			&& !r_sceneDebug->integer && Scene_TvbBegin() ) ? qtrue : qfalse;
 		if ( !sc.occOnly )
 			Scene_DrawLists( pass, v, &push );
 		if ( slot )
@@ -10155,6 +10168,10 @@ static void Scene_DrawView( int pass, const int v )
 		if ( inv && endQuery ) {
 			endQuery( cb, invPool[f], 0 );
 			invRecorded[f] = qtrue;
+		}
+		if ( sc.tvbDraw ) {
+			sc.tvbDraw = qfalse;
+			Scene_TvbResolve( cb, f, v, &push, sizeof( push ) );
 		}
 		if ( pass == SCENE_PASS_BLEND )
 			Scene_DrawFx( cb, f, v, &push );	// (r_sceneFx)

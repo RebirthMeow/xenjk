@@ -85,6 +85,12 @@ extern const unsigned char scene_vert_tvt_spv[];
 extern const unsigned int scene_vert_tvt_spv_size;
 extern const unsigned char scene_frag_tvt_spv[];
 extern const unsigned int scene_frag_tvt_spv_size;
+extern const unsigned char scene_vert_tvb_spv[];
+extern const unsigned int scene_vert_tvb_spv_size;
+extern const unsigned char scene_frag_tvb_spv[];
+extern const unsigned int scene_frag_tvb_spv_size;
+extern const unsigned char scene_frag_gdlit_vb_spv[];
+extern const unsigned int scene_frag_gdlit_vb_spv_size;
 extern const unsigned char scene_vert_gd_vrs_spv[];
 extern const unsigned int scene_vert_gd_vrs_spv_size;
 extern const unsigned char scene_frag_gd_spv[];
@@ -522,6 +528,8 @@ typedef struct {
 	VkPipeline				pipeDepthFade, gdPipeDepthFade;	// the opaque depth prepass with the hide fade's dither (scene.frag mode 7)
 	VkPipeline				gdPipeFadeMask[2];	// r_sceneHideDither 2: the GPU-driven opaque (7) and cutout (4) depth prepass, the fade as a sample mask
 	VkPipeline				gdPipeWaterChars;	// r_sceneWaterCharsOcclude: the opaque depth in r_sceneWaterChars' pass
+	qboolean				tvbDraw;			// r_sceneTerrainVb: this lit draw records (Scene_DrawView)
+	VkPipeline				gdPipeLitVb;		// r_sceneTerrainVb: gdPipeLitCov recording the far terrain's blocks (vk_scene_tvt.cpp)
 	VkPipeline				gdPipeLitCov;		// r_sceneCutoutCoverage: the EQUAL lit pass writing the cutouts' coverage (the prepass: gdPipeFadeMask[1])
 	qboolean				cutoutCov;			// this frame takes the cutouts' coverage per sample (r_sceneCutoutCoverage)
 	int						hideDither;		// this frame's r_sceneHideDither (2 only with GPU-driven draws, the EQUAL lit pass and MSAA)
@@ -894,6 +902,8 @@ qboolean		Scene_TvtCreate( void );
 void			Scene_TvtWriteSet( VkDescriptorSet set );
 void			Scene_TvtFrame( VkCommandBuffer cb, int f );
 void			Scene_TvtFree( void );
+qboolean		Scene_TvbBegin( void );
+void			Scene_TvbResolve( VkCommandBuffer cb, int f, int v, const void *push, uint32_t pushSize );
 
 // vk_scene_ple.cpp
 void			Scene_LoadPle( const char *scnName );

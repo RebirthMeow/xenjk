@@ -5,11 +5,21 @@
 #ifdef GPU_DRIVEN
 #extension GL_EXT_nonuniform_qualifier : require
 #endif
+#ifdef TVT_VB
+#extension GL_ARB_post_depth_coverage : require
+#endif
+#ifdef TVT_RESOLVE
+#extension GL_KHR_shader_subgroup_quad : require
+#endif
 #ifdef GPU_DRIVEN_LIT
 // the lit pass of the GPU-driven draws tests depth before the shader (no writes; the prepass holds the nearest depth):
 // EQUAL by default (r_sceneLitEqual; it keeps the 3080's coarse depth cull), which also stops a fragment the prepass's
 // fade dither discarded; LESS_OR_EQUAL passes the same pixels and lets the shader discard that one again
 layout(early_fragment_tests) in;
+#endif
+#ifdef TVT_VB
+// r_sceneTerrainVb: a terrain fragment's sample mask the samples that passed the depth test (no others are its)
+layout(post_depth_coverage) in;
 #endif
 // Render scenes (vk_scene.cpp): baked material, the source's lights binned in a world grid (static), a hemisphere
 // ambient, and the map's sun (a moon at night) through its shadow cascades. Images are sRGB-encoded; lighting runs
@@ -253,7 +263,11 @@ struct Material { vec4 emissive; vec4 tint; uvec4 info; uvec4 tex; };	// as Push
 layout(std430, set = 0, binding = 15) readonly buffer Materials { Material materials[]; };
 layout(set = 1, binding = 0) uniform sampler2D sceneTex[];
 layout(set = 2, binding = 0) uniform sampler2DArrayShadow sunShadowTex;	// layers 0..2: the cascades
+#ifdef TVT_RESOLVE
+uint vMat;	// (the record's: main below)
+#else
 layout(location = 8) flat in uint vMat;
+#endif
 #define SCENE_TEX_INDEX( i )	nonuniformEXT( i )	// a warp may hold more than one draw's fragments
 #define ALBEDO_TEX	sceneTex[SCENE_TEX_INDEX( gTex.x )]
 #define NORMAL_TEX	sceneTex[SCENE_TEX_INDEX( gTex.y )]
@@ -300,8 +314,28 @@ layout(std430, set = 0, binding = 38) readonly buffer TerrainVt { vec4 tvtHead[2
 layout(std430, set = 0, binding = 39) buffer TerrainVtWant { uint tvtWant[]; };
 layout(set = 0, binding = 40) uniform sampler2D tvtPoolA;	// the blend (stored gamma), roughness; by coverage
 layout(set = 0, binding = 41) uniform sampler2D tvtPoolB;	// the normal (octahedral), sqrt F0, coverage
+// r_sceneTerrainVb (vk_scene_tvt.cpp): the far terrain's 2 x 2 blocks recorded by the lit pass (tvtLevel[15]: x, y the
+// blocks a side, z the records' first word): two words a block, its covered samples (16 bits: its four pixels' four) and
+// the most samples one triangle covered there (the record is that triangle's: a far sliver's crease normal, faced away,
+// had darkened whole blocks in dashes), then 11 words a
+// block from z: instance, material, the terrain normal (octahedral, 2 x 16 bits), the point (3 floats), its metres'
+// gradients (2 x 2 halves), the tile UV (2 floats: the full material where a page has no texel there, a hole's edge),
+// the height's gradients (2 halves); the resolve pass lights each block once from them
+layout(std430, set = 0, binding = 42) buffer TerrainVb { uint tvtVb[]; };
 #endif
 
+#ifdef TVT_RESOLVE
+// r_sceneTerrainVb's resolve: no triangle, the inputs from the block's record (main below)
+vec3 vPos, vNrm, vLocal, vLocalNrm, vUpW, vCanopy;
+vec4 vTan, vCol;
+vec2 vUV, vUV1, tvbGx, tvbGy, tvbGzx;
+uint vInst, vSignal;
+float vFade;
+bool tvbFell = false;	// (r_sceneTerrainVb 4, debug: the block's page lookup failed, the full material instead)
+const uint vCoarse = 1u;
+#define COARSE_BIAS	-1.0
+#define COARSE_GRAD	0.5
+#else
 layout(location = 0) in vec3 vPos;
 layout(location = 1) in vec3 vNrm;
 layout(location = 2) in vec4 vTan;
@@ -318,7 +352,8 @@ layout(location = 11) in vec3 vCanopy;		// a SpeedTree leaf (info.w 32): from it
 layout(location = 12) in vec2 vUV1;	// Witcher 3 layer blends (maps/<map>.xw3b): the second UV set and the raw vertex colour
 layout(location = 13) in vec4 vCol;
 #endif
-#ifdef GPU_DRIVEN_LIT
+#endif	// TVT_RESOLVE
+#if defined( GPU_DRIVEN_LIT ) && !defined( TVT_RESOLVE )
 // r_sceneVrs: the triangle shades once per 2 x 2 pixels (scene.vert's VRS module; 0 otherwise). A cutout's coverage was
 // settled at full rate by the depth prepass and the lit pass's EQUAL test keeps to it, so a coarse fragment neither
 // discards nor narrows its sample mask (computed for one pixel, it left three of the block's four unwritten)
@@ -328,7 +363,7 @@ layout(location = 14) flat in uint vCoarse;
 // explicit gradients are halved instead
 #define COARSE_BIAS	( vCoarse != 0u ? -1.0 : 0.0 )
 #define COARSE_GRAD	( vCoarse != 0u ? 0.5 : 1.0 )
-#else
+#elif !defined( TVT_RESOLVE )
 #define COARSE_BIAS	0.0
 #define COARSE_GRAD	1.0
 #endif
@@ -2027,6 +2062,8 @@ bool tvtLookup( const vec3 P, const vec2 gx, const vec2 gy, out vec4 A, out vec4
 		const uint e = tvtPage[idx];
 		if ( ( e & 0x80000000u ) == 0u )
 			continue;
+		if ( tvtHead[1].x > 1.5 )	// r_sceneTerrainVt 2 (bench): a visibility buffer's recording pass's price, near enough
+			discard;
 		const vec2 ph = vec2( float( e & 0xffu ), float( ( e >> 8u ) & 0xffu ) );
 		const vec2 uv = ( ph * 128.0 + 8.0 + ( v - pgf ) * 112.0 ) / pool;
 		const float k2 = 112.0 / ( S * pool );
@@ -2037,6 +2074,32 @@ bool tvtLookup( const vec3 P, const vec2 gx, const vec2 gy, out vec4 A, out vec4
 		A /= B.w;
 		B.xyz /= B.w;
 		return true;
+	}
+	return false;
+}
+#endif
+#ifdef TVT_VB
+// r_sceneTerrainVb: whether tvtLookup finds a baked page for P (the same levels; no wants, no reads of the pool)
+bool tvtResident( const vec3 P, const vec2 gx, const vec2 gy )
+{
+	if ( tvtHead[1].x < 0.5 )
+		return false;
+	const float t0 = tvtHead[0].z;
+	const int L = int( tvtHead[0].w );
+	const float lx = length( gx ), ly = length( gy );
+	const float fp = max( min( lx, ly ), 0.125 * max( lx, ly ) ) * tvtHead[1].w;
+	const float lf = log2( max( fp, 1e-9 ) / t0 );
+	if ( lf < 0.0 )
+		return false;
+	int l = min( int( lf ), L - 1 );
+	const vec2 xy = P.xy / UNITS_PER_METRE - tvtHead[0].xy;
+	for ( int k = 0; k < 3 && l < L; k++, l++ ) {
+		const vec2 pgf = floor( xy / ( 112.0 * t0 * exp2( float( l ) ) ) );
+		const uvec4 lv = tvtLevel[l];
+		if ( any( lessThan( pgf, vec2( 0.0 ) ) ) || any( greaterThanEqual( pgf, vec2( float( lv.y ) ) ) ) )
+			return false;
+		if ( ( tvtPage[lv.x + uint( pgf.y ) * lv.y + uint( pgf.x )] & 0x80000000u ) != 0u )
+			return true;
 	}
 	return false;
 }
@@ -2200,6 +2263,53 @@ void main()
 	w3TerrainMaterial( md, h0, h1, world, zW, gx, gy, gzx, w3Vn, 0.0, vUV1, albedo, rough, metal, w3F0, ao, w3Nw, diffG );
 	outColor = vec4( diffG, rough );
 	outTvtB = vec4( octEncode( w3Nw ), sqrt( max( w3F0.x, 0.0 ) ), 1.0 );
+}
+#define main sceneMain
+#endif
+
+#ifdef TVT_RESOLVE
+// r_sceneTerrainVb's resolve (vk_scene_tvt.cpp): a full-screen triangle at 2 x 2 pixels a fragment over the main pass's
+// colour, lighting each block the lit pass recorded once (sceneMain, from the record's inputs) into the samples it
+// recorded. A block with none takes a quad neighbour's record (its derivatives then stay on that surface) and writes
+// nothing; a quad with none leaves
+void sceneMain();
+void main()
+{
+	const uvec4 vb = tvtLevel[15];
+	const uvec2 blk = uvec2( gl_FragCoord.xy ) >> 1u;
+	const uint i = blk.y * vb.x + blk.x;
+	const uint cov = ( blk.x < vb.x && blk.y < vb.y ) ? tvtVb[2u * i] : 0u;
+	uint src = cov != 0u ? i : ~0u;
+	const uint h = subgroupQuadSwapHorizontal( src ), v = subgroupQuadSwapVertical( src ), d = subgroupQuadSwapDiagonal( src );
+	src = src != ~0u ? src : h != ~0u ? h : v != ~0u ? v : d;
+	if ( src == ~0u )
+		discard;
+	const uint r = vb.z + src * 11u;
+	vInst = tvtVb[r];
+	vMat = tvtVb[r + 1u];
+	vNrm = octDecode( unpackUnorm2x16( tvtVb[r + 2u] ) );
+	vPos = vec3( uintBitsToFloat( tvtVb[r + 3u] ), uintBitsToFloat( tvtVb[r + 4u] ), uintBitsToFloat( tvtVb[r + 5u] ) );
+	tvbGx = unpackHalf2x16( tvtVb[r + 6u] );
+	tvbGy = unpackHalf2x16( tvtVb[r + 7u] );
+	vTan = vec4( 1.0, 0.0, 0.0, 1.0 );
+	vCol = vec4( 1.0 );
+	vUV1 = vec2( uintBitsToFloat( tvtVb[r + 8u] ), uintBitsToFloat( tvtVb[r + 9u] ) );
+	tvbGzx = unpackHalf2x16( tvtVb[r + 10u] );
+	vUV = vec2( 0.0 );
+	vLocal = vPos;
+	vLocalNrm = vNrm;
+	vUpW = vec3( 0.0, 0.0, 1.0 );
+	vCanopy = vec3( 0.0 );
+	vSignal = 0u;
+	vFade = 1.0;
+	sceneMain();
+	if ( vb.w == 2u )	// r_sceneTerrainVb 2 (debug): the resolved blocks red, 3: whole ones green and part ones red
+		outColor = vec4( 1.0, 0.0, 0.0, 1.0 );
+	else if ( vb.w == 4u && tvbFell )
+		outColor = vec4( 1.0, 0.0, 1.0, 1.0 );
+	else if ( vb.w == 3u )
+		outColor = cov == 0xffffu ? vec4( 0.0, 1.0, 0.0, 1.0 ) : vec4( 1.0, 0.0, 0.0, 1.0 );
+	gl_SampleMask[0] = int( cov );	// (after it: the cutout coverage's -1 at its start)
 }
 #define main sceneMain
 #endif
@@ -2780,11 +2890,15 @@ void main()
 		// side's (its ground from above, streaking down the face). Where the vertex normal is 35-55 degrees off the
 		// triangle's own plane, the plane's normal takes over (the quay at -3590 -40: 0.41 off a flat cell's 1.0)
 		const vec3 vn = safeNormalize( vNrm, vec3( 0.0, 0.0, 1.0 ) );
+#ifdef TVT_RESOLVE
+		w3Vn = vn;	// (the record's: the vertex normal)
+#else
 		vec3 g = cross( dFdx( vPos ), dFdy( vPos ) );
 		const float gl = length( g );
 		g = gl > 1e-12 ? g / gl : vn;
 		g = dot( g, vn ) < 0.0 ? -g : g;
 		w3Vn = normalize( mix( vn, g, smoothstep( 0.819, 0.574, dot( vn, g ) ) ) );
+#endif
 	}
 	if ( !water && md.x == -3.0 && pc.tint.w < -0.5 && pc.tint.w > -1.5 ) {	// r_sceneTerrainFlat (bench): one colour, no reads
 		w3World = true;
@@ -2795,9 +2909,14 @@ void main()
 		const uint b = uint( md.y );
 		const vec4 h0 = materialDetail[b], h1 = materialDetail[b + 1u];
 		const vec2 world = vPos.xy / UNITS_PER_METRE + h1.xy;
-		const vec2 gx = dFdx( world ) * COARSE_GRAD, gy = dFdy( world ) * COARSE_GRAD;
 		const float zW = vPos.z / UNITS_PER_METRE;
+#ifdef TVT_RESOLVE
+		const vec2 gx = tvbGx, gy = tvbGy;	// (the record's: a neighbouring block may hold another surface)
+		const vec2 gzx = tvbGzx;
+#else
+		const vec2 gx = dFdx( world ) * COARSE_GRAD, gy = dFdy( world ) * COARSE_GRAD;
 		const vec2 gzx = vec2( dFdx( zW ), dFdy( zW ) ) * COARSE_GRAD;
+#endif
 		// r_sceneTerrainFlat 2 (bench): one colour only where a terrain cache could stand in (its footprint's short axis
 		// past |-tint.w - 2| metres, and when that is positive, no side projection); the rest as ever
 		if ( pc.tint.w < -1.5 && min( length( gx ), length( gy ) ) > abs( -pc.tint.w - 2.0 ) && ( -pc.tint.w - 2.0 < 0.0 || max( abs( w3Vn.x ), abs( w3Vn.y ) ) <= 0.576 ) ) {
@@ -2812,6 +2931,55 @@ void main()
 			vec3 diffG;
 #ifdef GPU_DRIVEN_LIT
 			vec4 tA, tB;
+			if ( tvtHead[1].x > 2.5 )	// r_sceneTerrainVt 3 (bench): the terrain's raster and depth test alone
+				discard;
+#ifdef TVT_VB
+			// r_sceneTerrainVb: a coarse (far) fragment whose page is baked: recorded for the resolve, which lights its
+			// block once (here a block's triangles each shaded it: 3.4 times a block on Beauclair's aerial)
+			const vec3 vnr = safeNormalize( vNrm, vec3( 0.0, 0.0, 1.0 ) );
+			if ( vCoarse != 0u && tvtResident( vPos, gx, gy ) ) {
+				const uvec4 vb = tvtLevel[15];
+				const uvec2 blk = uvec2( gl_FragCoord.xy ) >> 1u;
+				// (the record is the triangle covering most of the block's samples)
+				const uint m = uint( gl_SampleMaskIn[0] ) & 0xffffu, n = uint( bitCount( m ) );
+				if ( blk.x < vb.x && blk.y < vb.y ) {
+					const uint i = blk.y * vb.x + blk.x, r = vb.z + i * 11u;
+					atomicOr( tvtVb[2u * i], m );
+					if ( atomicMax( tvtVb[2u * i + 1u], n ) >= n )
+						discard;	// (a triangle with as many of the block's samples wrote it)
+					tvtVb[r] = vInst;
+					tvtVb[r + 1u] = vMat;
+					// (the vertex normal: the crease's face normal is from this fragment's derivatives, which on a far
+					// sliver triangle face anywhere, and the block's one lighting carried that over all of it)
+					tvtVb[r + 2u] = packUnorm2x16( octEncode( vnr ) );
+					// (the point at the pixel it covers most, not at the block's centre: a coarse fragment's inputs are at the
+					// centre, which may lie off a triangle covering part of the block, its point then run along the
+					// triangle's plane away from the ground; a far sliver's block lit once from that point took a shadow
+					// that was not there, dark dashes along the hills. The mask's bits: pixel (x + 2 y)'s four samples)
+					uint best = 0u, bc = 0u;
+					for ( uint q = 0u; q < 4u; q++ ) {
+						const uint c = uint( bitCount( ( m >> ( 4u * q ) ) & 15u ) );
+						if ( c > bc ) { bc = c; best = q; }
+					}
+					const vec3 Pp = interpolateAtOffset( vPos, vec2( ( best & 1u ) != 0u ? 0.4375 : -0.4375, ( best & 2u ) != 0u ? 0.4375 : -0.4375 ) );
+					tvtVb[r + 3u] = floatBitsToUint( Pp.x );
+					tvtVb[r + 4u] = floatBitsToUint( Pp.y );
+					tvtVb[r + 5u] = floatBitsToUint( Pp.z );
+					// (a far sliver triangle's gradients run to anything, past a half's range: its block went black; held to
+					// 16 times a pixel's footprint facing the eye, a ground seen at 3.6 degrees)
+					const float most = 16.0 * length( vPos - pc.eye.xyz ) / UNITS_PER_METRE * 2.0 * fr.fogUp.w / float( 2u * vb.y );
+					const float lx = length( gx ), ly = length( gy );
+					const vec2 cgx = lx > most || isnan( lx ) ? ( isnan( lx ) ? vec2( most, 0.0 ) : gx * ( most / lx ) ) : gx;
+					const vec2 cgy = ly > most || isnan( ly ) ? ( isnan( ly ) ? vec2( 0.0, most ) : gy * ( most / ly ) ) : gy;
+					tvtVb[r + 6u] = packHalf2x16( cgx );
+					tvtVb[r + 7u] = packHalf2x16( cgy );
+					tvtVb[r + 8u] = floatBitsToUint( vUV1.x );
+					tvtVb[r + 9u] = floatBitsToUint( vUV1.y );
+					tvtVb[r + 10u] = packHalf2x16( gzx );
+					discard;
+				}
+			}
+#endif
 			if ( tvtLookup( vPos, gx, gy, tA, tB ) ) {
 				albedo = toLinear( clamp( tA.rgb, 0.0, 1.0 ) ) * gTint.rgb;
 				rough = clamp( tA.a, 0.05, 1.0 );
@@ -2821,7 +2989,12 @@ void main()
 				w3F0 = vec3( tB.z * tB.z );
 			} else
 #endif
-			w3TerrainMaterial( md, h0, h1, world, zW, gx, gy, gzx, w3Vn, length( vPos - pc.eye.xyz ), vUV1, albedo, rough, metal, w3F0, ao, w3Nw, diffG );
+			{
+#ifdef TVT_RESOLVE
+				tvbFell = true;
+#endif
+				w3TerrainMaterial( md, h0, h1, world, zW, gx, gy, gzx, w3Vn, length( vPos - pc.eye.xyz ), vUV1, albedo, rough, metal, w3F0, ao, w3Nw, diffG );
+			}
 		}
 	}
 #endif
@@ -2857,7 +3030,10 @@ void main()
 
 	const vec3 V = normalize( pc.eye.xyz - vPos );
 	vec3 Ng = w3World ? w3Vn : safeNormalize( vNrm, vec3( 0.0, 0.0, 1.0 ) );
-	const float side = dot( Ng, V ) < 0.0 ? -1.0 : 1.0;	// two-sided: the face toward the eye
+	// two-sided: the face toward the eye. Not the W3 terrain, a height field always seen from above: on a far slope seen
+	// edge on, its vertex normal can lean a little away from the eye, and turned over it faced down, no sun and the
+	// ground's ambient (dark dashes along the hills; r_sceneTerrainVb lit whole blocks so)
+	const float side = ( dot( Ng, V ) < 0.0 && !w3World ) ? -1.0 : 1.0;
 	Ng *= side;
 	vec3 N = Ng;
 	// water: its ripples; the path through it to the bed (m) and the share of the bed that shows through, the foam

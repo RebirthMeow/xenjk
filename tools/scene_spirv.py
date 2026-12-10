@@ -34,6 +34,10 @@ SHADERS = (('scene.vert', 'vert', 'scene_vert_spv', (), None), ('scene.frag', 'f
            ('scene.frag', 'frag', 'scene_frag_gdlit_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT'), 'vulkan1.2'),
            ('scene.frag', 'frag', 'scene_frag_gdlit_nodebug_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT', '-DNO_DEBUG_VIEWS'), 'vulkan1.2'),
            ('scene.frag', 'frag', 'scene_frag_gdlit_cov_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT', '-DNO_DEBUG_VIEWS', '-DCUTOUT_COVERAGE'), 'vulkan1.2'),	# r_sceneCutoutCoverage
+           # r_sceneTerrainVb: the lit pass recording the far terrain's blocks (VK_EXT_post_depth_coverage), and their resolve
+           ('scene.frag', 'frag', 'scene_frag_gdlit_vb_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT', '-DNO_DEBUG_VIEWS', '-DCUTOUT_COVERAGE', '-DTVT_VB'), 'vulkan1.2'),
+           ('scene_tvt_resolve.vert', 'vert', 'scene_vert_tvb_spv', (), 'vulkan1.2'),
+           ('scene.frag', 'frag', 'scene_frag_tvb_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT', '-DNO_DEBUG_VIEWS', '-DTVT_RESOLVE'), 'vulkan1.2'),
            # mesh decals (r_sceneDecals): the decal pass, reading the depth attachment (its MSAA samples' first)
            ('scene.frag', 'frag', 'scene_frag_decal_spv', ('-DDECAL',), 'vulkan1.0'),
            ('scene.frag', 'frag', 'scene_frag_decal_ms_spv', ('-DDECAL', '-DDEPTH_MS'), 'vulkan1.0'),
