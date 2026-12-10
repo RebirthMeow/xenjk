@@ -22,7 +22,7 @@ Code comments name the layers as "netcode design, Layer X". This chapter is wher
 | 0 | The test bench: `tools/netimpair.py` (a seeded localhost relay that adds delay, jitter, loss, reordering, stalls and a packet-size ceiling), the input journal (`g_netJournal`), and the net readout (`cg_netReadout`) | tools, game, cgame | in master |
 | A | Transport and pacing: 125 tick, rate guards, every fragment of a split snapshot sent at once, far clients' updates spaced to keep delta compression | server, client engine | in master, on |
 | B | One clock for input: movement commands on a fixed 8 ms clock at any frame rate, with clicks at their own frame | client engine | in master, on |
-| C | The client's view of other players: `cg_smoothClientsFPS`, and an adaptive clock that keeps the render time behind the newest snapshot by a margin that follows arrival jitter (`cl_interpAdaptive`, `cl_interpFloor`, `cl_interpJitterK`) | client engine, cgame | in master, both off |
+| C | The client's view of other players: `cg_smoothClientsFPS` (see the stock fixes below), and an adaptive clock that keeps the render time behind the newest snapshot by a margin that follows arrival jitter (`cl_interpAdaptive`, `cl_interpFloor`, `cl_interpJitterK`) | client engine, cgame | in master, both off |
 | D | Prediction that matches the server | cgame | ongoing |
 | E | What the shooter saw: a position and pose history, and hitscan, melee and Force picks rewound to it | game, Ghoul2 | in master, on |
 | F | Projectiles: missile flight credited to the shooter, your own rocket drawn at the click, seeded spread | game, cgame | in master, on (seeded spread off) |
@@ -47,25 +47,28 @@ snapshots so that its round trip fits the update history, which keeps delta comp
 accept 0 as "no bound", and a rate of 0 no longer divides by zero. A reassembled fragmented message commits its
 sequence number, so a repeated train is not processed twice.
 
-**True ping (Layer E).** `g_netping.c` measures how old a command is on arrival, Unlagged-style. It reads about
-15 ms over the round trip, because a command waits for the client's next packet and the client draws a little
-behind the newest update. Missile credit and the rewind both use it.
+**True ping (Layer E).** `g_netping.c` measures how old a command is on arrival, Unlagged-style. It reads more
+than the round trip, because a command waits for the client's next packet and the client draws a little behind the
+newest update. How much more depends on the server's frame rate: a 33 ms round trip reads 41 to 45 ms at
+`sv_fps 125` and 47 to 48 ms at `sv_fps 40`. Missile credit and the rewind both use it.
 
 **Lag compensation (Layer E).** `g_netHistory 1` keeps, for every player, the last server frames of what a hit test
 reads: origin, box, angles and the Ghoul2 bone state (`G2API_BoneState`, `G2_bonestate.cpp`). With `g_netRewind 2`,
-a hitscan shot is judged against that history at the shooter's command time, up to `g_netRewindMs 125` ms back. The
+a hitscan shot is judged against that history at the shooter's command time, up to `g_netRewindMs 125` ms back.
+`g_netRewind 1` only counts how often a rewind would change a shot, and changes nothing. The
 skeleton itself goes back in time, not just the box. Other JKA mods move the box and test the present pose at a past
 place. Melee, the stun baton and the DEMP2 burst take the same rewind. Force powers aimed at players pick their
-targets where the caster saw them, up to `g_netRewindForce 80` ms back. Only the pick is rewound: the effects and
-the checks on the target (Absorb, team, alive) run in the present. Bots are never rewound for, because they have no
-latency. Sabers are not rewound. `g_netSaberLab <ms>` (off) only counts how each blade sweep would
+targets where the caster saw them, up to `g_netRewindForce 80` ms back (0 turns it off). Only the pick is rewound: the effects and
+the checks on the target (Absorb, team, alive) run in the present. A bot's shots are never rewound: it has no delay to
+make up for. Sabers are not rewound. `g_netSaberLab <ms>` (off) only counts how each blade sweep would
 change if the other players were where they were that many ms ago.
 
-**Missiles (Layer F).** A human's missile used to start at the server frame when the command arrived, losing about
-the shooter's ping plus 25 to 30 ms of flight. With `g_netMissileCredit 1`, that flight is replayed one server frame
+**Missiles (Layer F).** A human's missile used to start at the server frame when the command arrived, losing the
+shooter's ping plus the wait for that frame in flight. With `g_netMissileCredit 1`, that flight is replayed one server frame
 at a time against the history, so a missile cannot start past a wall or skip through a player. Only the flight above
-the shooter's true ping minus `g_netMissileFloor 45` is credited, up to `g_netMissileCap 64` ms. Players at a 33 ms
-round trip or below play exactly as stock, and a 97 ms player plays like a 33 ms one. Missiles keep this partial
+the shooter's true ping minus `g_netMissileFloor 45` is credited, up to `g_netMissileCap 64` ms. At `sv_fps 125`, players at a 33 ms
+round trip or below play exactly as stock, and a 97 ms player plays like a 33 ms one. At `sv_fps 40` the same
+link reads a few ms more true ping, so set the floor from your own server's (`g_netMissileLab 1` prints it). Missiles keep this partial
 credit, while hitscan gets the full rewind, so a target still sees a missile coming from near the shooter. The
 client draws your own rocket at the click (`cg_netMissileDraw 1`). Hits on players wait for the server
 (`cg_netMissileImpact 2`), because a drawn hit that never happened is worse than a late one. `g_netSpreadSeed 1`
@@ -116,7 +119,9 @@ The full list is in `codemp/game/bg_nettable.h`. Slot 33 is free in stock and in
 
 ## Take this piece
 
-Each layer lives in its own files, with short calls from stock code. `rg -n xenjk <file>` lists the hooks.
+Each layer lives in its own files, with short calls from stock code. Each call is commented with the cvar or file
+it belongs to (`// g_netRewind`, `// g_netmissile.c: …`), so `rg -n "G_Net|G_Rewind" codemp` finds the game and
+cgame hooks. The engine pieces are listed by file below.
 
 | Piece | Files | Hooks |
 |---|---|---|
@@ -136,8 +141,8 @@ measurement tools, off by default. Some labs change the game while they are set.
 
 ## Limits and open issues
 
-- The adaptive client clock (Layer C) is off by default: it drops frames with no next snapshot well below stock's,
-  at the cost of more delay on a clean link.
+- The adaptive client clock (Layer C) is off by default: it cuts the frames drawn with no next snapshot far below
+  stock, at the cost of a little more delay on a clean link.
 - Some features still set serverinfo keys beside their table rows, until every reader has moved to the table.
 - Levelling pings (Layer I) is not built.
 - `g_netMissileFloor` follows the true ping, which moves with `sv_fps` and `cl_maxpackets`. Re-measure it when
