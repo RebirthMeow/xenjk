@@ -47,13 +47,20 @@ cg_netReadout 2 also prints the line to the console once a second, with
 the local time, so a capture can be lined up with other logs.
 
 Jitter is not shown: the cgame sees a snapshot only at its next frame, so
-an arrival time here is a frame time. The caps a server announces wait
-for the announcement table (Layer J).
+an arrival time here is a frame time.
+
+A second line shows the rules the server announces in its net table
+(CS_NET_TABLE, bg_nettable.h, Layer J): each rule that is on, with its
+value when that is not 1, e.g. "rules: fps 125  float  gravity 750
+history  rewind  rewind ms 125". A server without the table shows
+"rules: not announced". cg_netReadout 2 prints the line whenever it
+changes.
 =========================================================================
 */
 
 #include "cg_local.h"
 #include "cg_netreadout.h"
+#include "../game/bg_nettable.h"
 
 #define NR_WINDOW_MSEC	1000
 
@@ -66,7 +73,42 @@ static struct {
 	qboolean	lostSinceLast;
 	int		count, pingSum, late, lost, held, backlog;
 	char		line[96];
+	char		rules[256], rulesFrom[MAX_INFO_STRING];
 } nr;
+
+// a value from the net table, "" when the server does not announce it (or has no table: no "v")
+const char *CG_NetTable( const char *key ) {
+	const char *info = CG_ConfigString( CS_NET_TABLE );
+
+	return Info_ValueForKey( info, "v" )[0] ? Info_ValueForKey( info, key ) : "";
+}
+
+static void NR_Rules( void ) {
+	const char	*info = CG_ConfigString( CS_NET_TABLE );
+	int			i;
+
+	if ( !strcmp( info, nr.rulesFrom ) && nr.rules[0] ) {
+		return;
+	}
+	Q_strncpyz( nr.rulesFrom, info, sizeof( nr.rulesFrom ) );
+	if ( !Info_ValueForKey( info, "v" )[0] ) {
+		Q_strncpyz( nr.rules, "rules: not announced", sizeof( nr.rules ) );
+	} else {
+		Q_strncpyz( nr.rules, "rules:", sizeof( nr.rules ) );
+		for ( i = 0; i < NETTABLE_COUNT; i++ ) {
+			const char *v = Info_ValueForKey( info, netTable[i].key );
+
+			if ( !v[0] || !strcmp( v, "0" ) ) {
+				continue;
+			}
+			Q_strcat( nr.rules, sizeof( nr.rules ), !strcmp( v, "1" ) ? va( "  %s", netTable[i].label )
+				: va( "  %s %s", netTable[i].label, v ) );
+		}
+	}
+	if ( cg_netReadout.integer == 2 ) {
+		trap->Print( "netreadout %s\n", nr.rules );
+	}
+}
 
 static int NR_ServerFps( void ) {
 	int fps = atoi( Info_ValueForKey( CG_ConfigString( CS_SERVERINFO ), "sv_fps" ) );
@@ -143,13 +185,17 @@ void CG_NetReadout_Draw( void ) {
 	w = CG_HudStringWidth( nr.line, SMALLCHAR_WIDTH );
 	CG_DrawStringExt( 635 - w, 480 - 144 - SMALLCHAR_HEIGHT - 2, nr.line, colorTable[CT_WHITE], qfalse, qtrue,
 		SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
-	{	// the server's kind (the engine's cl_compat; empty on an engine without it)
+	NR_Rules();
+	w = CG_HudStringWidth( nr.rules, SMALLCHAR_WIDTH );
+	CG_DrawStringExt( 635 - w, 480 - 144 - 2 * SMALLCHAR_HEIGHT - 4, nr.rules, colorTable[CT_WHITE], qfalse, qtrue,
+		SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
+	{	// the server's kind (the engine's cl_compat; empty on an engine without it), above the rules line
 		char kind[MAX_CVAR_VALUE_STRING];
 
 		trap->Cvar_VariableStringBuffer( "cl_compatServer", kind, sizeof( kind ) );
 		if ( kind[0] ) {
 			w = CG_HudStringWidth( kind, SMALLCHAR_WIDTH );
-			CG_DrawStringExt( 635 - w, 480 - 144 - 2 * ( SMALLCHAR_HEIGHT + 2 ), kind, colorTable[CT_WHITE], qfalse,
+			CG_DrawStringExt( 635 - w, 480 - 144 - 3 * ( SMALLCHAR_HEIGHT + 2 ), kind, colorTable[CT_WHITE], qfalse,
 				qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
 		}
 	}

@@ -60,6 +60,7 @@ ClientDisconnect) and the engine's G2API_BoneState (ghoul2/G2_bonestate.cpp, ann
 
 #include "g_local.h"
 #include "g_nethistory.h"
+#include "g_nettable.h"
 
 #define NH_FRAMES		32			// 800 ms at sv_fps 40; the design asks for 400
 #define NH_POSE_BYTES	6144		// a player's bone states are about 2 KB
@@ -329,6 +330,7 @@ void G_NetHistoryFrame( void ) {
 
 	trap->Cvar_Update( &g_netHistory );
 	trap->Cvar_Update( &g_netHistoryCheck );
+	G_NetTableSetInt( "hist", g_netHistory.integer ? 1 : 0 );
 	if ( !g_netHistory.integer ) {
 		return;
 	}

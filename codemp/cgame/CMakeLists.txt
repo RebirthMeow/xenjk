@@ -123,6 +123,7 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_netmissile.h"
 	"${MPDir}/cgame/cg_netpush.c"
 	"${MPDir}/cgame/cg_netpush.h"
+	"${MPDir}/game/bg_nettable.h"
 	"${MPDir}/cgame/cg_screenpos.c"
 	"${MPDir}/cgame/cg_screenpos.h"
 	"${MPDir}/cgame/cg_smoothclients.c"

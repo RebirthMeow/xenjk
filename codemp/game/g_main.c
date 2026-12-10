@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_nethistory.h"
 #include "g_netping.h"
+#include "g_nettable.h"
 #include "g_netjournal.h"
 #include "g_netbudget.h"
 #include "g_netrewind.h"
@@ -222,6 +223,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_NetHistoryInit();
 	G_NetPingInit();
 	G_NetJournalInit( levelTime, randomSeed );
+	G_NetTableInit();	// the net announcement table (Layer J)
 	G_NetRewindInit();
 	G_NetMissileInit();
 	G_NetPushInit();
@@ -3484,6 +3486,7 @@ void G_RunFrame( int levelTime ) {
 	G_NetHistoryFrame();	// the frame as its snapshot will show it
 	G_NetRewindFrame();
 	G_NetMissileFrame();
+	G_NetTableFrame();		// the net announcement table, when a rule changed (after the features publish)
 	G_NetJournalFrameEnd();
 #ifdef _G_FRAME_PERFANAL
 	iTimer_ClientEndframe = trap->PrecisionTimer_End(timer_ClientEndframe);

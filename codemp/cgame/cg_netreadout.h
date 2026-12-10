@@ -22,3 +22,4 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #pragma once
 void CG_NetReadout_Snapshot( const snapshot_t *snap );	// NULL: a snapshot that never arrived
 void CG_NetReadout_Draw( void );
+const char *CG_NetTable( const char *key );	// a value from the server's net table (bg_nettable.h), "" when not announced

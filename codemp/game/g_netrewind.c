@@ -70,6 +70,7 @@ powers through their own functions (LabForce below), with the powers and Force i
 #include "g_netping.h"
 #include "g_netrewind.h"
 #include "g_netmissile.h"
+#include "g_nettable.h"
 
 static vmCvar_t	g_netRewind, g_netRewindMs, g_netRewindBox, g_netRewindLab, g_netRewindLabBolt, g_netRewindLabBots;
 static vmCvar_t	g_netRewindForce, g_netRewindStats, g_netRewindLabForce, g_netRewindLabWeapon;
@@ -675,6 +676,8 @@ void G_NetRewindFrame( void ) {
 	trap->Cvar_Update( &g_netRewindStats );
 	trap->Cvar_Update( &g_netRewindLabForce );
 	trap->Cvar_Update( &g_netRewindLabWeapon );
+	G_NetTableSetInt( "rw", g_netRewind.integer ? 1 : 0 );
+	G_NetTableSetInt( "rwms", g_netRewindMs.integer );
 
 	if ( g_netRewindLabBots.integer > 0 ) {
 		// lab: bots carry the disruptor (or g_netRewindLabWeapon) with ammo, so real shots go through G_RewindTrace

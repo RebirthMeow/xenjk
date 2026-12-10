@@ -91,6 +91,7 @@ comes from changes (Ratmod seeds its nailgun the same way). Bots keep Q_flrand.
 #include "g_netrewind.h"
 #include "g_netmissile.h"
 #include "bg_netspread.h"
+#include "g_nettable.h"
 
 enum { NM_OFF, NM_STEPPED, NM_FLAT, NM_STEPPED_BOX };
 
@@ -1088,6 +1089,16 @@ void G_NetMissileFrame( void ) {
 	trap->Cvar_Update( &g_netMissileLabMs );
 	trap->Cvar_Update( &g_netMissileCredit );
 	trap->Cvar_Update( &g_netLeadLab );
+	trap->Cvar_Update( &g_netMissileCap );
+	trap->Cvar_Update( &g_netMissileFloor );
+	trap->Cvar_Update( &g_netMissileWeapons );
+	trap->Cvar_Update( &g_netSpreadSeed );
+	// this feature's rows of the net announcement table (bg_nettable.h)
+	G_NetTableSetInt( "mc", g_netMissileCredit.integer );
+	G_NetTableSetInt( "mcf", g_netMissileFloor.integer );
+	G_NetTableSetInt( "mcc", g_netMissileCap.integer );
+	G_NetTableSetInt( "mcw", g_netMissileWeapons.integer );
+	G_NetTableSetInt( "sps", g_netSpreadSeed.integer ? 1 : 0 );
 	AnnounceDelays();
 	if ( g_netMissileLab.integer == 4 ) {
 		// (lab) the scene's target each frame: origin, head and right forearm as the server poses them for its hit tests,

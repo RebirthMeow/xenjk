@@ -119,6 +119,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define CS_CLIENT_DUELISTS		30		// client numbers for both current duelists. Needed for a number of client-side things.
 #define CS_CLIENT_DUELHEALTHS	31		// nmckenzie: DUEL_HEALTH.  Hopefully adding this cs is safe and good?
 #define CS_GLOBAL_AMBIENT_SET	32
+#define CS_NET_TABLE			33		// the net announcement table: rules and caps, an info string (bg_nettable.h)
 
 #define CS_LEGACY_FIXES			36
 
