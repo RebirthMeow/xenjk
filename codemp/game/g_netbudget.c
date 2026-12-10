@@ -64,6 +64,7 @@ Written from the netcode design's description of ET: Legacy's anti-warp, not fro
 #include "g_local.h"
 #include "g_netbudget.h"
 #include "g_netjournal.h"
+#include "g_nettable.h"
 #include "bot2_probe.h"
 
 #define NB_QUEUE		256			// commands; the backlog limit keeps the queue far shorter than this
@@ -93,6 +94,11 @@ static nbClient_t nb[MAX_CLIENTS];
 
 void G_NetBudgetInit( void ) {
 	memset( nb, 0, sizeof( nb ) );
+}
+
+// this feature's row of the net announcement table (bg_nettable.h)
+void G_NetBudgetTable( void ) {
+	G_NetTableSetInt( "bud", g_netBudget.integer ? 1 : 0 );
 }
 
 static int FrameMsec( void ) {

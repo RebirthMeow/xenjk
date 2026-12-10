@@ -43,15 +43,18 @@ Keys (value: the cvar's value):
   pmms   pmove_msec             its step, ms
   grav   g_gravity
   hist   g_netHistory           1: pose history recorded (lag compensation)
-  rw     g_netRewind            1: hitscan judged against what the shooter saw
+  rw     g_netRewind            1: hitscan judged against what the shooter saw (g_netRewind 2; 1 only counts)
   rwms   g_netRewindMs          the most a shot is rewound, ms
   rwd    g_netRewindDrawn       1: rewound to the drawn place, not the server's
+  rwf    g_netRewindForce       the most a Force power's target pick is rewound, ms; 0: not rewound
   mc     g_netMissileCredit     1: missiles credited part of the shooter's delay
   mcf    g_netMissileFloor      ms of delay never credited
   mcc    g_netMissileCap        the most credited, ms
   mcw    g_netMissileWeapons    which weapons it covers
   sps    g_netSpreadSeed        1: spread drawn from a seed the client knows
   smc    g_smoothClients        1: other players pushed ahead between snapshots
+  ps     g_netPushSelf          1: your own splash push predicted, then applied when you see it
+  bud    g_netBudget            1: commands run no faster than game time (no warping after a stall)
 
 Some features also set serverinfo keys; those stay until every reader
 has moved here. The slot, 33, is free in stock and in base_enhanced (which
@@ -79,12 +82,15 @@ static const netTableEntry_t netTable[] = {
 	{ "rw",		"g_netRewind",			"rewind" },
 	{ "rwms",	"g_netRewindMs",		"rewind ms" },
 	{ "rwd",	"g_netRewindDrawn",		"rewind drawn" },
+	{ "rwf",	"g_netRewindForce",		"force rewind ms" },
 	{ "mc",		"g_netMissileCredit",	"missile credit" },
 	{ "mcf",	"g_netMissileFloor",	"credit floor" },
 	{ "mcc",	"g_netMissileCap",		"credit cap" },
 	{ "mcw",	"g_netMissileWeapons",	"credit weapons" },
 	{ "sps",	"g_netSpreadSeed",		"seeded spread" },
 	{ "smc",	"g_smoothClients",		"smooth clients" },
+	{ "ps",		"g_netPushSelf",		"own push" },
+	{ "bud",	"g_netBudget",			"command budget" },
 };
 
 #define NETTABLE_COUNT	( (int)( sizeof( netTable ) / sizeof( netTable[0] ) ) )

@@ -48,6 +48,7 @@ both ends add exactly the same numbers.
 #include "g_local.h"
 #include "bg_netpush.h"
 #include "g_netpush.h"
+#include "g_nettable.h"
 
 #define NP_PENDING	4
 
@@ -73,6 +74,12 @@ void G_NetPushInit( void ) {
 	trap->Cvar_Register( &g_netPushCap, "g_netPushCap", "250", CVAR_ARCHIVE );
 	trap->Cvar_Register( &g_netPushLab, "g_netPushLab", "0", CVAR_NONE );
 	memset( npClients, 0, sizeof( npClients ) );
+}
+
+// this feature's row of the net announcement table (bg_nettable.h)
+void G_NetPushFrame( void ) {
+	trap->Cvar_Update( &g_netPushSelf );
+	G_NetTableSetInt( "ps", g_netPushSelf.integer ? 1 : 0 );
 }
 
 void G_NetPushClear( int clientNum ) {

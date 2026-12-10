@@ -3486,6 +3486,8 @@ void G_RunFrame( int levelTime ) {
 	G_NetHistoryFrame();	// the frame as its snapshot will show it
 	G_NetRewindFrame();
 	G_NetMissileFrame();
+	G_NetPushFrame();
+	G_NetBudgetTable();
 	G_NetTableFrame();		// the net announcement table, when a rule changed (after the features publish)
 	G_NetJournalFrameEnd();
 #ifdef _G_FRAME_PERFANAL

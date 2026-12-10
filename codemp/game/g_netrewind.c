@@ -676,8 +676,9 @@ void G_NetRewindFrame( void ) {
 	trap->Cvar_Update( &g_netRewindStats );
 	trap->Cvar_Update( &g_netRewindLabForce );
 	trap->Cvar_Update( &g_netRewindLabWeapon );
-	G_NetTableSetInt( "rw", g_netRewind.integer ? 1 : 0 );
+	G_NetTableSetInt( "rw", g_netRewind.integer >= 2 ? 1 : 0 );	// 1 only counts what a rewind would change
 	G_NetTableSetInt( "rwms", g_netRewindMs.integer );
+	G_NetTableSetInt( "rwf", g_netRewind.integer >= 2 && G_NetHistoryOn() ? Q_max( 0, g_netRewindForce.integer ) : 0 );
 
 	if ( g_netRewindLabBots.integer > 0 ) {
 		// lab: bots carry the disruptor (or g_netRewindLabWeapon) with ammo, so real shots go through G_RewindTrace

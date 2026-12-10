@@ -330,7 +330,9 @@ void G_NetHistoryFrame( void ) {
 
 	trap->Cvar_Update( &g_netHistory );
 	trap->Cvar_Update( &g_netHistoryCheck );
+	trap->Cvar_Update( &g_netRewindDrawn );
 	G_NetTableSetInt( "hist", g_netHistory.integer ? 1 : 0 );
+	G_NetTableSetInt( "rwd", g_netRewindDrawn.integer ? 1 : 0 );
 	if ( !g_netHistory.integer ) {
 		return;
 	}

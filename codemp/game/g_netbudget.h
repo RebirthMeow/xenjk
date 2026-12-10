@@ -4,6 +4,7 @@
 // G_NetBudgetThink for each command the engine hands the game, G_NetBudgetFrame at the top of G_RunClient.
 #pragma once
 void G_NetBudgetInit( void );
+void G_NetBudgetTable( void );
 // a command arrived from the engine for this client: qtrue when the budget took it (queued, and run if allowed);
 // qfalse when the rule does not apply and the caller runs it the stock way (ClientThink)
 qboolean G_NetBudgetThink( int clientNum );
