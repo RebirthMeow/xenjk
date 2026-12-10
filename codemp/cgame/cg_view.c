@@ -222,9 +222,267 @@ static void CG_CalcVrect (void) {
 
 //==============================================================================
 //==============================================================================
+/*
+xenjk (cg_stepSmooth, MOV-040, MOV-044, MOV-045): stock first person eases a step up by the size EV_STEP_4..16 names,
+so at most 16 u of the 18 u stock step (STEPSIZE), and 16 of the 22 to 48 u a CPM-style step climbs; the rest snaps.
+Nothing eases a step down (a short fall onto the next tread), and demos and follow view, which do not run EV_STEP,
+get no easing at all. Camera only: no movement, prediction or wire change.
+ 1: in predicted play the step is measured from the predicted origin, as the third-person camera does (below); in
+    demos, follow view and cg_noPredict the step is read from the next snapshot's events and the view is held level
+    while the interpolated origin climbs, then eased over STEP_TIME.
+ 2: also, while airborne after leaving the ground without a jump, the view is held on the line the player was moving
+    along (level off a tread, along the slope on terrain) and eased down on landing (CG_StepDownEase).
+xenjk (cg_stepSmoothModel): in third person the local player's drawn model eases through step-ups the same way
+(CG_ModelStepOffset), so it no longer pops up a step on a terrain seam. Drops are not held for the model: on Beauclair
+that floated it up to 7 u over downhill facet edges. Look only: the player's
+origin, hit boxes and the server's model are unchanged. The jump-animation pop on terrain seams is not addressed here.
+*/
+#define STEP_EASE_CAP		48.0f	// the most a stack of steps holds the view down (a CPM jump-assisted step is 48 u)
+#define STEP_DOWN_RANGE		18.0f	// drops deeper than this below the held line are real falls (STEPSIZE)
+#define STEP_DOWN_SETTLE	50.0f	// ms: time constant of the fade once on the ground again
+#define STEP_DOWN_RELEASE	25.0f	// ms: time constant of the fade when the drop turns out to be a fall or a jump
+
+typedef struct {
+	float		change;
+	int			time, seen, lastCmd;
+	float		lastZ, lastVz;
+	qboolean	lastAir;
+} stepEase_t;
+
+// a step up, measured from the predicted origin on the frame EV_STEP set cg.stepTime; returns how far to lower the view
+static float CG_StepEaseMeasured( stepEase_t *s, qboolean on, float cap )
+{
+	const playerState_t *ps = &cg.predictedPlayerState;
+	const int dt = ps->commandTime - s->lastCmd;
+	const qboolean air = (qboolean)( ps->groundEntityNum == ENTITYNUM_NONE );
+	float offset = 0.0f;
+
+	if ( !on || ps->m_iVehicleNum || cg.thisFrameTeleport || !s->lastCmd || dt < 0 || dt > 200 )
+	{
+		s->change = 0.0f;
+		s->time = 0;
+	}
+	else if ( dt > 0 && cg.stepTime == cg.time && cg.stepTime != s->seen )
+	{	// a step this frame: its size is the rise the vertical velocity does not explain (in the air both frames:
+		// the mean of the two velocities, exact under gravity alone; on landing the part fallen is left in)
+		float step = ps->origin[2] - s->lastZ;
+
+		if ( s->lastAir && air )
+			step -= 0.5f * ( s->lastVz + ps->velocity[2] ) * dt * 0.001f;
+		s->seen = cg.stepTime;
+		if ( step > 2.0f && step < 96.0f )
+		{
+			const int since = cg.time - s->time;
+			const float left = ( s->time && since < STEP_TIME ) ? s->change * ( STEP_TIME - since ) / STEP_TIME : 0.0f;
+
+			s->change = left + step;
+			if ( cap > 0.0f && s->change > cap )
+				s->change = cap;
+			s->time = cg.time;
+		}
+	}
+	if ( s->time && cg.time - s->time < STEP_TIME )
+		offset = s->change * ( STEP_TIME - ( cg.time - s->time ) ) / STEP_TIME;
+	if ( dt != 0 || !s->lastCmd )
+	{
+		s->lastCmd = ps->commandTime;
+		s->lastZ = ps->origin[2];
+		s->lastVz = ps->velocity[2];
+		s->lastAir = air;
+	}
+	return offset;
+}
+
+static stepEase_t	fpStep;
+
+// demos, follow view, cg_noPredict: the player state is interpolated between snapshots, so a step climbs over one
+// snapshot interval and EV_STEP is not run. A step event in the next snapshot marks the interval holding the step.
+static float	ipCarry = 0.0f, ipRise = 0.0f;
+static int		ipCarryTime = 0, ipT0 = 0, ipT1 = 0, ipSeenNext = 0;
+
+static qboolean CG_SnapHasStep( const snapshot_t *prev, const snapshot_t *next )
+{
+	int i;
+
+	for ( i = prev->ps.eventSequence; i < next->ps.eventSequence; i++ )
+	{
+		int ev;
+
+		if ( i < next->ps.eventSequence - MAX_PS_EVENTS )
+			continue;
+		ev = next->ps.events[i & ( MAX_PS_EVENTS - 1 )] & ~EV_EVENT_BITS;
+		if ( ev >= EV_STEP_4 && ev <= EV_STEP_16 )
+			return qtrue;
+	}
+	return qfalse;
+}
+
+static float CG_StepEaseInterpValue( int t )
+{
+	float v = 0.0f;
+
+	if ( ipCarryTime && t - ipCarryTime < STEP_TIME )
+		v += ipCarry * ( STEP_TIME - ( t - ipCarryTime ) ) / STEP_TIME;
+	if ( ipT1 > ipT0 && t >= ipT0 )
+	{
+		if ( t < ipT1 )		// the interpolated origin is climbing: hold the view level
+			v += ipRise * ( t - ipT0 ) / (float)( ipT1 - ipT0 );
+		else if ( t - ipT1 < STEP_TIME )
+			v += ipRise * ( STEP_TIME - ( t - ipT1 ) ) / STEP_TIME;
+	}
+	return v > STEP_EASE_CAP ? STEP_EASE_CAP : v;
+}
+
+static float CG_StepEaseInterpolated( void )
+{
+	const snapshot_t *prev = cg.snap, *next = cg.nextSnap;
+
+	if ( cg.thisFrameTeleport || cg.nextFrameTeleport || cg.predictedPlayerState.m_iVehicleNum
+		|| ( ipT1 && ( cg.time < ipT0 || cg.time - ipT1 > 1000 ) ) )
+	{	// a teleport, a vehicle, or a time jump (demo seek): forget the pending step
+		ipCarry = ipRise = 0.0f;
+		ipCarryTime = ipT0 = ipT1 = 0;
+	}
+	if ( prev && next && next->serverTime > prev->serverTime && next->serverTime != ipSeenNext
+		&& next->ps.clientNum == prev->ps.clientNum && !cg.nextFrameTeleport )
+	{
+		ipSeenNext = next->serverTime;
+		if ( CG_SnapHasStep( prev, next ) )
+		{
+			const float dts = ( next->serverTime - prev->serverTime ) * 0.001f;
+			float rise = next->ps.origin[2] - prev->ps.origin[2];
+
+			if ( prev->ps.groundEntityNum == ENTITYNUM_NONE && next->ps.groundEntityNum == ENTITYNUM_NONE )
+				rise -= 0.5f * ( prev->ps.velocity[2] + next->ps.velocity[2] ) * dts;
+			if ( rise > 2.0f && rise < 96.0f )
+			{
+				ipCarry = CG_StepEaseInterpValue( cg.time );
+				ipCarryTime = cg.time;
+				ipRise = rise;
+				ipT0 = prev->serverTime;
+				ipT1 = next->serverTime;
+			}
+		}
+	}
+	return CG_StepEaseInterpValue( cg.time );
+}
+
+// how far to raise the view (cg_stepSmooth 2) through a short drop. While
+// airborne after leaving the ground without a jump, the height is held on the line the player was moving along when
+// it left the ground (level off a stair tread, along the slope on terrain), so a brief lift-off on a slope adds no
+// lag; the gap to the true height fades on landing. Deeper than STEP_DOWN_RANGE below that line is a real fall.
+typedef struct {
+	float		off;
+	float		groundZ, groundVz, liftZ, liftVz;
+	int			liftTime, lastTime;
+	qboolean	init, air, released;
+} stepDown_t;
+
+static float CG_StepDownEase( stepDown_t *s, qboolean on )
+{
+	const playerState_t *ps = &cg.predictedPlayerState;
+	const float z = ps->origin[2];
+	const int dtms = cg.time - s->lastTime;
+	const qboolean grounded = (qboolean)( ps->groundEntityNum != ENTITYNUM_NONE );
+	float decayed;
+
+	if ( !on || !s->init || dtms < 0 || dtms > 200 || cg.thisFrameTeleport || ps->m_iVehicleNum
+		|| ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0 )
+	{
+		s->off = 0.0f;
+		s->groundZ = z;
+		s->groundVz = 0.0f;
+		s->air = s->released = qfalse;
+		s->init = qtrue;
+		s->lastTime = cg.time;
+		return 0.0f;
+	}
+	if ( dtms == 0 )
+		return s->off;
+	s->lastTime = cg.time;
+
+	if ( grounded )
+	{
+		s->off *= (float)exp( -dtms / STEP_DOWN_SETTLE );
+		s->groundZ = z;
+		s->groundVz = ps->velocity[2];
+		s->air = s->released = qfalse;
+	}
+	else
+	{
+		if ( !s->air )
+		{	// just left the ground
+			s->air = qtrue;
+			s->liftZ = s->groundZ;
+			s->liftVz = s->groundVz;
+			s->liftTime = cg.time - dtms;
+		}
+		if ( !s->released && ( s->liftVz > 0.0f || ps->velocity[2] > 50.0f ) )
+			s->released = qtrue;	// left the ground going up (uphill, a jump, a jump pad, a knock): nothing to hold
+		decayed = s->off * (float)exp( -dtms / ( s->released ? STEP_DOWN_RELEASE : STEP_DOWN_SETTLE ) );
+		if ( s->released )
+			s->off = decayed;
+		else
+		{
+			const float line = s->liftZ + s->liftVz * ( cg.time - s->liftTime ) * 0.001f;
+			const float want = line - z;
+
+			if ( want > STEP_DOWN_RANGE )
+			{	// deeper than a step: a real fall
+				s->released = qtrue;
+				s->off = decayed;
+			}
+			else
+				s->off = want > decayed ? want : decayed;
+		}
+	}
+	if ( s->off < 0.0f )
+		s->off = 0.0f;
+	else if ( s->off > STEP_DOWN_RANGE )
+		s->off = STEP_DOWN_RANGE;
+	return s->off;
+}
+
+static stepDown_t	fpDown;
+static stepEase_t	modelStep;
+
+// cg_stepSmoothModel: how far to move the local player's drawn model in z this frame (called from CG_Player)
+float CG_ModelStepOffset( void )
+{
+	const qboolean on = (qboolean)( cg_stepSmoothModel.integer != 0 && cg.renderingThirdPerson );
+	const qboolean interpolating = (qboolean)( cg.demoPlayback || ( cg.snap->ps.pm_flags & PMF_FOLLOW )
+		|| cg_noPredict.integer || g_synchronousClients.integer );
+	float up;
+
+	if ( interpolating )
+	{
+		CG_StepEaseMeasured( &modelStep, qfalse, STEP_EASE_CAP );
+		up = on ? CG_StepEaseInterpolated() : 0.0f;
+	}
+	else
+		up = CG_StepEaseMeasured( &modelStep, on, STEP_EASE_CAP );
+	return -up;	// step-ups only: holding the model over drops floated it over downhill facet edges (Beauclair round 2)
+}
+
 // this causes a compiler bug on mac MrC compiler
 static void CG_StepOffset( void ) {
 	int		timeDelta;
+
+	if ( cg_stepSmooth.integer > 0 )
+	{	// xenjk: eased by the measured rise, in demos too, and optionally down (above)
+		const qboolean interpolating = (qboolean)( cg.demoPlayback || ( cg.snap->ps.pm_flags & PMF_FOLLOW )
+			|| cg_noPredict.integer || g_synchronousClients.integer );
+
+		if ( interpolating )
+		{
+			CG_StepEaseMeasured( &fpStep, qfalse, STEP_EASE_CAP );
+			cg.refdef.vieworg[2] -= CG_StepEaseInterpolated();
+		}
+		else
+			cg.refdef.vieworg[2] -= CG_StepEaseMeasured( &fpStep, qtrue, STEP_EASE_CAP );
+		cg.refdef.vieworg[2] += CG_StepDownEase( &fpDown, (qboolean)( cg_stepSmooth.integer >= 2 ) );
+		return;
+	}
 
 	// smooth out stair climbing
 	timeDelta = cg.time - cg.stepTime;
@@ -723,51 +981,11 @@ followed the pop within about two frames. CPM and freestyle step up to 22 u, and
 step event fires, the step's size is measured from the predicted origin (EV_STEP's codes stop at 16 u) and the camera's
 focus eases through it as first person's view does; the player model still steps at once.
 */
-static float	camStepChange = 0.0f;
-static int		camStepTime = 0, camStepSeen = 0, camStepLastCmd = 0;
-static float	camStepLastZ = 0.0f, camStepLastVz = 0.0f;
-static qboolean	camStepLastAir = qfalse;
+static stepEase_t	camStep;
 
 static float CG_ThirdPersonStepOffset( void )
 {
-	const playerState_t *ps = &cg.predictedPlayerState;
-	const int dt = ps->commandTime - camStepLastCmd;
-	const qboolean air = (qboolean)( ps->groundEntityNum == ENTITYNUM_NONE );
-	float offset = 0.0f;
-
-	if ( !cg_thirdPersonStepSmooth.integer || ps->m_iVehicleNum || cg.thisFrameTeleport || !camStepLastCmd
-		|| dt < 0 || dt > 200 )
-	{
-		camStepChange = 0.0f;
-		camStepTime = 0;
-	}
-	else if ( dt > 0 && cg.stepTime == cg.time && cg.stepTime != camStepSeen )
-	{	// a step this frame: its size is the rise the vertical velocity does not explain (in the air both frames:
-		// the mean of the two velocities, exact under gravity alone; on landing the part fallen is left in)
-		float step = ps->origin[2] - camStepLastZ;
-
-		if ( camStepLastAir && air )
-			step -= 0.5f * ( camStepLastVz + ps->velocity[2] ) * dt * 0.001f;
-		camStepSeen = cg.stepTime;
-		if ( step > 2.0f && step < 96.0f )
-		{
-			const int since = cg.time - camStepTime;
-			const float left = ( camStepTime && since < STEP_TIME ) ? camStepChange * ( STEP_TIME - since ) / STEP_TIME : 0.0f;
-
-			camStepChange = left + step;
-			camStepTime = cg.time;
-		}
-	}
-	if ( camStepTime && cg.time - camStepTime < STEP_TIME )
-		offset = camStepChange * ( STEP_TIME - ( cg.time - camStepTime ) ) / STEP_TIME;
-	if ( dt != 0 || !camStepLastCmd )
-	{
-		camStepLastCmd = ps->commandTime;
-		camStepLastZ = ps->origin[2];
-		camStepLastVz = ps->velocity[2];
-		camStepLastAir = air;
-	}
-	return offset;
+	return CG_StepEaseMeasured( &camStep, (qboolean)( cg_thirdPersonStepSmooth.integer != 0 ), 0.0f );
 }
 
 /*

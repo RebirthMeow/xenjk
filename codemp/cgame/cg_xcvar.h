@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 XCVAR_DEF( bg_fighterAltControl,				"0",					NULL,					CVAR_SYSTEMINFO )
 XCVAR_DEF( broadsword,							"0",					NULL,					CVAR_ARCHIVE )
+XCVAR_DEFD( cg_airAnimDebounce,					"150",					NULL,					CVAR_ARCHIVE, "ms a player model keeps its run or walk animation through a brief lift-off (terrain creases) that is not a jump; 0: stock, the jump pose shows at once (draw only)" )
 XCVAR_DEF( cg_animBlend,						"1",					NULL,					CVAR_NONE )
 XCVAR_DEF( cg_animSpeed,						"1",					NULL,					CVAR_CHEAT )
 XCVAR_DEF( cg_aimFeedback,					"0",					NULL,					CVAR_ARCHIVE )
@@ -207,6 +208,8 @@ XCVAR_DEF( cg_smoothClients,					"0",					NULL,					CVAR_ARCHIVE | CVAR_USERINFO
 XCVAR_DEFD( cg_smoothClientsFPS,				"0",					NULL,					CVAR_ARCHIVE, "cg_smoothClients smoothing of other players as at a steady N fps, so their drawn lag is the same at every frame rate (125: today's look at 125 fps); 0: the stock code, a fixed share per drawn frame" )
 XCVAR_DEF( cg_snapshotTimeout,					"10",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_speedTrail,						"1",					NULL,					CVAR_ARCHIVE )
+XCVAR_DEFD( cg_stepSmooth,						"1",					NULL,					CVAR_ARCHIVE, "first-person step easing. 0: stock (eases at most 16 u of a step up, none in demos or follow view); 1: eases the measured rise of a step up, also in demos and follow view; 2: also eases short drops (stepping down stairs)" )
+XCVAR_DEFD( cg_stepSmoothModel,					"1",					NULL,					CVAR_ARCHIVE, "third person: the drawn player model eases through step-ups as the camera does (look only); 0: it follows the pops" )
 XCVAR_DEF( cg_stats,							"0",					NULL,					CVAR_NONE )
 XCVAR_DEF( cg_teamChatBeep,						"1",					NULL,					CVAR_ARCHIVE )
 XCVAR_DEF( cg_teamChatsOnly,					"0",					NULL,					CVAR_ARCHIVE )

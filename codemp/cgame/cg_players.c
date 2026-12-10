@@ -3385,18 +3385,107 @@ CG_PlayerAnimation
 ===============
 */
 qboolean PM_WalkingAnim( int anim );
+qboolean PM_JumpingAnim( int anim );
+
+/*
+xenjk (cg_airAnimDebounce): on uneven ground, terrain creases especially, pmove's kickoff check in PM_GroundTrace lifts
+a runner off the ground for a frame or two and forces BOTH_JUMP1; a brief ground-trace miss can force BOTH_INAIR1.
+For those 1-4 frames the legs flick into the jump pose and the pelvis drops 6-8 u, which reads as the model popping
+(measured on Beauclair, .codex-research/stepsmooth-beauclair-20261209). When an entity's legs or torso go from a
+ground animation into the jump family while it is not rising like a jump (vertical speed under AIRANIM_JUMP_VZ), the
+ground animation keeps being drawn for up to cg_airAnimDebounce ms; if the entity is still in the jump family after
+that, or starts rising like a jump, the true animation is drawn. Draw only: playerState, the server's animation and
+every hit test are unchanged.
+*/
+#define AIRANIM_JUMP_VZ		150.0f	// a jump starts at JUMP_VELOCITY (225); a kickoff rises with the slope, ~50-110
+
+typedef struct {
+	int		held[2];		// legs, torso: the ground animation being held, or -1
+	int		lastGround[2];	// the last animation drawn outside the jump family
+	int		start;			// cg.time the hold began
+	int		lastTime;
+	qboolean released;		// the hold ran out: draw the jump family until the animation leaves it
+} airAnimHold_t;
+
+static airAnimHold_t cg_airAnimHold[MAX_GENTITIES];
+
+static void CG_AirAnimDebounce( centity_t *cent, int *legsAnim, int *torsoAnim )
+{
+	airAnimHold_t *h = &cg_airAnimHold[cent->currentState.number];
+	const int window = cg_airAnimDebounce.integer;
+	int *anims[2];
+	int i;
+	qboolean inJump = qfalse;
+
+	anims[0] = legsAnim;
+	anims[1] = torsoAnim;
+	if ( window <= 0 || cent->currentState.NPC_class == CLASS_VEHICLE || cent->currentState.m_iVehicleNum
+		|| !h->lastTime || cg.time < h->lastTime || cg.time - h->lastTime > 250 )
+	{	// off, a vehicle, or not drawn lately (or a demo seek): start over from what is drawn now
+		h->held[0] = h->held[1] = -1;
+		h->released = qfalse;
+		for ( i = 0; i < 2; i++ )
+			h->lastGround[i] = PM_JumpingAnim( *anims[i] ) ? -1 : *anims[i];
+		h->lastTime = cg.time;
+		return;
+	}
+	h->lastTime = cg.time;
+
+	for ( i = 0; i < 2; i++ )
+		if ( PM_JumpingAnim( *anims[i] ) )
+			inJump = qtrue;
+	if ( !inJump )
+	{	// back on a ground animation: any hold is over
+		h->held[0] = h->held[1] = -1;
+		h->released = qfalse;
+		h->lastGround[0] = *legsAnim;
+		h->lastGround[1] = *torsoAnim;
+		return;
+	}
+	if ( h->released )
+		return;
+	if ( h->held[0] < 0 && h->held[1] < 0 )
+	{	// entering the jump family: hold only a ground animation, and only when this is not a jump
+		if ( cent->currentState.pos.trDelta[2] >= AIRANIM_JUMP_VZ || ( h->lastGround[0] < 0 && h->lastGround[1] < 0 ) )
+		{
+			h->released = qtrue;
+			return;
+		}
+		h->start = cg.time;
+		h->held[0] = h->lastGround[0];
+		h->held[1] = h->lastGround[1];
+	}
+	if ( cg.time - h->start >= window || cent->currentState.pos.trDelta[2] >= AIRANIM_JUMP_VZ )
+	{	// still airborne after the window, or rising like a jump: show the truth from now on
+		h->held[0] = h->held[1] = -1;
+		h->released = qtrue;
+		return;
+	}
+	for ( i = 0; i < 2; i++ )
+		if ( h->held[i] >= 0 && PM_JumpingAnim( *anims[i] ) )
+			*anims[i] = h->held[i];
+}
 
 static void CG_PlayerAnimation( centity_t *cent, int *legsOld, int *legs, float *legsBackLerp,
 						int *torsoOld, int *torso, float *torsoBackLerp ) {
 	clientInfo_t	*ci;
 	int				clientNum;
 	float			speedScale;
+	const int		realLegsAnim = cent->currentState.legsAnim, realTorsoAnim = cent->currentState.torsoAnim;
 
 	clientNum = cent->currentState.clientNum;
 
 	if ( cg_noPlayerAnims.integer ) {
 		*legsOld = *legs = *torsoOld = *torso = 0;
 		return;
+	}
+
+	{	// xenjk (cg_airAnimDebounce): draw the ground animation through a brief kickoff (above); restored below
+		int drawLegs = realLegsAnim, drawTorso = realTorsoAnim;
+
+		CG_AirAnimDebounce( cent, &drawLegs, &drawTorso );
+		cent->currentState.legsAnim = drawLegs;
+		cent->currentState.torsoAnim = drawTorso;
 	}
 
 	if (!PM_RunningAnim(cent->currentState.legsAnim) &&
@@ -3451,6 +3540,8 @@ static void CG_PlayerAnimation( centity_t *cent, int *legsOld, int *legs, float 
 		*torso = cent->pe.torso.frame;
 		*torsoBackLerp = cent->pe.torso.backlerp;
 	}
+	cent->currentState.legsAnim = realLegsAnim;
+	cent->currentState.torsoAnim = realTorsoAnim;
 }
 
 
@@ -8756,6 +8847,12 @@ void CG_Player( centity_t *cent ) {
 	else
 	{
 		VectorClear(cent->modelScale);
+	}
+
+	if ( cent->currentState.number == cg.predictedPlayerState.clientNum && cent->currentState.eType == ET_PLAYER )
+	{	// xenjk (cg_stepSmoothModel): the local model eases through steps and short drops in third person (cg_view.c)
+		extern float CG_ModelStepOffset( void );
+		cent->lerpOrigin[2] += CG_ModelStepOffset();
 	}
 
 	if ( cent->currentState.eType == ET_PLAYER && CG_PitDeath_HidesBody( cent->currentState.number ) )
