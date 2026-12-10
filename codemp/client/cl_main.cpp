@@ -789,6 +789,8 @@ void CL_Disconnect( qboolean showMainMenu ) {
 	// shutting down the client so enter full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");
 
+	CL_CompatDisconnect();	// cl_compat: take back what this server was asked for
+
 	if ( clc.demorecording ) {
 		CL_StopRecord_f ();
 	}
@@ -2925,6 +2927,7 @@ void CL_Init( void ) {
 	cl_maxpackets = Cvar_Get ("cl_maxpackets", "125", CVAR_ARCHIVE );
 	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND );
 	// xenjk (owner, 2026-12-09): the input clock on by default, 125 commands a second whatever the frame rate
+	CL_CompatInit();
 	cl_cmdRate = Cvar_Get( "cl_cmdRate", "125", CVAR_ARCHIVE_ND, "Movement commands per second, whatever the frame rate "
 		"(125: one command every 8 ms of server time). The view still turns and is predicted every frame, and a packet "
 		"goes out with each new command (cl_maxpackets still caps it). 0 = one command per frame, the stock behaviour" );

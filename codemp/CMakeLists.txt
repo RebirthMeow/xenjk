@@ -461,6 +461,7 @@ if(BuildMPEngine)
 		"${MPDir}/client/cl_console.cpp"
 		"${MPDir}/client/cl_input.cpp"
 		"${MPDir}/client/nj_input.cpp"
+		"${MPDir}/client/cl_compat.cpp"
 		"${MPDir}/client/nj_input.h"
 		"${MPDir}/client/cl_keys.cpp"
 		"${MPDir}/client/cl_lan.cpp"

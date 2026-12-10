@@ -310,6 +310,9 @@ void CL_ConfigstringModified( void ) {
 		// parse serverId and other cvars
 		CL_SystemInfoChanged();
 	}
+	if ( index == CS_SYSTEMINFO || index == CS_SERVERINFO || index == CL_COMPAT_FEATURE_CS ) {
+		CL_CompatUpdate();	// cl_compat: the server's kind (base_enhanced's feature list)
+	}
 
 }
 #ifndef MAX_STRINGED_SV_STRING

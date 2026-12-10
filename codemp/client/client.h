@@ -451,6 +451,12 @@ extern	cvar_t	*cl_consoleShiftRequirement;
 
 extern  cvar_t  *cl_lanForcePackets;
 extern  cvar_t  *cl_cmdRate;
+extern  cvar_t  *cl_compat;
+#define CL_COMPAT_FEATURE_CS	25	// base_enhanced's CS_SERVERFEATURELIST (its CS_BOTINFO)
+void CL_CompatInit( void );
+void CL_CompatUpdate( void );
+void CL_CompatDisconnect( void );
+int CL_CmdClockFixed( void );
 extern  cvar_t  *cl_cmdRateClicks;
 extern  qboolean cl_clickCommand;
 int CL_CmdClockPeriod( void );

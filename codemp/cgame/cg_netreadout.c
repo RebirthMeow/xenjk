@@ -37,6 +37,9 @@ of real time:
   held   snapshots the server held back for the client's rate (the
          lagometer's yellow)
 
+A second line above it shows the engine's cl_compatServer when it has one: the server's kind and what the client
+does on it (cl_compat), such as "base_enhanced 25w32a: lag comp asked for, commands every 8 ms".
+
 cg_netReadout 2 also prints the line to the console once a second, with
 the local time, so a capture can be lined up with other logs.
 
@@ -133,4 +136,14 @@ void CG_NetReadout_Draw( void ) {
 	w = CG_HudStringWidth( nr.line, SMALLCHAR_WIDTH );
 	CG_DrawStringExt( 635 - w, 480 - 144 - SMALLCHAR_HEIGHT - 2, nr.line, colorTable[CT_WHITE], qfalse, qtrue,
 		SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
+	{	// the server's kind (the engine's cl_compat; empty on an engine without it)
+		char kind[MAX_CVAR_VALUE_STRING];
+
+		trap->Cvar_VariableStringBuffer( "cl_compatServer", kind, sizeof( kind ) );
+		if ( kind[0] ) {
+			w = CG_HudStringWidth( kind, SMALLCHAR_WIDTH );
+			CG_DrawStringExt( 635 - w, 480 - 144 - 2 * ( SMALLCHAR_HEIGHT + 2 ), kind, colorTable[CT_WHITE], qfalse,
+				qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
+		}
+	}
 }

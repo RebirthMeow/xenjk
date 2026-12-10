@@ -45,6 +45,7 @@ static int		icMoveMs;
 static qboolean	icWalking;
 static int		icLastBuild;	// com_frameTime when the last clock command read the keys
 static qboolean	icPartial;		// building the shown, unsent command: read the input without using it up
+static int		icPeriod;		// the clock's step when the grid was started
 qboolean		cl_clickCommand;	// the newest command is a click's (cl_cmdRateClicks): CL_SendCmd sends it at once
 
 #ifdef VEH_CONTROL_SCHEME_4
@@ -1443,6 +1444,9 @@ int CL_CmdClockPeriod( void ) {
 	if ( !cl_cmdRate || cl_cmdRate->integer <= 0 ) {
 		return 0;
 	}
+	if ( CL_CmdClockFixed() ) {	// cl_compat: a pmove_fixed server moves players in its own steps
+		return CL_CmdClockFixed();
+	}
 	rate = cl_cmdRate->integer > 1000 ? 1000 : cl_cmdRate->integer;
 	return 1000 / rate;
 }
@@ -1498,10 +1502,13 @@ static void CL_ClockCommands( int period ) {
 		icWalking = qtrue;
 	}
 
-	// start the grid at the first command, and again after a map change, a restart or a long stop
-	if ( !cl.cmdClockTime || now < cl.cmdClockTime || now - cl.cmdClockTime > 1000 ) {
-		cl.cmdClockTime = now - period;
+	// start the grid at the first command, and again after a map change, a restart, a long stop or a new step. A
+	// click on a pmove_fixed server may already have taken the next step (below), so up to a step ahead is kept.
+	// On such a server the grid is the server's own (multiples of pmove_msec), which it rounds every command up to
+	if ( !cl.cmdClockTime || now < cl.cmdClockTime - period || now - cl.cmdClockTime > 1000 || period != icPeriod ) {
+		cl.cmdClockTime = ( CL_CmdClockFixed() ? now - now % period : now ) - period;
 		icLastBuild = com_frameTime - renderMsec;
+		icPeriod = period;
 	}
 
 	// one command for each tick passed; after a hitch only one, as stock makes one long one
@@ -1569,6 +1576,13 @@ static void CL_ClockCommands( int period ) {
 		icMoveMs = 0;
 		icWalking = qfalse;
 		cmd.serverTime = now;
+		if ( CL_CmdClockFixed() ) {
+			// cl_compat, a pmove_fixed server: it would round this command up to the next step and then drop the
+			// step's own command as a duplicate (with any press in it). So the click takes that step: the click's
+			// aim, the step's time, sent now
+			cl.cmdClockTime += period;
+			cmd.serverTime = cl.cmdClockTime;
+		}
 		cl.cmdNumber++;
 		cl.cmds[cl.cmdNumber & CMD_MASK] = cmd;
 		cl_clickCommand = qtrue;
