@@ -43,7 +43,7 @@ texel's), at the chunk's LOD whose cells are no coarser than two texels. Then th
 #define SCENE_TVT_BORDER	8		// of them, its neighbours' around it
 #define SCENE_TVT_USE		( SCENE_TVT_PAGE - 2 * SCENE_TVT_BORDER )
 #define SCENE_TVT_LEVELS	16
-#define SCENE_TVT_KEEP		8		// frames a wanted page is kept for at the least
+#define SCENE_TVT_KEEP		32		// frames a wanted page is kept for at the least (the feedback visits a block once in 16)
 #define SCENE_TVT_HEADER	( 2 * 16 + SCENE_TVT_LEVELS * 16 )	// bytes before the entries (scene.frag's TerrainVt)
 
 typedef struct {
@@ -328,8 +328,11 @@ qboolean Scene_TvtCreate( void )
 		|| !Scene_CreateBuffer( &tvt.want, words, ssbo | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, "scene terrain vt want" ) )
 		return qfalse;
 	for ( int f = 0; f < NUM_COMMAND_BUFFERS; f++ ) {
-		if ( !Scene_CreateBuffer( &tvt.read[f], words, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, "scene terrain vt want read" ) )
+		// (host cached: the frame scans it on the CPU, and from write-combined memory that scan took about 2.5 ms a frame)
+		VkMemoryPropertyFlags readProps = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+		if ( vk_find_memory_type_lazy( ~0u, readProps | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, NULL ) != ~0u )
+			readProps |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+		if ( !Scene_CreateBuffer( &tvt.read[f], words, VK_BUFFER_USAGE_TRANSFER_DST_BIT, readProps, "scene terrain vt want read" ) )
 			return qfalse;
 		VK_CHECK( qvkMapMemory( vk.device, tvt.read[f].mem, 0, VK_WHOLE_SIZE, 0, (void **)&tvt.readPtr[f] ) );
 		tvt.readValid[f] = qfalse;
@@ -590,6 +593,7 @@ static void Tvt_Bake( VkCommandBuffer cb, int f, const std::vector<std::pair<uin
 // this frame's wants cleared
 void Scene_TvtFrame( VkCommandBuffer cb, int f )
 {
+	vkSecTimer_t tSec( VK_SEC_SCENETVT );	// r_cpuTimes
 	if ( !tvt.created || !tvt.update || !tvt.fill )
 		return;
 	const int on = ( r_sceneTerrainVt->integer && tvt.levels > 0 && vk.gpuDriven && Tvt_Pipeline() ) ? 1 : 0;

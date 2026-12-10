@@ -311,7 +311,7 @@ static int		secCalls[VK_SEC_COUNT];
 static const char *secNames[VK_SEC_COUNT] = { "2d", "drawsurfs", "drawbuffer", "swap", "worldfx", "othercmd", "cascades",
 	"beginview", "charocc", "sunflares", "dlights", "resolve", "uniforms", "g2const", "g2xform", "beginframe", "cloth", "scenebegin",
 	"scenestream", "scenefaces", "scenecull", "texstream", "scenepre", "scenerotate", "scenecullrec", "scenepack", "scenedraw",
-	"scenehaze", "scenedecals", "sceneocc", "scenecapture", "scenegrade" };
+	"scenehaze", "scenedecals", "sceneocc", "scenecapture", "scenegrade", "scenetvt" };
 
 void vk_cputime_section( int slot, double ms )
 {
