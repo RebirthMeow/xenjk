@@ -122,8 +122,13 @@ usercmd_t *G_TickForceCmd( gclient_t *client, usercmd_t *cmd, usercmd_t *scratch
 	return scratch;
 }
 
+static qboolean G2ClockImport( void );
+
 void G_TickSaberPass( void ) {
 	int frame = G_TickFrameMsec();
+	// the mark rule needs the engine's Ghoul2 clock import: without it the pass cannot be posed and timed at the mark,
+	// and the first frame after the mark alone deals less damage (-28% at 125 Hz) than the nearest frame (-17%)
+	const qboolean atMark = g_tickSaberMark.integer && G2ClockImport();
 
 	if ( !G_TickOn( TICK_SABERS ) || frame >= TICK_TODAY_MS || !level.saberPassNext
 		|| level.time - level.saberPassNext > 4 * TICK_TODAY_MS || level.saberPassNext - level.time > 4 * TICK_TODAY_MS ) {
@@ -131,7 +136,7 @@ void G_TickSaberPass( void ) {
 		level.saberPassFrame = qtrue;
 		level.saberPassNominal = level.time;	// (a short frame's reset too, not the last grid's time: CMB-575)
 		level.saberPassNext = level.time + TICK_TODAY_MS;
-	} else if ( level.time + frame / 2 >= level.saberPassNext ) {
+	} else if ( atMark ? level.time >= level.saberPassNext : level.time + frame / 2 >= level.saberPassNext ) {
 		level.saberPassFrame = qtrue;
 		level.saberPassNominal = level.saberPassNext;
 		level.saberPassNext += TICK_TODAY_MS;
@@ -159,12 +164,30 @@ static qboolean SaberClockShifted( void ) {
 	return G_TickOn( TICK_SABERS ) && G_TickFrameMsec() < TICK_TODAY_MS && G2ClockImport();
 }
 
+// g_tickSaberMark: the pass runs on the first frame at or after its 33 ms mark, at the mark's game time, as a 30 Hz
+// pass does: its timers, debounces and damage see the mark, not a frame up to 8 ms after it (2026-12-09). Measured
+// against 30 Hz in the saber lab (lat 30, jitter 20, 300 reps): damage -0.5% and +0.1% at 125 Hz, -1.2% and -2.1% at
+// 250 (dummy, clash), against -17% and -14% at 125 for the nearest frame at its own time. Holding commands that
+// arrived after the mark until after the pass was tried and not needed (it also delayed the first hit 3 ms).
+static int		tickPassSavedTime;
+static qboolean	tickPassTimeShifted;
+
 void G_TickSaberClockBegin( void ) {
 	if ( SaberClockShifted() )
 		trap->G2API_SetTime( level.saberPassNominal - TICK_TODAY_MS, 0 );
+	if ( !tickPassTimeShifted && g_tickSaberMark.integer && SaberClockShifted() && level.saberPassNominal < level.time
+		&& level.saberPassNominal > level.previousTime ) {
+		tickPassSavedTime = level.time;
+		tickPassTimeShifted = qtrue;
+		level.time = level.saberPassNominal;
+	}
 }
 
 void G_TickSaberClockEnd( void ) {
+	if ( tickPassTimeShifted ) {
+		level.time = tickPassSavedTime;
+		tickPassTimeShifted = qfalse;
+	}
 	if ( SaberClockShifted() )
 		trap->G2API_SetTime( level.previousTime, 0 );
 }

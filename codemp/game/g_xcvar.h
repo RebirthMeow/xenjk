@@ -124,6 +124,7 @@ XCVAR_DEF( g_redirectWrongThTeBinds,	"1",			NULL,						CVAR_NONE,										qtrue
 XCVAR_DEF( g_thTeRequiresLOS,			"0",			NULL,						CVAR_NONE,										qtrue )
 // Tick independence (g_tick.c): one switch per area, 0 restores the stock frame-tied code.
 // Not archived, like the base_enhanced switches above.
+XCVAR_DEFD( g_tickSaberMark,			"1",			NULL,						CVAR_NONE,										qtrue, "with g_tickSabers 1 above 30 Hz: the saber pass runs on the first frame at or after each 33 ms mark, at the mark's game time (125 Hz within 1 percent of 30 Hz damage; needs the engine's sv_g2ClockImport); 0 = the nearest frame at its own time" )
 XCVAR_DEFD( g_tickSabers,				"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): saber timers and amounts the same at any sv_fps; 0 = the stock frame-tied code" )
 XCVAR_DEFD( g_tickForce,					"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): Force power timers, drains and upkeep the same at any sv_fps; 0 = the stock frame-tied code" )
 XCVAR_DEFD( g_tickWeapons,				"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): weapon and missile timers the same at any sv_fps; 0 = the stock frame-tied code" )
