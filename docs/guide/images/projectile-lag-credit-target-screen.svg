@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 400" width="700" height="400" role="img" aria-label="The target's screen for a rocket fired from 200 units away. Stock 33 ms shooter: the rocket is drawn 168 ms before the hit, from 151 units away. 97 ms shooter credited 63 ms: 102 ms, from 92 units. 150 ms shooter capped at 64 ms: about 100 ms. With no cap, a 150 ms shooter credited 117 ms: 62 ms, from 56 units, and two hits never drawn. A 300 ms shooter with full credit: never drawn, and 5 of 24 hits landed after the target had reached cover." font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="24" font-size="13" font-weight="600" fill="#111318">On the target's screen: a rocket fired from 200 u</text>
+<text x="230" y="48" font-size="11.5" fill="#111318" opacity=".7">shooter</text>
+<text x="650" y="48" font-size="11.5" text-anchor="end" fill="#111318" opacity=".7">you, the target</text>
+<text x="20" y="70" font-size="11.5" font-weight="600" fill="#1240e0">AS SHIPPED: CAPPED AT 64 MS</text>
+
+<text x="20" y="98" font-size="12.5" fill="#111318">33 ms shooter, stock</text>
+<line x1="230" y1="94" x2="650" y2="94" stroke="#111318" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="332.5" y1="94" x2="644" y2="94" stroke="#1240e0" stroke-width="7" stroke-linecap="round"/>
+<rect x="644" y="86" width="14" height="16" fill="none" stroke="#111318" stroke-width="2"/>
+<text x="332.5" y="116" font-size="11.5" fill="#111318">on screen 168 ms before the hit, from 151 u away</text>
+<text x="20" y="148" font-size="12.5" fill="#111318">97 ms, credited 63 ms</text>
+<line x1="230" y1="144" x2="650" y2="144" stroke="#111318" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="457.2" y1="144" x2="644" y2="144" stroke="#1240e0" stroke-width="7" stroke-linecap="round"/>
+<rect x="644" y="136" width="14" height="16" fill="none" stroke="#111318" stroke-width="2"/>
+<text x="457.2" y="166" font-size="11.5" fill="#111318">102 ms, from 92 u</text>
+<text x="20" y="198" font-size="12.5" fill="#111318">150 ms, capped at 64 ms</text>
+<line x1="230" y1="194" x2="650" y2="194" stroke="#111318" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="461" y1="194" x2="644" y2="194" stroke="#1240e0" stroke-width="7" stroke-linecap="round" opacity=".6"/>
+<rect x="644" y="186" width="14" height="16" fill="none" stroke="#111318" stroke-width="2"/>
+<text x="461" y="216" font-size="11.5" fill="#111318">about 100 ms (64 ms credited, as at 97 ms)</text>
+<text x="20" y="254" font-size="11.5" font-weight="600" fill="#b4261a">NOT SHIPPED: MORE CREDIT</text>
+<text x="20" y="282" font-size="12.5" fill="#111318">150 ms, credited 117 ms</text>
+<line x1="230" y1="278" x2="650" y2="278" stroke="#111318" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="532.8" y1="278" x2="644" y2="278" stroke="#b4261a" stroke-width="7" stroke-linecap="round"/>
+<rect x="644" y="270" width="14" height="16" fill="none" stroke="#111318" stroke-width="2"/>
+<text x="532.8" y="300" font-size="11.5" fill="#111318">62 ms, from 56 u</text>
+<text x="230" y="314" font-size="11.5" fill="#b4261a">2 hits never drawn at all</text>
+<text x="20" y="352" font-size="12.5" fill="#111318">300 ms, full credit</text>
+<line x1="230" y1="348" x2="650" y2="348" stroke="#111318" stroke-dasharray="2 4" opacity=".45"/>
+<path d="M651,336l3,8l8,-3l-5,7l7,5l-9,0l0,9l-5,-7l-6,6l1,-9l-8,-2l8,-4z" fill="#b4261a"/>
+<text x="230" y="372" font-size="11.5" fill="#111318">never drawn: only the explosion</text>
+<text x="230" y="388" font-size="11.5" fill="#b4261a">5 of 24 hit after you had reached cover</text>
+</svg>

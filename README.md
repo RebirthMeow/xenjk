@@ -49,7 +49,7 @@ With those out of the way: here is what is in the box.
   your own rocket drawn at the click; your own splash scheduled so rocket jumps don't jerk at ping; a command
   budget against warping; transport fixes for split snapshots and rates; a net readout and a seeded localhost
   impairment relay to measure it all. The server-side parts work with stock clients.
-  [Guide](docs/guide/netcode.md).
+  [Guide](docs/guide/netcode.md), and [projectile lag credit](docs/guide/projectile-lag-credit.md) with pictures.
 - **Audio.** OpenAL Soft (opt-in, `s_UseOpenAL 1`) with the maps' own EAX room data played as EFX reverb on any
   sound card, HRTF for headphones, and fixes to the software mixer's voice stealing, clock, Doppler and WAV loading.
   [Guide](docs/guide/audio.md).

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 380" width="700" height="380" role="img" aria-label="A rocket shot at a target running across at 425 units per second, 600 units away. At 33 ms the shooter aims 347 units ahead; at 97 ms, 36 units further; at 150 ms, 67 units further." font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<defs><marker id="arS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#111318"/></marker></defs>
+<text x="20" y="22" font-size="13" font-weight="600" fill="#111318">Stock: the lead grows with your ping</text>
+<circle cx="40" cy="330" r="9" fill="#111318"/>
+<text x="40" y="360" font-size="12" text-anchor="middle" fill="#111318">shooter</text>
+<line x1="460" y1="365" x2="460" y2="20" stroke="#111318" stroke-dasharray="3 4" opacity=".45"/>
+<rect x="449.5" y="319.5" width="21" height="21" fill="none" stroke="#111318" stroke-width="2"/>
+<text x="442" y="354" font-size="12" text-anchor="end" fill="#111318">target, as you see it</text>
+<line x1="482" y1="324" x2="482" y2="270" stroke="#111318" stroke-width="1.5" marker-end="url(#arS)"/>
+<text x="490" y="300" font-size="12" fill="#111318">runs 425 u/s</text>
+<line x1="48" y1="326" x2="455" y2="87.2" stroke="#111318" stroke-width="2.2"/>
+<circle cx="460" cy="87.2" r="4.5" fill="#111318"/>
+<text x="472" y="91.2" font-size="12.5" fill="#111318">33 ms: aim 347 u ahead</text>
+<line x1="48" y1="326" x2="455" y2="62.0" stroke="#c8362a" stroke-width="2.2"/>
+<circle cx="460" cy="62.0" r="4.5" fill="#c8362a"/>
+<text x="472" y="66.0" font-size="12.5" fill="#111318">97 ms: 383 u (+36)</text>
+<line x1="48" y1="326" x2="455" y2="40.7" stroke="#c8362a" stroke-width="2.2" stroke-dasharray="7 5"/>
+<circle cx="460" cy="40.7" r="4.5" fill="#c8362a"/>
+<text x="472" y="40.7" font-size="12.5" fill="#111318">150 ms: 414 u (+67)</text>
+<text x="215" y="262" font-size="12" fill="#111318" opacity=".8" transform="rotate(-30.4 215 262)">rocket, 900 u/s, 600 u across</text>
+</svg>
