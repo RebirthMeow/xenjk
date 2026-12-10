@@ -28,9 +28,9 @@ then, the trace runs, and everyone is put back before any damage is applied. Oth
 box and a few animation fields; the mesh test then runs on the present pose at a past place. Here the bones
 themselves go back, and the engine poses them at that past time (G2API_BoneState, G2TraceTime).
 
-  g_netRewind 0      off (default): traces as stock
+  g_netRewind 0      off: traces as stock
               1      shadow: traces as stock, and also rewound; counts the shots whose result would change
-              2      on: the rewound trace decides the hit
+              2      on (default; owner, 2026-12-10): the rewound trace decides the hit. Needs g_netHistory (on)
   g_netRewindMs 125  the most a shot is rewound, ms; a shooter whose command is older leads the rest. Up to it, a shot
                      is judged where the shooter saw the target ("aim where you see", Unlagged's rule; owner,
                      2026-12-09). 125 covers a command 125 ms old on arrival: a 97 ms ping, as the drawing delay
@@ -39,6 +39,17 @@ themselves go back, and the engine poses them at that past time (G2API_BoneState
                      other players drawn as they were, that is an 18-33 u lead on a strafing target at 97 ms,
                      measured 2026-12-09)
   g_netRewindBox 1   (lab) rewind the box and yaw only, as other mods do, to compare
+  g_netRewindForce 80  Force powers aimed at players (Grip, Lightning, Drain, Push, Pull, Mind Trick, and
+                     base_enhanced's Grip and Drain reworks) pick their targets where the caster saw them, up to this
+                     many ms back (the design's cap: being pushed from behind cover feels worse than being shot).
+                     0: as stock, except that arc Lightning and Drain pick everyone before damaging anyone.
+                     Needs g_netRewind. Built on at 80 pending the owner's word (2026-12-10). Only the pick is rewound (G_NetForceBegin/End around it, or
+                     G_NetForceTrace for a one-line aim); the effects (damage, the push, the grip's hold) and the
+                     checks on the target (Absorb, team, alive) are in the present.
+
+Melee punches, the stun baton and the DEMP2's charged burst take the hitscan rewind too (their one trace; the burst's
+splash is in the present, as a rocket's). g_netRewindStats 1 prints a line a second per kind: shots, rewound, mean ms,
+changed (changed counted for the traces, which run both ways).
 
 The rewind time is the shooter's command time, not that less an interpolation delay: the client stamps each command
 with the time it draws other players at (netcode design, Layer E). Bots are never rewound for: they have no latency.
@@ -46,9 +57,12 @@ with the time it draws other players at (netcode design, Layer E). Bots are neve
 g_netRewindLab <ms> (lab, with g_netHistory 1) replays real shots <ms> later; see LabFireLive below. A line a second:
   netrewind lab 100 ms, bone -1: 300 shots (120 hit live)  stock agree ..  box agree ..  pose agree .. missed ..
   falsehit .. err ..   (err: mean distance from the live hit point, u)
-g_netRewindLabBots <ms> (lab) lets bots shoot as humans at that ping would and hands them the disruptor, so real
-disruptor shots take the rewind; with it set, every rewind also checks that each player is put back exactly:
+g_netRewindLabBots <ms> (lab) lets bots shoot as humans at that ping would and hands them the disruptor (or
+g_netRewindLabWeapon, a weapon number), so real shots take the rewind; with it set, every rewind also checks that each
+player is put back exactly:
   netrewind putback: 40 players checked, 0 not exactly back
+g_netRewindLabForce <ms> (lab, with g_netRewindLabBots) has every bot cast, every <ms>, the next of the aimed Force
+powers through their own functions (LabForce below), with the powers and Force it needs, so each pick takes the rewind.
 =========================================================================
 */
 
@@ -59,6 +73,7 @@ disruptor shots take the rewind; with it set, every rewind also checks that each
 #include "g_netmissile.h"
 
 static vmCvar_t	g_netRewind, g_netRewindMs, g_netRewindBox, g_netRewindLab, g_netRewindLabBolt, g_netRewindLabBots;
+static vmCvar_t	g_netRewindForce, g_netRewindStats, g_netRewindLabForce, g_netRewindLabWeapon;
 static qboolean	nrTimeImport, nrClockImport, nrPoseImport;
 
 #define NR_POSE_BYTES	6144
@@ -71,10 +86,19 @@ typedef struct {
 	byte		pose[NR_POSE_BYTES];
 	int			saber;			// the held saber's box entity moved with them (number + 1), 0 none
 	vec3_t		saberOrigin;
+	vec3_t		psOrigin;		// the player state's origin, which Force picks read, moved with the box
 } nrSaved_t;
 
 static nrSaved_t	nrSaved[MAX_CLIENTS];
 static int			nrDepth;
+static int			nrForceOpen;	// G_NetForceBegin: 0 no window, 1 open and nothing moved, 2 players moved
+
+// what each rewind was for, for g_netRewindStats
+typedef enum { NRK_GUN, NRK_MELEE, NRK_DEMP2, NRK_FORCETRACE, NRK_FORCEPICK, NRK_COUNT } nrKind_t;
+static const char *nrKindName[NRK_COUNT] = { "gun", "melee", "demp2", "force aim", "force pick" };
+static struct {
+	int		shots, rewound, rewoundMs, changed;
+} nrKindStat[NRK_COUNT];
 
 static struct {
 	int		windowStart, shots, changed, rewound, rewoundMs, rewoundMax;
@@ -83,18 +107,24 @@ static struct {
 } nrStat;
 
 void G_NetRewindInit( void ) {
-	trap->Cvar_Register( &g_netRewind, "g_netRewind", "0", CVAR_ARCHIVE | CVAR_SERVERINFO );
+	trap->Cvar_Register( &g_netRewind, "g_netRewind", "2", CVAR_ARCHIVE | CVAR_SERVERINFO );
 	trap->Cvar_Register( &g_netRewindMs, "g_netRewindMs", "125", CVAR_ARCHIVE );
 	trap->Cvar_Register( &g_netRewindBox, "g_netRewindBox", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netRewindLab, "g_netRewindLab", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netRewindLabBolt, "g_netRewindLabBolt", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netRewindLabBots, "g_netRewindLabBots", "0", CVAR_NONE );
+	trap->Cvar_Register( &g_netRewindForce, "g_netRewindForce", "80", CVAR_ARCHIVE );
+	trap->Cvar_Register( &g_netRewindStats, "g_netRewindStats", "0", CVAR_NONE );
+	trap->Cvar_Register( &g_netRewindLabForce, "g_netRewindLabForce", "0", CVAR_NONE );
+	trap->Cvar_Register( &g_netRewindLabWeapon, "g_netRewindLabWeapon", "0", CVAR_NONE );
 	nrPoseImport = trap->Cvar_VariableIntegerValue( "sv_g2BoneStateImport" ) == 1;
 	nrTimeImport = trap->Cvar_VariableIntegerValue( "sv_g2TraceTimeImport" ) == 1;
 	nrClockImport = trap->Cvar_VariableIntegerValue( "sv_g2ClockImport" ) == 1;
 	memset( nrSaved, 0, sizeof( nrSaved ) );
 	memset( &nrStat, 0, sizeof( nrStat ) );
+	memset( nrKindStat, 0, sizeof( nrKindStat ) );
 	nrDepth = 0;
+	nrForceOpen = 0;
 }
 
 static qboolean Rewindable( gentity_t *ent ) {
@@ -192,6 +222,8 @@ static void Move( gentity_t *ent, const nhAt_t *at, qboolean pose ) {
 			trap->LinkEntity( (sharedEntity_t *)saber );
 		}
 	}
+	VectorCopy( ent->client->ps.origin, s->psOrigin );
+	VectorCopy( at->origin, ent->client->ps.origin );
 	VectorCopy( at->origin, ent->r.currentOrigin );
 	VectorCopy( at->mins, ent->r.mins );
 	VectorCopy( at->maxs, ent->r.maxs );
@@ -212,6 +244,7 @@ static void PutBack( void ) {
 		if ( s->poseBytes > 0 ) {
 			trap->G2API_BoneState( ent->ghoul2, s->pose, s->poseBytes, 1 );
 		}
+		VectorCopy( s->psOrigin, ent->client->ps.origin );
 		VectorCopy( s->origin, ent->r.currentOrigin );
 		VectorCopy( s->mins, ent->r.mins );
 		VectorCopy( s->maxs, ent->r.maxs );
@@ -233,7 +266,7 @@ static void PutBack( void ) {
 
 // Lab check that putting back is exact: every player's box, yaw and bones before a rewind against after it.
 typedef struct {
-	vec3_t	origin, mins, maxs, absmin, absmax;
+	vec3_t	origin, mins, maxs, absmin, absmax, psOrigin;
 	float	yaw;
 	int		poseBytes;
 	byte	pose[NR_POSE_BYTES];
@@ -247,6 +280,7 @@ static void Snap( gentity_t *ent, nrSnap_t *n ) {
 	VectorCopy( ent->r.maxs, n->maxs );
 	VectorCopy( ent->r.absmin, n->absmin );
 	VectorCopy( ent->r.absmax, n->absmax );
+	VectorCopy( ent->client->ps.origin, n->psOrigin );
 	n->yaw = ent->s.apos.trBase[YAW];
 	n->poseBytes = nrPoseImport ? trap->G2API_BoneState( ent->ghoul2, n->pose, NR_POSE_BYTES, 0 ) : 0;
 }
@@ -271,7 +305,7 @@ static void SnapCompare( void ) {
 		nrStat.checked++;
 		if ( !VectorCompare( a->origin, b->origin ) || !VectorCompare( a->mins, b->mins ) ||
 				!VectorCompare( a->maxs, b->maxs ) || !VectorCompare( a->absmin, b->absmin ) ||
-				!VectorCompare( a->absmax, b->absmax ) || a->yaw != b->yaw || a->poseBytes != b->poseBytes ||
+				!VectorCompare( a->absmax, b->absmax ) || !VectorCompare( a->psOrigin, b->psOrigin ) || a->yaw != b->yaw || a->poseBytes != b->poseBytes ||
 				memcmp( a->pose, b->pose, Q_max( 0, a->poseBytes ) ) ) {
 			nrStat.notBack++;
 		}
@@ -313,7 +347,8 @@ void G_NetRewindPutBack( void ) {
 	PutBack();
 }
 
-static int RewindTime( gentity_t *shooter ) {
+// force: the Force cap (g_netRewindForce) in place of the hitscan one
+static int RewindTime( gentity_t *shooter, qboolean force ) {
 	int t, ping;
 
 	if ( !shooter || !shooter->client ) {
@@ -329,7 +364,9 @@ static int RewindTime( gentity_t *shooter ) {
 		t = shooter->client->pers.cmd.serverTime;
 		ping = G_NetPing( shooter->client );	// the true ping (g_netping.c)
 	}
-	if ( g_netRewindMs.integer >= 0 || ( shooter->r.svFlags & SVF_BOT ) ) {
+	if ( force ) {
+		t = Q_max( t, level.time - g_netRewindForce.integer );
+	} else if ( g_netRewindMs.integer >= 0 || ( shooter->r.svFlags & SVF_BOT ) ) {
 		t = Q_max( t, level.time - ( g_netRewindMs.integer >= 0 ? g_netRewindMs.integer : G_NetCreditMost( ping ) ) );
 	} else {
 		t = G_NetCreditStart( t, ping );	// as a credited missile starts: the same lead for every weapon
@@ -337,14 +374,16 @@ static int RewindTime( gentity_t *shooter ) {
 	return t < level.time ? t : 0;
 }
 
-void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs,
-	const vec3_t end, int passEntityNum, int contentmask, int g2TraceFlags, int useLod ) {
+static void RewindTraceKind( nrKind_t kind, gentity_t *shooter, trace_t *results, const vec3_t start, const vec3_t mins,
+	const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask, int g2TraceFlags, int useLod ) {
 	trace_t	rewound;
 	int		time;
 	float	r = 0;
+	const qboolean force = kind == NRK_FORCETRACE;
 
 	trap->Trace( results, start, mins, maxs, end, passEntityNum, contentmask, qfalse, g2TraceFlags, useLod );
-	if ( !g_netRewind.integer || !G_NetHistoryOn() || nrDepth || !( time = RewindTime( shooter ) ) ) {
+	if ( !g_netRewind.integer || !G_NetHistoryOn() || nrDepth || ( force && g_netRewindForce.integer <= 0 ) ||
+			!( time = RewindTime( shooter, force ) ) ) {
 		return;
 	}
 	if ( mins && maxs ) {
@@ -354,7 +393,7 @@ void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, co
 	if ( g_netRewindLabBots.integer > 0 ) {
 		SnapAll();
 	}
-	if ( Rewind( shooter->s.number, time, start, end, r, !g_netRewindBox.integer, -1 ) ) {
+	if ( Rewind( shooter->s.number, time, start, end, r, !g_netRewindBox.integer && g2TraceFlags, -1 ) ) {
 		trap->Trace( &rewound, start, mins, maxs, end, passEntityNum, contentmask, qfalse, g2TraceFlags, useLod );
 		PutBack();
 		if ( g_netRewindLabBots.integer > 0 ) {
@@ -363,8 +402,11 @@ void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, co
 		nrStat.rewound++;
 		nrStat.rewoundMs += level.time - time;
 		nrStat.rewoundMax = Q_max( nrStat.rewoundMax, level.time - time );
+		nrKindStat[kind].rewound++;
+		nrKindStat[kind].rewoundMs += level.time - time;
 		if ( rewound.entityNum != results->entityNum ) {
 			nrStat.changed++;
+			nrKindStat[kind].changed++;
 		}
 		if ( g_netRewind.integer >= 2 ) {
 			*results = rewound;
@@ -372,6 +414,61 @@ void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, co
 	}
 	nrDepth--;
 	nrStat.shots++;
+	nrKindStat[kind].shots++;
+}
+
+void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int passEntityNum, int contentmask, int g2TraceFlags, int useLod ) {
+	const int	w = shooter ? shooter->s.weapon : WP_NONE;
+
+	RewindTraceKind( w == WP_MELEE || w == WP_STUN_BATON ? NRK_MELEE : w == WP_DEMP2 ? NRK_DEMP2 : NRK_GUN, shooter, results,
+		start, mins, maxs, end, passEntityNum, contentmask, g2TraceFlags, useLod );
+}
+
+void G_NetForceTrace( gentity_t *caster, trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int passEntityNum, int contentmask ) {
+	RewindTraceKind( NRK_FORCETRACE, caster, results, start, mins, maxs, end, passEntityNum, contentmask, 0, 0 );
+}
+
+// A Force power's pick: every player but the caster whose present or past box is within radius of center goes back
+// to where the caster saw them (boxes and the player state's origin; no pose, the picks test boxes), until
+// G_NetForceEnd. Between the two: pick only. No damage, no push, nothing spawned, no other rewind.
+void G_NetForceBegin( gentity_t *caster, const vec3_t center, float radius ) {
+	int time;
+
+	nrForceOpen = 0;
+	if ( !g_netRewind.integer || g_netRewindForce.integer <= 0 || !G_NetHistoryOn() || nrDepth ||
+			!( time = RewindTime( caster, qtrue ) ) ) {
+		return;
+	}
+	nrDepth++;
+	nrForceOpen = 1;
+	nrKindStat[NRK_FORCEPICK].shots++;
+	if ( g_netRewind.integer < 2 ) {
+		return;	// shadow: the pick is stock; only counted
+	}
+	if ( g_netRewindLabBots.integer > 0 ) {
+		SnapAll();
+	}
+	if ( Rewind( caster->s.number, time, center, center, radius, qfalse, -1 ) ) {
+		nrForceOpen = 2;
+		nrKindStat[NRK_FORCEPICK].rewound++;
+		nrKindStat[NRK_FORCEPICK].rewoundMs += level.time - time;
+	}
+}
+
+void G_NetForceEnd( void ) {
+	if ( !nrForceOpen ) {
+		return;
+	}
+	if ( nrForceOpen == 2 ) {
+		PutBack();
+		if ( g_netRewindLabBots.integer > 0 ) {
+			SnapCompare();
+		}
+	}
+	nrForceOpen = 0;
+	nrDepth--;
 }
 
 // The lab replays real shots. Each frame, for every bot, it fires a ray live: from 300 u in front of the bot at one
@@ -487,6 +584,84 @@ static void LabReplay( gentity_t *ent, int ms ) {
 	s->time = 0;
 }
 
+// lab (g_netRewindLabForce): each bot casts the next aimed Force power through its own function every <ms>, with what
+// the power needs (known at its level, Force, hand free), so real picks go through G_NetForceBegin and G_NetForceTrace.
+extern void ForceShootLightning( gentity_t *self );
+extern int ForceShootDrain( gentity_t *self );
+extern void ForceGrip( gentity_t *self );
+extern void ForceThrow( gentity_t *self, qboolean pull );
+extern void ForceTelepathy( gentity_t *self );
+extern void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower );
+
+static void LabForce( gentity_t *ent ) {
+	static int	next[MAX_CLIENTS], step[MAX_CLIENTS];
+	playerState_t *ps = &ent->client->ps;
+	const int	n = ent->s.number;
+	static const struct { forcePowers_t p; int level; } cast[] = {
+		{ FP_LIGHTNING, 3 }, { FP_LIGHTNING, 1 }, { FP_DRAIN, 3 }, { FP_DRAIN, 1 }, { FP_PUSH, 3 }, { FP_PULL, 2 },
+		{ FP_PUSH, 1 }, { FP_GRIP, 3 }, { FP_TELEPATHY, 1 }, { FP_TELEPATHY, 3 } };
+	const int	c = step[n] % ARRAY_LEN( cast );
+
+	if ( level.time < next[n] ) {
+		return;
+	}
+	next[n] = level.time + g_netRewindLabForce.integer;
+	step[n]++;
+	if ( ps->fd.forcePowersActive & ( 1 << cast[c].p ) ) {
+		WP_ForcePowerStop( ent, cast[c].p );
+	}
+	ps->fd.forcePowersKnown |= 1 << cast[c].p;
+	ps->fd.forcePowerLevel[cast[c].p] = cast[c].level;
+	ps->fd.forcePower = 100;
+	ps->forceHandExtend = HANDEXTEND_NONE;
+	ps->weaponTime = 0;
+	ps->powerups[PW_DISINT_4] = 0;
+	ps->fd.forceGripUseTime = 0;
+	ps->fd.forcePowerDebounce[cast[c].p] = 0;
+	ps->forceAllowDeactivateTime = level.time + 10000;
+	switch ( cast[c].p ) {
+	case FP_LIGHTNING:	ForceShootLightning( ent ); break;
+	case FP_DRAIN:		ForceShootDrain( ent ); break;
+	case FP_PUSH:		ForceThrow( ent, qfalse ); break;
+	case FP_PULL:		ForceThrow( ent, qtrue ); break;
+	case FP_GRIP:		ForceGrip( ent ); break;
+	default:			ForceTelepathy( ent ); break;
+	}
+}
+
+// lab (g_netRewindLabWeapon 9): bots never charge the DEMP2's alt fire, so every 250 ms each one fires it through
+// FireWeapon at the nearest other player (aimed at their middle as they are now).
+extern void FireWeapon( gentity_t *ent, qboolean altFire );
+
+static void LabAltFire( gentity_t *ent ) {
+	static int	next[MAX_CLIENTS];
+	gentity_t	*o, *best = NULL;
+	float		bestD = 1e9f;
+	vec3_t		d;
+	int			i;
+
+	if ( level.time < next[ent->s.number] ) {
+		return;
+	}
+	next[ent->s.number] = level.time + 250;
+	for ( i = 0, o = g_entities; i < level.maxclients; i++, o++ ) {
+		if ( o != ent && Rewindable( o ) && o->health > 0 ) {
+			VectorSubtract( o->r.currentOrigin, ent->r.currentOrigin, d );
+			if ( VectorLength( d ) < bestD ) {
+				bestD = VectorLength( d );
+				best = o;
+			}
+		}
+	}
+	if ( !best ) {
+		return;
+	}
+	VectorSubtract( best->r.currentOrigin, ent->r.currentOrigin, d );
+	d[2] -= ent->client->ps.viewheight;
+	vectoangles( d, ent->client->ps.viewangles );
+	FireWeapon( ent, qtrue );
+}
+
 void G_NetRewindFrame( void ) {
 	gentity_t	*ent;
 	int			i;
@@ -497,13 +672,31 @@ void G_NetRewindFrame( void ) {
 	trap->Cvar_Update( &g_netRewindLab );
 	trap->Cvar_Update( &g_netRewindLabBolt );
 	trap->Cvar_Update( &g_netRewindLabBots );
+	trap->Cvar_Update( &g_netRewindForce );
+	trap->Cvar_Update( &g_netRewindStats );
+	trap->Cvar_Update( &g_netRewindLabForce );
+	trap->Cvar_Update( &g_netRewindLabWeapon );
 
 	if ( g_netRewindLabBots.integer > 0 ) {
-		// lab: bots carry the disruptor with ammo, so real disruptor shots go through G_RewindTrace
+		// lab: bots carry the disruptor (or g_netRewindLabWeapon) with ammo, so real shots go through G_RewindTrace
+		const int w = g_netRewindLabWeapon.integer > WP_NONE && g_netRewindLabWeapon.integer < WP_NUM_WEAPONS ?
+			g_netRewindLabWeapon.integer : WP_DISRUPTOR;
 		for ( i = 0, ent = g_entities; i < level.maxclients; i++, ent++ ) {
 			if ( ent->inuse && ent->client && ( ent->r.svFlags & SVF_BOT ) && ent->health > 0 ) {
-				ent->client->ps.stats[STAT_WEAPONS] |= 1 << WP_DISRUPTOR;
-				ent->client->ps.ammo[AMMO_POWERCELL] = Q_max( ent->client->ps.ammo[AMMO_POWERCELL], 100 );
+				ent->client->ps.stats[STAT_WEAPONS] |= 1 << w;
+				if ( weaponData[w].ammoIndex > AMMO_NONE && weaponData[w].ammoIndex < AMMO_MAX ) {
+					ent->client->ps.ammo[weaponData[w].ammoIndex] = Q_max( ent->client->ps.ammo[weaponData[w].ammoIndex], 100 );
+				}
+				if ( g_netRewindLabWeapon.integer > WP_NONE ) {
+					ent->client->ps.stats[STAT_WEAPONS] = 1 << w;	// the only one, so the bot fires it
+					ent->client->ps.weapon = w;
+				}
+				if ( g_netRewindLabForce.integer > 0 ) {
+					LabForce( ent );
+				}
+				if ( w == WP_DEMP2 && g_netRewindLabWeapon.integer == WP_DEMP2 ) {
+					LabAltFire( ent );
+				}
 			}
 		}
 	}
@@ -535,10 +728,20 @@ void G_NetRewindFrame( void ) {
 			trap->Print( "netrewind shadow: %i shots, %i rewound (mean %i ms, most %i ms), %i would change\n", nrStat.shots,
 				nrStat.rewound, nrStat.rewound ? nrStat.rewoundMs / nrStat.rewound : 0, nrStat.rewoundMax, nrStat.changed );
 		}
+		if ( nrStat.windowStart && g_netRewindStats.integer ) {
+			int k;
+			trap->Print( "netrewind kinds:" );
+			for ( k = 0; k < NRK_COUNT; k++ ) {
+				trap->Print( "  %s %i/%i (%i ms, %i changed)", nrKindName[k], nrKindStat[k].rewound, nrKindStat[k].shots,
+					nrKindStat[k].rewound ? nrKindStat[k].rewoundMs / nrKindStat[k].rewound : 0, nrKindStat[k].changed );
+			}
+			trap->Print( "\n" );
+		}
 		if ( nrStat.windowStart && nrStat.checked ) {
 			trap->Print( "netrewind putback: %i players checked, %i not exactly back\n", nrStat.checked, nrStat.notBack );
 		}
 		memset( &nrStat, 0, sizeof( nrStat ) );
+		memset( nrKindStat, 0, sizeof( nrKindStat ) );
 		nrStat.windowStart = level.time;
 	}
 }

@@ -33,8 +33,8 @@ has the bone call. It cannot start past a wall or skip through a player: the ste
 it hits is found in the past: the players are put back first, and the stock impact code (damage, splash, effects)
 runs in the present, on the present world.
 
-  g_netMissileCredit 0   off (default)
-                     1   stepped catch-up against the history, with poses
+  g_netMissileCredit 0   off
+                     1   stepped catch-up against the history, with poses (default; owner, 2026-12-10)
                      2   flat head start: the trajectory starts at the command time and the whole skipped flight is
                          traced at once against the present (jaPRO's kind), for comparison
                      3   stepped catch-up with boxes only (the present pose at each past place), for comparison
@@ -130,7 +130,7 @@ static qboolean LabPrints( void ) {
 static int nmdSent[MAX_CLIENTS], nmdSentAt[MAX_CLIENTS];	// AnnounceDelays: the delay sent (+ 1; 0 none) and when
 
 void G_NetMissileInit( void ) {
-	trap->Cvar_Register( &g_netMissileCredit, "g_netMissileCredit", "0", CVAR_ARCHIVE | CVAR_SERVERINFO );
+	trap->Cvar_Register( &g_netMissileCredit, "g_netMissileCredit", "1", CVAR_ARCHIVE | CVAR_SERVERINFO );
 	trap->Cvar_Register( &g_netMissileCap, "g_netMissileCap", "64", CVAR_ARCHIVE | CVAR_SERVERINFO );	// the client's drawn rocket needs it
 	trap->Cvar_Register( &g_netMissileFloor, "g_netMissileFloor", "45", CVAR_ARCHIVE | CVAR_SERVERINFO );	// and this
 	trap->Cvar_Register( &g_netMissileWeapons, "g_netMissileWeapons", "1", CVAR_ARCHIVE );

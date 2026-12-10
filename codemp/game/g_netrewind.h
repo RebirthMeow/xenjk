@@ -9,3 +9,8 @@ void G_RewindTrace( gentity_t *shooter, trace_t *results, const vec3_t start, co
 // a rewind at an explicit time, for g_netmissile.c's catch-up; always followed by G_NetRewindPutBack
 int G_NetRewindSegment( int skip, int time, const vec3_t start, const vec3_t end, float r, qboolean pose );
 void G_NetRewindPutBack( void );
+// Force powers (g_netRewindForce): a one-line aim, and a window around a power's pick (nothing but the pick inside it)
+void G_NetForceTrace( gentity_t *caster, trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int passEntityNum, int contentmask );
+void G_NetForceBegin( gentity_t *caster, const vec3_t center, float radius );
+void G_NetForceEnd( void );

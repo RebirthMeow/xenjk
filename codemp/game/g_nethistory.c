@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 =========================================================================
 Position and pose history (NET-133, netcode design Layer E)
 
-g_netHistory 1 keeps, for every player, the last NH_FRAMES server frames of what a hit test reads: the trace's origin
+g_netHistory 1 (default since 2026-12-10, owner: the rewinds read it) keeps, for every player, the last NH_FRAMES server frames of what a hit test reads: the trace's origin
 and box, the yaw it poses the model with, the model scale, contents and dead flag, and what poses each bone of the
 skeleton (the engine's G2API_BoneState). Keyed on level.time, so accelerated and replayed worlds keep it. Recording
 only: nothing here changes a hit, a movement or a snapshot. A rewind will read it.
@@ -99,7 +99,7 @@ static struct {
 static byte nhTmpA[NH_POSE_BYTES], nhTmpB[NH_POSE_BYTES];
 
 void G_NetHistoryInit( void ) {
-	trap->Cvar_Register( &g_netHistory, "g_netHistory", "0", CVAR_ARCHIVE );
+	trap->Cvar_Register( &g_netHistory, "g_netHistory", "1", CVAR_ARCHIVE );
 	trap->Cvar_Register( &g_netHistoryCheck, "g_netHistoryCheck", "0", CVAR_NONE );
 	trap->Cvar_Register( &g_netRewindDrawn, "g_netRewindDrawn", "0", CVAR_ARCHIVE | CVAR_SERVERINFO );
 	nhImport = trap->Cvar_VariableIntegerValue( "sv_g2BoneStateImport" ) == 1;

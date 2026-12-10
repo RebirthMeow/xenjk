@@ -1472,7 +1472,7 @@ static void WP_DEMP2_AltFire( gentity_t *ent )
 		damage = 1;
 	}
 
-	trap->Trace( &tr, start, NULL, NULL, end, ent->s.number, MASK_SHOT, qfalse, 0, 0);
+	G_RewindTrace( ent, &tr, start, NULL, NULL, end, ent->s.number, MASK_SHOT, 0, 0 );	// g_netRewind: where it bursts; the burst is in the present
 
 	missile = G_Spawn();
 	G_SetOrigin(missile, tr.endpos);
@@ -3461,7 +3461,7 @@ void WP_FireStunBaton( gentity_t *ent, qboolean alt_fire )
 	VectorSet( maxs, 6, 6, 6 );
 	VectorScale( maxs, -1, mins );
 
-	trap->Trace ( &tr, muzzleStun, mins, maxs, end, ent->s.number, MASK_SHOT, qfalse, 0, 0 );
+	G_RewindTrace( ent, &tr, muzzleStun, mins, maxs, end, ent->s.number, MASK_SHOT, 0, 0 );	// g_netRewind
 
 	if ( tr.entityNum >= ENTITYNUM_WORLD )
 	{
@@ -3557,7 +3557,7 @@ void WP_FireMelee( gentity_t *ent, qboolean alt_fire )
 	VectorSet( maxs, 6, 6, 6 );
 	VectorScale( maxs, -1, mins );
 
-	trap->Trace ( &tr, muzzlePunch, mins, maxs, end, ent->s.number, MASK_SHOT, qfalse, 0, 0 );
+	G_RewindTrace( ent, &tr, muzzlePunch, mins, maxs, end, ent->s.number, MASK_SHOT, 0, 0 );	// g_netRewind
 
 	if (tr.entityNum != ENTITYNUM_NONE)
 	{ //hit something

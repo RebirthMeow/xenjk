@@ -47,6 +47,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "be_pmove.h"
 #include "w_saber.h"
+#include "g_netrewind.h"
 
 // w_force.c (non-static, not in g_local.h)
 extern qboolean WP_ForcePowerAvailable( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
@@ -504,7 +505,7 @@ void BE_ForceGrip( gentity_t *self )
 	tto[1] = tfrom[1] + fwd[1]*MAX_GRIP_DISTANCE;
 	tto[2] = tfrom[2] + fwd[2]*MAX_GRIP_DISTANCE;
 
-	trap->Trace( &tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0 );
+	G_NetForceTrace( self, &tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID );	// g_netRewindForce
 
 	if ( tr.fraction == 1.0f || tr.entityNum == ENTITYNUM_NONE || !g_entities[tr.entityNum].client )
 	{
@@ -1122,7 +1123,7 @@ int BE_ForceShootDrain( gentity_t *self )
 	VectorSet( mins, -3, -3, -3 );
 	VectorSet( maxs, 3, 3, 3 );
 
-	trap->Trace( &tr, start, mins, maxs, end, self->s.number, MASK_SHOT, qfalse, 0, 0 );
+	G_NetForceTrace( self, &tr, start, mins, maxs, end, self->s.number, MASK_SHOT );	// g_netRewindForce
 
 	if ( tr.entityNum == ENTITYNUM_NONE || tr.fraction == 1.0 || tr.allsolid || tr.startsolid || !g_entities[tr.entityNum].client || !g_entities[tr.entityNum].inuse )
 	{

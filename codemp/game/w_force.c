@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "w_saber.h"
 #include "ai_main.h"
 #include "ghoul2/G2.h"
+#include "g_netrewind.h"
 
 #define METROID_JUMP 1
 
@@ -1423,7 +1424,7 @@ void ForceGrip( gentity_t *self )
 	tto[1] = tfrom[1] + fwd[1]*MAX_GRIP_DISTANCE;
 	tto[2] = tfrom[2] + fwd[2]*MAX_GRIP_DISTANCE;
 
-	trap->Trace(&tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+	G_NetForceTrace( self, &tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID );	// g_netRewindForce
 
 	if ( tr.fraction != 1.0 &&
 		tr.entityNum != ENTITYNUM_NONE &&
@@ -1791,6 +1792,9 @@ void ForceShootLightning( gentity_t *self )
 		gentity_t	*entityList[MAX_GENTITIES];
 		int			iEntityList[MAX_GENTITIES];
 		int		e, numListedEntities, i;
+		int		numHit = 0;
+		static gentity_t	*hitEnt[MAX_GENTITIES];
+		static vec3_t		hitDir[MAX_GENTITIES], hitOrg[MAX_GENTITIES];
 
 		VectorCopy( self->client->ps.origin, center );
 		for ( i = 0 ; i < 3 ; i++ )
@@ -1798,6 +1802,7 @@ void ForceShootLightning( gentity_t *self )
 			mins[i] = center[i] - radius;
 			maxs[i] = center[i] + radius;
 		}
+		G_NetForceBegin( self, center, radius );	// g_netRewindForce: the pick where the caster saw them; effects below
 		numListedEntities = trap->EntitiesInBox( mins, maxs, iEntityList, MAX_GENTITIES );
 
 		i = 0;
@@ -1873,14 +1878,22 @@ void ForceShootLightning( gentity_t *self )
 			}
 
 			// ok, we are within the radius, add us to the incoming list
-			ForceLightningDamage( self, traceEnt, dir, ent_org );
+			hitEnt[numHit] = traceEnt;
+			VectorCopy( dir, hitDir[numHit] );
+			VectorCopy( ent_org, hitOrg[numHit] );
+			numHit++;
+		}
+		G_NetForceEnd();
+		for ( e = 0; e < numHit; e++ )
+		{
+			ForceLightningDamage( self, hitEnt[e], hitDir[e], hitOrg[e] );
 		}
 	}
 	else
 	{//trace-line
 		VectorMA( self->client->ps.origin, 2048, forward, end );
 
-		trap->Trace( &tr, self->client->ps.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, qfalse, 0, 0 );
+		G_NetForceTrace( self, &tr, self->client->ps.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT );	// g_netRewindForce
 		if ( tr.entityNum == ENTITYNUM_NONE || tr.fraction == 1.0 || tr.allsolid || tr.startsolid )
 		{
 			return;
@@ -2080,6 +2093,9 @@ int ForceShootDrain( gentity_t *self )
 		gentity_t	*entityList[MAX_GENTITIES];
 		int			iEntityList[MAX_GENTITIES];
 		int		e, numListedEntities, i;
+		int		numHit = 0;
+		static gentity_t	*hitEnt[MAX_GENTITIES];
+		static vec3_t		hitDir[MAX_GENTITIES], hitOrg[MAX_GENTITIES];
 
 		VectorCopy( self->client->ps.origin, center );
 		for ( i = 0 ; i < 3 ; i++ )
@@ -2087,6 +2103,7 @@ int ForceShootDrain( gentity_t *self )
 			mins[i] = center[i] - radius;
 			maxs[i] = center[i] + radius;
 		}
+		G_NetForceBegin( self, center, radius );	// g_netRewindForce: the pick where the caster saw them; effects below
 		numListedEntities = trap->EntitiesInBox( mins, maxs, iEntityList, MAX_GENTITIES );
 
 		i = 0;
@@ -2164,7 +2181,15 @@ int ForceShootDrain( gentity_t *self )
 			}
 
 			// ok, we are within the radius, add us to the incoming list
-			ForceDrainDamage( self, traceEnt, dir, ent_org );
+			hitEnt[numHit] = traceEnt;
+			VectorCopy( dir, hitDir[numHit] );
+			VectorCopy( ent_org, hitOrg[numHit] );
+			numHit++;
+		}
+		G_NetForceEnd();
+		for ( e = 0; e < numHit; e++ )
+		{
+			ForceDrainDamage( self, hitEnt[e], hitDir[e], hitOrg[e] );
 			gotOneOrMore = 1;
 		}
 	}
@@ -2172,7 +2197,7 @@ int ForceShootDrain( gentity_t *self )
 	{//trace-line
 		VectorMA( self->client->ps.origin, 2048, forward, end );
 
-		trap->Trace( &tr, self->client->ps.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, qfalse, 0, 0 );
+		G_NetForceTrace( self, &tr, self->client->ps.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT );	// g_netRewindForce
 		if ( tr.entityNum == ENTITYNUM_NONE || tr.fraction == 1.0 || tr.allsolid || tr.startsolid || !g_entities[tr.entityNum].client || !g_entities[tr.entityNum].inuse )
 		{
 			return 0;
@@ -2421,7 +2446,7 @@ qboolean ForceTelepathyCheckDirectNPCTarget( gentity_t *self, trace_t *tr, qbool
 	tto[1] = tfrom[1] + fwd[1]*radius/2;
 	tto[2] = tfrom[2] + fwd[2]*radius/2;
 
-	trap->Trace( tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0 );
+	G_NetForceTrace( self, tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID );	// g_netRewindForce
 
 
 	if ( tr->entityNum == ENTITYNUM_NONE
@@ -2712,6 +2737,7 @@ void ForceTelepathy(gentity_t *self)
 		int e = 0;
 		qboolean gotatleastone = qfalse;
 
+		G_NetForceBegin( self, center, radius );	// g_netRewindForce: the pick where the caster saw them
 		numListedEntities = trap->EntitiesInBox( mins, maxs, entityList, MAX_GENTITIES );
 
 		while (e < numListedEntities)
@@ -2758,6 +2784,7 @@ void ForceTelepathy(gentity_t *self)
 			}
 			e++;
 		}
+		G_NetForceEnd();
 
 		if (gotatleastone)
 		{
@@ -3092,6 +3119,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 		visionArc = 180;
 	}
 
+	G_NetForceBegin( self, center, radius );	// g_netRewindForce: the pick where the caster saw them; the push below
 	if (powerLevel == FORCE_LEVEL_1)
 	{ //can only push/pull targeted things at level 1
 		VectorCopy(self->client->ps.origin, tfrom);
@@ -3121,6 +3149,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 			{
 				if (!ForcePowerUsableOn(self, &g_entities[tr.entityNum], FP_PULL))
 				{
+					G_NetForceEnd();
 					return;
 				}
 			}
@@ -3128,6 +3157,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 			{
 				if (!ForcePowerUsableOn(self, &g_entities[tr.entityNum], FP_PUSH))
 				{
+					G_NetForceEnd();
 					return;
 				}
 			}
@@ -3136,6 +3166,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 		else
 		{
 			//didn't get anything, so just
+			G_NetForceEnd();
 			return;
 		}
 	}
@@ -3345,6 +3376,8 @@ void ForceThrow( gentity_t *self, qboolean pull )
 		push_list[ent_count] = ent;
 		ent_count++;
 	}
+
+	G_NetForceEnd();
 
 	if ( ent_count )
 	{
