@@ -163,6 +163,7 @@ static int			nmServerCredit, nmServerCap, nmServerFloor = -1, nmServerCreditTime
 static int			nmSeeded, nmChargeKnown;	// the server's g_netSpreadSeed and g_fixWeaponChargeTime
 static float		nmDelay = -1;	// how long after the click the server starts our rocket, learned from handovers (-1: not yet)
 static int			nmRecent[16], nmRecentNext;	// firing command times already given a stand-in
+static int			nmRecentSeq[16];			// and the fire event's sequence number, + 1
 
 void CG_NetMissileInit( void ) {
 	// in userinfo: the server sends a client that draws stand-ins its delay (nmd)
@@ -189,6 +190,7 @@ void CG_NetMissileInit( void ) {
 	memset( nmDrawn, 0, sizeof( nmDrawn ) );
 	memset( nmClaimed, 0, sizeof( nmClaimed ) );
 	memset( nmRecent, 0, sizeof( nmRecent ) );
+	memset( nmRecentSeq, 0, sizeof( nmRecentSeq ) );
 	nmServerCreditTime = -1;
 	nmDelay = -1;
 }
@@ -577,7 +579,7 @@ void CG_NetMissileFired( const playerState_t *ps, int oldEventSequence ) {
 	nmDrawn_t		*d = NULL;
 	vec3_t			forward, muzzle;
 	trajectory_t	shots[NM_SHOTS];
-	int				i, k, n, fired = 0, alt = 0;
+	int				i, k, n, fired = 0, alt = 0, fireSeq = 0, slot = -1;
 
 	if ( ps->eventSequence == oldEventSequence || !On() ) {
 		return;
@@ -588,6 +590,7 @@ void CG_NetMissileFired( const playerState_t *ps, int oldEventSequence ) {
 		if ( ev == EV_FIRE_WEAPON || ev == EV_ALT_FIRE ) {
 			fired = 1;
 			alt = ev == EV_ALT_FIRE;
+			fireSeq = i + 1;
 		}
 	}
 	if ( !fired ) {
@@ -599,12 +602,29 @@ void CG_NetMissileFired( const playerState_t *ps, int oldEventSequence ) {
 			return;
 		}
 	}
+	// the input clock (cl_cmdRate) shows prediction the command being built, then the finished one: the same shot
+	// (the same event) from a later command time. Its stand-ins are made again from the finished command, the one
+	// the server gets, so the start and the seeded spread are the server's
+	for ( i = 0; i < 16 && slot < 0; i++ ) {
+		if ( nmRecentSeq[i] == fireSeq && nmRecent[i] < ps->commandTime && nmRecent[i] > ps->commandTime - 100 ) {
+			slot = i;
+			for ( k = 0; k < NM_DRAWN; k++ ) {
+				if ( nmDrawn[k].active && nmDrawn[k].fireTime == nmRecent[i] ) {
+					nmDrawn[k].active = qfalse;
+				}
+			}
+		}
+	}
 	MuzzlePoint( ps, forward, muzzle );
 	n = FireShots( ps, alt, forward, shots );
 	if ( !n ) {
 		return;
 	}
-	nmRecent[nmRecentNext++ & 15] = ps->commandTime;
+	if ( slot < 0 ) {
+		slot = nmRecentNext++ & 15;
+	}
+	nmRecent[slot] = ps->commandTime;
+	nmRecentSeq[slot] = fireSeq;
 	for ( k = 0; k < n; k++ ) {
 		for ( d = NULL, i = 0; i < NM_DRAWN && !d; i++ ) {
 			if ( !nmDrawn[i].active ) {

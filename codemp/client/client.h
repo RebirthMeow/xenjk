@@ -135,6 +135,12 @@ typedef struct clientActive_s {
 	int			cmdNumber;			// incremented each frame, because multiple
 									// frames may need to be packed into a single packet
 
+	// the input clock (cl_cmdRate): the command being built between two ticks of the clock, shown to
+	// prediction as cmdNumber + 1 and never sent; and the server time of the last command made on the clock
+	usercmd_t	partialCmd;
+	qboolean	partialValid;
+	int			cmdClockTime;
+
 	outPacket_t	outPackets[PACKET_BACKUP];	// information about each packet we have sent out
 
 	// the client maintains its own idea of view angles, which are
@@ -444,6 +450,10 @@ extern	cvar_t	*cl_consoleUseScanCode;
 extern	cvar_t	*cl_consoleShiftRequirement;
 
 extern  cvar_t  *cl_lanForcePackets;
+extern  cvar_t  *cl_cmdRate;
+extern  cvar_t  *cl_cmdRateClicks;
+extern  qboolean cl_clickCommand;
+int CL_CmdClockPeriod( void );
 
 extern	cvar_t	*cl_drawRecording;
 

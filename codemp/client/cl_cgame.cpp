@@ -55,6 +55,12 @@ CL_GetUserCmd
 qboolean CL_GetUserCmd( int cmdNumber, usercmd_t *ucmd ) {
 	// cmds[cmdNumber] is the last properly generated command
 
+	// cl_cmdRate: the command being built, never sent (CL_GetCurrentCmdNumber)
+	if ( cl.partialValid && cmdNumber == cl.cmdNumber + 1 ) {
+		*ucmd = cl.partialCmd;
+		return qtrue;
+	}
+
 	// can't return anything that we haven't created yet
 	if ( cmdNumber > cl.cmdNumber ) {
 		Com_Error( ERR_DROP, "CL_GetUserCmd: %i >= %i", cmdNumber, cl.cmdNumber );

@@ -107,6 +107,8 @@ cvar_t	*cl_consoleUseScanCode;
 cvar_t	*cl_consoleShiftRequirement;
 
 cvar_t  *cl_lanForcePackets;
+cvar_t  *cl_cmdRate;
+cvar_t  *cl_cmdRateClicks;
 
 cvar_t	*cl_drawRecording;
 
@@ -2922,6 +2924,13 @@ void CL_Init( void ) {
 	// xenjk (owner, 2026-12-09): 125, one packet per 8 ms server frame at sv_fps 125 (even at 250 and 500 fps, 120 at 240)
 	cl_maxpackets = Cvar_Get ("cl_maxpackets", "125", CVAR_ARCHIVE );
 	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND );
+	// xenjk (owner, 2026-12-09): the input clock on by default, 125 commands a second whatever the frame rate
+	cl_cmdRate = Cvar_Get( "cl_cmdRate", "125", CVAR_ARCHIVE_ND, "Movement commands per second, whatever the frame rate "
+		"(125: one command every 8 ms of server time). The view still turns and is predicted every frame, and a packet "
+		"goes out with each new command (cl_maxpackets still caps it). 0 = one command per frame, the stock behaviour" );
+	cl_cmdRateClicks = Cvar_Get( "cl_cmdRateClicks", "1", CVAR_ARCHIVE_ND, "With cl_cmdRate: a press of attack or alt "
+		"attack between two ticks gets a command of its own at the frame it was made, with that frame's aim and time, "
+		"sent at once, so a shot is aimed and timed as finely as the frame rate allows. 0 = it waits for the next tick" );
 
 	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE_ND, "Always run");
 	cl_sensitivity = Cvar_Get ("sensitivity", "5", CVAR_ARCHIVE, "Mouse sensitivity value");

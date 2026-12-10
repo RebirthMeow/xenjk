@@ -39,6 +39,14 @@ float cl_mSensitivityOverride = 0.0f;
 qboolean cl_bUseFighterPitch = qfalse;
 qboolean cl_crazyShipControls = qfalse;
 
+// the input clock (cl_cmdRate), CL_ClockCommands
+static float	icMove[3];		// mouse and joystick movement since the last clock command, times frame ms
+static int		icMoveMs;
+static qboolean	icWalking;
+static int		icLastBuild;	// com_frameTime when the last clock command read the keys
+static qboolean	icPartial;		// building the shown, unsent command: read the input without using it up
+qboolean		cl_clickCommand;	// the newest command is a click's (cl_cmdRateClicks): CL_SendCmd sends it at once
+
 #ifdef VEH_CONTROL_SCHEME_4
 #define	OVERRIDE_MOUSE_SENSITIVITY 5.0f//20.0f = 180 degree turn in one mouse swipe across keyboard
 #else// VEH_CONTROL_SCHEME_4
@@ -1281,7 +1289,11 @@ void CL_FinishMove( usercmd_t *cmd ) {
 	cmd->forcesel = cl.cgameForceSelection;
 	cmd->invensel = cl.cgameInvenSelection;
 
-	if (NJ_FinishMoveGenCmd(cmd)) // NewJK: cl_fixSimultaneousInputs, the stock block below when 0 (nj_input.cpp)
+	if (icPartial)
+	{ // cl_cmdRate: a Force power or item goes in a command that is sent, never in the one only shown
+		cmd->generic_cmd = 0;
+	}
+	else if (NJ_FinishMoveGenCmd(cmd)) // NewJK: cl_fixSimultaneousInputs, the stock block below when 0 (nj_input.cpp)
 	{
 	}
 	else if (cl.gcmdSendValue)
@@ -1414,6 +1426,189 @@ usercmd_t CL_CreateCmd( void ) {
 
 /*
 =================
+The input clock (cl_cmdRate)
+
+Stock makes one command per rendered frame, so the frame cap sets each command's length, the packet rate and how
+much time the 64-command history covers (128 ms at 500 fps; prediction freezes beyond it). With cl_cmdRate N, the
+commands come from a clock of their own: one for each 1000/N ms of server time, stamped on that grid, whatever the
+frame rate (two in one frame at 60 fps, one every fourth frame at 500). Movement is then the same at every frame
+rate. The view still turns every frame, and prediction is also shown the command being built (cmdNumber + 1, never
+sent), so the drawn position is as current as stock's. Key time and presses build up between two ticks, so a tap
+shorter than a tick still reaches the next command.
+=================
+*/
+int CL_CmdClockPeriod( void ) {
+	int rate;
+
+	if ( !cl_cmdRate || cl_cmdRate->integer <= 0 ) {
+		return 0;
+	}
+	rate = cl_cmdRate->integer > 1000 ? 1000 : cl_cmdRate->integer;
+	return 1000 / rate;
+}
+
+static usercmd_t CL_ClockBuildCmd( void ) {
+	usercmd_t	cmd;
+
+	Com_Memset( &cmd, 0, sizeof( cmd ) );
+	CL_CmdButtons( &cmd );
+	CL_KeyMove( &cmd );
+	if ( icMoveMs > 0 ) {	// the mouse's and joystick's movement, averaged over the frames since the last command
+		cmd.forwardmove = ClampChar( cmd.forwardmove + (int)( icMove[0] / icMoveMs ) );
+		cmd.rightmove = ClampChar( cmd.rightmove + (int)( icMove[1] / icMoveMs ) );
+		cmd.upmove = ClampChar( cmd.upmove + (int)( icMove[2] / icMoveMs ) );
+	}
+	if ( icWalking ) {
+		cmd.buttons |= BUTTON_WALKING;
+	}
+	CL_FinishMove( &cmd );
+	return cmd;
+}
+
+static void CL_ClockCommands( int period ) {
+	static kbutton_t * const keys[] = { &in_left, &in_right, &in_forward, &in_back, &in_lookup, &in_lookdown,
+		&in_moveleft, &in_moveright, &in_strafe, &in_speed, &in_up, &in_down };
+	const unsigned	renderMsec = frame_msec;
+	const int		now = cl.serverTime;
+	usercmd_t		frameCmd, cmd;
+	vec3_t			oldAngles;
+	int				n, i;
+
+	// the view turns every frame, as stock
+	VectorCopy( cl.viewangles, oldAngles );
+	CL_AdjustAngles();
+	Com_Memset( &frameCmd, 0, sizeof( frameCmd ) );
+	CL_MouseMove( &frameCmd );
+	CL_JoystickMove( &frameCmd );
+	if ( cl.viewangles[PITCH] - oldAngles[PITCH] > 90 ) {
+		cl.viewangles[PITCH] = oldAngles[PITCH] + 90;
+	} else if ( oldAngles[PITCH] - cl.viewangles[PITCH] > 90 ) {
+		cl.viewangles[PITCH] = oldAngles[PITCH] - 90;
+	}
+	if ( cl_debugMove->integer == 1 ) {
+		SCR_DebugGraph( abs( cl.viewangles[YAW] - oldAngles[YAW] ), 0 );
+	} else if ( cl_debugMove->integer == 2 ) {
+		SCR_DebugGraph( abs( cl.viewangles[PITCH] - oldAngles[PITCH] ), 0 );
+	}
+	icMove[0] += frameCmd.forwardmove * (float)renderMsec;
+	icMove[1] += frameCmd.rightmove * (float)renderMsec;
+	icMove[2] += frameCmd.upmove * (float)renderMsec;
+	icMoveMs += renderMsec;
+	if ( frameCmd.buttons & BUTTON_WALKING ) {
+		icWalking = qtrue;
+	}
+
+	// start the grid at the first command, and again after a map change, a restart or a long stop
+	if ( !cl.cmdClockTime || now < cl.cmdClockTime || now - cl.cmdClockTime > 1000 ) {
+		cl.cmdClockTime = now - period;
+		icLastBuild = com_frameTime - renderMsec;
+	}
+
+	// one command for each tick passed; after a hitch only one, as stock makes one long one
+	n = ( now - cl.cmdClockTime ) / period;
+	if ( n > 8 ) {
+		cl.cmdClockTime += ( n - 1 ) * period;
+		n = 1;
+	}
+	if ( n > 0 ) {
+		// a new click when this frame's ticks all lie before the frame's own time (cl_cmdRateClicks): the ticks are
+		// made as before the press, and the click gets its own command at the frame below (at 60 fps the first of
+		// the frame's two commands would otherwise fire up to a tick before the click)
+		const bool		holdClick = cl_cmdRateClicks->integer && ( in_buttons[0].wasPressed || in_buttons[7].wasPressed )
+			&& cl.cmdClockTime + n * period < now;
+		kbutton_t		clickButtons[2] = { in_buttons[0], in_buttons[7] };
+		// a new press goes in the last of the frame's commands only, the one nearest the frame's time
+		const int		newPresses = cl_cmdRateClicks->integer ? ( ( in_buttons[0].wasPressed ? BUTTON_ATTACK : 0 )
+			| ( in_buttons[7].wasPressed ? BUTTON_ALT_ATTACK : 0 ) ) : 0;
+
+		if ( holdClick ) {
+			for ( i = 0; i < 2; i++ ) {
+				kbutton_t *b = &in_buttons[i ? 7 : 0];
+
+				if ( b->wasPressed ) {
+					b->wasPressed = qfalse;
+					b->active = qfalse;
+				}
+			}
+		}
+		frame_msec = com_frameTime - icLastBuild;	// the keys' share is of the time since they were last read
+		frame_msec = frame_msec < 1 ? 1 : frame_msec > 200 ? 200 : frame_msec;
+		cmd = CL_ClockBuildCmd();
+		if ( holdClick ) {
+			in_buttons[0] = clickButtons[0];
+			in_buttons[7] = clickButtons[1];
+		}
+		frame_msec = renderMsec;
+		icLastBuild = com_frameTime;
+		VectorClear( icMove );
+		icMoveMs = 0;
+		icWalking = qfalse;
+		for ( i = 0; i < n; i++ ) {
+			cl.cmdClockTime += period;
+			cmd.serverTime = cl.cmdClockTime;
+			cl.cmdNumber++;
+			cl.cmds[cl.cmdNumber & CMD_MASK] = cmd;
+			if ( i < n - 1 ) {
+				cl.cmds[cl.cmdNumber & CMD_MASK].buttons &= ~newPresses;
+			}
+		}
+	}
+
+	// a click between two ticks (cl_cmdRateClicks): a command of its own at the click's frame, with that frame's aim
+	// and time, as stock makes one every frame; the next tick's command is then shorter. Only a new press of attack or
+	// alt attack that no tick has taken yet; the server needs nothing new (commands of any length are stock)
+	cl_clickCommand = qfalse;
+	if ( cl_cmdRateClicks->integer && ( in_buttons[0].wasPressed || in_buttons[7].wasPressed )
+		&& now > cl.cmds[cl.cmdNumber & CMD_MASK].serverTime && now < cl.cmdClockTime + period ) {
+		frame_msec = com_frameTime - icLastBuild;
+		frame_msec = frame_msec < 1 ? 1 : frame_msec > 200 ? 200 : frame_msec;
+		cmd = CL_ClockBuildCmd();
+		frame_msec = renderMsec;
+		icLastBuild = com_frameTime;
+		VectorClear( icMove );
+		icMoveMs = 0;
+		icWalking = qfalse;
+		cmd.serverTime = now;
+		cl.cmdNumber++;
+		cl.cmds[cl.cmdNumber & CMD_MASK] = cmd;
+		cl_clickCommand = qtrue;
+	}
+
+	// the command being built, for prediction only: read the input, then put everything back
+	cl.partialValid = qfalse;
+	if ( now > cl.cmds[cl.cmdNumber & CMD_MASK].serverTime ) {
+		if ( com_frameTime == icLastBuild ) {	// no key time has passed since the last command: hold it
+			cl.partialCmd = cl.cmds[cl.cmdNumber & CMD_MASK];
+		} else {
+			kbutton_t	savedKeys[ARRAY_LEN( keys )], savedButtons[MAX_KBUTTONS];
+			vec3_t		savedSend, savedLast;
+
+			for ( i = 0; i < (int)ARRAY_LEN( keys ); i++ ) {
+				savedKeys[i] = *keys[i];
+			}
+			Com_Memcpy( savedButtons, in_buttons, sizeof( savedButtons ) );
+			VectorCopy( cl_sendAngles, savedSend );
+			VectorCopy( cl_lastViewAngles, savedLast );
+			icPartial = qtrue;
+			frame_msec = com_frameTime - icLastBuild;
+			frame_msec = frame_msec < 1 ? 1 : frame_msec > 200 ? 200 : frame_msec;
+			cl.partialCmd = CL_ClockBuildCmd();
+			frame_msec = renderMsec;
+			icPartial = qfalse;
+			for ( i = 0; i < (int)ARRAY_LEN( keys ); i++ ) {
+				*keys[i] = savedKeys[i];
+			}
+			Com_Memcpy( in_buttons, savedButtons, sizeof( savedButtons ) );
+			VectorCopy( savedSend, cl_sendAngles );
+			VectorCopy( savedLast, cl_lastViewAngles );
+		}
+		cl.partialCmd.serverTime = now;
+		cl.partialValid = qtrue;
+	}
+}
+
+/*
+=================
 CL_CreateNewCommands
 
 Create a new usercmd_t structure for this frame
@@ -1439,6 +1634,13 @@ void CL_CreateNewCommands( void ) {
 		frame_msec = 200;
 
 	old_com_frameTime = com_frameTime;
+
+	if ( CL_CmdClockPeriod() && !clc.demoplaying ) {
+		CL_ClockCommands( CL_CmdClockPeriod() );
+		return;
+	}
+	cl.partialValid = qfalse;
+	cl.cmdClockTime = 0;
 
 	// generate a command for this frame
 	cl.cmdNumber++;
@@ -1666,6 +1868,35 @@ void CL_SendCmd( void ) {
 
 	// we create commands even if a demo is playing,
 	CL_CreateNewCommands();
+
+	// cl_cmdRate: packets follow the commands, not the frames: one when there is a new command and cl_maxpackets'
+	// budget allows it (a packet each 1000/cl_maxpackets ms on average, catching up by at most one), so a rate below
+	// the command rate still sends as many packets as it names, each with one or two commands
+	if ( CL_CmdClockPeriod() && cls.state == CA_ACTIVE && !clc.demoplaying ) {
+		static double	nextPacket;
+		const int		last = cl.outPackets[( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK].p_cmdNumber;
+		const bool		everyCommand = clc.netchan.remoteAddress.type == NA_LOOPBACK
+			|| ( cl_lanForcePackets->integer && Sys_IsLANAddress( &clc.netchan.remoteAddress ) );
+		const int		maxpackets = cl_maxpackets->integer < 20 ? 20 : cl_maxpackets->integer > 1000 ? 1000 : cl_maxpackets->integer;
+		const double	interval = 1000.0 / maxpackets;
+
+		// a command whose frame falls within half a tick of the budget's time takes it: commands arrive on frames,
+		// a few ms either side of their tick, and a strict test would hold one in two at cl_maxpackets 125
+		if ( cl.cmdNumber == last || ( !everyCommand && !cl_clickCommand && cls.realtime + CL_CmdClockPeriod() / 2.0 < nextPacket ) ) {
+			if ( cl_showSend->integer ) {
+				Com_Printf( ". " );
+			}
+			return;
+		}
+		if ( !cl_clickCommand ) {	// a click goes out at once, outside the budget: one extra packet per click
+			nextPacket += interval;
+		}
+		if ( nextPacket < cls.realtime - interval || nextPacket > cls.realtime + 2 * interval ) {
+			nextPacket = cls.realtime;	// after a pause, a reconnect or a cvar change: start again from now
+		}
+		CL_WritePacket();
+		return;
+	}
 
 	// don't send a packet if the last packet was sent too recently
 	if ( !CL_ReadyToSendPacket() ) {

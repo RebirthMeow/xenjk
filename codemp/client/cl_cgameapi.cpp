@@ -357,7 +357,8 @@ static void CL_S_Shutup( qboolean shutup ) {
 }
 
 static int CL_GetCurrentCmdNumber( void ) {
-	return cl.cmdNumber;
+	// cl_cmdRate: prediction also runs the command being built, so the drawn view is as current as the frame
+	return cl.cmdNumber + ( cl.partialValid ? 1 : 0 );
 }
 
 static void _CL_SetUserCmdValue( int stateValue, float sensitivityScale, float mPitchOverride, float mYawOverride, float mSensitivityOverride, int fpSel, int invenSel, qboolean fighterControls ) {

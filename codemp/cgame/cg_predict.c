@@ -925,6 +925,50 @@ extern	vmCvar_t		cg_showVehBounds;
 pmove_t cg_vehPmove;
 qboolean cg_vehPmoveSet = qfalse;
 
+// The input clock (the engine's cl_cmdRate) ends most frames on a command still being built, whose time never comes
+// back, so the stock check below (last frame's end state against this frame's replay at the same command time) finds
+// nothing and a correction snaps instead of easing. So the state before each frame's last command is kept as well,
+// and used when the stock check finds no match. A client without the clock always matches, as before.
+static struct {
+	qboolean	valid;
+	int			commandTime;
+	vec3_t		origin;		// moved with its mover to that frame's cg.time, as the stock check's state is
+} cgBeforeLast;
+
+static void CG_PredictionErrorAt( const vec3_t oldOrigin, const vec3_t adjusted ) {
+	vec3_t	delta;
+	float	len;
+
+	if ( cg.thisFrameTeleport ) {
+		VectorClear( cg.predictedError );
+		if ( cg_showMiss.integer ) {
+			trap->Print( "PredictionTeleport\n" );
+		}
+		cg.thisFrameTeleport = qfalse;
+		return;
+	}
+	VectorSubtract( oldOrigin, adjusted, delta );
+	len = VectorLength( delta );
+	if ( len > 0.1 ) {
+		if ( cg_showMiss.integer ) {
+			trap->Print( "Prediction miss (before the last command): %f\n", len );
+		}
+		if ( cg_errorDecay.integer ) {
+			const int	t = cg.time - cg.predictedErrorTime;
+			float		f = ( cg_errorDecay.value - t ) / cg_errorDecay.value;
+
+			if ( f < 0 ) {
+				f = 0;
+			}
+			VectorScale( cg.predictedError, f, cg.predictedError );
+		} else {
+			VectorClear( cg.predictedError );
+		}
+		VectorAdd( delta, cg.predictedError, cg.predictedError );
+		cg.predictedErrorTime = cg.oldTime;
+	}
+}
+
 void CG_PredictPlayerState( void ) {
 	int			cmdNum, current, i;
 	playerState_t	oldPlayerState;
@@ -934,7 +978,14 @@ void CG_PredictPlayerState( void ) {
 	usercmd_t	latestCmd;
 	centity_t *pEnt;
 	clientInfo_t *ci;
+	qboolean	stockMatched = qfalse, beforeLastMatched = qfalse;
+	vec3_t		beforeLastAdjusted = { 0, 0, 0 };
+	const qboolean	hadBeforeLast = cgBeforeLast.valid;
+	vec3_t		hadBeforeLastOrigin;
+	const int	hadBeforeLastTime = cgBeforeLast.commandTime;
 
+	VectorCopy( cgBeforeLast.origin, hadBeforeLastOrigin );
+	cgBeforeLast.valid = qfalse;
 	cg.hyperspace = qfalse;	// will be set if touching a trigger_teleport
 
 	// if this is the first frame we must guarantee
@@ -1186,11 +1237,21 @@ void CG_PredictPlayerState( void ) {
 				}
 			}
 		}
+		else if ( !oldPlayerState.m_iVehicleNum && hadBeforeLast && !beforeLastMatched &&
+			cg.predictedPlayerState.commandTime == hadBeforeLastTime &&
+			cg.predictedPlayerState.commandTime != oldPlayerState.commandTime )
+		{ // the input clock: compared after the loop if the stock check below finds nothing (cgBeforeLast)
+			CG_AdjustPositionForMover( cg.predictedPlayerState.origin,
+				cg.predictedPlayerState.groundEntityNum, cg.physicsTime, cg.oldTime, beforeLastAdjusted );
+			beforeLastMatched = qtrue;
+		}
 		else if ( !oldPlayerState.m_iVehicleNum && //don't do pred err on ps while riding veh
 			cg.predictedPlayerState.commandTime == oldPlayerState.commandTime )
 		{
 			vec3_t	delta;
 			float	len;
+
+			stockMatched = qtrue;
 
 			if ( cg.thisFrameTeleport ) {
 				// a teleport will not cause an error decay
@@ -1239,6 +1300,13 @@ void CG_PredictPlayerState( void ) {
 
 		if ( cg_pmove.pmove_fixed ) {
 			cg_pmove.cmd.serverTime = ((cg_pmove.cmd.serverTime + pmove_msec.integer-1) / pmove_msec.integer) * pmove_msec.integer;
+		}
+
+		if ( cmdNum == current && !CG_Piloting( cg.predictedPlayerState.m_iVehicleNum ) ) {
+			cgBeforeLast.valid = qtrue;
+			cgBeforeLast.commandTime = cg.predictedPlayerState.commandTime;
+			CG_AdjustPositionForMover( cg.predictedPlayerState.origin, cg.predictedPlayerState.groundEntityNum,
+				cg.physicsTime, cg.time, cgBeforeLast.origin );
 		}
 
 		cg_pmove.animations = bgAllAnims[pEnt->localAnimIndex].anims;
@@ -1400,6 +1468,10 @@ void CG_PredictPlayerState( void ) {
 
 		// check for predictable events that changed from previous predictions
 		//CG_CheckChangedPredictableEvents(&cg.predictedPlayerState);
+	}
+
+	if ( beforeLastMatched && !stockMatched ) {
+		CG_PredictionErrorAt( hadBeforeLastOrigin, beforeLastAdjusted );
 	}
 
 	if ( cg_showMiss.integer > 1 ) {
