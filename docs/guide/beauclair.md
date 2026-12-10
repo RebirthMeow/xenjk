@@ -164,6 +164,10 @@ Full list with defaults: [xenjk-cvars.md](../xenjk-cvars.md). The ones that matt
 | `r_sceneLodBias` | `1` | launcher (`2`) | finer LODs farther |
 | `r_sceneSpecAA` | `0` | launcher (`0.18`) | geometric specular anti-aliasing |
 | `r_sceneSkip`, `r_sceneTerrainFlat`, `r_sceneOnlyMesh` | `0` | benches only (cheat) | draw classes empty, flat terrain, one mesh alone |
+| `r_sceneTerrainVt` | `0` | you | terrain material read from a virtual texture baked from above (one page read a pixel in place of its 4 to 48 layers); about 14 to 12 ms GPU on Beauclair's aerial at 4K; pool size `r_sceneTerrainVtPool` (64 pages a side, 640 MB, made only when on at the load), sharpness `r_sceneTerrainVtSharp` |
+| `r_sceneTerrainVb` | `0` | you | with `r_sceneTerrainVt`, far terrain (the `r_sceneVrs` 2 x 2 band) lit once per 2 x 2 block |
+| `r_sceneTerrainFar` | `0` | you | metres past which terrain shades without its normal maps |
+| `r_sunShadowStep` | `0` | you | with a day/night cycle, the sun cascades hold the sun's direction until it has turned this many degrees and dissolve into the next set, so shadows stop vibrating |
 
 ### Data formats
 
@@ -381,6 +385,10 @@ with a `materials.json` beside it. The defaults are the installed choices: `--te
 switches: `--no-layers`, `--no-water`, `--no-vcache`, `--no-autohide`. `--card-match <match.json>` writes each
 billboard card's light match to its 3D tree. The tool that measures those matches is local research, not part of the
 repo. Without it the cards draw unmatched, a little paler than their trees. The city build takes about 17 minutes.
+
+Terrain LODs come as an overlay: `python -I tools/levelport/terrain_lod.py <scene pk3> zz_w3_city_scene_tlod.pk3
+--map w3_city` writes a pack holding only a new `maps/w3_city.xscn` whose regular terrain chunks gain coarser LODs
+(every 2nd to 16th vertex, crack-free, no new vertices). Name it to sort after the scene pack it overrides.
 
 ### 6. Decals, daylight, grade, effects
 

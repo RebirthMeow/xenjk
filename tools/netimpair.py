@@ -1,5 +1,5 @@
 """netimpair: a localhost UDP relay that adds seeded delay, jitter, loss, reordering, stalls and a packet-size
-ceiling between a game client and server (netcode design, Layer 0; ledger NET-165).
+ceiling between a game client and server (netcode design, Layer 0).
 
     python -I tools/netimpair.py --server 127.0.0.1:29070 --listen 29170 --profile jitter100 --log OUT_DIR
     (then in the client: connect 127.0.0.1:29170)
@@ -24,7 +24,7 @@ What a pipe does to one packet, in this order:
 Delays are one-way. A profile's round trip is twice its delay; its jitter is per direction.
 
 The relay also reads the netchan header (first four bytes, little endian: -1 connectionless, bit 31 fragment) and
-counts fragments per direction: a snapshot split into fragments is the stock fault NET-041.
+counts fragments per direction: a snapshot split into fragments is a stock fault.
 
 --log DIR writes summary.json at exit (counts, bytes, fragment counts, the delay asked for and achieved, release
 lateness) and, with --packet-log, packets.csv with one row per packet. --duration stops after that many seconds;

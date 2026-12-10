@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real hit-order cases in recorded human games (sv_g2HitOrder, faults CMB-004 / CMB-005).
+"""Real hit-order cases in recorded human games (sv_g2HitOrder).
 
 A demo carries what the server decided, not how: the disruptor's beam event (EV_DISRUPTOR_MAIN_SHOT: the muzzle in
 origin2, the reported end point in the origin), its hit event (EV_DISRUPTOR_HIT, weapon 1 when it hit a player), a

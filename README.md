@@ -28,7 +28,9 @@ With those out of the way: here is what is in the box.
 
 - **Renderer.** JKSunny's `rd-vulkan`, extended: sun shadow cascades, reflection probes, SSAO, bloom, PBR material
   sidecars, DDS/BC7, MSAA with alpha to coverage, a 64-bit client, and a render scene that draws dense modern levels
-  beside a gameplay BSP. Every map gets the lighting upgrades, stock or imported. [Guide](docs/guide/renderer.md).
+  beside a gameplay BSP. Every map gets the lighting upgrades, stock or imported. Large terrain gets LODs, a virtual
+  texture of its baked material (`r_sceneTerrainVt`) and coarse far shading (`r_sceneTerrainVb`), and sun
+  shadows hold still through a day/night cycle (`r_sunShadowStep`). [Guide](docs/guide/renderer.md).
 - **Characters.** A pipeline from rigged models in other formats to JKA player models (skeleton fit, GLM/GLA,
   materials, packs) and the run-time side: Ghoul2 blending, hair chains, cloth, body springs and character shadows.
   [Pipeline](docs/guide/characters-converting.md), [rendering](docs/guide/characters-rendering.md).
@@ -38,11 +40,26 @@ With those out of the way: here is what is in the box.
 - **Bot2.** A movement runner that builds a movement graph from a map's own collision, plans strafe-jump routes over
   it and checks every hop with the game's `Pmove` before leaving the ground, plus defenders that guard, chase and
   camp. [Source map](codemp/game/ai_bot2_README.md), [movement records](docs/movement/README.md).
+- **Netcode.** 125 tick with one 8 ms input clock at any frame rate; hitscan, melee and Force picks judged where
+  the shooter saw the target, with the skeleton itself rewound; missile flight credited above a 33 ms round trip;
+  your own rocket drawn at the click; your own splash scheduled so rocket jumps don't jerk at ping; a command
+  budget against warping; transport fixes for split snapshots and rates; a net readout and a seeded localhost
+  impairment relay to measure it all. The server-side parts work with stock clients.
+  [Guide](docs/guide/netcode.md).
+- **Audio.** OpenAL Soft (opt-in, `s_UseOpenAL 1`) with the maps' own EAX room data played as EFX reverb on any
+  sound card, HRTF for headphones, and fixes to the software mixer's voice stealing, clock, Doppler and WAV loading.
+  [Guide](docs/guide/audio.md).
+- **Loading.** Images read and decoded on worker threads (`r_imageThreads`), faster pk3 reads, and BSPZ: a map's
+  `.bsp` coded by prediction and zstd, decoded byte for byte at load
+  ([threaded images](docs/renderer-threaded-image-load.md), [BSPZ](docs/levelport-bspz.md)).
 - **Demo compression.** `dmpack` packs `.dm_26` demos to about 12% of their size (a quarter of `xz -9e`) and
   unpacks them byte for byte, checked by SHA-256. A standalone Rust tool for archiving demo collections.
   [Guide](docs/guide/dmpack.md).
 - **Client features.** Visual sound indicators ([docs](docs/SOUND_INDICATORS.md)), Ogg Theora cinematics
-  ([docs](docs/THEORA.md)), and visibility cvars (`r_picmip_world_only`, `cg_enemyModel`, `cg_enemyColors`).
+  ([docs](docs/THEORA.md)), and visibility cvars (`r_picmip_world_only`, `cg_enemyModel`, `cg_enemyColors`). The HUD
+  keeps its 4:3 shape on wide screens, anchored to the edges and scalable (`cg_hudScale`, `cg_hudMaxAspect`), with
+  4:3 menus and an automatic console size ([record](docs/ui/records/2026-12-09-hud-anchor.md)). Optional overlays
+  show frame times with a graph (`cg_frameTime`), your inputs (`cg_inputHud`) and the connection (`cg_netReadout`).
 - **Other.**
   - **Gore.** Client-side blood drops that splat on floors and run down walls, pools, body marks, dismemberment,
     gibs, blade drip and bloody footprints, with its art built by the repository's own tools; `cg_gore 0` turns it
@@ -64,6 +81,9 @@ With those out of the way: here is what is in the box.
     nothing ([cvars](docs/xenjk-cvars.md)).
   - **Tick independence.** Game results stay the same at any `sv_fps`, one switch per area
     ([docs](docs/gameplay/TICK_INDEPENDENCE.md)).
+  - **Stock fixes, measured.** Key presses timed to about 1 ms (`in_keyTiming`), other players' drawn lag the same
+    at every frame rate (`cg_smoothClientsFPS`), and a Ghoul2 hit given to the nearer body (`sv_g2HitOrder`), each
+    off by default ([record](docs/gameplay/records/2026-12-07-stock-fixes.md)).
   - **Upscaling.** DLSS Super Resolution and FSR 1, both opt-in ([docs](docs/guide/dlss-super-resolution.md)).
   - **Movie mode.** Slow-motion kill cams, per-player models and name cards for recorded demos, a recorder that turns demos into
     videos, and in-game capture through ffmpeg ([docs](tools/movie/README.md)).
