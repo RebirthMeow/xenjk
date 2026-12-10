@@ -252,7 +252,11 @@ vec3 HideCentre( const uint z, const vec3 centre )
 
 void main()
 {
+#ifdef TVT_BAKE	// (r_sceneTerrainVt's bake: the instance itself, its material in the push constants)
+	const uint entry = uint( gl_InstanceIndex );
+#else
 	const uint entry = visible[gl_InstanceIndex];
+#endif
 	const uint id = entry & 0xffffffu;	// (the top byte: r_sceneLodFade's tag, scene_cull.comp)
 	const Instance I = inst[id];
 	vec3 P = inPos, N = inNrm.xyz;	// (r_sceneTreeWind moves a SpeedTree's; else exactly the vertex's)
@@ -305,7 +309,11 @@ void main()
 		vFade = ( entry & 0x80000000u ) != 0u ? -max( keep, 1e-3 ) : keep;
 	}
 #ifdef GPU_DRIVEN
+#ifdef TVT_BAKE
+	vMat = pc.info.y;
+#else
 	vMat = drawMaterial[pc.info.x + uint( gl_DrawIDARB )];
+#endif
 	const uint kind = materials[vMat].info.x;
 	const uint code = materials[vMat].info.w;
 	vUV1 = vec2( 0.0 );

@@ -476,6 +476,7 @@ static cvar_t *r_sceneSkip;
 static cvar_t *r_sceneVrs;
 static cvar_t *r_sceneTerrainFlat;
 static cvar_t *r_sceneTerrainFar;
+static cvar_t *r_sceneTerrainFlatTexel;
 cvar_t *r_sceneAsync;
 cvar_t *r_sceneEarlySubmit;
 static void Scene_InvocationsFrame( VkCommandBuffer cb, int f );
@@ -1198,7 +1199,7 @@ static qboolean Scene_CreatePipelines( void )
 	// GPU-driven draws: 14 each list slot's material, 15 the materials (written by Scene_CreateGpuDriven); 16 the light
 	// clusters; 17 the lights' fades (scene_lightfade.comp); 18 the stand-ins; 19 the meshes (scene.vert: the hide fade's centre);
 	// 20, 21, 22 the DBuffer (mesh decals: albedo, normal, the receiver's depth); 23 the occlusion pyramids (the water's bed)
-	static const VkDescriptorType drawTypes[38] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+	static const VkDescriptorType drawTypes[42] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -1215,16 +1216,18 @@ static qboolean Scene_CreatePipelines( void )
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 34: the sky's cumulus cards this frame (r_sceneSkyCards)
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 35: the characters mirrored in the water (r_sceneWaterChars)
 		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 36: the depth extract (RB_CharOcclusion: the hair's depth, the water's bed)
-		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 37: the grade's LUT (r_sceneGradeEncode; the haze volume until it loads)
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,	// 37: the grade's LUT (r_sceneGradeEncode; the haze volume until it loads)
+		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,	// 38, 39: r_sceneTerrainVt's table and wants
+		VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };	// 40, 41: its pool's images
 	// (2, 3, 4, 13 and 17 also the vertex stage's: the particles' light, records and light fades, scene_fx.vert)
-	static const VkShaderStageFlags drawStages[38] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+	static const VkShaderStageFlags drawStages[42] = { VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT,
-		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
+		VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_FRAGMENT_BIT };	// 38..41: r_sceneTerrainVt; 15: the materials (scene.vert reads the kind); 18: the stand-ins; 24, 25: the DBuffer's surface and emission; 26: the water's waves
 	// the history's depth alone: ssr 4, capture 3
 	// 5, 6: r_sceneAO's image this frame and last frame's; 7: the area's baked reflection capture (maps/<map>_refl.dds,
 	// white when none): what a ray that misses takes
@@ -1263,7 +1266,7 @@ static qboolean Scene_CreatePipelines( void )
 	sc.groupCullLayout = Scene_SetLayout( cullTypes, cullStages, 2 );	// scene_groupcull.comp: the groups, the view's list
 	sc.sortLayout = Scene_SetLayout( sortTypes, sortStages, 5 );
 	sc.occLayout = Scene_SetLayout( occTypes, occStages, 2 );
-	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 38 );
+	sc.drawLayout = Scene_SetLayout( drawTypes, drawStages, 42 );
 	sc.ssrLayout = Scene_SetLayout( ssrTypes, ssrStages, 11 );
 	sc.fogLayout = Scene_SetLayout( fogTypes, fogStages, 16 );
 	sc.captureLayout = Scene_SetLayout( captureTypes, captureStages, 4 );
@@ -1854,7 +1857,7 @@ static qboolean Scene_CreateViews( void )
 	VkDescriptorPoolCreateInfo dp;
 	const int sets = NUM_COMMAND_BUFFERS * SCENE_MAX_VIEWS;
 
-	if ( !Scene_CreateFogVolume() || !Scene_CreateWavesImage() )
+	if ( !Scene_CreateFogVolume() || !Scene_CreateWavesImage() || !Scene_TvtCreate() )
 		return qfalse;
 	ps[0].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 	// cull 16, draw 20, sort 5 (and 1 spare) a set; per slot the packing set's 3 x SCENE_MAX_VIEWS + 4, the haze's 10, two
@@ -1862,11 +1865,12 @@ static qboolean Scene_CreateViews( void )
 	// 3, the stand-ins' 4; then headroom for every type (a binding added to a set must not fail the scene's load)
 	ps[0].descriptorCount = sets * 42 + NUM_COMMAND_BUFFERS * ( 42 + 3 * SCENE_MAX_VIEWS + 4 ) + 64
 		+ NUM_COMMAND_BUFFERS * ( 4 + SCENE_MAX_VIEWS )	// (the count-then-scan cull's scatter set a slot)
-		+ sets * 2;	// (the group lists' sets)
+		+ sets * 2	// (the group lists' sets)
+		+ sets * 2;	// (r_sceneTerrainVt's table and wants)
 	ps[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 	ps[1].descriptorCount = sets + NUM_COMMAND_BUFFERS * 2 + 8;
 	ps[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	ps[2].descriptorCount = sets * 17 + NUM_COMMAND_BUFFERS * 15 + 16;	// (+1 a set: the grade LUT)	// (+1 a set: the depth extract)	// (+1 a set: the characters mirrored in the water)	// (+1 a slot: the water-mirror proxy)	// (+2 a set, +1 a slot: r_sceneBounce's)	// (+1 a slot: the reflection's capture)	// (+2 a set and a slot: r_sceneAO's)	// draw 8 (the DBuffer's 3 and the waves with them); per slot 10 (the decal pass's depth, the haze's last scatter)
+	ps[2].descriptorCount = sets * 19 + NUM_COMMAND_BUFFERS * 15 + 16;	// (+2 a set: r_sceneTerrainVt's pool)	// (+1 a set: the grade LUT)	// (+1 a set: the depth extract)	// (+1 a set: the characters mirrored in the water)	// (+1 a slot: the water-mirror proxy)	// (+2 a set, +1 a slot: r_sceneBounce's)	// (+1 a slot: the reflection's capture)	// (+2 a set and a slot: r_sceneAO's)	// draw 8 (the DBuffer's 3 and the waves with them); per slot 10 (the decal pass's depth, the haze's last scatter)
 	ps[3].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 	ps[3].descriptorCount = NUM_COMMAND_BUFFERS * 7 + 8;
 	Com_Memset( &dp, 0, sizeof( dp ) );
@@ -2209,6 +2213,7 @@ static qboolean Scene_CreateViews( void )
 			wr.dstBinding = 35;
 			qvkUpdateDescriptorSets( vk.device, 1, &wr, 0, NULL );
 			Scene_WriteCharBed( sc.drawSet[f][v] );	// 36: the depth extract
+			Scene_TvtWriteSet( sc.drawSet[f][v] );	// 38..41: r_sceneTerrainVt
 			ii.sampler = sc.fogSampler;	// 37: the grade's LUT once Scene_LoadGrade has one (Scene_WriteGradeLut); a 3D image till then
 			ii.imageView = sc.fogView[1];
 			ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -3559,6 +3564,7 @@ static void Scene_FreeCpuState( void );
 
 void R_SceneFree( void )
 {
+	Scene_TvtFree();
 	sceneMoonImage = NULL;
 	Com_Memset( sceneW3CloudImages, 0, sizeof( sceneW3CloudImages ) );
 	if ( !vk.device ) {	// (nothing on the device: the CPU side alone)
@@ -8223,6 +8229,8 @@ void R_SceneLoad( const char *mapBsp )
 	}
 	if ( ok )
 		ok = Scene_LoadRotations( name, inst, numInst );	// the rotating meshes' placements (maps/<map>.xrot)
+	if ( ok && !ss.on )	// r_sceneTerrainVt's terrain chunks (a streamed scene's geometry may be out: none)
+		Scene_TvtCollect( buf + h->ofs[XS_VERTICES], (const uint32_t *)( buf + h->ofs[XS_INDICES] ), meshes, lods, parts, inst, numInst );
 	freeScene( buf );
 	if ( ok )
 		ok = Scene_LoadFogVolumes( name );
@@ -9360,6 +9368,7 @@ void R_SceneVkBeginFrame( void )
 	{
 		vkSecTimer_t tFaces( VK_SEC_SCENEFACES );
 		Scene_RainFrame( cb, f, &sc.views[eyeView] );	// the rain view on the eye (r_sceneRainFollow)
+		Scene_TvtFrame( cb, f );	// r_sceneTerrainVt: wants read, pages baked
 		Scene_StreamFacesFrame( cb, f, sc.views[eyeView].origin );	// streamed geometry's light faces, in this frame's commands
 	}
 	vkSecTimer_t tCull( VK_SEC_SCENECULL );	// (to the function's end: the culls, the sort, the packing, the clusters)
@@ -10028,7 +10037,7 @@ void vk_scene_draw_water_chars( void )
 	proj[5] = -proj[5];
 	Scene_EyeViewProj( push.viewProj, proj, qfalse );
 	VectorCopy( sc.views[v].origin, push.eye );
-	push.tint[3] = r_sceneTerrainFlat->integer ? -1.0f : ( r_sceneTerrainFar->value > 0.0f ? r_sceneTerrainFar->value * 37.5f : 0.0f );
+	push.tint[3] = r_sceneTerrainFlat->integer == 1 ? -1.0f : r_sceneTerrainFlat->integer == 2 ? -2.0f - r_sceneTerrainFlatTexel->value : ( r_sceneTerrainFar->value > 0.0f ? r_sceneTerrainFar->value * 37.5f : 0.0f );
 	get_viewport( &viewport, DEPTH_RANGE_NORMAL );
 	get_scissor_rect( &scissor );
 	qvkCmdSetViewport( cb, 0, 1, &viewport );
@@ -10122,7 +10131,7 @@ static void Scene_DrawView( int pass, const int v )
 	// r_sceneVrs (metres: terrain, leaves, the rest; 0 never): scene.vert's VRS module reads the distances, in units, from
 	// the GPU-driven draws' tint (their materials' own come from the materials buffer)
 	if ( sc.gdFrame )
-		push.tint[3] = r_sceneTerrainFlat->integer ? -1.0f : ( r_sceneTerrainFar->value > 0.0f ? r_sceneTerrainFar->value * 37.5f : 0.0f );	// (bench: scene.frag's terrain in one colour; else the far terrain's distance, units)
+		push.tint[3] = r_sceneTerrainFlat->integer == 1 ? -1.0f : r_sceneTerrainFlat->integer == 2 ? -2.0f - r_sceneTerrainFlatTexel->value : ( r_sceneTerrainFar->value > 0.0f ? r_sceneTerrainFar->value * 37.5f : 0.0f );	// (bench: scene.frag's terrain in one colour; else the far terrain's distance, units)
 	if ( vk.shadingRate && sc.gdFrame ) {
 		float d[3] = { 0.0f, 0.0f, 0.0f };
 		sscanf( r_sceneVrs->string, "%f %f %f", &d[0], &d[1], &d[2] );
@@ -10759,6 +10768,7 @@ static void R_SceneInfo_f( void )
 
 void R_SceneRegister( void )
 {
+	Scene_TvtRegister();
 	r_scene				= ri.Cvar_Get( "r_scene",				"1",					CVAR_ARCHIVE_ND, "Draw a map's render scene (maps/<name>.xscn) beside its BSP (rd-vulkan; docs/levelport-scene.md); loaded only when 1 at map load" );
 	r_sceneWindowExposure = ri.Cvar_Get( "r_sceneWindowExposure", "-1",					CVAR_ARCHIVE_ND, "Render scene: the share of the exposure's change from r_sceneEmissiveRef that the lit rooms behind windows (window_parallax_interior) follow, apart from other emissives (-1 r_sceneEmissiveExposure's, as before; 1 all, a physical light: CP2077's EmissiveEV 4 rooms read nearly black by day; CP2077's exposureScale is 0.3)" );
 	r_sceneProbeSky		= ri.Cvar_Get( "r_sceneProbeSky",		"0",					CVAR_ARCHIVE_ND, "Render scene: how much of the sky a surface's CP2077 reflection probe's capture lacks (instance slot bits 28-31, tag_probesky.py) it loses from its sky and ground ambient; CP2077 lights ambient from the relit captures, so an enclosed room seen through a window was lit like the street; 0 off, 1 CP2077's" );
@@ -11030,7 +11040,8 @@ void R_SceneRegister( void )
 	r_sceneGpuDriven	= ri.Cvar_Get( "r_sceneGpuDriven",		"1",					CVAR_ARCHIVE_ND, "Render scene: GPU-driven draws (a Vulkan 1.2 device): each view's culled commands packed into lists drawn with one call each, every image in one array (0: a call per material)" );
 	r_sceneDebug		= ri.Cvar_Get( "r_sceneDebug",			"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene: 1 albedo, 2 normals, 3 lights per cell, 4 sun shadow; lighting shares 5 ambient, 6 the source's lights, 7 sun; 8 material index (4 bits per channel); 9 wet (red) and puddles (yellow); 10 reflections; 11 window rooms (dim: unlit), 12 window instances; 17 roughness dry (red) and wet (green), porosity (blue); 13 and 14 the world position modulo 256 and 65536 game units, 8 exact bits a channel; 15 the instance index, 16 the material index, 24 exact bits; 18 the albedo UV (fraction; blue outside [0, 1]), 19 the albedo texel as sampled, 20 the albedo's GPU-driven image index (24 bits; sceneimage names it); 21 quad occupancy (GPU-driven lit pass: 63, 127, 191, 255 for 1-4 of the 2x2 quad's lanes doing real work)" );
 	r_sceneVrs			= ri.Cvar_Get( "r_sceneVrs",			"0 0 0",				CVAR_ARCHIVE_ND, "Render scene: coarse shading of far surfaces, the distances in metres past which they shade once per 2 x 2 pixels: terrain, SpeedTree leaves, every other surface (0: never). The output stays at full resolution: edges and depth per pixel, only the colour within a block shared. Needs VK_KHR_fragment_shading_rate's primitive rates and the GPU-driven draws" );
-	r_sceneTerrainFlat	= ri.Cvar_Get( "r_sceneTerrainFlat",	"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene (bench): 1 draws Witcher 3 terrain in one colour, no texture reads (its geometry unchanged), to time its shading" );
+	r_sceneTerrainFlat	= ri.Cvar_Get( "r_sceneTerrainFlat",	"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene (bench): 1 draws Witcher 3 terrain in one colour, no texture reads (its geometry unchanged), to time its shading; 2 only where a terrain cache could stand in (r_sceneTerrainFlatTexel), with a cache's two reads" );
+	r_sceneTerrainFlatTexel	= ri.Cvar_Get( "r_sceneTerrainFlatTexel", "0.04", CVAR_TEMP | CVAR_CHEAT, "Render scene (bench): r_sceneTerrainFlat 2's finest cache texel, metres: the cache's reads where the terrain's footprint is coarser and seen from above (negative: any facing)" );
 	r_sceneTerrainFar	= ri.Cvar_Get( "r_sceneTerrainFar",	"0",					CVAR_ARCHIVE_ND, "Render scene: metres past which Witcher 3 terrain shades without its normal maps, in its facing's main projection only (faded in over the next quarter); 0 never" );
 	r_sceneSkip			= ri.Cvar_Get( "r_sceneSkip",			"0",					CVAR_TEMP | CVAR_CHEAT, "Render scene (bench): classes of materials not drawn in any view, a sum of 1 terrain (flag 0x1000), 2 SpeedTree leaves (0x800), 4 other cutouts, 8 other opaque, 16 the rest (blends, glass, water, emissives, decals); for timing what each costs" );
 	ri.Cmd_AddCommand( "sceneinfo", R_SceneInfo_f, "Print the loaded render scene's counts" );

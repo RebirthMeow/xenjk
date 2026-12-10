@@ -28,6 +28,8 @@ SHADERS = (('scene.vert', 'vert', 'scene_vert_spv', (), None), ('scene.frag', 'f
            ('scene.vert', 'vert', 'scene_vert_gd_spv', ('-DGPU_DRIVEN',), 'vulkan1.2'),
            ('scene.vert', 'vert', 'scene_vert_gd_vrs_spv', ('-DGPU_DRIVEN', '-DVRS'), 'vulkan1.2'),	# r_sceneVrs (VK_KHR_fragment_shading_rate)
            ('scene.frag', 'frag', 'scene_frag_gd_spv', ('-DGPU_DRIVEN',), 'vulkan1.2'),
+           ('scene.vert', 'vert', 'scene_vert_tvt_spv', ('-DGPU_DRIVEN', '-DTVT_BAKE'), 'vulkan1.2'),	# r_sceneTerrainVt's bake
+           ('scene.frag', 'frag', 'scene_frag_tvt_spv', ('-DGPU_DRIVEN', '-DTVT_BAKE'), 'vulkan1.2'),
            ('scene.frag', 'frag', 'scene_frag_gd_mask_spv', ('-DGPU_DRIVEN', '-DFADE_SAMPLEMASK'), 'vulkan1.2'),	# r_sceneHideDither 2
            ('scene.frag', 'frag', 'scene_frag_gdlit_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT'), 'vulkan1.2'),
            ('scene.frag', 'frag', 'scene_frag_gdlit_nodebug_spv', ('-DGPU_DRIVEN', '-DGPU_DRIVEN_LIT', '-DNO_DEBUG_VIEWS'), 'vulkan1.2'),

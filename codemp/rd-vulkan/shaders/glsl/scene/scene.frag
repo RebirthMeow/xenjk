@@ -289,6 +289,18 @@ layout(std430, set = 0, binding = 34) readonly buffer SkyCards { uvec4 skyHead; 
 #endif
 // per material: x its detail's tiles per UV unit (0: none), y normal strength, z roughness range, w colour strength
 layout(std430, set = 0, binding = 13) readonly buffer MaterialDetail { vec4 materialDetail[]; };
+#ifdef GPU_DRIVEN
+// r_sceneTerrainVt (vk_scene_tvt.cpp): the W3 terrain's material baked from above into pages of a virtual texture over
+// the map (scene metres from head[0].xy, head[0].z metres a texel at level 0, head[0].w levels; each level's first entry
+// and pages a side in level[]); an entry 0x80000000 | pool page y << 8 | x where baked. The pool's pages are 128 texels,
+// 112 of them the page's and 8 around it its neighbours' (the filter's reach), with one mip. head[1]: x on, y the frame
+// (the feedback's pattern), z the pool's texels a side, w the sharpness (a texel per this many footprints). The pages
+// the screen wants: a bit each in want[] (1 in 16 of the 2 x 2 blocks a frame)
+layout(std430, set = 0, binding = 38) readonly buffer TerrainVt { vec4 tvtHead[2]; uvec4 tvtLevel[16]; uint tvtPage[]; };
+layout(std430, set = 0, binding = 39) buffer TerrainVtWant { uint tvtWant[]; };
+layout(set = 0, binding = 40) uniform sampler2D tvtPoolA;	// the blend (stored gamma), roughness; by coverage
+layout(set = 0, binding = 41) uniform sampler2D tvtPoolB;	// the normal (octahedral), sqrt F0, coverage
+#endif
 
 layout(location = 0) in vec3 vPos;
 layout(location = 1) in vec3 vNrm;
@@ -1966,6 +1978,230 @@ void w3TerrainBg( const float ci, const float ni, const float w, const float sc,
 		vec2( -world.x, -zW ) * sc, vec2( -gx.x, -gzx.x ) * sc, vec2( -gy.x, -gzx.y ) * sc,
 		vec2( -world.y, -zW ) * sc, vec2( -gx.y, -gzx.x ) * sc, vec2( -gy.y, -gzx.y ) * sc, fl, D, N, R, parts );
 }
+vec2 octEncode( vec3 n )
+{
+	n /= abs( n.x ) + abs( n.y ) + abs( n.z );
+	const vec2 p = n.z >= 0.0 ? n.xy : ( 1.0 - abs( n.yx ) ) * vec2( n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0 );
+	return p * 0.5 + 0.5;
+}
+vec3 octDecode( vec2 e )
+{
+	e = e * 2.0 - 1.0;
+	vec3 n = vec3( e, 1.0 - abs( e.x ) - abs( e.y ) );
+	const float t = max( -n.z, 0.0 );
+	n.xy += vec2( n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t );
+	return normalize( n );
+}
+#ifdef GPU_DRIVEN_LIT
+// r_sceneTerrainVt: the baked material at P (units) from the page whose texels match its footprint (gx, gy: its
+// metres' gradients; the short axis, or an eighth of the long one, the border's reach), or a coarser baked one (up to
+// two levels); false where none is (or the footprint is finer than level 0): the full material then
+bool tvtLookup( const vec3 P, const vec2 gx, const vec2 gy, out vec4 A, out vec4 B )
+{
+	A = vec4( 0.0 );
+	B = vec4( 0.0 );
+	if ( tvtHead[1].x < 0.5 )
+		return false;
+	const float t0 = tvtHead[0].z, pool = tvtHead[1].z;
+	const int L = int( tvtHead[0].w );
+	const float lx = length( gx ), ly = length( gy );
+	const float fp = max( min( lx, ly ), 0.125 * max( lx, ly ) ) * tvtHead[1].w;
+	const float lf = log2( max( fp, 1e-9 ) / t0 );
+	if ( lf < 0.0 )
+		return false;
+	int l = min( int( lf ), L - 1 );
+	const vec2 xy = P.xy / UNITS_PER_METRE - tvtHead[0].xy;
+	const uvec2 blk = uvec2( gl_FragCoord.xy ) >> 1u;
+	const bool want = ( ( blk.x * 7u + blk.y * 13u + uint( tvtHead[1].y ) ) & 15u ) == 0u;
+	for ( int k = 0; k < 3 && l < L; k++, l++ ) {
+		const float S = 112.0 * t0 * exp2( float( l ) );
+		const vec2 v = xy / S;
+		const uvec4 lv = tvtLevel[l];
+		const vec2 pgf = floor( v );
+		if ( any( lessThan( pgf, vec2( 0.0 ) ) ) || any( greaterThanEqual( pgf, vec2( float( lv.y ) ) ) ) )
+			return false;
+		const uvec2 pg = uvec2( pgf );
+		const uint idx = lv.x + pg.y * lv.y + pg.x;
+		if ( k == 0 && want )
+			atomicOr( tvtWant[idx >> 5u], 1u << ( idx & 31u ) );
+		const uint e = tvtPage[idx];
+		if ( ( e & 0x80000000u ) == 0u )
+			continue;
+		const vec2 ph = vec2( float( e & 0xffu ), float( ( e >> 8u ) & 0xffu ) );
+		const vec2 uv = ( ph * 128.0 + 8.0 + ( v - pgf ) * 112.0 ) / pool;
+		const float k2 = 112.0 / ( S * pool );
+		A = textureGrad( tvtPoolA, uv, gx * k2, gy * k2 );
+		B = textureGrad( tvtPoolB, uv, gx * k2, gy * k2 );
+		if ( B.w < 0.02 )	// (a hole's edge: cleared texels)
+			return false;
+		A /= B.w;
+		B.xyz /= B.w;
+		return true;
+	}
+	return false;
+}
+#endif
+// the terrain's material (main's -3 block; r_sceneTerrainCache's cache pass runs it too): md the material's detail record,
+// world its metres (xy, with the tile's offset h1.xy), zW its height in metres, gx gy gzx their gradients, nf the
+// vertex normal, eyeDist the distance to the eye (for r_sceneTerrainFar), uv1 the tile UV
+void w3TerrainMaterial( const vec4 md, const vec4 h0, const vec4 h1, const vec2 world, const float zW, const vec2 gx, const vec2 gy,
+	const vec2 gzx, const vec3 nf, const float eyeDist, const vec2 uv1, inout vec3 albedo, inout float rough, inout float metal,
+	inout vec3 w3F0, inout float ao, out vec3 w3Nw, out vec3 w3Diff )
+{
+	const uint b = uint( md.y );
+	const uint lb = uint( h0.x ), m = uint( h0.y );
+	const int nl = int( h0.w );
+	// (the taps at texel centres, (k + 0.5) / res of the tile, as w3build.solid_share cuts the holes: the city's
+	// holes lie on their walls' feet only so)
+	const vec2 grid = clamp( uv1 * float( m - 1u ) - 0.5, 0.0, float( m - 1u ) );
+	const uvec2 c0 = min( uvec2( floor( grid ) ), uvec2( m - 2u ) );
+	const vec2 fr2 = grid - vec2( c0 );
+	const float wts[4] = float[4]( ( 1.0 - fr2.x ) * ( 1.0 - fr2.y ), fr2.x * ( 1.0 - fr2.y ), ( 1.0 - fr2.x ) * fr2.y, fr2.x * fr2.y );
+	const uvec2 offs[4] = uvec2[4]( uvec2( 0u, 0u ), uvec2( 1u, 0u ), uvec2( 0u, 1u ), uvec2( 1u, 1u ) );
+	// the background's UV scales: the next-gen game's own (its DX12 terrain shader's table, 7 entries, read from the
+	// shader cache; the Blender tools' 0.333, 0.166, 0.05, 0.025, 0.0125, 0.0075, 0.00375 repeated most
+	// ground 1.2-3x less often, its stones and rock that much larger); index 7, past the game's table, keeps 0
+	const float scaleLut[8] = float[8]( 0.4, 0.25, 0.15, 0.075, 0.05, 0.025, 0.00154, 0.0 );
+	const float slopeLut[8] = float[8]( 0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.98 );
+	// the background's three projections (from above, along x, along y), weighed by the surface's facing as the
+	// Blender tools weigh its normals (|n| past 0.576); its colour too, so cliffs do not streak (the tools keep the
+	// colour from above)
+	vec3 tw = max( abs( nf ) - 0.576, 0.0 );
+	// past r_sceneTerrainFar (pc.tint.w, units; 0 never): the facing's main projection only, the others faded out
+	// over the next quarter of the distance, and no normal maps (w3TerrainLayer's fl); far terrain's texture
+	// reads were ~1 ms of its ~2.8 at 4K (perf-20261125, r_sceneTerrainFlat)
+	float fl = 0.0;
+	if ( pc.tint.w > 0.0 ) {
+		fl = clamp( ( eyeDist - pc.tint.w ) / ( 0.25 * pc.tint.w ), 0.0, 1.0 );
+		const float tm = max( tw.x, max( tw.y, tw.z ) );
+		tw = mix( tw, vec3( greaterThanEqual( tw, vec3( tm ) ) ) * tm, fl );
+	}
+	tw /= max( tw.x + tw.y + tw.z, 1e-4 );
+	vec3 ovD = vec3( 0.0 ), bgD = vec3( 0.0 ), ovN = vec3( 0.0 ), bgN = vec3( 0.0 );
+	float ovR = 0.0, bgR = 0.0, thr = 0.0, sharp = 0.0, baseDamp = 0.0, normDamp = 0.0;
+	vec4 spOv = vec4( 0.0 ), spBg = vec4( 0.0 );	// the layers' specular values (xw3t version 2)
+	// the four taps' scalars, and their layers merged: a layer (the background's with its UV scale) that several
+	// taps share is read once at their summed weight (the same image: the reads are linear in the weights). On
+	// Beauclair a cell's four taps hold 1.31 distinct overlays and 1.42 distinct backgrounds; the
+	// game's own shader reads every tap. Each tap's weight goes to the first tap with its layer, written out (no
+	// run-time array index)
+	ivec4 ovI = ivec4( 0 ), bgI = ivec4( 0 );
+	vec4 wv = vec4( 0.0 ), bgSc = vec4( 0.0 );
+	for ( int k = 0; k < 4; k++ ) {
+		const uvec2 c = c0 + offs[k];
+		const uint at = c.y * m + c.x;
+		const uint word = uint( materialDetail[lb + at / 4u][at % 4u] );
+		const float w = wts[k];
+		const int ov = clamp( int( word & 31u ) - 1, 0, nl - 1 ), bg = clamp( int( ( word >> 5u ) & 31u ) - 1, 0, nl - 1 );
+		const float sc = scaleLut[( word >> 13u ) & 7u];
+		thr += w * slopeLut[( word >> 10u ) & 7u];
+		sharp += w * materialDetail[b + 2u + uint( ov )].x;
+		baseDamp += w * materialDetail[b + 2u + uint( bg )].y;
+		normDamp += w * materialDetail[b + 2u + uint( bg )].z;
+		if ( h1.z > 0.5 ) {
+			spOv += w * materialDetail[b + 50u + uint( ov )];
+			spBg += w * materialDetail[b + 50u + uint( bg )];
+		}
+		ovI[k] = ov;
+		bgI[k] = bg;
+		bgSc[k] = sc;
+		wv[k] = w;
+	}
+	vec4 wo, wb;
+	wo.x = wv.x + ( ovI.y == ovI.x ? wv.y : 0.0 ) + ( ovI.z == ovI.x ? wv.z : 0.0 ) + ( ovI.w == ovI.x ? wv.w : 0.0 );
+	wo.y = ovI.y != ovI.x ? wv.y + ( ovI.z == ovI.y ? wv.z : 0.0 ) + ( ovI.w == ovI.y ? wv.w : 0.0 ) : 0.0;
+	wo.z = ( ovI.z != ovI.x && ovI.z != ovI.y ) ? wv.z + ( ovI.w == ovI.z ? wv.w : 0.0 ) : 0.0;
+	wo.w = ( ovI.w != ovI.x && ovI.w != ovI.y && ovI.w != ovI.z ) ? wv.w : 0.0;
+	const bvec4 sx = bvec4( true, bgI.y == bgI.x && bgSc.y == bgSc.x, bgI.z == bgI.x && bgSc.z == bgSc.x, bgI.w == bgI.x && bgSc.w == bgSc.x );
+	const bool yz = bgI.z == bgI.y && bgSc.z == bgSc.y, yw = bgI.w == bgI.y && bgSc.w == bgSc.y, zw = bgI.w == bgI.z && bgSc.w == bgSc.z;
+	wb.x = wv.x + ( sx.y ? wv.y : 0.0 ) + ( sx.z ? wv.z : 0.0 ) + ( sx.w ? wv.w : 0.0 );
+	wb.y = !sx.y ? wv.y + ( yz ? wv.z : 0.0 ) + ( yw ? wv.w : 0.0 ) : 0.0;
+	wb.z = ( !sx.z && !yz ) ? wv.z + ( zw ? wv.w : 0.0 ) : 0.0;
+	wb.w = ( !sx.w && !yw && !zw ) ? wv.w : 0.0;
+	// the overlay from the same three directions as the background (the tools draw it from above only, which
+	// stretched it down the cliffs of the castle hill and the lower city's slopes)
+	const vec2 uo = world * 0.333;
+	const vec2 os = vec2( -world.x, -zW ) * 0.333, ox = vec2( -world.y, -zW ) * 0.333;
+	const vec2 osx = vec2( -gx.x, -gzx.x ) * 0.333, osy = vec2( -gy.x, -gzx.y ) * 0.333;
+	const vec2 oxx = vec2( -gx.y, -gzx.x ) * 0.333, oxy = vec2( -gy.y, -gzx.y ) * 0.333;
+#define W3_OVC( i )	materialDetail[b + 34u + uint( i ) / 4u][( i ) % 4]
+#define W3_OVN( i )	materialDetail[b + 42u + uint( i ) / 4u][( i ) % 4]
+#define W3_OV( i, w )	w3TerrainLayer( W3_OVC( i ), W3_OVN( i ), w, tw, uo, gx * 0.333, gy * 0.333, os, osx, osy, ox, oxx, oxy, fl, ovD, ovN, ovR, 3 )
+#define W3_BG( i, w, sc, parts )	w3TerrainBg( W3_OVC( i ), W3_OVN( i ), w, sc, tw, world, zW, gx, gy, gzx, fl, bgD, bgN, bgR, parts )
+	// the background's normals first: they alone set the blend; then only the reads it weighs above 0 (flat ground,
+	// blend 0, needs no background colour; a steep slope, blend 1, no overlay): the same values, fewer reads
+	const bool skips = fr.shade4.w > 0.5;	// r_sceneExactSkips (0: every read, as before)
+	const int bgFirst = skips ? 2 : 3;
+	W3_BG( bgI.x, wb.x, bgSc.x, bgFirst ); W3_BG( bgI.y, wb.y, bgSc.y, bgFirst ); W3_BG( bgI.z, wb.z, bgSc.z, bgFirst ); W3_BG( bgI.w, wb.w, bgSc.w, bgFirst );
+	const vec3 n = nf;
+	const vec3 Tw = tangentOf( vec3( 1.0, 0.0, 0.0 ), n ), Bw = cross( n, Tw );	// (+x, or +y for a normal along x)
+	const vec3 bgT = normalize( vec3( bgN.xy, max( bgN.z, 1e-4 ) ) );
+	const vec3 cbg = Tw * bgT.x + Bw * bgT.y + n * bgT.z;
+	const vec3 biased = normalize( mix( cbg, mix( cbg, vec3( 0.0, 0.0, 1.0 ), n.z ), baseDamp ) );
+	const float slope = clamp( length( biased.xy ) / max( biased.z, 1e-4 ), 0.0, 1.0 );
+	const float hi = clamp( thr + sharp, 0.0, 1.0 );
+	const float blend = clamp( ( slope - thr ) / max( hi - thr, 1e-4 ), 0.0, 1.0 );
+	if ( skips && blend > 0.0 ) {
+		W3_BG( bgI.x, wb.x, bgSc.x, 1 ); W3_BG( bgI.y, wb.y, bgSc.y, 1 ); W3_BG( bgI.z, wb.z, bgSc.z, 1 ); W3_BG( bgI.w, wb.w, bgSc.w, 1 );
+	}
+	if ( !skips || blend < 1.0 ) {
+		W3_OV( ovI.x, wo.x ); W3_OV( ovI.y, wo.y ); W3_OV( ovI.z, wo.z ); W3_OV( ovI.w, wo.w );
+	}
+	const vec3 ovT = normalize( vec3( ovN.xy, max( ovN.z, 1e-4 ) ) );
+	const vec3 cov = Tw * ovT.x + Bw * ovT.y + n * ovT.z;
+	vec3 diff = mix( ovD, bgD, blend );
+	if ( h0.z >= 0.0 ) {	// the tint, an overlay in stored gamma
+		const vec3 t = texture( sceneTex[SCENE_TEX_INDEX( uint( h0.z ) )], clamp( uv1, 0.0, 1.0 ) ).rgb;
+		const vec3 dark = 2.0 * t * diff, light = 1.0 - 2.0 * ( 1.0 - t ) * ( 1.0 - diff );
+		diff = mix( dark, light, step( 0.5, t ) );
+	}
+	w3Diff = clamp( diff, 0.0, 1.0 );	// (r_sceneTerrainVt bakes this: filtered, then linearised at the read)
+	albedo = toLinear( w3Diff ) * gTint.rgb;
+	rough = clamp( mix( ovR, bgR, blend ), 0.05, 1.0 );
+	metal = 0.0;
+	if ( h1.z > 0.5 ) {
+		// the layers' specular level, as the Blender tools' terrain computes it: specularity^2.2 x ((1 - roughness) x
+		// falloff + (specularity base - 0.5) x 3), clamped 0..1; the default 0.04 gave the cobbles a sheen the
+		// game's near-zero values do not
+		const vec4 sp = mix( spOv, spBg, blend );
+		w3F0 = vec3( clamp( pow( max( sp.x, 0.0 ), 2.2 ) * ( ( 1.0 - mix( ovR, bgR, blend ) ) * sp.z + ( sp.y - 0.5 ) * 3.0 ), 0.0, 1.0 ) );
+	}
+	ao = 1.0;
+	const float sz = cbg.z >= 0.0 ? max( cbg.z, 1e-4 ) : min( cbg.z, -1e-4 ), oz = cov.z >= 0.0 ? max( cov.z, 1e-4 ) : min( cov.z, -1e-4 );
+	const vec3 full = normalize( vec3( ( 1.0 - normDamp ) * cbg.xy / sz + normDamp * cov.xy / oz, 1.0 ) );
+	w3Nw = normalize( mix( full, cbg, blend ) );
+}
+#endif
+
+#ifdef TVT_BAKE
+// r_sceneTerrainVt's bake (vk_scene_tvt.cpp): a terrain tile drawn from above into a pool page: its material at the page's
+// texels (their gradients the texel), the blend before linearising and the roughness (outColor), the normal, sqrt F0
+// and coverage 1 (outTvtB)
+layout(location = 1) out vec4 outTvtB;
+void main()
+{
+	const vec4 md = materialDetail[gInfo.z];
+	if ( md.x != -3.0 )
+		discard;
+	const vec3 vn = safeNormalize( vNrm, vec3( 0.0, 0.0, 1.0 ) );	// (main's -3 crease: the face's normal on a crease)
+	vec3 g = cross( dFdx( vPos ), dFdy( vPos ) );
+	const float gl = length( g );
+	g = gl > 1e-12 ? g / gl : vn;
+	g = dot( g, vn ) < 0.0 ? -g : g;
+	const vec3 w3Vn = normalize( mix( vn, g, smoothstep( 0.819, 0.574, dot( vn, g ) ) ) );
+	const uint b = uint( md.y );
+	const vec4 h0 = materialDetail[b], h1 = materialDetail[b + 1u];
+	const vec2 world = vPos.xy / UNITS_PER_METRE + h1.xy;
+	const vec2 gx = dFdx( world ), gy = dFdy( world );
+	const float zW = vPos.z / UNITS_PER_METRE;
+	const vec2 gzx = vec2( dFdx( zW ), dFdy( zW ) );
+	vec3 albedo = vec3( 0.0 ), w3F0 = vec3( 0.04 ), w3Nw, diffG;
+	float rough = 1.0, metal = 0.0, ao = 1.0;
+	w3TerrainMaterial( md, h0, h1, world, zW, gx, gy, gzx, w3Vn, 0.0, vUV1, albedo, rough, metal, w3F0, ao, w3Nw, diffG );
+	outColor = vec4( diffG, rough );
+	outTvtB = vec4( octEncode( w3Nw ), sqrt( max( w3F0.x, 0.0 ) ), 1.0 );
+}
+#define main sceneMain
 #endif
 
 void main()
@@ -2550,7 +2786,7 @@ void main()
 		g = dot( g, vn ) < 0.0 ? -g : g;
 		w3Vn = normalize( mix( vn, g, smoothstep( 0.819, 0.574, dot( vn, g ) ) ) );
 	}
-	if ( !water && md.x == -3.0 && pc.tint.w < -0.5 ) {	// r_sceneTerrainFlat (bench): one colour, no reads
+	if ( !water && md.x == -3.0 && pc.tint.w < -0.5 && pc.tint.w > -1.5 ) {	// r_sceneTerrainFlat (bench): one colour, no reads
 		w3World = true;
 		albedo = vec3( 0.12, 0.14, 0.08 );
 		rough = 0.8;
@@ -2558,131 +2794,35 @@ void main()
 		w3World = true;
 		const uint b = uint( md.y );
 		const vec4 h0 = materialDetail[b], h1 = materialDetail[b + 1u];
-		const uint lb = uint( h0.x ), m = uint( h0.y );
-		const int nl = int( h0.w );
 		const vec2 world = vPos.xy / UNITS_PER_METRE + h1.xy;
-		// (the taps at texel centres, (k + 0.5) / res of the tile, as w3build.solid_share cuts the holes: the city's
-		// holes lie on their walls' feet only so)
-		const vec2 grid = clamp( vUV1 * float( m - 1u ) - 0.5, 0.0, float( m - 1u ) );
-		const uvec2 c0 = min( uvec2( floor( grid ) ), uvec2( m - 2u ) );
-		const vec2 fr2 = grid - vec2( c0 );
-		const float wts[4] = float[4]( ( 1.0 - fr2.x ) * ( 1.0 - fr2.y ), fr2.x * ( 1.0 - fr2.y ), ( 1.0 - fr2.x ) * fr2.y, fr2.x * fr2.y );
-		const uvec2 offs[4] = uvec2[4]( uvec2( 0u, 0u ), uvec2( 1u, 0u ), uvec2( 0u, 1u ), uvec2( 1u, 1u ) );
-		// the background's UV scales: the next-gen game's own (its DX12 terrain shader's table, 7 entries, read from the
-		// shader cache; the Blender tools' 0.333, 0.166, 0.05, 0.025, 0.0125, 0.0075, 0.00375 repeated most
-		// ground 1.2-3x less often, its stones and rock that much larger); index 7, past the game's table, keeps 0
-		const float scaleLut[8] = float[8]( 0.4, 0.25, 0.15, 0.075, 0.05, 0.025, 0.00154, 0.0 );
-		const float slopeLut[8] = float[8]( 0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.98 );
 		const vec2 gx = dFdx( world ) * COARSE_GRAD, gy = dFdy( world ) * COARSE_GRAD;
-		// the background's three projections (from above, along x, along y), weighed by the surface's facing as the
-		// Blender tools weigh its normals (|n| past 0.576); its colour too, so cliffs do not streak (the tools keep the
-		// colour from above)
-		const vec3 nf = w3Vn;
-		vec3 tw = max( abs( nf ) - 0.576, 0.0 );
-		// past r_sceneTerrainFar (pc.tint.w, units; 0 never): the facing's main projection only, the others faded out
-		// over the next quarter of the distance, and no normal maps (w3TerrainLayer's fl); far terrain's texture
-		// reads were ~1 ms of its ~2.8 at 4K (perf-20261125, r_sceneTerrainFlat)
-		float fl = 0.0;
-		if ( pc.tint.w > 0.0 ) {
-			fl = clamp( ( length( vPos - pc.eye.xyz ) - pc.tint.w ) / ( 0.25 * pc.tint.w ), 0.0, 1.0 );
-			const float tm = max( tw.x, max( tw.y, tw.z ) );
-			tw = mix( tw, vec3( greaterThanEqual( tw, vec3( tm ) ) ) * tm, fl );
-		}
-		tw /= max( tw.x + tw.y + tw.z, 1e-4 );
 		const float zW = vPos.z / UNITS_PER_METRE;
 		const vec2 gzx = vec2( dFdx( zW ), dFdy( zW ) ) * COARSE_GRAD;
-		vec3 ovD = vec3( 0.0 ), bgD = vec3( 0.0 ), ovN = vec3( 0.0 ), bgN = vec3( 0.0 );
-		float ovR = 0.0, bgR = 0.0, thr = 0.0, sharp = 0.0, baseDamp = 0.0, normDamp = 0.0;
-		vec4 spOv = vec4( 0.0 ), spBg = vec4( 0.0 );	// the layers' specular values (xw3t version 2)
-		// the four taps' scalars, and their layers merged: a layer (the background's with its UV scale) that several
-		// taps share is read once at their summed weight (the same image: the reads are linear in the weights). On
-		// Beauclair a cell's four taps hold 1.31 distinct overlays and 1.42 distinct backgrounds; the
-		// game's own shader reads every tap. Each tap's weight goes to the first tap with its layer, written out (no
-		// run-time array index)
-		ivec4 ovI = ivec4( 0 ), bgI = ivec4( 0 );
-		vec4 wv = vec4( 0.0 ), bgSc = vec4( 0.0 );
-		for ( int k = 0; k < 4; k++ ) {
-			const uvec2 c = c0 + offs[k];
-			const uint at = c.y * m + c.x;
-			const uint word = uint( materialDetail[lb + at / 4u][at % 4u] );
-			const float w = wts[k];
-			const int ov = clamp( int( word & 31u ) - 1, 0, nl - 1 ), bg = clamp( int( ( word >> 5u ) & 31u ) - 1, 0, nl - 1 );
-			const float sc = scaleLut[( word >> 13u ) & 7u];
-			thr += w * slopeLut[( word >> 10u ) & 7u];
-			sharp += w * materialDetail[b + 2u + uint( ov )].x;
-			baseDamp += w * materialDetail[b + 2u + uint( bg )].y;
-			normDamp += w * materialDetail[b + 2u + uint( bg )].z;
-			if ( h1.z > 0.5 ) {
-				spOv += w * materialDetail[b + 50u + uint( ov )];
-				spBg += w * materialDetail[b + 50u + uint( bg )];
-			}
-			ovI[k] = ov;
-			bgI[k] = bg;
-			bgSc[k] = sc;
-			wv[k] = w;
+		// r_sceneTerrainFlat 2 (bench): one colour only where a terrain cache could stand in (its footprint's short axis
+		// past |-tint.w - 2| metres, and when that is positive, no side projection); the rest as ever
+		if ( pc.tint.w < -1.5 && min( length( gx ), length( gy ) ) > abs( -pc.tint.w - 2.0 ) && ( -pc.tint.w - 2.0 < 0.0 || max( abs( w3Vn.x ), abs( w3Vn.y ) ) <= 0.576 ) ) {
+			// (a cache's price: two reads at the footprint, the first layer's colour and normal at the overlay's scale)
+			const uint ci = uint( max( materialDetail[b + 34u].x, 0.0 ) ), ni = uint( max( materialDetail[b + 42u].x, 0.0 ) );
+			const vec4 c = textureGrad( sceneTex[SCENE_TEX_INDEX( ci )], world * 0.333, gx * 0.333, gy * 0.333 );
+			const vec4 q = textureGrad( sceneTex[SCENE_TEX_INDEX( ni )], world * 0.333, gx * 0.333, gy * 0.333 );
+			albedo = toLinear( c.rgb ) * gTint.rgb;
+			rough = clamp( q.a, 0.05, 1.0 );
+			w3Nw = normalize( q.xyz * 2.0 - 1.0 + vec3( 0.0, 0.0, 1.0 ) );
+		} else {
+			vec3 diffG;
+#ifdef GPU_DRIVEN_LIT
+			vec4 tA, tB;
+			if ( tvtLookup( vPos, gx, gy, tA, tB ) ) {
+				albedo = toLinear( clamp( tA.rgb, 0.0, 1.0 ) ) * gTint.rgb;
+				rough = clamp( tA.a, 0.05, 1.0 );
+				metal = 0.0;
+				ao = 1.0;
+				w3Nw = octDecode( tB.xy );
+				w3F0 = vec3( tB.z * tB.z );
+			} else
+#endif
+			w3TerrainMaterial( md, h0, h1, world, zW, gx, gy, gzx, w3Vn, length( vPos - pc.eye.xyz ), vUV1, albedo, rough, metal, w3F0, ao, w3Nw, diffG );
 		}
-		vec4 wo, wb;
-		wo.x = wv.x + ( ovI.y == ovI.x ? wv.y : 0.0 ) + ( ovI.z == ovI.x ? wv.z : 0.0 ) + ( ovI.w == ovI.x ? wv.w : 0.0 );
-		wo.y = ovI.y != ovI.x ? wv.y + ( ovI.z == ovI.y ? wv.z : 0.0 ) + ( ovI.w == ovI.y ? wv.w : 0.0 ) : 0.0;
-		wo.z = ( ovI.z != ovI.x && ovI.z != ovI.y ) ? wv.z + ( ovI.w == ovI.z ? wv.w : 0.0 ) : 0.0;
-		wo.w = ( ovI.w != ovI.x && ovI.w != ovI.y && ovI.w != ovI.z ) ? wv.w : 0.0;
-		const bvec4 sx = bvec4( true, bgI.y == bgI.x && bgSc.y == bgSc.x, bgI.z == bgI.x && bgSc.z == bgSc.x, bgI.w == bgI.x && bgSc.w == bgSc.x );
-		const bool yz = bgI.z == bgI.y && bgSc.z == bgSc.y, yw = bgI.w == bgI.y && bgSc.w == bgSc.y, zw = bgI.w == bgI.z && bgSc.w == bgSc.z;
-		wb.x = wv.x + ( sx.y ? wv.y : 0.0 ) + ( sx.z ? wv.z : 0.0 ) + ( sx.w ? wv.w : 0.0 );
-		wb.y = !sx.y ? wv.y + ( yz ? wv.z : 0.0 ) + ( yw ? wv.w : 0.0 ) : 0.0;
-		wb.z = ( !sx.z && !yz ) ? wv.z + ( zw ? wv.w : 0.0 ) : 0.0;
-		wb.w = ( !sx.w && !yw && !zw ) ? wv.w : 0.0;
-		// the overlay from the same three directions as the background (the tools draw it from above only, which
-		// stretched it down the cliffs of the castle hill and the lower city's slopes)
-		const vec2 uo = world * 0.333;
-		const vec2 os = vec2( -world.x, -zW ) * 0.333, ox = vec2( -world.y, -zW ) * 0.333;
-		const vec2 osx = vec2( -gx.x, -gzx.x ) * 0.333, osy = vec2( -gy.x, -gzx.y ) * 0.333;
-		const vec2 oxx = vec2( -gx.y, -gzx.x ) * 0.333, oxy = vec2( -gy.y, -gzx.y ) * 0.333;
-#define W3_OVC( i )	materialDetail[b + 34u + uint( i ) / 4u][( i ) % 4]
-#define W3_OVN( i )	materialDetail[b + 42u + uint( i ) / 4u][( i ) % 4]
-#define W3_OV( i, w )	w3TerrainLayer( W3_OVC( i ), W3_OVN( i ), w, tw, uo, gx * 0.333, gy * 0.333, os, osx, osy, ox, oxx, oxy, fl, ovD, ovN, ovR, 3 )
-#define W3_BG( i, w, sc, parts )	w3TerrainBg( W3_OVC( i ), W3_OVN( i ), w, sc, tw, world, zW, gx, gy, gzx, fl, bgD, bgN, bgR, parts )
-		// the background's normals first: they alone set the blend; then only the reads it weighs above 0 (flat ground,
-		// blend 0, needs no background colour; a steep slope, blend 1, no overlay): the same values, fewer reads
-		const bool skips = fr.shade4.w > 0.5;	// r_sceneExactSkips (0: every read, as before)
-		const int bgFirst = skips ? 2 : 3;
-		W3_BG( bgI.x, wb.x, bgSc.x, bgFirst ); W3_BG( bgI.y, wb.y, bgSc.y, bgFirst ); W3_BG( bgI.z, wb.z, bgSc.z, bgFirst ); W3_BG( bgI.w, wb.w, bgSc.w, bgFirst );
-		const vec3 n = nf;
-		const vec3 Tw = tangentOf( vec3( 1.0, 0.0, 0.0 ), n ), Bw = cross( n, Tw );	// (+x, or +y for a normal along x)
-		const vec3 bgT = normalize( vec3( bgN.xy, max( bgN.z, 1e-4 ) ) );
-		const vec3 cbg = Tw * bgT.x + Bw * bgT.y + n * bgT.z;
-		const vec3 biased = normalize( mix( cbg, mix( cbg, vec3( 0.0, 0.0, 1.0 ), n.z ), baseDamp ) );
-		const float slope = clamp( length( biased.xy ) / max( biased.z, 1e-4 ), 0.0, 1.0 );
-		const float hi = clamp( thr + sharp, 0.0, 1.0 );
-		const float blend = clamp( ( slope - thr ) / max( hi - thr, 1e-4 ), 0.0, 1.0 );
-		if ( skips && blend > 0.0 ) {
-			W3_BG( bgI.x, wb.x, bgSc.x, 1 ); W3_BG( bgI.y, wb.y, bgSc.y, 1 ); W3_BG( bgI.z, wb.z, bgSc.z, 1 ); W3_BG( bgI.w, wb.w, bgSc.w, 1 );
-		}
-		if ( !skips || blend < 1.0 ) {
-			W3_OV( ovI.x, wo.x ); W3_OV( ovI.y, wo.y ); W3_OV( ovI.z, wo.z ); W3_OV( ovI.w, wo.w );
-		}
-		const vec3 ovT = normalize( vec3( ovN.xy, max( ovN.z, 1e-4 ) ) );
-		const vec3 cov = Tw * ovT.x + Bw * ovT.y + n * ovT.z;
-		vec3 diff = mix( ovD, bgD, blend );
-		if ( h0.z >= 0.0 ) {	// the tint, an overlay in stored gamma
-			const vec3 t = texture( sceneTex[SCENE_TEX_INDEX( uint( h0.z ) )], clamp( vUV1, 0.0, 1.0 ) ).rgb;
-			const vec3 dark = 2.0 * t * diff, light = 1.0 - 2.0 * ( 1.0 - t ) * ( 1.0 - diff );
-			diff = mix( dark, light, step( 0.5, t ) );
-		}
-		albedo = toLinear( clamp( diff, 0.0, 1.0 ) ) * gTint.rgb;
-		rough = clamp( mix( ovR, bgR, blend ), 0.05, 1.0 );
-		metal = 0.0;
-		if ( h1.z > 0.5 ) {
-			// the layers' specular level, as the Blender tools' terrain computes it: specularity^2.2 x ((1 - roughness) x
-			// falloff + (specularity base - 0.5) x 3), clamped 0..1; the default 0.04 gave the cobbles a sheen the
-			// game's near-zero values do not
-			const vec4 sp = mix( spOv, spBg, blend );
-			w3F0 = vec3( clamp( pow( max( sp.x, 0.0 ), 2.2 ) * ( ( 1.0 - mix( ovR, bgR, blend ) ) * sp.z + ( sp.y - 0.5 ) * 3.0 ), 0.0, 1.0 ) );
-		}
-		ao = 1.0;
-		const float sz = cbg.z >= 0.0 ? max( cbg.z, 1e-4 ) : min( cbg.z, -1e-4 ), oz = cov.z >= 0.0 ? max( cov.z, 1e-4 ) : min( cov.z, -1e-4 );
-		const vec3 full = normalize( vec3( ( 1.0 - normDamp ) * cbg.xy / sz + normDamp * cov.xy / oz, 1.0 ) );
-		w3Nw = normalize( mix( full, cbg, blend ) );
 	}
 #endif
 

@@ -81,6 +81,10 @@ extern const unsigned char scene_compact_comp_spv[];
 extern const unsigned int scene_compact_comp_spv_size;
 extern const unsigned char scene_vert_gd_spv[];
 extern const unsigned int scene_vert_gd_spv_size;
+extern const unsigned char scene_vert_tvt_spv[];
+extern const unsigned int scene_vert_tvt_spv_size;
+extern const unsigned char scene_frag_tvt_spv[];
+extern const unsigned int scene_frag_tvt_spv_size;
 extern const unsigned char scene_vert_gd_vrs_spv[];
 extern const unsigned int scene_vert_gd_vrs_spv_size;
 extern const unsigned char scene_frag_gd_spv[];
@@ -881,6 +885,15 @@ void			Scene_MarkCardMeshes( const char *scnName, xscnMesh_t *meshes, uint32_t n
 uint32_t		Scene_WindTrees( void );
 void			Scene_WindFrame( float *out, int timeMs, float strength, float gust, const float dirW[3] );
 void			Scene_WindFree( void );
+
+// vk_scene_tvt.cpp (r_sceneTerrainVt)
+void			Scene_TvtRegister( void );
+void			Scene_TvtCollect( const byte *verts, const uint32_t *indices, const xscnMesh_t *meshes, const xscnLod_t *lods,
+					const xscnPart_t *parts, const xscnInstance_t *inst, uint32_t numInst );
+qboolean		Scene_TvtCreate( void );
+void			Scene_TvtWriteSet( VkDescriptorSet set );
+void			Scene_TvtFrame( VkCommandBuffer cb, int f );
+void			Scene_TvtFree( void );
 
 // vk_scene_ple.cpp
 void			Scene_LoadPle( const char *scnName );

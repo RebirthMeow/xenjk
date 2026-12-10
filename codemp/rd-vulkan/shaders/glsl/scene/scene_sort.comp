@@ -12,11 +12,15 @@
 // bits): its top byte is r_sceneLodFade's tag, which made the order (fade share, index) and let two pieces at a seam
 // swap as the eye crossed a band.
 
-layout(local_size_x = 64) in;
+// (256 threads and 4096 shared keys, 2026-12-10: at 64 and 2048 the skyline view's sort took 0.75 ms at 4K, the long
+// ranges sorted in place in the visible list 64 entries a step; the keys are unique within a range, so any thread count
+// gives the same order. 16 KB of shared memory: Vulkan's minimum maxComputeSharedMemorySize)
+#define THREADS 256u
+layout(local_size_x = 256) in;
 // 1: sort phase 2's touched commands (binding 4 holds them: their count first), one workgroup
 layout(constant_id = 0) const int kTouched = 0;
 
-const uint SHARED = 2048u;
+const uint SHARED = 4096u;
 
 struct Cmd { uint indexCount, instanceCount, firstIndex; int vertexOffset; uint firstInstance; };
 struct Lod { uint firstPart, numParts; float screen; uint pad; };
@@ -42,7 +46,7 @@ void main()
 			p <<= 1u;
 		for ( uint size = 2u; size <= p; size <<= 1u ) {
 			for ( uint d = size >> 1u; d > 0u; d >>= 1u ) {
-				for ( uint i = t; i < p; i += 64u ) {
+				for ( uint i = t; i < p; i += THREADS ) {
 					const uint j = d == ( size >> 1u ) ? i ^ ( size - 1u ) : i ^ d;
 					if ( j <= i || j >= n )
 						continue;
@@ -67,12 +71,12 @@ void main()
 			p <<= 1u;
 		const bool local = n <= SHARED;
 		if ( local )
-			for ( uint i = t; i < n; i += 64u )
+			for ( uint i = t; i < n; i += THREADS )
 				keys[i] = visible[base + i];
 		barrier();
 		for ( uint size = 2u; size <= p; size <<= 1u ) {
 			for ( uint d = size >> 1u; d > 0u; d >>= 1u ) {
-				for ( uint i = t; i < p; i += 64u ) {
+				for ( uint i = t; i < p; i += THREADS ) {
 					// the first step of each size pairs a block's two halves mirrored, the rest pair at distance d
 					const uint j = d == ( size >> 1u ) ? i ^ ( size - 1u ) : i ^ d;
 					if ( j <= i || j >= n )
@@ -96,7 +100,7 @@ void main()
 			}
 		}
 		if ( local )
-			for ( uint i = t; i < n; i += 64u )
+			for ( uint i = t; i < n; i += THREADS )
 				visible[base + i] = keys[i];
 		barrier();
 	}
