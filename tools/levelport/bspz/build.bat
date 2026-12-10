@@ -1,5 +1,10 @@
 @rem Builds bspz.exe here (MSVC x64; lib/zstd's decoder into zstd.lib on the first build). /fp:precise: no fused multiply-adds.
-@call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+@rem the newest Visual Studio with the C++ tools, as vswhere reports it
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "VSDIR="
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+if not defined VSDIR (echo no Visual Studio with the C++ tools found by vswhere & exit /b 1)
+@call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
 cd /d %~dp0
 set Z=%~dp0..\..\..\lib\zstd
 if not exist zstd.lib (

@@ -645,7 +645,7 @@ static void SV_BuildClientSnapshot( client_t *client ) {
 ====================
 SV_LagFitMsec
 
-xenjk (2026-12-09). The server can delta-compress a snapshot only against one the client still holds, and both sides
+xenjk. The server can delta-compress a snapshot only against one the client still holds, and both sides
 keep PACKET_BACKUP (32) of them; past 29 unacknowledged, every snapshot is sent whole. At sv_fps 125 that is a round
 trip of about 230 ms (800 at 40), and at 300 ms each snapshot was 6 times larger (202 bytes against 34). Raising
 PACKET_BACKUP on the server alone would break stock clients (they drop a delta from a frame they no longer hold).
@@ -707,7 +707,7 @@ static int SV_RateMsec( client_t *client, int messageSize ) {
 		}
 	}
 
-	// xenjk (NET-025): a rate of 0 (sv_clientRate 0, or a policy clamp to 0) divided by zero and killed the server.
+	// xenjk: a rate of 0 (sv_clientRate 0, or a policy clamp to 0) divided by zero and killed the server.
 	// 1000 is the lowest rate the policies otherwise allow; a tiny timescale cannot reach 0 either.
 	if ( rate < 1000 ) {
 		rate = 1000;
@@ -761,7 +761,7 @@ void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
 	// send the datagram
 	SV_Netchan_Transmit( client, msg );	//msg->cursize, msg->data );
 
-	// xenjk (NET-041): stock sends one fragment of a split message per server frame, and SV_SendClientMessages skips
+	// xenjk: stock sends one fragment of a split message per server frame, and SV_SendClientMessages skips
 	// the snapshot of every frame that sends one, so a split snapshot costs the next one and arrives a frame late. With
 	// sv_fragmentsAtOnce, an in-game client's split snapshot goes out whole now; the rate below is charged for all of it.
 	// The gamestate (not yet CS_ACTIVE) keeps the stock pacing.

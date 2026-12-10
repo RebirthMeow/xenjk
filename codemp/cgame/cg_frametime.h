@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// cg_frametime.h -- the frame-time overlay (cg_frametime.c, UI-093). One hook: CG_FrameTime_Draw beside
+// cg_frametime.h -- the frame-time overlay (cg_frametime.c). One hook: CG_FrameTime_Draw beside
 // CG_NetReadout_Draw in cg_draw.c's CG_Draw2D. It samples its own clock, registers its own cvars and draws
 // in its own corner, so it stays out of the HUD layout code.
 #pragma once

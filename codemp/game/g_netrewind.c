@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-Lag compensation with the exact pose (NET-132, netcode design Layer E)
+Lag compensation with the exact pose (netcode design Layer E)
 
 A hitscan shot is judged against the world as the shooter saw it: every other player the shot could reach is put
 back where the history (g_nethistory.c) had them at the shooter's command time, with their skeleton posed as it was
@@ -30,20 +30,19 @@ themselves go back, and the engine poses them at that past time (G2API_BoneState
 
   g_netRewind 0      off: traces as stock
               1      shadow: traces as stock, and also rewound; counts the shots whose result would change
-              2      on (default; owner, 2026-12-10): the rewound trace decides the hit. Needs g_netHistory (on)
+              2      on (default): the rewound trace decides the hit. Needs g_netHistory (on)
   g_netRewindMs 125  the most a shot is rewound, ms; a shooter whose command is older leads the rest. Up to it, a shot
-                     is judged where the shooter saw the target ("aim where you see", Unlagged's rule; owner,
-                     2026-12-09). 125 covers a command 125 ms old on arrival: a 97 ms ping, as the drawing delay
+                     is judged where the shooter saw the target ("aim where you see", Unlagged's rule). 125 covers a command 125 ms old on arrival: a 97 ms ping, as the drawing delay
                      and the wait for a server frame add about 28 ms. -1: the rule missiles use (g_netMissileFloor and
-                     g_netMissileCap), so a player leads instant-hit and projectile weapons alike (2026-12-08; with
+                     g_netMissileCap), so a player leads instant-hit and projectile weapons alike (with
                      other players drawn as they were, that is an 18-33 u lead on a strafing target at 97 ms,
-                     measured 2026-12-09)
+                     measured)
   g_netRewindBox 1   (lab) rewind the box and yaw only, as other mods do, to compare
   g_netRewindForce 80  Force powers aimed at players (Grip, Lightning, Drain, Push, Pull, Mind Trick, and
                      base_enhanced's Grip and Drain reworks) pick their targets where the caster saw them, up to this
                      many ms back (the design's cap: being pushed from behind cover feels worse than being shot).
                      0: as stock, except that arc Lightning and Drain pick everyone before damaging anyone.
-                     Needs g_netRewind. Built on at 80 pending the owner's word (2026-12-10). Only the pick is rewound (G_NetForceBegin/End around it, or
+                     Needs g_netRewind. On at 80 by default. Only the pick is rewound (G_NetForceBegin/End around it, or
                      G_NetForceTrace for a one-line aim); the effects (damage, the push, the grip's hold) and the
                      checks on the target (Absorb, team, alive) are in the present.
 

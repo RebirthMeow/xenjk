@@ -398,7 +398,7 @@ qboolean CL_OpenAVIForWriting( const char *fileName )
     return qfalse;
   }
 
-  // xenjk (MOV-585): an OpenAL session records through the software mixer, which writes the capture's sound
+  // xenjk: an OpenAL session records through the software mixer, which writes the capture's sound
   if( !aviSplitting )
     S_AL_CaptureBegin( );
 
@@ -459,7 +459,7 @@ qboolean CL_OpenAVIForWriting( const char *fileName )
   }
   else
   {
-    // xenjk (MOV-585): S_AL_CaptureBegin (above) moved an OpenAL session to the software mixer for the recording
+    // xenjk: S_AL_CaptureBegin (above) moved an OpenAL session to the software mixer for the recording
     if( afd.a.bits != 16 || afd.a.channels != 2 )
     {
       Com_Printf( S_COLOR_YELLOW "WARNING: Audio format of %d bit/%d channels not supported",

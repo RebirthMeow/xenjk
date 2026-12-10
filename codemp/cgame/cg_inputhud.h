@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// cg_inputhud.h -- the input overlay (cg_inputhud.c, UI-097). Hooks: CG_InputHud_Draw beside CG_NetReadout_Draw in
+// cg_inputhud.h -- the input overlay (cg_inputhud.c). Hooks: CG_InputHud_Draw beside CG_NetReadout_Draw in
 // cg_draw.c, CG_InputHud_OnEntityEvent beside the other observers at the top of CG_EntityEvent in cg_event.c.
 #pragma once
 void CG_InputHud_Draw( void );

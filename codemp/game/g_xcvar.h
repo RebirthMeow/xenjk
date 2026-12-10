@@ -134,7 +134,7 @@ XCVAR_DEFD( g_tickMaps,					"1",			NULL,						CVAR_NONE,										qtrue, "tick i
 XCVAR_DEFD( g_tickNPCs,					"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): NPC thinks the same at any sv_fps; 0 = the stock frame-tied code" )
 XCVAR_DEF( g_droppedFlagSpawnProtectionRadius,			"1024",			NULL,						CVAR_NONE,										qtrue )
 XCVAR_DEF( g_droppedFlagSpawnProtectionDuration,			"10000",			NULL,						CVAR_NONE,										qtrue )
-// The command budget (g_netbudget.c, netcode design Layer H): on by default (owner, 2026-12-10).
+// The command budget (g_netbudget.c, netcode design Layer H): on by default.
 XCVAR_DEFD( g_netBudget,				"1",			NULL,						CVAR_ARCHIVE | CVAR_SERVERINFO,				qtrue, "command budget (Layer H): a human's commands run no faster than game time allows, so a stalled connection cannot warp; 0 = stock" )
 XCVAR_DEFD( g_netBudgetRate,			"1.10",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: ms of command time allowed per ms of game time" )
 XCVAR_DEFD( g_netBudgetBurst,			"100",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: ms of command time that may run at once after a hiccup" )

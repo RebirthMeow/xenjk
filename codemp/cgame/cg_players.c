@@ -2060,7 +2060,7 @@ PLAYER ANIMATION
 /*
 CG_FootstepSound
 
-xenjk (MOV-544, MOV-545). Stock played footsteps on CHAN_BODY at the entity, where each step cut off the one before
+xenjk. Stock played footsteps on CHAN_BODY at the entity, where each step cut off the one before
 it and the roll sound, and chose the variant with rand()&3, so a sample repeated one step in four. Footsteps play on
 CHAN_AUTO, at the foot's trace end when there is one, and never repeat the entity's last variant.
 */

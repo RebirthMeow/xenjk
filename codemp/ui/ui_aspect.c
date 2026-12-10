@@ -11,7 +11,7 @@ published by the Free Software Foundation.
 */
 
 // ui_aspect.c -- xenjk: the stock menus at 4:3 on wide windows (ui_menuAspect), and the menu cursor in window pixels
-// (ui_cursorSpeed; UI-012..014).
+// (ui_cursorSpeed).
 //
 // The UI module owns a copy of the engine's import table (GetModuleAPI, ui_syscalls.c for the legacy path), so the
 // picture, string and scene calls can be filtered before ui_shared captures them. While the menus paint
@@ -59,7 +59,7 @@ float UI_MenuAspectX( float x ) {
 }
 
 // Out of a game the menus' whole-screen pictures are backdrops, drawn at 4:3 with black sides (their edge glows were
-// made to sit under the stock side frames; owner, 2026-12-09). In a game they are overlays on the world and still
+// made to sit under the stock side frames). In a game they are overlays on the world and still
 // fill the window, as does the player screen's backdrop; a whole-window 3D view (its stage) is never narrowed.
 void UI_MenuAspectBegin( void ) {
 	static const vec4_t black = { 0.0f, 0.0f, 0.0f, 1.0f };

@@ -65,8 +65,8 @@ cvar_t	*sv_pure;
 cvar_t	*sv_floodProtect;
 cvar_t	*sv_floodProtectSlow;
 cvar_t	*sv_lanForceRate; // dedicated 1 (LAN) server forces local client rates to 99999 (bug #491)
-cvar_t	*sv_snapsLagFit; // xenjk: slow a far client's updates so its round trip fits the update history (2026-12-09)
-cvar_t	*sv_fragmentsAtOnce; // xenjk: a split snapshot sends every fragment in its own frame (NET-041)
+cvar_t	*sv_snapsLagFit; // xenjk: slow a far client's updates so its round trip fits the update history
+cvar_t	*sv_fragmentsAtOnce; // xenjk: a split snapshot sends every fragment in its own frame
 cvar_t	*sv_needpass;
 cvar_t	*sv_filterCommands; // strict filtering on commands (1: strip ['\r', '\n'], 2: also strip ';')
 cvar_t	*sv_autoDemo;
@@ -1062,8 +1062,8 @@ void SV_CheckCvars( void ) {
 					if (!val) {
 						val = sv_maxRate->integer;
 					}
-					val = Com_Clampi( 1000, SV_RATE_MAX, val );	// xenjk (NET-026): the same ceiling as on connect
-					// xenjk (NET-025): sv_minRate/sv_maxRate 0 mean no bound; the stock clamp to [0, 0] set the rate to 0
+					val = Com_Clampi( 1000, SV_RATE_MAX, val );	// xenjk: the same ceiling as on connect
+					// xenjk: sv_minRate/sv_maxRate 0 mean no bound; the stock clamp to [0, 0] set the rate to 0
 					if ( sv_maxRate->integer > 0 ) val = Q_min( val, sv_maxRate->integer );
 					if ( sv_minRate->integer > 0 ) val = Q_max( val, sv_minRate->integer );
 					if (val != cl->rate) {
@@ -1107,7 +1107,7 @@ void SV_CheckCvars( void ) {
 			int maxSnaps = Q_min(sv_fps->integer, sv_snapsMax->integer); // can't produce more than sv_fps snapshots/sec, but can send less than sv_fps snapshots/sec
 
 			for (i = 0, cl = svs.clients; i < sv_maxclients->integer; i++, cl++) {
-				int val = 1000 / Q_max( 1, Com_Clampi(minSnaps, maxSnaps, cl->wishSnaps) );	// xenjk (NET-031): sv_snapsMax 0 gave 0
+				int val = 1000 / Q_max( 1, Com_Clampi(minSnaps, maxSnaps, cl->wishSnaps) );	// xenjk: sv_snapsMax 0 gave 0
 				if (val != cl->snapshotMsec) {
 					// Reset last sent snapshot so we avoid desync between server frame time and snapshot send time
 					cl->nextSnapshotTime = -1;

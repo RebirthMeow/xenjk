@@ -4,7 +4,7 @@
 
 The W3 terrain (w3scene.py: 64-cell chunks of the tiles' grids, flag 0x1000) has one LOD, so far ground draws every
 1 m cell: from Beauclair's skyline view 2.7 M terrain triangles at about 1.7 fragments each, 9.8 of 17.2 GPU ms at 4K,
-still 8.2 at 1080p (.codex-research/perf4k-20261210). This adds, to every chunk that is a whole regular grid (no hole
+still 8.2 at 1080p. This adds, to every chunk that is a whole regular grid (no hole
 cuts, no split or stitched cells), LODs at every 2nd, 4th, 8th and 16th vertex that share the chunk's own vertices:
 - **No cracks.** A coarse LOD keeps every vertex of the chunk's border; the coarse cells along the border are fans
   from their centre over the border's full vertices. Any LOD meets any neighbour's LOD (and the far ring's stitching,

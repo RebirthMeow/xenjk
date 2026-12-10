@@ -18,7 +18,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// snd_qal.h -- OpenAL Soft, loaded at run time (MOV-512, MOV-513)
+// snd_qal.h -- OpenAL Soft, loaded at run time
 //
 // Nothing links against OpenAL. QAL_Init opens the library named by s_alDriver (default soft_oal.dll, never the
 // OpenAL32.dll name, which Creative's old wrapper and the stock game ship) and fills these pointers; the stock AL

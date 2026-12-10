@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define	MAX_ENT_CLUSTERS	16
 
-// xenjk (NET-026, 2026-12-09): the highest client rate under sv_ratePolicy 2, on connect and on a change alike (stock:
+// xenjk: the highest client rate under sv_ratePolicy 2, on connect and on a change alike (stock:
 // 100000 and 90000). 250000 bytes/s is 2000 bytes per update at 125 updates a second.
 #define SV_RATE_MAX		250000
 

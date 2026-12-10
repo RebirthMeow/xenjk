@@ -134,7 +134,7 @@ void G_TickSaberPass( void ) {
 		|| level.time - level.saberPassNext > 4 * TICK_TODAY_MS || level.saberPassNext - level.time > 4 * TICK_TODAY_MS ) {
 		// every frame is a pass; a stalled or restarted clock starts a new grid
 		level.saberPassFrame = qtrue;
-		level.saberPassNominal = level.time;	// (a short frame's reset too, not the last grid's time: CMB-575)
+		level.saberPassNominal = level.time;	// (a short frame's reset too, not the last grid's time)
 		level.saberPassNext = level.time + TICK_TODAY_MS;
 	} else if ( atMark ? level.time >= level.saberPassNext : level.time + frame / 2 >= level.saberPassNext ) {
 		level.saberPassFrame = qtrue;
@@ -165,7 +165,7 @@ static qboolean SaberClockShifted( void ) {
 }
 
 // g_tickSaberMark: the pass runs on the first frame at or after its 33 ms mark, at the mark's game time, as a 30 Hz
-// pass does: its timers, debounces and damage see the mark, not a frame up to 8 ms after it (2026-12-09). Measured
+// pass does: its timers, debounces and damage see the mark, not a frame up to 8 ms after it. Measured
 // against 30 Hz in the saber lab (lat 30, jitter 20, 300 reps): damage -0.5% and +0.1% at 125 Hz, -1.2% and -2.1% at
 // 250 (dummy, clash), against -17% and -14% at 125 for the nearest frame at its own time. Holding commands that
 // arrived after the mark until after the pass was tried and not needed (it also delayed the first hit 3 ms).

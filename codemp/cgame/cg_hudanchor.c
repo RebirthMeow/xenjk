@@ -238,7 +238,7 @@ static void HUD_RenderScene( const refdef_t *fd ) {
 }
 
 // binocular and Disruptor masks: drawn at their 4:3 shape in the centre with opaque black sides, so the correction
-// never shows more of the world than a 4:3 screen (cg_hudAspect; UI-041)
+// never shows more of the world than a 4:3 screen (cg_hudAspect)
 void CG_HudPillarboxBegin( void ) {
 	CG_HudAnchorPushFixed( HUDA_CENTER, HUDA_CENTER );
 }

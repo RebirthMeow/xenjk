@@ -6,8 +6,8 @@ times as the bots move around, each time at client 1's current spot: a lone targ
 spot, the target hugging a nearby wall end, and two overlapping targets, each shot at with disruptor and rocket
 grids. The world then quits.
 
-    python tools/hit_order_lab.py --build .codex-research/<build> [--maps mp/ffa3,mp/ctf3] [--out <dir>]
-    python tools/hit_order_lab.py --build .codex-research/<build> --live [--maps mp/ctf3,mp/ctf4] [--out <dir>]
+    python tools/hit_order_lab.py --build <build dir> [--maps mp/ffa3,mp/ctf3] [--out <dir>]
+    python tools/hit_order_lab.py --build <build dir> --live [--maps mp/ctf3,mp/ctf4] [--out <dir>]
     python tools/hit_order_lab.py --report <out dir>
 
 --live plays a capture-the-flag match with eight bots (four a side) and runs `hitorder live` every few seconds:

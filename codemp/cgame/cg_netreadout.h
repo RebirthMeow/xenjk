@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// cg_netreadout.h -- the net readout, a HUD line (cg_netreadout.c, NET-167). Hooks: CG_NetReadout_Snapshot beside
+// cg_netreadout.h -- the net readout, a HUD line (cg_netreadout.c). Hooks: CG_NetReadout_Snapshot beside
 // each CG_AddLagometerSnapshotInfo call in cg_snapshot.c, CG_NetReadout_Draw beside CG_DrawLagometer in cg_draw.c.
 #pragma once
 void CG_NetReadout_Snapshot( const snapshot_t *snap );	// NULL: a snapshot that never arrived

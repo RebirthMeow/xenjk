@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-Input journal (MS-090, netcode design Layer 0)
+Input journal (netcode design Layer 0)
 
 g_netJournal 1 writes everything that reaches the game from outside, in the order it arrives, so that a match can be
 replayed with a rule on and off: every usercmd (humans' as they arrive between frames, bots' inside the frame), every

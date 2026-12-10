@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 // Changes from stock: slots fade in and out over s_alRoomsFade instead of switching, and the announcer and global
 // voice channels stay dry. Not carried over: EaxMan's per-sound obstruction and occlusion by walls, which change what
-// players hear through cover (a rule, MOV-532/MOV-533). Maps without a .rooms file can take a reverb preset from
+// players hear through cover (a rule). Maps without a .rooms file can take a reverb preset from
 // their cgame ambience zones (S_AL_Rooms_SetZonePreset) or s_alRoomsPreset.
 
 #include "snd_local.h"

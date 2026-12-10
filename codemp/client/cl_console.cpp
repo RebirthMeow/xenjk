@@ -435,7 +435,7 @@ void Con_CheckResize (void)
 
 	assert(SMALLCHAR_HEIGHT >= SMALLCHAR_WIDTH);
 
-	// xenjk: con_scale 0 (the default) is automatic, one step per 720 window rows, so 3 at 2160 (UI-080)
+	// xenjk: con_scale 0 (the default) is automatic, one step per 720 window rows, so 3 at 2160
 	if ( con_scale->value > 0.0f ) {
 		scale = con_scale->value;
 	} else {
@@ -837,7 +837,7 @@ void Con_DrawNotify (void)
 	if ( Key_GetCatcher( ) & KEYCATCH_MESSAGE )
 	{
 		// xenjk: console-size characters in window pixels below the notify lines (v counts pixels), so the field keeps
-		// its shape on any window and shows as many characters as fit across it (UI-074). It was 16-unit big
+		// its shape on any window and shows as many characters as fit across it. It was 16-unit big
 		// characters in the 640x480 space at a pixel row, too big at 4:3 and running off the right edge.
 		float	white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 		int		fit;

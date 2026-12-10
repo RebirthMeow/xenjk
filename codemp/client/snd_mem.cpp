@@ -81,7 +81,7 @@ void FindNextChunk(char *name)
 	{
 		data_p=last_chunk;
 
-		// xenjk (MOV-578): an 8-byte chunk header must fit; stock checked only the start and read up to 7 bytes past
+		// xenjk: an 8-byte chunk header must fit; stock checked only the start and read up to 7 bytes past
 		if (data_p + 8 > iff_end)
 		{	// didn't find the chunk
 			data_p = NULL;
@@ -161,7 +161,7 @@ wavinfo_t GetWavinfo (const char *name, byte *wav, int wavlength)
 		Com_Printf("Missing fmt chunk\n");
 		return info;
 	}
-	if (data_p + 8 + 16 > iff_end)	// xenjk (MOV-578): the fields below must be inside the file
+	if (data_p + 8 + 16 > iff_end)	// xenjk: the fields below must be inside the file
 	{
 		Com_Printf("Truncated fmt chunk\n");
 		return info;
@@ -180,7 +180,7 @@ wavinfo_t GetWavinfo (const char *name, byte *wav, int wavlength)
 		return info;
 	}
 
-	// xenjk (MOV-557, MOV-577): 8 or 16 bits and a sane rate only. A width of 0 (0-7 bits) divided the data length
+	// xenjk: 8 or 16 bits and a sane rate only. A width of 0 (0-7 bits) divided the data length
 	// below and ended the process; a rate of 0 divided in ResampleSfx.
 	if ((info.width != 1 && info.width != 2) || info.rate <= 0 || info.rate > 192000)
 	{
@@ -201,7 +201,7 @@ wavinfo_t GetWavinfo (const char *name, byte *wav, int wavlength)
 	data_p += 4;
 	samples = GetLittleLong () / info.width;
 
-	// xenjk (MOV-579): a data chunk shorter than its length field (a truncated file) was read past the file buffer
+	// xenjk: a data chunk shorter than its length field (a truncated file) was read past the file buffer
 	{
 		const int iAvail = (int)((iff_end - data_p) / info.width);
 		if (samples < 0 || samples > iAvail)
@@ -249,7 +249,7 @@ void ResampleSfx (sfx_t *sfx, int iInRate, int iInWidth, byte *pData)
 
 	// When stepscale is > 1 (we're downsampling), we really ought to run a low pass filter on the samples
 
-	// xenjk (MOV-555, MOV-556, MOV-557): an exact output count and a 32.32 phase. Stock stepped in 8 fractional bits
+	// xenjk: an exact output count and a 32.32 phase. Stock stepped in 8 fractional bits
 	// (a 48 kHz file played 0.23% flat and lost its tail) and its 32-bit phase wrapped after 2^24 source samples.
 	iOutCount = (int)(((long long)iInCount * dma.speed) / iInRate);
 	if (iOutCount < 1)
@@ -934,7 +934,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 //=========
 
 		info = GetWavinfo( sLoadName, data, size );
-		if ( info.channels == 0 ) {	// xenjk (MOV-557): GetWavinfo printed why
+		if ( info.channels == 0 ) {	// xenjk: GetWavinfo printed why
 			Com_Printf ("%s is not a usable wav file\n", sLoadName);
 			FS_FreeFile (data);
 			return qfalse;

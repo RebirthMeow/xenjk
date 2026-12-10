@@ -3,7 +3,7 @@
 runs the game lab's held scenes (`hitorder show`, codemp/game/g_hitorder.c), and the installed client joins it as a
 spectator and takes screenshots.
 
-    python tools/hit_order_shots.py --build .codex-research/<build> --spots <situations run dir> --out <dir>
+    python tools/hit_order_shots.py --build <build dir> --spots <situations run dir> --out <dir>
 
 Each case is placed at a spot where the situations run stood its target (HITORDER_BEGIN from=, and for the corner
 case a map where HITORDER_CORNER found a wall end). Two bots are held (bot_movebench_hold 1) in their real
@@ -33,9 +33,9 @@ from hit_order_lab import assets_dir  # noqa: E402
 
 CASES = ['endpoint', 'touch', 'corner', 'damage', 'corpse']   # corpse last: its bot is not brought back
 VIEWS = ['side', 'eye', 'top']   # also 'tri': close on the triangle stock's hit came from (endpoint, damage)
-# the shared game-client lock lives in the main checkout's research folder (a worktree is .claude/worktrees/<name>)
-MAIN = ROOT.parents[2] if ROOT.parent.name == 'worktrees' else ROOT
-GAME_LOCK = MAIN / '.codex-research/anime-batch-20261030/scripts/game_lock.py'
+# optional: a script that runs its arguments while holding a lock on the game client (XENJK_GAME_LOCK), so runs
+# that share one machine take turns; without it the client runs directly
+GAME_LOCK = os.environ.get('XENJK_GAME_LOCK')
 
 
 def spots(run_dir):
@@ -62,7 +62,7 @@ def steps(cases, settle_place, settle_corpse, debug=False, views=None):
     server console), ('sleep', seconds)."""
     out = [(['team spectator'], ('sleep', 3)),
            (['com_maxfps 60', 'cg_draw2D 0', 'con_notifytime 0', 'cg_thirdPerson 0', 'cg_fov 90',
-            # the owner's config draws every enemy as one model in one colour; the pictures need the model the
+            # a player's config may draw every enemy as one model in one colour; the pictures need the model the
             # server traces, in its own skin
             'cg_enemyModel ""', 'cg_enemyColors ""', 'cg_forceModel 0'] +
             (['cg_debugEvents 1'] if debug else []), ('sleep', 1))]
@@ -246,8 +246,8 @@ def main():
                     steps=steps(cases, args.settle_place, args.settle_corpse, args.debug, args.views.split(',')))
         spec_path = s / 'client_spec.json'
         spec_path.write_text(json.dumps(spec))
-        rc = subprocess.call([sys.executable, '-I', str(GAME_LOCK), sys.executable, str(Path(__file__).resolve()),
-                              '--client', str(spec_path)])
+        client = [sys.executable, str(Path(__file__).resolve()), '--client', str(spec_path)]
+        rc = subprocess.call([sys.executable, '-I', GAME_LOCK] + client if GAME_LOCK else client)
         result = 'done' if rc == 0 else 'client_failed'
     finally:
         rcon_send(args.port, pw, 'quit', timeout=1)

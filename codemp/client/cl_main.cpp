@@ -2926,10 +2926,10 @@ void CL_Init( void ) {
 	cl_pitchspeed = Cvar_Get ("cl_pitchspeed", "140", CVAR_ARCHIVE_ND );
 	cl_anglespeedkey = Cvar_Get ("cl_anglespeedkey", "1.5", CVAR_ARCHIVE_ND );
 
-	// xenjk (owner, 2026-12-09): 125, one packet per 8 ms server frame at sv_fps 125 (even at 250 and 500 fps, 120 at 240)
+	// xenjk: 125, one packet per 8 ms server frame at sv_fps 125 (even at 250 and 500 fps, 120 at 240)
 	cl_maxpackets = Cvar_Get ("cl_maxpackets", "125", CVAR_ARCHIVE );
 	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND );
-	// xenjk (owner, 2026-12-09): the input clock on by default, 125 commands a second whatever the frame rate
+	// xenjk: the input clock on by default, 125 commands a second whatever the frame rate
 	CL_CompatInit();
 	cl_cmdRate = Cvar_Get( "cl_cmdRate", "125", CVAR_ARCHIVE_ND, "Movement commands per second, whatever the frame rate "
 		"(125: one command every 8 ms of server time). The view still turns and is predicted every frame, and a packet "

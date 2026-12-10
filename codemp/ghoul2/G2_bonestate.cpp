@@ -19,7 +19,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 /*
-G2API_BoneState (NET-133): a copy of what poses each bone of a Ghoul2 instance, so the game can keep a history of a
+G2API_BoneState: a copy of what poses each bone of a Ghoul2 instance, so the game can keep a history of a
 player's pose and later test a hit against the skeleton as it was.
 
 Per bone it copies boneInfo_t from boneNumber up to lastTime: the bone number, the angle override matrix and the

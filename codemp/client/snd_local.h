@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_public.h"
 #include "mp3code/mp3struct.h"
 
-// xenjk (MOV-512): the OpenAL path is built into every client and chosen at run time with s_UseOpenAL. It runs on
+// xenjk: the OpenAL path is built into every client and chosen at run time with s_UseOpenAL. It runs on
 // OpenAL Soft, loaded at run time (snd_qal.h), with EFX room reverb from sound/rooms/<map>.rooms (snd_al_rooms.cpp)
 // in place of Creative's EAX 4 and EaxMan.dll. Without the library the software mixer runs, as before.
 #define USE_OPENAL

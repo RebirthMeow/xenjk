@@ -1928,7 +1928,7 @@ void RocketDie(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int d
 
 // g_rocketSurfing 0 (base_enhanced's setting; 1, the default, is stock): a player who moves into a rocket sets it off
 // (ClientImpacts calls this), instead of standing on it or being stopped by it. The explosion is RocketDie's: splash
-// only, as base_enhanced. (2026-12-09: a rocket at the edge of a running player's box stops them dead for a frame or
+// only, as base_enhanced. (a rocket at the edge of a running player's box stops them dead for a frame or
 // two and then flies on past, which the drawn rocket counts as a hit.)
 static void WP_TouchRocket( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 	if ( ent && ent->s.eType == ET_MISSILE && ent->die ) {

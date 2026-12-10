@@ -31,7 +31,7 @@ it itself on that command. The client adds the same push to its prediction on th
 bg_netpush.c), so the two agree and nothing is corrected. The cost is that the push reaches the shared world about
 the player's ping later than today; for your own splash nobody else is affected by that.
 
-  g_netPushSelf 1      schedule pushes from your own splash damage (default since 2026-12-10, owner; 0: stock, applied at once)
+  g_netPushSelf 1      schedule pushes from your own splash damage (default; 0: stock, applied at once)
   g_netPushMargin 48   ms added to the player's ping when choosing T, so the client hears of the push in time
   g_netPushCap 250     the most a push waits, ms of server time; after that it is applied on the next command
   g_netPushLab 1       (lab) one line per own-splash push: how long it waited and how high it carried the player

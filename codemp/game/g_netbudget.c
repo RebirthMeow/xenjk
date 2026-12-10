@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-The command budget (netcode design, Layer H; NET-129, NET-130)
+The command budget (netcode design, Layer H)
 
 Stock, a player's commands run the moment they arrive, and the only limit is that a command's time lies within
 1,000 ms behind and 200 ms ahead of the server. A connection that stalls and then delivers a burst moves its player
@@ -28,7 +28,7 @@ the whole stall's distance in one server frame, and nobody can hit that.
 
 With g_netBudget 1, each human's commands go through a queue:
 
-- Credit, in ms of command time, grows with game time (level.time) at g_netBudgetRate (1.10 by default; the owner, 2026-12-09) and is
+- Credit, in ms of command time, grows with game time (level.time) at g_netBudgetRate (1.10 by default) and is
   capped at g_netBudgetBurst (100 ms). It grows while the queue is empty, up to the cap, so a hiccup shorter than the
   burst is replayed in full at once.
 - The command at the head of the queue runs while there is credit. Its cost is the time it actually moved the player

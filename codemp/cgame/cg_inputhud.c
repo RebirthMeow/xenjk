@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-Input overlay (UI-097)
+Input overlay
 
 A panel at the lower right, above the HUD corner and clear of the weapon
 select bar, the spectator text and chat, showing what the player you are

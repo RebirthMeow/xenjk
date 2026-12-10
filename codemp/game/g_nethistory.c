@@ -20,9 +20,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-Position and pose history (NET-133, netcode design Layer E)
+Position and pose history (netcode design Layer E)
 
-g_netHistory 1 (default since 2026-12-10, owner: the rewinds read it) keeps, for every player, the last NH_FRAMES server frames of what a hit test reads: the trace's origin
+g_netHistory 1 (default: the rewinds read it) keeps, for every player, the last NH_FRAMES server frames of what a hit test reads: the trace's origin
 and box, the yaw it poses the model with, the model scale, contents and dead flag, and what poses each bone of the
 skeleton (the engine's G2API_BoneState). Keyed on level.time, so accelerated and replayed worlds keep it. Recording
 only: nothing here changes a hit, a movement or a snapshot. A rewind will read it.
@@ -37,7 +37,7 @@ g_netHistory 2 also prints the records a second and the time they took.
 g_netRewindDrawn 1 (default 0, in serverinfo) places a rewound player where the shooter's client drew them. With
 g_smoothClients 1 (the stock server default) each player is sent as of their last command with their velocity
 (TR_LINEAR_STOP, up to 50 ms), and a client with cg_smoothClients 1 (the stock client default) draws them pushed
-forward along it: measured 2026-12-08, about 16 u ahead of the server's place at run speed. The entry keeps the sent
+forward along it: measured, about 16 u ahead of the server's place at run speed. The entry keeps the sent
 trajectory, and the rewind evaluates the two frames around the shot's time each at its own frame's time and lerps
 between them, as CG_InterpolateEntityPosition does for a TR_LINEAR_STOP player (each snapshot's push is fixed at that
 snapshot's time); past the newest frame, the newest evaluated at the shot's time, as the client does without a next

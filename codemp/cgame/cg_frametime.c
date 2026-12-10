@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-Frame-time overlay (UI-093)
+Frame-time overlay
 
 cg_frameTime 1 draws, in the top-left corner (cg_frameTimeX/Y, 640x480
 HUD units, default 4,60: below four console notify lines, which print

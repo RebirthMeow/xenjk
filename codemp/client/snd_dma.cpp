@@ -212,11 +212,11 @@ typedef struct
 	bool	bRelative;
 } loopSound_t;
 
-// xenjk (MOV-537): stock held 32, counted before identical loops merge, and dropped the rest silently; the map's
+// xenjk: stock held 32, counted before identical loops merge, and dropped the rest silently; the map's
 // ambience is added last, so it was what went. S_AddLoopSounds gives voices to the loudest merged loops first.
 #define	MAX_LOOP_SOUNDS		128
-int			s_channelSteals;	// MOV-543: playing sounds cut to start another, shown by soundinfo
-static long long s_dmaBase;		// MOV-575: device samples before the clock's zero, a whole number of rings
+int			s_channelSteals;	// playing sounds cut to start another, shown by soundinfo
+static long long s_dmaBase;		// device samples before the clock's zero, a whole number of rings
 static void S_PrintPaintTiming( void );
 
 int			numLoopSounds;
@@ -270,7 +270,7 @@ cvar_t		*s_alHRTF;		// 0 off, 1 on, -1 OpenAL Soft decides (it turns HRTF on for
 
 // xenjk: the software mixer's distance curve, per channel class, as OpenAL's linear clamped model: full volume to
 // the reference distance, silent at the maximum. Stock's AL path used an inverse model with no silent distance,
-// which would have changed how far sounds carry (a rule, MOV-530).
+// which would have changed how far sounds carry (a rule).
 void S_AL_SetFalloff( ALuint source, int entchannel )
 {
 	float ref = SOUND_FULLVOLUME, rolloff = SOUND_ATTENUATE;
@@ -401,7 +401,7 @@ void S_Init( void ) {
 
 	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND );
 	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       CVAR_CHEAT );
-	// xenjk (MOV-548): default 0. The software Doppler uses squared distances, so a close, fast loop (a rocket within
+	// xenjk: default 0. The software Doppler uses squared distances, so a close, fast loop (a rocket within
 	// about 100 units) is raised up to 50x in pitch, moving toward or away. The OpenAL path does not read it.
 	s_doppler           = Cvar_Get( "s_doppler",           "0",       CVAR_ARCHIVE_ND );
 	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE );
@@ -440,7 +440,7 @@ void S_Init( void ) {
 	Cmd_AddCommand("s_dynamic", S_SetDynamicMusic_f, "Change dynamic music state" );
 
 #ifdef USE_OPENAL
-	// xenjk (MOV-512, MOV-513): s_UseOpenAL 1 plays through OpenAL Soft, loaded at run time; any failure falls back to
+	// xenjk: s_UseOpenAL 1 plays through OpenAL Soft, loaded at run time; any failure falls back to
 	// the software mixer below. Off by default until it has been compared by ear. A video recording always uses the
 	// software mixer (S_AL_CaptureBackend), which is what writes the capture's sound.
 	cvar_t *cv = Cvar_Get("s_UseOpenAL" , "0",CVAR_ARCHIVE|CVAR_LATCH, "1 plays sound through OpenAL Soft (s_alDriver), with HRTF (s_alHRTF) and the maps' room reverb (s_alRooms); 0 is the software mixer");
@@ -474,7 +474,7 @@ void S_Init( void ) {
 			}
 			if ( alcIsExtensionPresent( ALCDevice, "ALC_SOFT_output_limiter" ) )
 			{
-				// a soft limiter on the mix instead of clipping (MOV-559); OpenAL Soft leaves it off for float output
+				// a soft limiter on the mix instead of clipping; OpenAL Soft leaves it off for float output
 				attribs[n++] = ALC_OUTPUT_LIMITER_SOFT;
 				attribs[n++] = ALC_TRUE;
 			}
@@ -563,7 +563,7 @@ void S_Init( void ) {
 		// clear out the lip synching override array
 		memset(s_entityWavVol, 0, sizeof(s_entityWavVol));
 
-		// Buffers are uploaded at this rate; stock used 22050, which halved every 44 kHz sound (MOV-507). OpenAL Soft
+		// Buffers are uploaded at this rate; stock used 22050, which halved every 44 kHz sound. OpenAL Soft
 		// resamples to the device itself.
 		dma.speed = 44100;
 		dma.channels = 2;
@@ -1044,7 +1044,7 @@ channel_t *S_PickChannel(int entnum, int entchannel)
 
 	// Check for replacement sound, or find the best one to replace
 
-	// xenjk (MOV-542): start with no victim. Stock started at slot 0, which the protections below never applied to,
+	// xenjk: start with no victim. Stock started at slot 0, which the protections below never applied to,
 	// so a loop or the local player's sound in slot 0 was cut whenever every voice was busy.
 	firstToDie = NULL;
 
@@ -1094,7 +1094,7 @@ channel_t *S_PickChannel(int entnum, int entchannel)
 	}
 
 	if ( firstToDie->thesfx && !foundChan ) {
-		s_channelSteals++;	// MOV-543: a playing sound of another entity or channel was cut for this one
+		s_channelSteals++;	// a playing sound of another entity or channel was cut for this one
 	}
 
 	if ( s_show->integer == 1 && firstToDie->thesfx ) {
@@ -1993,7 +1993,7 @@ void S_AddLoopSounds (void)
 	loopSound_t	*loop, *loop2;
 	static int	loopFrame;
 
-	// xenjk (MOV-537): merge first, then hand out voices loudest first, so a crowd of quiet loops cannot take the
+	// xenjk: merge first, then hand out voices loudest first, so a crowd of quiet loops cannot take the
 	// voices of a loud one. Merging and spatialising are stock.
 	struct mergedLoop_t { int first, left, right; };
 	static mergedLoop_t merged[MAX_LOOP_SOUNDS];
@@ -2700,7 +2700,7 @@ void S_Update( void ) {
 	S_Update_();
 }
 
-// xenjk (MOV-562, MOV-573, MOV-600): paint timing for soundinfo
+// xenjk: paint timing for soundinfo
 static long long S_Micros( void )
 {
 	return std::chrono::duration_cast<std::chrono::microseconds>( std::chrono::steady_clock::now().time_since_epoch() ).count();
@@ -2748,7 +2748,7 @@ void S_GetSoundtime(void)
 	}
 	const int captureSoundtime = s_soundtime;
 
-	// xenjk (MOV-575): the clock comes from the callback's count of consumed samples. Stock inferred one wrap from a
+	// xenjk: the clock comes from the callback's count of consumed samples. Stock inferred one wrap from a
 	// cursor that went backwards, so a stall longer than the ring (about 370 ms) lost a whole ring and sounds replayed.
 	// The base is always a whole number of rings, so the clock stays in step with the ring position.
 	const long long total = SNDDMA_GetDMATotal();
@@ -3066,7 +3066,7 @@ void S_Update_(void) {
 			endtime = s_soundtime + samps;
 
 
-		// xenjk (MOV-562, MOV-573, MOV-600): time the paint, which holds the device lock throughout, and tell the
+		// xenjk: time the paint, which holds the device lock throughout, and tell the
 		// callback how far the ring is painted so it can count underruns. soundinfo prints both.
 		const long long paintStart = S_Micros();
 

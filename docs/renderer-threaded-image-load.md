@@ -60,7 +60,7 @@ logs are in `.codex-research/loadprof/decodetest/`.
 
 ## 3. What the packs hold
 
-Compression of the image entries in `C:\xenjk-game\GameData\base\*.pk3`:
+Compression of the image entries in an installed `GameData\base\*.pk3` (the test machine's full install):
 
 | | stored | deflated |
 |---|---|---|

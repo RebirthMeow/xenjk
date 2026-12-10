@@ -141,7 +141,7 @@ int MenuFontToHandle(int iMenuFont)
 
 int CG_Text_Width(const char *text, float scale, int iMenuFont)
 {
-	// xenjk: measured as CG_Text_Paint draws it, at the 4:3 glyph shape under cg_hudCharAspect (UI-030)
+	// xenjk: measured as CG_Text_Paint draws it, at the 4:3 glyph shape under cg_hudCharAspect
 	int iFontIndex = MenuFontToHandle(iMenuFont) | ( CG_HudTextAspect() ? (int)STYLE_ASPECT : 0 );
 
 	return trap->R_Font_StrLenPixels(text, iFontIndex, scale);
@@ -171,7 +171,7 @@ void CG_Text_Paint(float x, float y, float scale, vec4_t color, const char *text
 	case  ITEM_TEXTSTYLE_SHADOWEDMORE:		iStyleOR = (int)STYLE_DROPSHADOW;break;	// JK2 drop shadow ( need a color for this )
 	}
 
-	if ( CG_HudTextAspect() ) {	// xenjk: chat, scoreboard and HUD menu text keep their 4:3 glyph shapes (UI-030)
+	if ( CG_HudTextAspect() ) {	// xenjk: chat, scoreboard and HUD menu text keep their 4:3 glyph shapes
 		iStyleOR |= (int)STYLE_ASPECT;
 	}
 
@@ -1475,7 +1475,7 @@ void CG_DrawHUD(centity_t	*cent)
 						focusItem->window.rect.x,
 						focusItem->window.rect.y,
 						scoreStr,
-						UI_CENTER|UI_DROPSHADOW,	// xenjk: where UI_RIGHT put it before UI-047, so HUD files keep their look
+						UI_CENTER|UI_DROPSHADOW,	// xenjk: where UI_RIGHT put it before the right-edge fix, so HUD files keep their look
 						focusItem->window.foreColor,
 						0.7f);
 					CG_HudAnchorPop();
@@ -5278,10 +5278,10 @@ static void CG_DrawCrosshair( vec3_t worldPoint, int chEntValid ) {
 		hShader = cgs.media.crosshairShader[Com_Clampi( 1, NUM_CROSSHAIRS, cg_drawCrosshair.integer ) - 1];
 	}
 
-	// xenjk: refdef.x/y are window pixels, the rest 640x480 units (cg_viewsize below 100; UI-042)
+	// xenjk: refdef.x/y are window pixels, the rest 640x480 units (cg_viewsize below 100)
 	chX = x + cg.refdef.x / cgs.screenXScale + 0.5 * (640 - w);
 	chY = y + cg.refdef.y / cgs.screenYScale + 0.5 * (480 - h);
-	{	// xenjk: square on any window under cg_hudAspect (UI-040); the bars below keep the stock width
+	{	// xenjk: square on any window under cg_hudAspect; the bars below keep the stock width
 		const float cw = w * CG_HudAspectCoef();
 		trap->R_DrawStretchPic( chX + 0.5f * (w - cw), chY, cw, h, 0, 0, 1, 1, hShader );
 	}
@@ -8310,7 +8310,7 @@ static void CG_Draw2D( void ) {
 	CG_HudAnchorPop();
 
 	CG_HudAnchorPush( HUDA_LEFT, HUDA_TOP );
-	CG_FrameTime_Draw();	// cg_frametime.c, cg_frameTime (UI-093)
+	CG_FrameTime_Draw();	// cg_frametime.c, cg_frameTime
 	CG_HudAnchorPop();
 
 

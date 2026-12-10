@@ -669,7 +669,7 @@ void CG_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 
 		case UI_RIGHT:
 		{
-			x -= CG_Text_Width(str, 1.0, iMenuFont);	// xenjk: the right edge (stock took half the width, UI-047)
+			x -= CG_Text_Width(str, 1.0, iMenuFont);	// xenjk: the right edge (stock took half the width)
 		}
 		break;
 	}
@@ -711,7 +711,7 @@ void CG_DrawScaledProportionalString( int x, int y, const char* str, int style, 
 
 		case UI_RIGHT:
 		{
-			x -= CG_Text_Width(str, scale, FONT_MEDIUM);	// xenjk: the right edge (stock took half the width, UI-047)
+			x -= CG_Text_Width(str, scale, FONT_MEDIUM);	// xenjk: the right edge (stock took half the width)
 		}
 		break;
 	}

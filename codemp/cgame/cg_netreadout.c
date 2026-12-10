@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 /*
 =========================================================================
-Net readout (NET-167)
+Net readout
 
 cg_netReadout 1 draws one line above the lagometer, refreshed every second
 of real time:
@@ -31,7 +31,7 @@ of real time:
   snaps  snapshots received in that second / the server's sv_fps
   late   snapshots that came more than 1.5 server frames after the one
          before, with nothing lost between: the server skipped one (a split
-         snapshot's tail, NET-041) or its frame ran late. Server times, so
+         snapshot's tail) or its frame ran late. Server times, so
          a slow client frame does not count
   lost   snapshots that never arrived (the lagometer's red)
   held   snapshots the server held back for the client's rate (the

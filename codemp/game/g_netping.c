@@ -18,7 +18,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// g_netping.c -- a true ping for lag compensation (2026-12-09).
+// g_netping.c -- a true ping for lag compensation.
 //
 // The stock ping (ps.ping, the scoreboard's) is counted in whole server frames: the server stamps when it sent an
 // update and when the client's acknowledgement came with its frame clock (svs.time), so each sample is a whole number

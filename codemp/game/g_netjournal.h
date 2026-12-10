@@ -1,4 +1,4 @@
-// g_netjournal.h -- the input journal (g_netjournal.c, MS-090): everything that reaches the game from outside, in
+// g_netjournal.h -- the input journal (g_netjournal.c): everything that reaches the game from outside, in
 // arrival order, with a hash of every player after each frame.
 #pragma once
 void G_NetJournalInit( int levelTime, int seed );

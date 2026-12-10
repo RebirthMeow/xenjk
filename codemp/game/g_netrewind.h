@@ -1,4 +1,4 @@
-// g_netrewind.h -- lag compensation with the exact pose (g_netrewind.c, NET-132). Hooks: G_NetRewindInit in
+// g_netrewind.h -- lag compensation with the exact pose (g_netrewind.c). Hooks: G_NetRewindInit in
 // G_InitGame, G_NetRewindFrame at the end of G_RunFrame, G_RewindTrace in place of trap->Trace at hitscan sites.
 #pragma once
 void G_NetRewindInit( void );

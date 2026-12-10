@@ -39,7 +39,7 @@ ends the stand-in it lies on the path of.
                         runs at its closest to their middle) waits for the server's: grazes, where the two disagree
   cg_netMissileImpact 2 walls on the click, but every hit on a player waits for the server's, as a hit on a saber
                         holder does (1: player hits drawn on the click too; 0: it stops at walls and waits for the
-                        server's). 2 is the default since 2026-12-09: a drawn hit gains a median 16 ms and was wrong
+                        server's). 2 is the default: a drawn hit gains a median 16 ms and was wrong
                         in up to 8 of 21 shots at 600 u (grazes, and rockets that stop their target), and a hit
                         effect cannot be taken back. A missile waiting at a player is let go, and the server's drawn
                         as itself, as soon as a snapshot shows the server's past the far side of that player
@@ -90,13 +90,13 @@ stand-in.
 A drawn hit on a player holding a lit saber is not shown: the server may block it (saber blocks are judged on the
 server, on state the client doesn't have). The drawn missile stops there and the server's impact, or its block, is
 shown when it comes. The flechette's first shard does the same on any player: about half its drawn hits were not
-the server's (2026-12-08), and its other four shards' hits come from the server anyway. The mark a hit leaves on a
+the server's, and its other four shards' hits come from the server anyway. The mark a hit leaves on a
 player is placed when the server agrees, where the drawn hit was.
 
 When the server credits less than the flight lost (its g_netMissileCap, or g_netMissileFloor: only the ping above
 it), it starts the rocket later than the click: at the time it got the command, less the credit. The stand-in then
 leaves the muzzle that much after the click: estimated from the snapshot's ping (the flight lost is the ping plus
-about 28 ms, measured 2026-12-08, less the credit) until a handover shows it, then from the last handovers.
+about 28 ms, measured, less the credit) until a handover shows it, then from the last handovers.
 
 Other players' missiles drawn in the present (cg_netMissileAhead, default 0; a client option, no rule change)
 
@@ -348,7 +348,7 @@ static void MuzzlePoint( const playerState_t *ps, vec3_t forward, vec3_t muzzle 
 // the snapshot's ping, worked out as the server does (NM_LOST_EXTRA 28); that ping is measured here and runs a little
 // higher than the server's figure, which is not sent.
 // before the server's own figure (nmd) arrives: an estimate from the stock ping. The server credits by its true ping
-// (g_netping.c), which read 12 ms over the stock ping at 33 and 97 ms round trips (2026-12-09), and a missile loses its
+// (g_netping.c), which read 12 ms over the stock ping at 33 and 97 ms round trips, and a missile loses its
 // true ping plus half a server frame
 #define NM_TRUE_OVER_STOCK	12
 
@@ -726,7 +726,7 @@ static qboolean PastTarget( const nmDrawn_t *d, const centity_t *c ) {
 	return DotProduct( rel, dir ) > 21.3f + MissileSize( d->weapon, d->alt );
 }
 
-// cg_netMissileNextStep 1 (lab, 2026-12-09): a server step that ends inside a player's box counts only if the next
+// cg_netMissileNextStep 1 (lab): a server step that ends inside a player's box counts only if the next
 // step, from p at tb to the path at tb + a frame, meets the player's mesh as they will be then (moved on by their
 // velocity, as InPlayerBoxAt does); the server's missile flies on when it does not
 
@@ -789,12 +789,12 @@ static qboolean Advance( nmDrawn_t *d, vec3_t now, qboolean playersOnly ) {
 				// the server ends its steps a frame apart, from the shot's start in its catch-up and on its own
 				// frames after. A step that ends inside a player's box without meeting the mesh hits on the next
 				// step, which starts inside the box (G_RunMissile: start solid) as the player is a frame later, moved
-				// on: so a step's end counts if it lies in the box as it will be one server frame on (2026-12-09;
+				// on: so a step's end counts if it lies in the box as it will be one server frame on (
 				// testing the box as drawn at the step's end made 19 of 27 drawn repeater hits that the server
 				// missed). A step ending in the box but beside the body (a corner, by the waist)
 				// flies on when the next step does not touch the mesh: testing that here as well took
 				// a rocket to 23 of 23 but the repeater from 28 of 28 to 25, the drawn pose being near but not the
-				// server's, so the box alone stays (2026-12-09)
+				// server's, so the box alone stays
 				const int	bases[2] = { d->pos.trTime, cg.snap ? cg.snap->serverTime : 0 };
 				int			k, tb;
 
