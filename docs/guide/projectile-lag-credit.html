@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projectile Lag Credit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineering datasheet that argues one point, calmly, with measured numbers.
+   IDEA: a range card: where you must aim, at each ping, with and without the credit; and what the target sees.
+   PICTURE: the shot drawn from above, two aim pictures (stock vs credit), and the target's screen as lanes.
+   COLOUR and TYPE: cobalt title strip, white, black, pale cobalt zones; Space Grotesk 600 + Inter.
+   LAYOUT: title strip, picture, then sections of text and ruled tables. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#e8ebf5);--mute:light-dark(#4b5163,#a3aac0);
+--cobalt:light-dark(#1240e0,#5b7cff);--zone:light-dark(#eef2ff,#141a33);--rule:light-dark(#d5dae8,#2a3150);--warn:light-dark(#b4261a,#ff7a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}h3{font-size:19px;margin:22px 0 8px}
+.strip{background:var(--cobalt);color:#fff;padding:clamp(22px,3vw,40px) max(5vw,16px)}
+.strip p{max-width:68ch;margin:12px 0 0;font-size:17px;color:#e3e9ff}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+p,li{max-width:70ch}
+.lede{font-size:18px}
+.scroll{overflow-x:auto;display:flex;gap:18px;padding:10px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px}
+.scroll a{flex:none;color:var(--cobalt);text-decoration:none}
+@media(min-width:900px){.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:80ch}
+svg.pic{width:100%;height:auto;display:block;color:var(--ink)}
+svg.lanes{max-width:980px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px 48px}
+table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:15px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.hi td{background:var(--zone);font-weight:600}
+tr.over td{color:var(--warn)}
+.note{font-size:14px;color:var(--mute)}
+.figs .big,.big{font-family:"Space Grotesk",sans-serif;font-size:clamp(30px,4vw,44px);font-weight:600;line-height:1;color:var(--cobalt)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:18px;margin:18px 0}
+.figs div{border-top:2px solid var(--cobalt);padding-top:8px}
+.figs div.w{border-top-color:var(--warn)}.figs div.w .big{color:var(--warn)}
+.figs span:not(.big){display:block;font-size:14px;color:var(--mute);margin-top:4px}
+ul.tight li{margin:6px 0}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="strip"><div class="wrap">
+<h1>Projectile Lag Credit</h1>
+<p>A 97 ms player leads a rocket, a blaster bolt or a repeater shot exactly as a 33 ms player does. Their shot leaves the muzzle on their screen when it really starts. Players at 33 ms or less play stock, and the target still sees every shot coming.</p>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#problem">The problem</a><a href="#fix">The fix</a><a href="#pov">What the target sees</a><a href="#why33">Why 33 ms, not 0</a><a href="#target">Every weapon</a><a href="#clean">Keeping it clean</a><a href="#settings">Settings</a><a href="#yourserver">Your server</a><a href="#limits">Limits</a>
+</nav>
+
+<section class="band"><div class="wrap">
+<figure>
+<svg class="pic" viewBox="0 0 700 380" role="img" aria-label="A rocket shot at a target running across at 425 units per second, 600 units away. At 33 ms the shooter aims 347 units ahead; at 97 ms, 36 units further; at 150 ms, 67 units further.">
+<defs><marker id="arS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<text x="20" y="22" font-size="13" font-weight="600" fill="currentColor">Stock: the lead grows with your ping</text>
+<circle cx="40" cy="330" r="9" fill="currentColor"/>
+<text x="40" y="360" font-size="12" text-anchor="middle" fill="currentColor">shooter</text>
+<line x1="460" y1="365" x2="460" y2="20" stroke="currentColor" stroke-dasharray="3 4" opacity=".45"/>
+<rect x="449.5" y="319.5" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="442" y="354" font-size="12" text-anchor="end" fill="currentColor">target, as you see it</text>
+<line x1="482" y1="324" x2="482" y2="270" stroke="currentColor" stroke-width="1.5" marker-end="url(#arS)"/>
+<text x="490" y="300" font-size="12" fill="currentColor">runs 425 u/s</text>
+<line x1="48" y1="326" x2="455" y2="87.2" stroke="currentColor" stroke-width="2.2"/>
+<circle cx="460" cy="87.2" r="4.5" fill="currentColor"/>
+<text x="472" y="91.2" font-size="12.5" fill="currentColor">33 ms: aim 347 u ahead</text>
+<line x1="48" y1="326" x2="455" y2="62.0" stroke="#c8362a" stroke-width="2.2"/>
+<circle cx="460" cy="62.0" r="4.5" fill="#c8362a"/>
+<text x="472" y="66.0" font-size="12.5" fill="currentColor">97 ms: 383 u (+36)</text>
+<line x1="48" y1="326" x2="455" y2="40.7" stroke="#c8362a" stroke-width="2.2" stroke-dasharray="7 5"/>
+<circle cx="460" cy="40.7" r="4.5" fill="#c8362a"/>
+<text x="472" y="40.7" font-size="12.5" fill="currentColor">150 ms: 414 u (+67)</text>
+<text x="215" y="262" font-size="12" fill="currentColor" opacity=".8" transform="rotate(-30.4 215 262)">rocket, 900 u/s, 600 u across</text>
+</svg>
+<figcaption>Worked out from the flight each ping loses on the server (measured at <code>sv_fps 125</code>, below), for a target running across at 425 u/s, 600 u from the shooter. One body is 30 u wide: at 97 ms stock you must aim more than a body further ahead than at 33 ms. The extra time is the same for every projectile, so the extra lead is much the same for every weapon.</figcaption>
+</figure>
+</div></section>
+
+<section class="band zone" id="problem"><div class="wrap">
+<h2>The problem: your ping moves your aim</h2>
+<p class="lede">In stock Jedi Academy, the server makes your missile when your fire command reaches it. You fired at what you saw, which is already in the past. Every millisecond in between is flight your missile never gets.</p>
+<div class="grid2">
+<div>
+<h3>Flight lost per shot</h3>
+<table class="stack"><thead><tr><th>Ping</th><th class="n">Flight lost</th><th class="n">Extra aim vs 33 ms</th></tr></thead><tbody>
+<tr><td>0 ms</td><td class="n">about 14 ms</td><td class="n">−1.3° (18 u less)</td></tr>
+<tr><td>33 ms</td><td class="n">47 ms</td><td class="n">0</td></tr>
+<tr><td>50 ms</td><td class="n">about 64 ms</td><td class="n">+0.7° (10 u)</td></tr>
+<tr><td>97 ms</td><td class="n">111 ms</td><td class="n">+2.5° (36 u)</td></tr>
+<tr><td>150 ms</td><td class="n">about 164 ms</td><td class="n">+4.5° (67 u)</td></tr>
+</tbody></table>
+<p class="note">Measured at <code>sv_fps 125</code> and <code>cl_maxpackets 125</code> for 33 and 97 ms; the others are worked out from the same rule. Flight lost is the ping plus about 14 ms: your command waits for your client's next packet, and you draw others a little behind the newest update (at <code>sv_fps 40</code> it was about 27 ms). Extra aim is for the shot in the picture: how many degrees further you turn, and in brackets how much further along the target's path the aim point is.</p>
+</div>
+<div>
+<h3>And you wait to see your own shot</h3>
+<p>Your missile appears only when the server's copy reaches you: a whole round trip after the click. At 97 ms that was <strong>157 ms</strong> (141 to 174 ms, at <code>sv_fps 40</code>), and the missile is already well out from the muzzle when it first shows.</p>
+<p>So the higher your ping, the further ahead you must aim, by a different amount on every connection, and the later your hand and your screen agree. A good player relearns their lead each time their ping changes.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="fix"><div class="wrap">
+<h2>The fix: credit the missile the flight it lost</h2>
+<p class="lede">The server starts your missile back at the moment you fired, crediting the ping you have above 33 ms, up to 64 ms. Then it flies the skipped part one server frame at a time against every player <em>where they were</em> at that moment.</p>
+<div class="figs">
+<div><span class="big">≤ 33 ms</span><span>no credit: stock play</span></div>
+<div><span class="big">64 ms</span><span>the most credited: a 97 ms player plays like 33 ms</span></div>
+<div><span class="big">0 false</span><span>hits drawn that the server didn't make</span></div>
+</div>
+<table class="stack"><thead><tr><th>Ping</th><th class="n">Credited</th><th class="n">Extra aim vs 33 ms, stock</th><th class="n">Extra aim vs 33 ms, credited</th><th class="n">Your shot leaves the muzzle on your screen</th></tr></thead><tbody>
+<tr><td>33 ms</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">when it starts on the server, about 47 ms after the click</td></tr>
+<tr><td>70 ms</td><td class="n">about 34 ms</td><td class="n">+1.5°</td><td class="n">+0.1°</td><td class="n">about 50 ms after the click</td></tr>
+<tr class="hi"><td>97 ms</td><td class="n">64 ms</td><td class="n">+2.5°</td><td class="n">0°</td><td class="n">47 ms after the click, as at 33 ms</td></tr>
+<tr><td>150 ms</td><td class="n">64 ms (cap)</td><td class="n">+4.5°</td><td class="n">+2.1°</td><td class="n">about 100 ms after the click</td></tr>
+</tbody></table>
+<p class="note">At <code>sv_fps 125</code>. Measured at 97 ms: credited 64, leaving 47 ms of flight lost, the same as a 33 ms player. Above 97 ms you lead by your ping less 97: still better than stock, never better than 33 ms.</p>
+<figure style="margin:22px 0 8px">
+<svg class="pic" viewBox="0 0 700 380" role="img" aria-label="The same shot with Projectile Lag Credit. A 97 ms player aims exactly where a 33 ms player does; a 150 ms player 30 units further.">
+<defs><marker id="arW" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<text x="20" y="22" font-size="13" font-weight="600" fill="currentColor">With the credit: 97 ms aims like 33 ms</text>
+<circle cx="40" cy="330" r="9" fill="currentColor"/>
+<text x="40" y="360" font-size="12" text-anchor="middle" fill="currentColor">shooter</text>
+<line x1="460" y1="365" x2="460" y2="20" stroke="currentColor" stroke-dasharray="3 4" opacity=".45"/>
+<rect x="449.5" y="319.5" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="442" y="354" font-size="12" text-anchor="end" fill="currentColor">target, as you see it</text>
+<line x1="482" y1="324" x2="482" y2="270" stroke="currentColor" stroke-width="1.5" marker-end="url(#arW)"/>
+<text x="490" y="300" font-size="12" fill="currentColor">runs 425 u/s</text>
+<line x1="48" y1="326" x2="455" y2="87.2" stroke="currentColor" stroke-width="4"/>
+<line x1="48" y1="326" x2="455" y2="87.2" stroke="#2f5bff" stroke-width="1.6"/>
+<circle cx="460" cy="87.2" r="4.5" fill="#2f5bff"/>
+<text x="472" y="91.2" font-size="12.5" fill="currentColor">33 and 97 ms: both 347 u</text>
+<line x1="48" y1="326" x2="455" y2="66.3" stroke="#2f5bff" stroke-width="2.2" stroke-dasharray="7 5"/>
+<circle cx="460" cy="66.3" r="4.5" fill="#2f5bff"/>
+<text x="472" y="70.3" font-size="12.5" fill="currentColor">150 ms: 377 u (+30)</text>
+<text x="215" y="262" font-size="12" fill="currentColor" opacity=".8" transform="rotate(-30.4 215 262)">rocket, 900 u/s, 600 u across</text>
+</svg>
+<figcaption>The same shot as at the top, with the credit on: the 33 and 97 ms lines are one line.</figcaption>
+</figure>
+<h3>Why it is stepped, not a flat head start</h3>
+<p>Some mods start the missile further along and trace the whole skipped distance against where players are <em>now</em>. We replayed the same shots against the truth. At 150 ms the flat head start agreed on 67% of hits, boxes stepped through the past 85%, and stepping through the exact past poses <strong>100%</strong>. The hit itself then lands in the present, so splash damage uses where players are now.</p>
+</div></section>
+
+<section class="band zone" id="pov"><div class="wrap">
+<h2>What the target sees, and why we don't credit more</h2>
+<p class="lede">Credit is not free. The target sees the rocket only once the server's copy reaches them, so every millisecond given to the shooter comes off the time the rocket is on the target's screen before it hits. Credit too much and the target is hit by rockets they never saw.</p>
+<figure style="margin:8px 0 18px">
+<svg class="pic lanes" viewBox="0 0 700 400" role="img" aria-label="The target's screen for a rocket fired from 200 units away. Stock 33 ms shooter: the rocket is drawn 168 ms before the hit, from 151 units away. 97 ms shooter credited 63 ms: 102 ms, from 92 units. 150 ms shooter capped at 64 ms: about 100 ms. With no cap, a 150 ms shooter credited 117 ms: 62 ms, from 56 units, and two hits never drawn. A 300 ms shooter with full credit: never drawn, and 5 of 24 hits landed after the target had reached cover.">
+<text x="20" y="24" font-size="13" font-weight="600" fill="currentColor">On the target's screen: a rocket fired from 200 u</text>
+<text x="230" y="48" font-size="11.5" fill="currentColor" opacity=".7">shooter</text>
+<text x="650" y="48" font-size="11.5" text-anchor="end" fill="currentColor" opacity=".7">you, the target</text>
+<text x="20" y="70" font-size="11.5" font-weight="600" fill="var(--cobalt)">AS SHIPPED: CAPPED AT 64 MS</text>
+<!-- 200 u = 420 px (230 to 650); first drawn at 200 - 0.9 * ms on screen -->
+<text x="20" y="98" font-size="12.5" fill="currentColor">33 ms shooter, stock</text>
+<line x1="230" y1="94" x2="650" y2="94" stroke="currentColor" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="332.5" y1="94" x2="644" y2="94" stroke="var(--cobalt)" stroke-width="7" stroke-linecap="round"/>
+<rect x="644" y="86" width="14" height="16" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="332.5" y="116" font-size="11.5" fill="currentColor">on screen 168 ms before the hit, from 151 u away</text>
+<text x="20" y="148" font-size="12.5" fill="currentColor">97 ms, credited 63 ms</text>
+<line x1="230" y1="144" x2="650" y2="144" stroke="currentColor" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="457.2" y1="144" x2="644" y2="144" stroke="var(--cobalt)" stroke-width="7" stroke-linecap="round"/>
+<rect x="644" y="136" width="14" height="16" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="457.2" y="166" font-size="11.5" fill="currentColor">102 ms, from 92 u</text>
+<text x="20" y="198" font-size="12.5" fill="currentColor">150 ms, capped at 64 ms</text>
+<line x1="230" y1="194" x2="650" y2="194" stroke="currentColor" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="461" y1="194" x2="644" y2="194" stroke="var(--cobalt)" stroke-width="7" stroke-linecap="round" opacity=".6"/>
+<rect x="644" y="186" width="14" height="16" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="461" y="216" font-size="11.5" fill="currentColor">about 100 ms (64 ms credited, as at 97 ms)</text>
+<text x="20" y="254" font-size="11.5" font-weight="600" fill="var(--warn)">NOT SHIPPED: MORE CREDIT</text>
+<text x="20" y="282" font-size="12.5" fill="currentColor">150 ms, credited 117 ms</text>
+<line x1="230" y1="278" x2="650" y2="278" stroke="currentColor" stroke-dasharray="2 4" opacity=".45"/>
+<line x1="532.8" y1="278" x2="644" y2="278" stroke="var(--warn)" stroke-width="7" stroke-linecap="round"/>
+<rect x="644" y="270" width="14" height="16" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="532.8" y="300" font-size="11.5" fill="currentColor">62 ms, from 56 u</text>
+<text x="230" y="314" font-size="11.5" fill="var(--warn)">2 hits never drawn at all</text>
+<text x="20" y="352" font-size="12.5" fill="currentColor">300 ms, full credit</text>
+<line x1="230" y1="348" x2="650" y2="348" stroke="currentColor" stroke-dasharray="2 4" opacity=".45"/>
+<path d="M651,336l3,8l8,-3l-5,7l7,5l-9,0l0,9l-5,-7l-6,6l1,-9l-8,-2l8,-4z" fill="var(--warn)"/>
+<text x="230" y="372" font-size="11.5" fill="currentColor">never drawn: only the explosion</text>
+<text x="230" y="388" font-size="11.5" fill="var(--warn)">5 of 24 hit after you had reached cover</text>
+</svg>
+<figcaption>The bar is the rocket as drawn on the target's screen, from where it first appears to the hit. Measured with two real clients 200 u apart, except the capped 150 ms row, which is worked out: the cap credits it 64 ms, the same as a 97 ms shooter.</figcaption>
+</figure>
+<div>
+<div>
+<h3>Measured from the target's seat</h3>
+<table class="stack" style="max-width:760px"><thead><tr><th>Shooter</th><th class="n">Credited</th><th class="n">On screen before the hit</th><th class="n">Hit behind cover</th></tr></thead><tbody>
+<tr><td>33 ms, stock</td><td class="n">0</td><td class="n">168 ms</td><td class="n">0</td></tr>
+<tr><td>70 ms</td><td class="n">37 ms</td><td class="n">125 ms</td><td class="n">0</td></tr>
+<tr class="hi"><td>97 ms</td><td class="n">63 ms</td><td class="n">102 ms</td><td class="n">0</td></tr>
+<tr class="over"><td>120 ms, no cap</td><td class="n">87 ms</td><td class="n">70 ms</td><td class="n">0</td></tr>
+<tr class="over"><td>150 ms, no cap</td><td class="n">117 ms</td><td class="n">62 ms (2 never drawn)</td><td class="n">0</td></tr>
+<tr class="over"><td>300 ms, full credit</td><td class="n">about 330 ms</td><td class="n">never drawn</td><td class="n">5 of 24</td></tr>
+</tbody></table>
+<p class="note">Medians, about 26 shots a run, at <code>sv_fps 40</code>. The target loses about what the shooter is credited: the stock 168 ms less the credit predicts 131, 105, 81 and 51 ms; measured 125, 102, 70 and 62.</p>
+</div>
+<div>
+<h3>Where the line is drawn</h3>
+<p><strong>The cap:</strong> each millisecond credited moves one millisecond of the shooter's ping onto the target. Up to 64 ms, that buys something worth having: a 97 ms player leads like a 33 ms one, and the target still sees the rocket for about 100 ms, over 90 u of its flight. Past it, the shooter is already playing as well as anyone at 33 ms, and every further millisecond only takes warning away. At 150 ms uncapped the rocket shows for 62 ms and some never show at all. At 300 ms the target dies to rockets they never saw, some after reaching cover.</p>
+<p><strong>The floor:</strong> crediting down to 0 would take the same warning from every target, even when both players are on good connections, to make a 33 ms player play like 0 ms. Nobody at 33 ms or less is credited.</p>
+<p>So a high-ping player keeps leading by their ping less 97. They pay for their own connection beyond that point; the target doesn't.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="why33"><div class="wrap">
+<h2>Why 33 ms, not 0</h2>
+<p class="lede">The goal is to bring higher-ping players up to good low-ping play, not to make a 33 ms player play like 0 ms.</p>
+<p>A credit down to 0 would buff every player, including those on a good connection, and take the same time away from every target. With the floor at 33 ms, a player on a good connection plays exactly as on any stock server. Only the ping above it is credited, so nobody gains on a 33 ms player.</p>
+</div></section>
+
+<section class="band zone" id="target"><div class="wrap">
+<h2>The same credit for every weapon</h2>
+<p class="lede">One rule for every weapon keeps a 97 ms player's lead the same across all of them. Fast bolts give the target less warning, as they always did.</p>
+<div class="grid2">
+<div>
+<table class="stack"><thead><tr><th>Weapon (speed)</th><th class="n">Warned, stock 33 ms</th><th class="n">Warned, 97 ms shooter credited 64 ms</th></tr></thead><tbody>
+<tr><td>Rocket (900 u/s)</td><td class="n">175 ms</td><td class="n">100 ms</td></tr>
+<tr><td>Pistol (1600)</td><td class="n">100 ms</td><td class="n">50 ms</td></tr>
+<tr><td>Repeater (1600)</td><td class="n">100 ms</td><td class="n">25 ms</td></tr>
+<tr><td>E-11 (2300)</td><td class="n">75 ms</td><td class="n">0 ms</td></tr>
+<tr><td>Flechette (3500)</td><td class="n">50 ms</td><td class="n">0 ms</td></tr>
+</tbody></table>
+<p class="note">At 200 u, <code>sv_fps 40</code>. Fast bolts were already under a human reaction time from a 33 ms player; at longer range the target keeps more.</p>
+</div>
+<div>
+<h3>A client option for the target</h3>
+<p><code>cg_netMissileAhead 1</code> draws other players' straight missiles at the newest update instead of one behind. It gives the target back about 25 ms of warning (a rocket at 200 u: 175 and 100 ms instead of 168 and 102). It changes only what that player's own screen draws, not the rules.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="clean"><div class="wrap">
+<h2>Keeping it clean for both players</h2>
+<p class="lede">Crediting flight is the easy part. Making the shooter's screen and the target's screen agree with the server took the rest.</p>
+<div class="grid2">
+<div>
+<h3>The shooter</h3>
+<ul class="tight">
+<li><strong>Drawn when it starts, not a round trip later.</strong> Your missile is drawn leaving the muzzle at the moment the server starts it, on the exact path the server gives it, and handed over to the real one 0.0 u apart (72 of 72 rockets, 0 to 150 ms; 31 of 31 at <code>sv_fps 125</code>).</li>
+<li><strong>Spread drawn exactly.</strong> With seeded spread on, every pellet and bolt is drawn with the server's own direction (194 of 194).</li>
+<li><strong>Lobbed shots on their arc,</strong> bouncing ones bounced as on the server.</li>
+<li><strong>Wall impacts on the click.</strong> A hit on a wall shows at once.</li>
+<li><strong>Player hits wait for the server.</strong> A hit effect can't be taken back, and guessing gained only about 16 ms, so a hit shows with the server's pain sound and damage. Since then: 0 hits drawn that didn't happen.</li>
+<li><strong>Misses let go fast.</strong> If the server's missile flew past, yours is drawn flying on within 14 to 39 ms, not 250.</li>
+<li><strong>Saber blocks wait for the server.</strong></li>
+<li><strong>Your delay is sent to you,</strong> so the drawn missile starts exactly when the server's does.</li>
+<li><strong>Fired at the click's own frame.</strong> The client sends commands on a fixed 8 ms clock, and a click between two ticks gets its own command stamped at the frame you clicked, sent at once. Every scripted shot started at its click to the millisecond (18 of 18).</li>
+</ul>
+</div>
+<div>
+<h3>The server and the target</h3>
+<ul class="tight">
+<li><strong>Stepped against the exact past poses,</strong> skeletons included, so a credited missile can't pass through a player or skip a wall.</li>
+<li><strong>The hit lands in the present:</strong> damage and splash use where players are now.</li>
+<li><strong>Lifetime shortened by the credit,</strong> so a missile never flies longer in total.</li>
+<li><strong>Humans only.</strong> Bots have no ping.</li>
+<li><strong>On by default.</strong> Checked with a real client on the defaults, nothing set by hand: 18 of 18 rockets from a 100 ms shooter credited 54 to 67 ms (true ping 115 to 127, the cap plus at most one server frame), 17 of them hits.</li>
+<li><strong>Floor and cap</strong> (33 and 64 ms): good connections play stock, and the target keeps its warning.</li>
+<li><strong>Present drawing for the target</strong> (optional): about 25 ms more warning.</li>
+<li><strong>Stock engines:</strong> the server part runs with hit boxes alone. The exact poses use two small engine additions.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band zone" id="settings"><div class="wrap">
+<h2>Settings</h2>
+<table class="stack"><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>g_netMissileCredit</code></td><td>1 (on)</td><td>credits flight, stepped through past poses; 0 is stock</td></tr>
+<tr><td><code>g_netMissileFloor</code></td><td>45</td><td>true ping at or below this gets no credit (45 is a 33 ms round trip at <code>sv_fps 125</code>; see <a href="#yourserver">your server</a>)</td></tr>
+<tr><td><code>g_netMissileCap</code></td><td>64</td><td>most flight credited, ms: what keeps the target's warning</td></tr>
+<tr><td><code>g_netHistory</code></td><td>1</td><td>keeps the past positions and poses the credit steps through</td></tr>
+<tr><td><code>g_netMissileWeapons</code></td><td>1</td><td>every weapon's own missile that flies straight or falls, blaster bolts included (0: rocket primary only); homing rockets are never credited</td></tr>
+<tr><td><code>g_netSpreadSeed</code></td><td>0</td><td>1 seeds spread from the command, so it is drawn exactly</td></tr>
+<tr><td><code>cg_netMissileDraw</code></td><td>1</td><td>draw your own missile as the server starts it, on a crediting server</td></tr>
+<tr><td><code>cg_netMissileImpact</code></td><td>2</td><td>walls at once, player hits from the server</td></tr>
+<tr><td><code>cg_netMissileAhead</code></td><td>0</td><td>1 draws others' straight missiles at the newest update</td></tr>
+</tbody></table>
+<p class="note">The credit uses a true ping: how old each command is when it reaches the server, to the millisecond, as Unlagged measures it. The scoreboard ping is rounded to whole server frames. The server announces its rules, the credit's floor and cap among them, in one configstring that clients, demos and server browsers can read, as well as in serverinfo. A stock client on a crediting server plays as stock, with the server's credit. Instant-hit weapons follow a different rule on the same server: they are judged where you saw the target, up to 125 ms back, so you never lead them; missiles keep a partial credit so the target still sees them coming.</p>
+</div></section>
+
+<section class="band" id="yourserver"><div class="wrap">
+<h2>Your server's frame rate sets the floor</h2>
+<p class="lede">The floor is a true ping, and the true ping a connection shows depends on how often the server runs a frame and how often clients send packets. Set it from your own server.</p>
+<div class="grid2">
+<div>
+<h3>True ping of a 33 ms round trip, measured</h3>
+<table class="stack"><thead><tr><th>Server</th><th>Client</th><th class="n">True ping</th></tr></thead><tbody>
+<tr class="hi"><td><code>sv_fps 125</code></td><td>125 fps, <code>cl_maxpackets 125</code></td><td class="n">41 to 45</td></tr>
+<tr><td><code>sv_fps 125</code></td><td>250 to 500 fps</td><td class="n">41 to 44</td></tr>
+<tr><td><code>sv_fps 40</code></td><td>60 fps</td><td class="n">47 to 48</td></tr>
+</tbody></table>
+<p class="note">A 97 ms round trip read 105 to 108 at <code>sv_fps 125</code> and 111 to 113 at <code>sv_fps 40</code>. With the client's 8 ms command clock on, the true ping stays within 2 ms of stock at 125 and 500 fps and reads about 3 ms higher at 60 fps.</p>
+</div>
+<div>
+<h3>Setting it</h3>
+<ul class="tight">
+<li>The default, 45, is for <code>sv_fps 125</code>. On a server at <code>sv_fps 40</code>, 48 keeps a 33 ms player stock.</li>
+<li>To find yours: connect at the round trip you want to stay stock, set <code>g_netMissileLab 1</code> and fire; the server prints each shot's true ping. Set the floor to what it reads.</li>
+<li>Too low and good connections get a little credit they don't need, taken from their targets; too high and a player just above it gets none.</li>
+<li>Leave the cap at 64 whatever the frame rate: it is what the target can spare.</li>
+<li>Nothing else depends on <code>sv_fps</code>: the server runs commands as they arrive, and the credit steps through the past one server frame at a time at any frame rate.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band zone" id="limits"><div class="wrap">
+<h2>Limits</h2>
+<ul class="tight">
+<li>Measured on one computer with simulated ping, scripted shooters and strafing targets. Nobody has played it yet.</li>
+<li>The target's warning times were measured at <code>sv_fps 40</code>, before 125 tick. The rule behind them, that the target loses what the shooter is credited, does not depend on the frame rate; the exact times at 125 tick are not yet re-measured.</li>
+<li>Jitter and packet loss are not yet measured with the latest client changes.</li>
+<li>Stock rockets are solid to players: one at the edge of a running target can stop them for a frame and fly on. A real hit decides it; the screen now waits for that.</li>
+<li>Above 97 ms players still lead by their ping less 97.</li>
+</ul>
+</div></section>
+
+</body>
+</html>

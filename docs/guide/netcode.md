@@ -110,6 +110,9 @@ The full list is in `codemp/game/bg_nettable.h`. Slot 33 is free in stock and in
 
 ## Projectile lag credit (Layer F)
 
+The same story with pictures, for server owners: [projectile-lag-credit.html](projectile-lag-credit.html) (open it in a
+browser).
+
 **The problem.** In stock JKA the server makes your missile when your fire command reaches it. You fired at what you
 saw, which was already in the past, so the missile loses that much flight: your ping plus about 14 ms at
 `sv_fps 125` (47 ms of flight at a 33 ms round trip, 111 ms at 97). The higher your ping, the further ahead you
