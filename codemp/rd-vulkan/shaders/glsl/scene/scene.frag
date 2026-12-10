@@ -162,6 +162,8 @@ layout(std140, set = 0, binding = 5) uniform Frame {
 	vec4 grade;			// r_sceneGradeEncode: x the colour grade's strength here (0: the frame's encoding, graded after), y the
 						// LUT's input scale (r_sceneGradeExposure), z the hour blocks' blend (Scene_GradeSlice), w r_sceneGradeHueCap
 	vec4 grade2;		// x r_sceneGradeHueWhite; y 1: the frame holds light (r_sceneLinear: toned and graded after the resolve)
+	mat4 sunPrevMvp[3];	// r_sunShadowStep: the previous step's cascades (layers 4..6), as they were drawn
+	vec4 sunPrev;		// x the current step's share (the sun's turn past it over the step), y 1 when the previous set is read
 } fr;
 // the depth extract (vk_depth_extract_ex): g the alpha-tested characters' linear depth (hair, lashes; 1e9 none), which the
 // depth prepass and so waterBed() leave out: a bed for the water, so hair under it shows through as the body does
@@ -1181,13 +1183,17 @@ vec3 skyRadianceWith( const vec3 d, const vec3 moon, const vec4 after )
 // the share of the sun reaching P: the first cascade whose box holds it, offset along the surface normal and toward
 // the light by that cascade's texels (two-sided casters, no depth bias in the cascade pass), 2x2 bilinear comparisons
 // one cascade's light at P (filtered), or -1 when P is outside it; s: P in the cascade's texture space
-float sunCascade( const int i, const vec3 P, const vec3 Ng, out vec3 s )
+// set 0 the cascades drawn this frame, 1 the previous step's (r_sunShadowStep: layers 4..6)
+mat4 sunSetMvp( const int set, const int i ) { return set == 0 ? fr.sunMvp[i] : fr.sunPrevMvp[i]; }
+
+float sunCascade( const int set, const int i, const vec3 P, const vec3 Ng, out vec3 s )
 {
+	const float layer = float( i + 4 * set );
 	const float size = fr.sunCol.w;
 	{	// (was sunShadow's loop body)
 		const float texel = fr.sunTexel[i];
 		const vec3 p = P + Ng * ( texel * 1.5 ) + fr.sunDir.xyz * texel;
-		const vec4 c = fr.sunMvp[i] * vec4( p, 1.0 );
+		const vec4 c = sunSetMvp( set, i ) * vec4( p, 1.0 );
 		s = vec3( c.xy / c.w * 0.5 + 0.5, c.z / c.w );
 		if ( any( greaterThan( abs( s.xy - 0.5 ), vec2( 0.5 - 2.0 / size ) ) ) || s.z > 1.0 )
 			return -1.0;
@@ -1199,15 +1205,15 @@ float sunCascade( const int i, const vec3 P, const vec3 Ng, out vec3 s )
 			float acc = 0.0;
 			for ( int k = 0; k < 16; k++ ) {
 				const vec2 o = vec2( float( k & 3 ) - 1.5, float( k >> 2 ) - 1.5 ) * step;
-				acc += texture( sunShadowTex, vec4( s.xy + o, float( i ), s.z ) );
+				acc += texture( sunShadowTex, vec4( s.xy + o, layer, s.z ) );
 			}
 			return acc / 16.0;
 		}
 		const float d = 0.75 / size;
-		float lit = texture( sunShadowTex, vec4( s.xy + vec2( -d, -d ), float( i ), s.z ) );
-		lit += texture( sunShadowTex, vec4( s.xy + vec2( d, -d ), float( i ), s.z ) );
-		lit += texture( sunShadowTex, vec4( s.xy + vec2( -d, d ), float( i ), s.z ) );
-		lit += texture( sunShadowTex, vec4( s.xy + vec2( d, d ), float( i ), s.z ) );
+		float lit = texture( sunShadowTex, vec4( s.xy + vec2( -d, -d ), layer, s.z ) );
+		lit += texture( sunShadowTex, vec4( s.xy + vec2( d, -d ), layer, s.z ) );
+		lit += texture( sunShadowTex, vec4( s.xy + vec2( -d, d ), layer, s.z ) );
+		lit += texture( sunShadowTex, vec4( s.xy + vec2( d, d ), layer, s.z ) );
 		return lit * 0.25;
 	}
 }
@@ -1218,7 +1224,7 @@ float sunCascade( const int i, const vec3 P, const vec3 Ng, out vec3 s )
 // (r_sunShadowFarCache, r_sunShadowMidCache: centred on the eye's grid cell) moved on a cell, and shadows ended in a
 // line at the reach. A kept cascade's band is measured from the eye, not its centre, so it does not jump
 // with the cell (its reach around the eye holds anywhere in the cell: tr_main.cpp R_SetupSunShadowCascades).
-float sunShadow( const vec3 P, const vec3 Ng )
+float sunShadowSet( const int set, const vec3 P, const vec3 Ng )
 {
 	const float far = floor( fr.sunTexel.w );
 	const bool midKept = fract( fr.sunTexel.w ) > 0.25;
@@ -1228,7 +1234,7 @@ float sunShadow( const vec3 P, const vec3 Ng )
 	float lit = 1.0;
 	for ( int i = 0; i < 3; i++ ) {
 		vec3 s;
-		const float v = sunCascade( i, P, Ng, s );
+		const float v = sunCascade( set, i, P, Ng, s );
 		if ( v < 0.0 )
 			continue;
 		lit = v;
@@ -1237,14 +1243,14 @@ float sunShadow( const vec3 P, const vec3 Ng )
 		// is the near cascade's)
 		if ( i == 0 && fr.sunDir.w > 1.5 && ( lit > 0.0 || fr.shade4.w < 0.5 ) ) {	// (fully shadowed already: min( 0, m ) is 0)
 			vec3 sm;
-			const float m = sunCascade( 1, P + fr.sunDir.xyz * ( fr.sunDir.w - 1.0 ), Ng, sm );
+			const float m = sunCascade( set, 1, P + fr.sunDir.xyz * ( fr.sunDir.w - 1.0 ), Ng, sm );
 			if ( m >= 0.0 )
 				lit = min( lit, m );
 		}
 		if ( i < 2 ) {
 			float t;
 			if ( i == 1 && midKept ) {
-				const vec4 e = fr.sunMvp[1] * vec4( fr.eye.xyz, 1.0 );
+				const vec4 e = sunSetMvp( set, 1 ) * vec4( fr.eye.xyz, 1.0 );
 				// in depth along the light too (the box's z spans the same 2 x radius as its x and y): a surface far
 				// below the eye along the sun's ray left the cascade through its depth range, a hard switch that moved
 				// with the cell
@@ -1257,7 +1263,7 @@ float sunShadow( const vec3 P, const vec3 Ng )
 			}
 			if ( t > 0.0 ) {
 				vec3 s2;
-				const float n = sunCascade( i + 1, P, Ng, s2 );
+				const float n = sunCascade( set, i + 1, P, Ng, s2 );
 				if ( n >= 0.0 )
 					lit = mix( lit, n, t );
 			}
@@ -1265,6 +1271,17 @@ float sunShadow( const vec3 P, const vec3 Ng )
 		break;
 	}
 	return far > 0.0 ? mix( lit, 1.0, smoothstep( 0.8 * far, 0.97 * far, dist ) ) : lit;
+}
+
+// r_sunShadowStep: the cascades hold the sun's direction over each step of its turn (a light turning every frame moves
+// every texel's grid: the edges vibrated); the previous step's set dissolves into the current one as the sun turns on,
+// so the shadows still move smoothly. Off: this frame's set only
+float sunShadow( const vec3 P, const vec3 Ng )
+{
+	const float cur = sunShadowSet( 0, P, Ng );
+	if ( fr.sunPrev.y < 0.5 || fr.sunPrev.x >= 1.0 )
+		return cur;
+	return mix( sunShadowSet( 1, P, Ng ), cur, fr.sunPrev.x );
 }
 
 // r_sceneWaterBreakup: the water's own light (light scattered back out of the water) on its flat surface, not on the

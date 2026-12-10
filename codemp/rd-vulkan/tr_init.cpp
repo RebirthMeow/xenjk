@@ -226,6 +226,7 @@ cvar_t	*r_shadowMapSize;
 cvar_t	*r_shadowCascadeZNear;
 cvar_t	*r_shadowCascadeZFar;
 cvar_t	*r_sunShadowFarCache;
+cvar_t	*r_sunShadowStep;
 cvar_t	*r_sunShadowMidCache;
 cvar_t	*r_sunShadowCacheSkip;
 cvar_t	*r_shadowCascadeZBias;
@@ -1186,6 +1187,7 @@ void R_Register( void )
 	r_shadowMapSize						= ri.Cvar_Get("r_shadowMapSize",					"2048",						CVAR_ARCHIVE | CVAR_LATCH, "Sun shadow cascade size in texels");
 	ri.Cvar_CheckRange(r_shadowMapSize, 256, 4096, qtrue);
 	r_shadowCascadeZNear				= ri.Cvar_Get("r_shadowCascadeZNear",				"4",						CVAR_ARCHIVE | CVAR_LATCH, "Sun shadow cascades: nearest view distance covered, game units");
+	r_sunShadowStep						= ri.Cvar_Get("r_sunShadowStep",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Sun shadow cascades with a day/night cycle: they hold the sun's direction until it has turned this many degrees, and the previous step's set dissolves into the new one as it turns (a light turning every frame moves every texel's grid: the shadows vibrated). 3 more cascade layers (96 MB at 4096); vid_restart. 0: they follow the sun every frame");
 	r_sunShadowFarCache					= ri.Cvar_Get("r_sunShadowFarCache",				"1",						CVAR_ARCHIVE_ND, "Sun shadow cascades: the far cascade surrounds the eye on a grid (any view direction) and keeps its static casters (the world, a render scene) until the eye leaves its cell; only moving models are drawn into it each frame");
 	r_sunShadowMidCache					= ri.Cvar_Get("r_sunShadowMidCache",				"1",						CVAR_ARCHIVE_ND, "Sun shadow cascades: the middle cascade kept like the far one (r_sunShadowFarCache: around the eye on a grid, its static casters drawn only when the eye leaves its cell), so its texels are coarser (it covers every direction); 0: fitted to the view and drawn every frame. Its cache layer is made only when this is set as the renderer starts (vid_restart)");
 	r_sunShadowCacheSkip				= ri.Cvar_Get("r_sunShadowCacheSkip",				"1",						CVAR_TEMP, "Sun shadow cascades: a kept cascade (r_sunShadowFarCache) whose layer still holds only its cached static casters (no moving model drawn over it since) is not copied back from the cache, nor redrawn when no moving model is in it; 0 copies it back every frame (a timing A/B; the same images)");

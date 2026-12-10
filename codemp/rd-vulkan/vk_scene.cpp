@@ -8570,6 +8570,9 @@ int R_SceneAddView( viewParms_t *vp )
 		sc.sunOn = ( tr.refdef.sunShadowParams[0] != 0.0f && tr.refdef.sunDir[3] != 0.0f ) ? qtrue : qfalse;
 		if ( sc.sunOn ) {
 			Com_Memcpy( sc.sunMvp, tr.refdef.sunShadowMvp, sizeof( sc.sunMvp ) );
+			Com_Memcpy( sc.sunPrevMvp, tr.refdef.sunPrevMvp, sizeof( sc.sunPrevMvp ) );
+			sc.sunPrevW = tr.refdef.sunPrevW;
+			sc.sunPrevOn = tr.refdef.sunPrevOn;
 			VectorNormalize2( tr.refdef.sunDir, sc.sunDir );
 			// the sun's hue from q3gl2_sun, its strength from r_sceneSun (the scene's own light units); in r_sunlightMode 2
 			// from tr.sunLight (refdef.sunCol's hue there), as refdef.sunCol may hold the models' sun (r_sceneCharSun)
@@ -9222,6 +9225,9 @@ void R_SceneVkBeginFrame( void )
 	VectorCopy( sc.prevFwd, fr->prevFwd );
 	if ( sunOn && r_sceneShadows->integer ) {
 		Com_Memcpy( fr->sunMvp, sc.sunMvp, sizeof( fr->sunMvp ) );
+		Com_Memcpy( fr->sunPrevMvp, sc.sunPrevMvp, sizeof( fr->sunPrevMvp ) );
+		fr->sunPrev[0] = sc.sunPrevW;
+		fr->sunPrev[1] = sc.sunPrevOn ? 1.0f : 0.0f;
 		VectorCopy( sc.sunDir, fr->sunDir );
 		fr->sunDir[3] = 1.0f + Scene_NearReach();	// (scene.frag, scene_fog.comp: > 0.5 the cascades drawn; the reach past 1)
 		VectorScale( sc.sunCol, MAX( Env( r_sceneSun )->value, 0.0f ), fr->sunCol );

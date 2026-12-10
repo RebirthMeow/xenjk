@@ -933,6 +933,11 @@ typedef struct trRefdef_s {
 	// and x = 1 when this scene's cascades are rendered, y = map size, z = r_shadowCascadeZFar, w = r_shadowFilter
 	float				sunShadowMvp[3][16];
 	float				sunShadowParams[4];
+	// r_sunShadowStep (R_SetupSunShadowCascades): the previous step's cascades (layers 4..6) and the current set's share
+	float				sunPrevMvp[3][16];
+	float				sunPrevW;
+	qboolean			sunPrevOn;		// layers 4..6 hold the previous step's set (scene.frag reads it while sunPrevW < 1)
+	qboolean			sunPrevCopy;	// a step this frame: the back end copies the last frame's cascades into 4..6 first
 
 	// character shadows (R_SetupCharShadows): shadow-only lights from the light grid, one atlas tile per caster;
 	// the layout is the camera UBO's (global.h charShadow*)
@@ -2276,6 +2281,8 @@ extern cvar_t	*r_shadowMapSize;
 extern cvar_t	*r_shadowCascadeZNear;
 extern cvar_t	*r_shadowCascadeZFar;
 extern cvar_t	*r_sunShadowFarCache;
+extern cvar_t	*r_sunShadowStep;
+void vk_sun_shadow_prev_copy( void );
 extern cvar_t	*r_sunShadowMidCache;
 extern cvar_t	*r_sunShadowCacheSkip;
 extern cvar_t	*r_shadowCascadeZBias;

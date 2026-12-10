@@ -800,6 +800,7 @@ typedef struct {
 		VkImage			cache;
 		VkDeviceMemory	cacheMemory;
 		uint32_t		cacheLayers;	// 2 when r_sunShadowMidCache was set as the cascades were made, else 1
+		qboolean		prevLayers;		// r_sunShadowStep was set as the cascades were made: layers 4..6 hold the previous step's
 		VkRenderPass	load_pass;		// as render_pass, loading the layer (the restored static casters)
 		qboolean		cacheValid[2];
 		float			cacheMvp[2][16];

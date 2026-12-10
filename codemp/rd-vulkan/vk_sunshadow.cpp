@@ -364,7 +364,9 @@ void vk_create_sun_shadow( void )
 	image_desc.extent.height = vk.sunShadow.size;
 	image_desc.extent.depth = 1;
 	image_desc.mipLevels = 1;
-	image_desc.arrayLayers = 4;
+	// r_sunShadowStep (set as the renderer starts): layers 4..6 hold the previous step's cascades (vk_sun_shadow_prev_copy)
+	vk.sunShadow.prevLayers = r_sunShadowStep->value > 0.0f ? qtrue : qfalse;
+	image_desc.arrayLayers = vk.sunShadow.prevLayers ? 7 : 4;
 	image_desc.samples = VK_SAMPLE_COUNT_1_BIT;
 	image_desc.tiling = VK_IMAGE_TILING_OPTIMAL;
 	image_desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
@@ -382,7 +384,7 @@ void vk_create_sun_shadow( void )
 	VK_CHECK( qvkBindImageMemory( vk.device, vk.sunShadow.image, vk.sunShadow.memory, 0 ) );
 	VK_SET_OBJECT_NAME( vk.sunShadow.image, "sun shadow cascades", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
 
-	vk_create_sun_shadow_view( &vk.sunShadow.array_view, VK_IMAGE_VIEW_TYPE_2D_ARRAY, 0, 4 );
+	vk_create_sun_shadow_view( &vk.sunShadow.array_view, VK_IMAGE_VIEW_TYPE_2D_ARRAY, 0, vk.sunShadow.prevLayers ? 7 : 4 );
 	for ( i = 0; i < 4; i++ )
 		vk_create_sun_shadow_view( &vk.sunShadow.layer_view[i], VK_IMAGE_VIEW_TYPE_2D, i, 1 );
 
@@ -628,6 +630,38 @@ void vk_sun_shadow_cache_copy( int layer, qboolean store )
 		vk_sun_shadow_barrier( vk.sunShadow.image, layer, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
 			VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
 			VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT );
+	}
+	vk_gputime_section_end( timed );
+}
+
+// r_sunShadowStep: the sun has turned a step; the cascades as the last frame drew them (the previous step's direction,
+// shader-readable) into layers 4..6, before this frame draws its own. scene.frag dissolves from them to the new ones
+void vk_sun_shadow_prev_copy( void )
+{
+	VkImageCopy region;
+	const VkPipelineStageFlags readers = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+
+	if ( !vk.sunShadow.prevLayers )
+		return;
+	const qboolean timed = vk_gputime_section_begin( "sun step copy" );
+	Com_Memset( &region, 0, sizeof( region ) );
+	region.srcSubresource.aspectMask = region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+	region.srcSubresource.layerCount = region.dstSubresource.layerCount = 1;
+	region.extent.width = region.extent.height = vk.sunShadow.size;
+	region.extent.depth = 1;
+	for ( uint32_t layer = 0; layer < 3; layer++ ) {
+		region.srcSubresource.baseArrayLayer = layer;
+		region.dstSubresource.baseArrayLayer = layer + 4;
+		vk_sun_shadow_barrier( vk.sunShadow.image, layer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT, readers, VK_PIPELINE_STAGE_TRANSFER_BIT );
+		vk_sun_shadow_barrier( vk.sunShadow.image, layer + 4, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, readers, VK_PIPELINE_STAGE_TRANSFER_BIT );
+		qvkCmdCopyImage( vk.cmd->command_buffer, vk.sunShadow.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.sunShadow.image,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region );
+		vk_sun_shadow_barrier( vk.sunShadow.image, layer + 4, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, readers );
+		vk_sun_shadow_barrier( vk.sunShadow.image, layer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, readers );
 	}
 	vk_gputime_section_end( timed );
 }

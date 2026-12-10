@@ -1885,6 +1885,48 @@ qboolean R_SetupSunShadowCascades( void )
 	viewZFar = r_shadowCascadeZFar->value;
 	splitBias = r_shadowCascadeZBias->value;
 
+	/*
+	r_sunShadowStep: with a day/night cycle the light turned every frame, and a turning light moves every texel's grid
+	(the snapping to texels holds against the eye's moves only): shadow edges vibrated, badly at a fast cycle. The
+	cascades hold the sun's direction instead until it has turned the step; then the last frame's set (the old
+	direction) is kept in layers 4..6 (vk_sun_shadow_prev_copy) and scene.frag dissolves from it to the new set by the
+	share of the next step the sun has turned since: the shadows move on smoothly, a step behind, and never vibrate.
+	A jump of several steps (a moon after the sun, r_sceneClock set) starts over without the previous set.
+	*/
+	static vec3_t	stepHeld;
+	static qboolean	stepHeldOn = qfalse, stepPrevOn = qfalse, stepLastOn = qfalse;
+	static float	stepPrevMvp[3][16], stepLastMvp[3][16];
+	const float		step = vk.sunShadow.prevLayers ? r_sunShadowStep->value : 0.0f;
+	const qboolean	stepOn = step > 0.0f ? qtrue : qfalse;
+	refdef->sunPrevOn = refdef->sunPrevCopy = qfalse;
+	refdef->sunPrevW = 1.0f;
+	if ( stepOn ) {
+		vec3_t now;
+		if ( !vk_scene_sun_smooth( refdef->sunDir, now ) )
+			VectorNormalize2( refdef->sunDir, now );
+		const float c = DotProduct( stepHeld, now );
+		if ( !stepHeldOn || c < cosf( DEG2RAD( 4.0f * step ) ) ) {
+			VectorCopy( now, stepHeld );
+			stepHeldOn = qtrue;
+			stepPrevOn = qfalse;
+		} else if ( c < cosf( DEG2RAD( step ) ) ) {
+			VectorCopy( now, stepHeld );
+			stepPrevOn = stepLastOn;
+			if ( stepPrevOn ) {
+				Com_Memcpy( stepPrevMvp, stepLastMvp, sizeof( stepPrevMvp ) );
+				refdef->sunPrevCopy = qtrue;
+			}
+		}
+		if ( stepPrevOn ) {
+			refdef->sunPrevOn = qtrue;
+			Com_Memcpy( refdef->sunPrevMvp, stepPrevMvp, sizeof( stepPrevMvp ) );
+			const float turned = acosf( Com_Clamp( -1.0f, 1.0f, DotProduct( stepHeld, now ) ) );
+			refdef->sunPrevW = Com_Clamp( 0.0f, 1.0f, turned / DEG2RAD( step ) );
+		}
+	} else {
+		stepHeldOn = stepPrevOn = qfalse;
+	}
+
 	for ( level = 0; level < 3; level++ )
 	{
 		viewParms_t *parms = &s_sunCascadeViews[level];
@@ -1914,6 +1956,8 @@ qboolean R_SetupSunShadowCascades( void )
 				VectorScale( sunNow, -1.0f, lightViewAxis[0] );
 			else
 				VectorScale( refdef->sunDir, -1.0f, lightViewAxis[0] );
+			if ( stepOn )	// r_sunShadowStep: every cascade, the kept ones too (their cache follows its matrix)
+				VectorScale( stepHeld, -1.0f, lightViewAxis[0] );
 		}
 		VectorSet( lightViewAxis[2], 0, 0, 1 );
 		if ( fabs( DotProduct( lightViewAxis[2], lightViewAxis[0] ) ) > 0.9f )
@@ -2011,6 +2055,9 @@ qboolean R_SetupSunShadowCascades( void )
 	}
 
 	s_numSunCascadeViews = 3;
+	// (r_sunShadowStep: the set this frame draws, kept as the previous step's at the next step)
+	Com_Memcpy( stepLastMvp, refdef->sunShadowMvp, sizeof( stepLastMvp ) );
+	stepLastOn = stepOn;
 	R_SunProfFrame();
 	if ( r_sunShadowInfo->integer ) {
 		static vec3_t	lastOrg, lastFwd;

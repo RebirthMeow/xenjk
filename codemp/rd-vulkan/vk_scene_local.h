@@ -353,6 +353,8 @@ typedef struct {
 	float		grade[4];		// r_sceneGradeEncode (binding 37, the grade's LUT): x its strength in scene.frag (0: graded after the
 								// resolve), y r_sceneGradeExposure, z the hour blend, w r_sceneGradeHueCap
 	float		grade2[4];		// x r_sceneGradeHueWhite; y 1: the frame holds light (r_sceneLinear)
+	float		sunPrevMvp[3][16];	// r_sunShadowStep: the previous step's cascades (layers 4..6)
+	float		sunPrev[4];		// x the current set's share, y 1 when the previous set is read
 } sceneFrame_t;
 
 // a traffic signal's cycle (maps/<map>.signals, cp2gltf SceneSignals): its group's program from its intersection's
@@ -739,6 +741,9 @@ typedef struct {
 	float			sunMvp[3][16];
 	vec4_t			sunDir, sunCol;
 	float			sunTexel[3];
+	float			sunPrevMvp[3][16];		// r_sunShadowStep (tr.refdef's)
+	float			sunPrevW;
+	qboolean		sunPrevOn;
 } sceneState_t;
 
 // the scene's state (vk_scene.cpp); each scene file names it sc

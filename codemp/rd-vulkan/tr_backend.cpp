@@ -1571,6 +1571,10 @@ void RB_RenderSunShadowCascades( void )
 	const double t0 = r_sunShadowInfo->integer >= 2 ? R_SunProfNow() : 0.0;
 	int i;
 
+	// r_sunShadowStep: a step this frame; the last frame's cascades kept as the previous step's before they are redrawn
+	if ( backEndData->numSunCascadeCmds && backEndData->sunCascadeCmds[0]->refdef.sunPrevCopy )
+		vk_sun_shadow_prev_copy();
+
 	for ( i = 0; i < backEndData->numSunCascadeCmds; i++ )
 	{
 		const drawSurfsCommand_t *cmd = backEndData->sunCascadeCmds[i];
