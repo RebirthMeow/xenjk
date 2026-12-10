@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ui/menudef.h"
 #include "ghoul2/G2.h"
 #include "ui/ui_public.h"
+#include "cg_netpush.h"
 
 /*
 =================
@@ -1651,6 +1652,7 @@ static serverCommand_t	commands[] = {
 	{ "map_restart",		CG_MapRestart },
 	{ "nfr",				CG_NewForceRank_f },
 	{ "nmd",				CG_NetMissileDelay_f },	// cg_netmissile.c
+	{ "npush",				CG_NetPush_f },	// cg_netpush.c
 	{ "print",				CG_Print_f },
 	{ "rcg",				CG_RestoreClientGhoul_f },
 	{ "remapShader",		CG_RemapShader_f },

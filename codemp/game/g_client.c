@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_nethistory.h"
 #include "g_netping.h"
+#include "g_netpush.h"
 #include "g_netjournal.h"
 #include "bot2_route_record.h"
 #include "ghoul2/G2.h"
@@ -3919,6 +3920,7 @@ void ClientDisconnect( int clientNum ) {
 	RouteRecord_Disconnect( clientNum );
 	G_NetHistoryClear( clientNum );
 	G_NetPingClear( clientNum );
+	G_NetPushClear( clientNum );
 	G_NetJournalClient( 'D', clientNum );
 	G_BladeMode_ClientDisconnect( clientNum );
 	G_Eva_ClientDisconnect( clientNum );

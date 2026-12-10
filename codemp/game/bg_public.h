@@ -596,7 +596,8 @@ typedef enum {
 	STAT_CLIENTS_READY,				// bit mask of clients wishing to exit the intermission (FIXME: configstring?)
 	STAT_MAX_HEALTH,				// health / armor limit, changable by handicap
 	STAT_MOVEMENTSTYLE,				// xenjk: movementStyle_e, set by the server (g_moveStyle); 0 = stock
-	STAT_JUMPTIME					// xenjk: ms left in which a CPM jump is a double jump (japro STAT_JUMPTIME)
+	STAT_JUMPTIME,					// xenjk: ms left in which a CPM jump is a double jump (japro STAT_JUMPTIME)
+	STAT_NETBACKLOG					// xenjk: ms of command time the command budget holds for this player (g_netbudget.c)
 } statIndex_t;
 
 // xenjk movement styles (CPM-style movement from TaystJK, behind a cvar).

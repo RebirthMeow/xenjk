@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_main.c -- initialization and primary entry point for cgame
 #include "cg_local.h"
 #include "cg_netmissile.h"
+#include "cg_netpush.h"
 
 #include "ui/ui_shared.h"
 
@@ -2546,6 +2547,7 @@ Ghoul2 Insert End
 
 	CG_RegisterCvars();
 	CG_NetMissileInit();
+	CG_NetPushInit();
 
 	// xenjk: a high-resolution charset with the stock grid (cg_hudCharset) when the game has it; the cvars are
 	// registered only now, after the stock charset was loaded for the first screen updates

@@ -2013,6 +2013,10 @@ static void WP_FireRocket( gentity_t *ent, qboolean altFire )
 	missile->takedamage = qtrue;
 	missile->r.contents = MASK_SHOT;
 	missile->die = RocketDie;
+	// The rocket is solid so it can be shot down. The server's movement never collides a player with their own
+	// rocket (it skips entities they own); tag the owner as trip mines, det packs and vehicle projectiles do, so the
+	// client's prediction skips it too instead of standing the shooter on it until it explodes.
+	missile->s.genericenemyindex = ent->s.number + MAX_GENTITIES;
 //===testing being able to shoot rockets out of the air==================================
 	if ( !g_rocketSurfing.integer ) {
 		missile->touch = WP_TouchRocket;

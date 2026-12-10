@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cg_local.h"
 #include "cg_netmissile.h"
+#include "cg_netpush.h"
 
 static	pmove_t		cg_pmove;
 
@@ -1347,6 +1348,7 @@ void CG_PredictPlayerState( void ) {
 			}
 		}
 
+		CG_NetPushPredict( cg_pmove.ps, &cg_pmove.cmd );	// a push the server scheduled for this command
 		{
 			const int oldEventSequence = cg_pmove.ps->eventSequence;
 

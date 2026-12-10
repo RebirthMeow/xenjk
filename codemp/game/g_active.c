@@ -25,6 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_netping.h"
 #include "g_netjournal.h"
+#include "g_netpush.h"
+#include "g_netbudget.h"
 #include "bot2_route_record.h"
 #include "g_navmesh.h"
 #include "bot2_movebench.h"
@@ -3093,6 +3095,8 @@ void ClientThink_real( gentity_t *ent ) {
 #endif
 	}
 
+	G_NetPushThink( ent, &pmove.cmd );	// a scheduled push applies before the command it was scheduled for
+
 	Bot2_MoveBenchPmove(ent, &pmove);
 
 	if (ent->client->solidHack)
@@ -3696,12 +3700,14 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 
 void G_RunClient( gentity_t *ent ) {
 	if ( ent->r.svFlags & SVF_CHUNKHOLD ) return;	// the server holds it: its collision is still loading
+	G_NetBudgetFrame( ent );	// queued commands the frame's credit allows (g_netbudget.c)
 	if (G_Labs_RunClient(ent)) return; // lab fighters move only on their own commands (g_labs.c)
 	if (Bot2_RoutePlayClient(ent)) return;
 	if (Bot2_MoveCostClient(ent)) return;
 	if (Bot2_MoveBenchRunClient(ent)) return;
 	// force client updates if they're not sending packets at roughly 4hz
-	if ( !(ent->r.svFlags & SVF_BOT) && g_forceClientUpdateRate.integer && ent->client->lastCmdTime < level.time - g_forceClientUpdateRate.integer ) {
+	if ( !(ent->r.svFlags & SVF_BOT) && g_forceClientUpdateRate.integer && ent->client->lastCmdTime < level.time - g_forceClientUpdateRate.integer
+		&& !G_NetBudgetHolding( ent ) ) {	// never past commands the budget holds
 		trap->GetUsercmd( ent-g_entities, &ent->client->pers.cmd );
 
 		ent->client->lastCmdTime = level.time;

@@ -134,6 +134,12 @@ XCVAR_DEFD( g_tickMaps,					"1",			NULL,						CVAR_NONE,										qtrue, "tick i
 XCVAR_DEFD( g_tickNPCs,					"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): NPC thinks the same at any sv_fps; 0 = the stock frame-tied code" )
 XCVAR_DEF( g_droppedFlagSpawnProtectionRadius,			"1024",			NULL,						CVAR_NONE,										qtrue )
 XCVAR_DEF( g_droppedFlagSpawnProtectionDuration,			"10000",			NULL,						CVAR_NONE,										qtrue )
+// The command budget (g_netbudget.c, netcode design Layer H): on by default (owner, 2026-12-10).
+XCVAR_DEFD( g_netBudget,				"1",			NULL,						CVAR_ARCHIVE | CVAR_SERVERINFO,				qtrue, "command budget (Layer H): a human's commands run no faster than game time allows, so a stalled connection cannot warp; 0 = stock" )
+XCVAR_DEFD( g_netBudgetRate,			"1.10",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: ms of command time allowed per ms of game time" )
+XCVAR_DEFD( g_netBudgetBurst,			"100",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: ms of command time that may run at once after a hiccup" )
+XCVAR_DEFD( g_netBudgetBacklog,		"4",			NULL,						CVAR_ARCHIVE,									qtrue, "command budget: server frames of queued command time kept; older movement is dropped, its presses carried" )
+XCVAR_DEFD( g_netBudgetLog,				"0",			NULL,						CVAR_NONE,										qfalse, "command budget lab: 1 a line a second per human, 2 also a line a frame" )
 XCVAR_DEF( g_rocketSurfing,				"1",			NULL,						CVAR_ARCHIVE,									qtrue )	// 0: moving into a rocket sets it off (base_enhanced)
 XCVAR_DEF( g_fixWeaponChargeTime,			"1",			NULL,						CVAR_NONE,										qtrue )
 XCVAR_DEF( g_improvedHoming,			"1",			NULL,						CVAR_NONE,										qtrue )

@@ -27,8 +27,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_nethistory.h"
 #include "g_netping.h"
 #include "g_netjournal.h"
+#include "g_netbudget.h"
 #include "g_netrewind.h"
 #include "g_netmissile.h"
+#include "g_netpush.h"
 #include "g_ICARUScb.h"
 #include "bot2_route_record.h"
 #include "bot2_route_play.h"
@@ -222,6 +224,8 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_NetJournalInit( levelTime, randomSeed );
 	G_NetRewindInit();
 	G_NetMissileInit();
+	G_NetPushInit();
+	G_NetBudgetInit();
 
 	//Init RMG to 0, it will be autoset to 1 if there is terrain on the level.
 	trap->Cvar_Set("RMG", "0");
@@ -3694,6 +3698,13 @@ GetModuleAPI
 
 gameImport_t *trap = NULL;
 
+// a command arrived from the engine (it always passes NULL): the command budget may queue it (g_netbudget.c)
+static void G_EngineClientThink( int clientNum, usercmd_t *ucmd ) {
+	if ( ucmd || !G_NetBudgetThink( clientNum ) ) {
+		ClientThink( clientNum, ucmd );
+	}
+}
+
 Q_EXPORT gameExport_t* QDECL GetModuleAPI( int apiVersion, gameImport_t *import )
 {
 	static gameExport_t ge = {0};
@@ -3717,7 +3728,7 @@ Q_EXPORT gameExport_t* QDECL GetModuleAPI( int apiVersion, gameImport_t *import 
 	ge.ClientUserinfoChanged			= ClientUserinfoChanged;
 	ge.ClientDisconnect					= ClientDisconnect;
 	ge.ClientCommand					= ClientCommand;
-	ge.ClientThink						= ClientThink;
+	ge.ClientThink						= G_EngineClientThink;	// through the command budget (g_netbudget.c)
 	ge.RunFrame							= G_RunFrame;
 	ge.ConsoleCommand					= ConsoleCommand;
 	ge.BotAIStartFrame					= BotAIStartFrame;
@@ -3778,7 +3789,7 @@ Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t ar
 		return (intptr_t)ClientConnect( arg0, arg1, arg2 );
 
 	case GAME_CLIENT_THINK:
-		ClientThink( arg0, NULL );
+		G_EngineClientThink( arg0, NULL );
 		return 0;
 
 	case GAME_CLIENT_USERINFO_CHANGED:

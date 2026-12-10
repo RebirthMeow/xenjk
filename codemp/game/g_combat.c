@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "bg_saga.h"
 #include "g_damagefeedback.h"
+#include "g_netpush.h"
 
 extern int G_ShipSurfaceForSurfName( const char *surfaceName );
 extern qboolean G_FlyVehicleDestroySurface( gentity_t *veh, int surface );
@@ -4823,6 +4824,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	if ( knockback && targ->client ) {
 		vec3_t	kvel;
 		float	mass;
+		qboolean	scheduled;
 
 		mass = 200;
 
@@ -4875,7 +4877,11 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		{
 			VectorScale (dir, g_knockback.value * (float)knockback / mass, kvel);
 		}
-		VectorAdd (targ->client->ps.velocity, kvel, targ->client->ps.velocity);
+		// your own splash may be scheduled for the command your client predicts it on (g_netpush.c)
+		scheduled = targ == attacker && ( dflags & DAMAGE_RADIUS ) && G_NetPushSelf( targ, kvel, knockback );
+		if ( !scheduled ) {
+			VectorAdd (targ->client->ps.velocity, kvel, targ->client->ps.velocity);
+		}
 
 		if (attacker && attacker->client && attacker != targ)
 		{
@@ -4892,7 +4898,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		}
 		// set the timer so that the other client can't cancel
 		// out the movement immediately
-		if ( !targ->client->ps.pm_time && (g_saberDmgVelocityScale.integer || mod != MOD_SABER || (dflags&DAMAGE_SABER_KNOCKBACK1) || (dflags&DAMAGE_SABER_KNOCKBACK2) || (dflags&DAMAGE_SABER_KNOCKBACK1_B2) || (dflags&DAMAGE_SABER_KNOCKBACK2_B2) ) ) {
+		if ( !scheduled && !targ->client->ps.pm_time && (g_saberDmgVelocityScale.integer || mod != MOD_SABER || (dflags&DAMAGE_SABER_KNOCKBACK1) || (dflags&DAMAGE_SABER_KNOCKBACK2) || (dflags&DAMAGE_SABER_KNOCKBACK1_B2) || (dflags&DAMAGE_SABER_KNOCKBACK2_B2) ) ) {
 			int		t;
 
 			t = knockback * 2;

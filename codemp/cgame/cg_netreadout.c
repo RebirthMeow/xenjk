@@ -36,6 +36,9 @@ of real time:
   lost   snapshots that never arrived (the lagometer's red)
   held   snapshots the server held back for the client's rate (the
          lagometer's yellow)
+  backlog  shown only when the server's command budget (g_netBudget,
+         Layer H) held this player's commands: the most command time,
+         ms, it held in that second
 
 A second line above it shows the engine's cl_compatServer when it has one: the server's kind and what the client
 does on it (cl_compat), such as "base_enhanced 25w32a: lag comp asked for, commands every 8 ms".
@@ -44,8 +47,8 @@ cg_netReadout 2 also prints the line to the console once a second, with
 the local time, so a capture can be lined up with other logs.
 
 Jitter is not shown: the cgame sees a snapshot only at its next frame, so
-an arrival time here is a frame time. The caps a server announces arrive
-with Layer H of the netcode design; there is nothing to show yet.
+an arrival time here is a frame time. The caps a server announces wait
+for the announcement table (Layer J).
 =========================================================================
 */
 
@@ -61,7 +64,7 @@ static struct {
 	int		windowStart;		// trap->Milliseconds
 	int		lastServerTime;
 	qboolean	lostSinceLast;
-	int		count, pingSum, late, lost, held;
+	int		count, pingSum, late, lost, held, backlog;
 	char		line[96];
 } nr;
 
@@ -76,15 +79,16 @@ static void NR_Roll( int now ) {
 	int		secs = now - nr.windowStart;
 	int		snaps = secs > 0 ? ( nr.count * 1000 + secs / 2 ) / secs : nr.count;
 
-	Com_sprintf( nr.line, sizeof( nr.line ), "ping %i  snaps %i/%i  late %s%i^7  lost %s%i^7  held %i",
-		ping, snaps, fps, nr.late ? "^3" : "", nr.late, nr.lost ? "^1" : "", nr.lost, nr.held );
+	Com_sprintf( nr.line, sizeof( nr.line ), "ping %i  snaps %i/%i  late %s%i^7  lost %s%i^7  held %i%s",
+		ping, snaps, fps, nr.late ? "^3" : "", nr.late, nr.lost ? "^1" : "", nr.lost, nr.held,
+		nr.backlog ? va( "  backlog ^3%i^7", nr.backlog ) : "" );
 	if ( cg_netReadout.integer == 2 ) {
 		qtime_t	t;
 		trap->RealTime( &t );
 		trap->Print( "netreadout %02i:%02i:%02i %s\n", t.tm_hour, t.tm_min, t.tm_sec, nr.line );
 	}
 	nr.windowStart = now;
-	nr.count = nr.pingSum = nr.late = nr.lost = nr.held = 0;
+	nr.count = nr.pingSum = nr.late = nr.lost = nr.held = nr.backlog = 0;
 }
 
 void CG_NetReadout_Snapshot( const snapshot_t *snap ) {
@@ -100,6 +104,9 @@ void CG_NetReadout_Snapshot( const snapshot_t *snap ) {
 	nr.pingSum += snap->ping;
 	if ( snap->snapFlags & SNAPFLAG_RATE_DELAYED ) {
 		nr.held++;
+	}
+	if ( snap->ps.stats[STAT_NETBACKLOG] > nr.backlog ) {
+		nr.backlog = snap->ps.stats[STAT_NETBACKLOG];	// the most the server's command budget held this second
 	}
 	if ( nr.lastServerTime && !nr.lostSinceLast ) {
 		int gap = snap->serverTime - nr.lastServerTime;
@@ -128,7 +135,7 @@ void CG_NetReadout_Draw( void ) {
 	now = trap->Milliseconds();
 	if ( !nr.windowStart ) {
 		nr.windowStart = now;
-		nr.count = nr.pingSum = nr.late = nr.lost = nr.held = 0;
+		nr.count = nr.pingSum = nr.late = nr.lost = nr.held = nr.backlog = 0;
 		Q_strncpyz( nr.line, "net readout: measuring", sizeof( nr.line ) );
 	} else if ( now - nr.windowStart >= NR_WINDOW_MSEC ) {
 		NR_Roll( now );
