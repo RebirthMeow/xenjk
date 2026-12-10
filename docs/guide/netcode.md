@@ -63,18 +63,9 @@ the checks on the target (Absorb, team, alive) run in the present. A bot's shots
 make up for. Sabers are not rewound. `g_netSaberLab <ms>` (off) only counts how each blade sweep would
 change if the other players were where they were that many ms ago.
 
-**Missiles (Layer F).** A human's missile used to start at the server frame when the command arrived, losing the
-shooter's ping plus the wait for that frame in flight. With `g_netMissileCredit 1`, that flight is replayed one server frame
-at a time against the history, so a missile cannot start past a wall or skip through a player. Only the flight above
-the shooter's true ping minus `g_netMissileFloor 45` is credited, up to `g_netMissileCap 64` ms. At `sv_fps 125`, players at a 33 ms
-round trip or below play exactly as stock, and a 97 ms player plays like a 33 ms one. At `sv_fps 40` the same
-link reads a few ms more true ping, so set the floor from your own server's (`g_netMissileLab 1` prints it). Missiles keep this partial
-credit, while hitscan gets the full rewind, so a target still sees a missile coming from near the shooter. The
-client draws your own rocket at the click (`cg_netMissileDraw 1`). Hits on players wait for the server
-(`cg_netMissileImpact 2`), because a drawn hit that never happened is worse than a late one. `g_netSpreadSeed 1`
-(off by default) seeds weapon spread from the firing command, so the client can draw the same spread.
-`g_rocketSurfing 1` keeps stock rocket behaviour. Set it to 0 and moving into a rocket sets it off, as on
-base_enhanced.
+**Missiles (Layer F).** Projectile lag credit has [its own section](#projectile-lag-credit-layer-f) below.
+
+
 
 **Your own splash (Layer G).** `g_netPushSelf 1` applies a push from your own splash on a command time that the
 server and your client agree on in advance, so a rocket jump at ping no longer jerks. The push waits at most
@@ -117,6 +108,70 @@ rules that are on as a second line, and `cg_netReadout 2` also prints that line 
 
 The full list is in `codemp/game/bg_nettable.h`. Slot 33 is free in stock and in base_enhanced (which uses 26 and 34).
 
+## Projectile lag credit (Layer F)
+
+**The problem.** In stock JKA the server makes your missile when your fire command reaches it. You fired at what you
+saw, which was already in the past, so the missile loses that much flight: your ping plus about 14 ms at
+`sv_fps 125` (47 ms of flight at a 33 ms round trip, 111 ms at 97). The higher your ping, the further ahead you
+must aim. For a rocket at a target running across 600 u away, a 97 ms player aims 36 u further ahead than a 33 ms
+player, more than a body's width, and relearns their lead whenever their ping changes.
+
+**The fix.** With `g_netMissileCredit 1`, the server starts the missile back at the moment you fired, crediting the
+part of your true ping above `g_netMissileFloor 45`, up to `g_netMissileCap 64` ms. It flies the credited part one
+server frame at a time against the history, every player where they were at that moment, skeletons included, so a
+missile cannot start past a wall or pass through a player. The hit itself lands in the present, so damage and splash
+use where players are now. A flat head start traced against the present agreed with the truth on 67% of hits at
+150 ms; stepping through the past poses agreed on all of them.
+
+| Round trip | Credited | Extra aim vs 33 ms, stock | Extra aim vs 33 ms, credited |
+|---|---|---|---|
+| 33 ms or less | 0 (stock play) | 0 | 0 |
+| 70 ms | about 34 ms | +1.5° | +0.1° |
+| 97 ms | 64 ms | +2.5° | 0 |
+| 150 ms | 64 ms (the cap) | +4.5° | +2.1° |
+
+At `sv_fps 125`, for the rocket above. Above 97 ms a player leads by their ping less 97: better than stock, never
+better than 33 ms.
+
+**What the target sees, and why the credit stops at 64 ms.** The target sees a missile only once the server's copy
+reaches them, so each millisecond credited to the shooter comes off the time the missile is on the target's screen
+before it hits. Measured with two real clients 200 u apart (at `sv_fps 40`), a rocket was on the target's screen:
+
+| Shooter | Credited | On the target's screen before the hit | Hit after the target reached cover |
+|---|---|---|---|
+| 33 ms, stock | 0 | 168 ms | 0 |
+| 97 ms | 63 ms | 102 ms | 0 |
+| 150 ms, no cap | 117 ms | 62 ms; 2 hits never drawn | 0 |
+| 300 ms, full credit | about 330 ms | never drawn | 5 of 24 |
+
+The target loses about what is credited. Up to 64 ms that buys something: a 97 ms player leads like a 33 ms one,
+and the target still sees the rocket for about 100 ms. Past it, every millisecond only moves more of the shooter's
+ping onto the target, until they die to rockets they never saw, some after reaching cover. The floor follows the same
+reasoning from the other side: crediting down to 0 would take warning from every target, even between two good
+connections, so nobody at 33 ms or less is credited. Missiles keep this partial credit while hitscan gets the full
+rewind for the same reason: a target should see a missile coming from near the shooter.
+
+**Which missiles.** `g_netMissileWeapons 1` covers every weapon's own missile that flies straight or falls: rockets,
+blaster bolts, the repeater's blob, the thermal detonator, the flechette's bombs. Homing and other steered missiles
+are not credited, and `g_netMissileWeapons 0` limits it to the rocket's primary fire. A missile's lifetime is
+shortened by its credit, so it never flies longer in total. Bots are never credited: they have no delay.
+
+**Your server's frame rate.** The floor is a true ping, and a 33 ms round trip reads 41 to 45 ms at `sv_fps 125`
+but 47 to 48 at `sv_fps 40`. The default, 45, keeps a 33 ms player stock at 125; at 40, use 48. To set it for your
+server, connect at the round trip that should stay stock, set `g_netMissileLab 1`, fire, and read the true ping it
+prints. Leave the cap at 64 at any frame rate: it is what the target can spare.
+
+**The shooter's screen.** `cg_netMissileDraw 1` draws your missile leaving the muzzle when the server starts it, on
+the server's own path, and hands it over to the real one 0.0 u apart (31 of 31 rockets at `sv_fps 125`). Wall
+impacts show at once. Hits on players wait for the server (`cg_netMissileImpact 2`), because a drawn hit that never
+happened is worse than a late one; none have been drawn since. On the defaults, checked with a real client, 18 of 18
+rockets from a 100 ms shooter were credited 54 to 67 ms, and 17 hit.
+
+**Beside the credit.** `g_netSpreadSeed 1` (off by default) seeds weapon spread from the firing command, so the
+client draws the same spread. `cg_netMissileAhead 1` (off) draws other players' straight missiles at the newest
+update instead of one behind, which gives a target about 25 ms more warning. `g_rocketSurfing 1` keeps stock rocket
+behaviour; at 0, moving into a rocket sets it off, as on base_enhanced.
+
 ## Take this piece
 
 Each layer lives in its own files, with short calls from stock code. Each call is commented with the cvar or file
@@ -147,6 +202,8 @@ measurement tools, off by default. Some labs change the game while they are set.
 - Levelling pings (Layer I) is not built.
 - `g_netMissileFloor` follows the true ping, which moves with `sv_fps` and `cl_maxpackets`. Re-measure it when
   either changes.
+- The target's warning times for missiles were measured at `sv_fps 40`, before 125 tick; the rule behind them (the
+  target loses what the shooter is credited) does not depend on the frame rate, but the times are not re-measured.
 - Everything was measured on localhost through `tools/netimpair.py`, not on live servers.
 
 ## Further reading
