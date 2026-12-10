@@ -44,7 +44,7 @@ runs in the present, on the present world.
   (with g_netRewindMs -1 they also bound the hitscan rewind, g_netrewind.c. By default they don't: instant hits are
   judged where the shooter saw the target, while missiles keep this partial credit, so the target still sees a missile
   coming from near the shooter and has time to react; owner, 2026-12-09)
-  g_netMissileFloor 48   -1: credit all the flight lost, up to the cap. 0 or more: credit only the shooter's true ping
+  g_netMissileFloor 45   -1: credit all the flight lost, up to the cap. 0 or more: credit only the shooter's true ping
                          (g_netping.c) above this, so a shooter plays like one at this ping. The true ping reads about
                          15 ms over the round trip (a command waits for the client's next packet, and the client draws
                          a little behind the newest update). At sv_fps 125 and cl_maxpackets 125 it measured 43-45 at a
