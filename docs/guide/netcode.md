@@ -22,7 +22,7 @@ Code comments name the layers as "netcode design, Layer X". This chapter is wher
 | 0 | The test bench: `tools/netimpair.py` (a seeded localhost relay that adds delay, jitter, loss, reordering, stalls and a packet-size ceiling), the input journal (`g_netJournal`), and the net readout (`cg_netReadout`) | tools, game, cgame | in master |
 | A | Transport and pacing: 125 tick, rate guards, every fragment of a split snapshot sent at once, far clients' updates spaced to keep delta compression | server, client engine | in master, on |
 | B | One clock for input: movement commands on a fixed 8 ms clock at any frame rate, with clicks at their own frame | client engine | in master, on |
-| C | The client's view of other players: `cg_smoothClientsFPS` (see the stock fixes below), and an adaptive clock that keeps the render time behind the newest snapshot by a margin that follows arrival jitter (`cl_interpAdaptive`, `cl_interpFloor`, `cl_interpJitterK`) | client engine, cgame | in master, both off |
+| C | The client's view of other players: `cg_smoothClientsFPS` (see the stock fixes below), a clock whose forward creep is counted per 25 ms of server time instead of per snapshot (`cl_timeStepRef`), and an adaptive clock that keeps the render time behind the newest snapshot by a margin that follows arrival jitter (`cl_interpAdaptive`, `cl_interpFloor`, `cl_interpJitterK`) | client engine, cgame | in master; step scaling on, the other two off |
 | D | Prediction that matches the server | cgame | ongoing |
 | E | What the shooter saw: a position and pose history, and hitscan, melee and Force picks rewound to it | game, Ghoul2 | in master, on |
 | F | Projectiles: missile flight credited to the shooter, your own rocket drawn at the click, seeded spread | game, cgame | in master, on (seeded spread off) |
@@ -40,6 +40,25 @@ command of its own, made at that frame with that frame's aim. Sabers keep their 
 (`g_tickSaberMark 1`, within 1%). `cl_compat 1` adapts to the server: it asks base_enhanced for its lag compensation
 when that server offers it, and it runs the input clock at the server's step under `pmove_fixed`. `cl_compatServer`
 shows what it found.
+
+**Clock step scaling (Layer C).** Each new snapshot moves the client clock (how far behind the newest snapshot the
+game draws) 1 ms forward, or 2 ms back after a frame came within 5 ms of it. Stock tuned that for 20 to 40
+snapshots a second. At 125 tick the clock stepped on nearly every frame. `cl_timeStepRef 25` counts the forward
+creep per 25 ms of server time, so it creeps at stock's 40-a-second speed at any snapshot rate. The 2 ms back-off
+stays whole. At `sv_fps 40` and below it changes nothing; 0 is stock. The idea is NewJK's (`jkanewmod/NewJK`
+40e10bb), which also scales the back-off and scales steps up to 4x after a loss; `tools/latency/clocksim.cpp`
+showed that both hurt (more frames past the newest snapshot at 60 fps, and freezes after stalls).
+`clocksim` runs `codemp/client/cl_clock.cpp` as it is against netimpair's links; at `sv_fps 125`, 125 fps,
+it found these, as the simulation's figures (not live servers):
+
+| Link | Clock | Frames past the newest snapshot | Clock steps a second | Step error, rms | Delay added |
+|---|---|---|---|---|---|
+| clean50 | stock | 0.19% | 122 | 1.41 ms | 6.2 ms |
+| clean50 | `cl_timeStepRef 25` | 0.06% | 52 | 0.91 ms | 6.7 ms |
+| jitter100 | stock | 8.7% | 83 | 1.15 ms | 8.4 ms |
+| jitter100 | `cl_timeStepRef 25` | 3.2% | 45 | 0.85 ms | 11.6 ms |
+| stall100 | stock | 11.5% | 80 | 1.13 ms | 5.8 ms |
+| stall100 | `cl_timeStepRef 25` | 5.9% | 44 | 0.84 ms | 9.0 ms |
 
 **Transport guards (Layer A).** `sv_fragmentsAtOnce 1` sends every fragment of a split snapshot in the frame it is
 made. Stock sent one fragment per frame and skipped snapshots while it did. `sv_snapsLagFit 1` spaces a far client's
@@ -189,7 +208,7 @@ cgame hooks. The engine pieces are listed by file below.
 | Input clock and compat | `cl_input.cpp`, `cl_compat.cpp`, `cl_main.cpp` | client engine only, so it helps on any server |
 | Transport | `sv_snapshot.cpp`, `sv_client.cpp`, `sv_main.cpp`, `sv_init.cpp`, `net_chan.cpp` | server engine only, so it works with every existing client |
 | Announcement table | `g_nettable.c/h`, `bg_nettable.h` | `G_NetTableInit` and `G_NetTableFrame` in `g_main.c`; each feature calls `G_NetTableSet` for its own rows |
-| Adaptive clock | `cl_cgame.cpp` | client engine only |
+| Client clock | `cl_clock.cpp/h` (the drift rule), `tools/latency/clocksim.cpp` (its simulator) | `CL_AdjustTimeDelta` and `CL_SetCGameTime` in `cl_cgame.cpp`; client engine only |
 | Readout and bench | `cg_netreadout.c/h`, `g_netjournal.c/h`, `tools/netimpair.py` | `cg_draw.c`, `cg_snapshot.c`; the journal in `g_active.c`, `g_client.c`, `g_main.c` |
 
 The server-side layers (E, F, G, H) work with stock clients. A stock client simply doesn't predict the scheduled

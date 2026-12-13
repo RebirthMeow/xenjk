@@ -449,6 +449,8 @@ if(BuildMPEngine)
 		"${MPDir}/client/cl_avi.cpp"
 		"${MPDir}/client/cl_video.cpp"
 		"${MPDir}/client/cl_cgame.cpp"
+		"${MPDir}/client/cl_clock.cpp"
+		"${MPDir}/client/cl_clock.h"
 		"${MPDir}/client/cl_cgameapi.cpp"
 		"${MPDir}/client/cl_cgameapi.h"
 		"${MPDir}/client/cl_cin.cpp"

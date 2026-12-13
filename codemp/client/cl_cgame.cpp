@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cl_cgame.c  -- client system interaction with client game
 #include <chrono>
 #include "client.h"
+#include "cl_clock.h"
 #include "qcommon/cm_public.h"
 #include "cl_cgameapi.h"
 #include "botlib/botlib.h"
@@ -648,8 +649,6 @@ or bursted delayed packets.
 =================
 */
 
-#define	RESET_TIME	500
-
 /*
 =================
 The adaptive clock (netcode design, Layer C), off by default
@@ -670,13 +669,9 @@ delay this clock adds), the jitter, margin and snapshot interval, and the render
 steady clock (rms, ms).
 =================
 */
-static cvar_t *cl_interpAdaptive, *cl_interpJitterK, *cl_interpFloor, *cl_clockLab;
+static cvar_t *cl_interpAdaptive, *cl_interpJitterK, *cl_interpFloor, *cl_timeStepRef, *cl_clockLab;
 
-static struct {
-	qboolean	init, reseed;	// reseed: the clock was moved (fast adjust or reset); keep the jitter, restart the mean
-	int			lastSnapTime, oPrev;
-	float		interval, oMean, jitter, margin;
-} clk;
+static clClock_t	clk;
 
 static struct {
 	int			windowStart, frames, overrun, nearEdge, resets, fasts, bufMin;
@@ -692,6 +687,7 @@ static void CL_ClockCvars( void ) {
 		cl_interpAdaptive = Cvar_Get( "cl_interpAdaptive", "0", CVAR_ARCHIVE, "1: keep the render time behind the newest snapshot by a margin that follows arrival jitter (Layer C)" );
 		cl_interpJitterK = Cvar_Get( "cl_interpJitterK", "2.5", CVAR_ARCHIVE, "cl_interpAdaptive: margin per ms of arrival jitter" );
 		cl_interpFloor = Cvar_Get( "cl_interpFloor", "2", CVAR_ARCHIVE, "cl_interpAdaptive: the least margin, ms" );
+		cl_timeStepRef = Cvar_Get( "cl_timeStepRef", "25", CVAR_ARCHIVE, "the clock creeps forward per this many ms of server time, not per snapshot, so fast snapshots do not step it every frame (0: per snapshot, as stock)" );
 		cl_clockLab = Cvar_Get( "cl_clockLab", "0", CVAR_TEMP, "(lab) print the clock's counters every 5 s" );
 	}
 }
@@ -715,49 +711,19 @@ static double CL_ExactRealtime( void ) {
 	return e + clkAnchor + 0.5;
 }
 
-// the arrival estimates, kept in either mode (cl_clockLab shows them)
-static void CL_ClockEstimate( int newDelta ) {
-	const int dt = cl.snap.serverTime - clk.lastSnapTime;
-
-	if ( !clk.init ) {
-		clk.init = qtrue;
-		clk.oMean = (float)newDelta;
-		clk.oPrev = newDelta;
-		clk.jitter = 0;
-		clk.interval = dt > 0 && dt < 200 ? (float)dt : 25.0f;
-	} else if ( clk.reseed ) {
-		// a stall or a burst moved the clock: restart the mean, but keep the jitter, which is what that stall showed
-		clk.reseed = qfalse;
-		clk.oMean = (float)newDelta;
-		clk.oPrev = newDelta;
-	} else {
-		if ( dt > 0 && dt < 200 ) {
-			clk.interval += ( dt - clk.interval ) / 16.0f;
-		}
-		clk.jitter += ( abs( newDelta - clk.oPrev ) - clk.jitter ) / 16.0f;
-		clk.oMean += ( newDelta - clk.oMean ) / 16.0f;
-		clk.oPrev = newDelta;
-	}
-	clk.lastSnapTime = cl.snap.serverTime;
-	clk.margin = cl_interpFloor->value + cl_interpJitterK->value * clk.jitter;
-}
-
-static void CL_AdaptiveDrift( void ) {
-	const float	target = clk.oMean - clk.interval - clk.margin;
-	int			step;
-
-	if ( cl.extrapolatedSnapshot ) {
-		cl.extrapolatedSnapshot = qfalse;
-		cl.serverTimeDelta -= 2;	// it ran out: back off now, as stock does
-		return;
-	}
-	step = (int)floorf( target - cl.serverTimeDelta + 0.5f );
-	cl.serverTimeDelta += Com_Clampi( -2, 1, step );
+static void CL_ClockParams( clClockParams_t *p ) {
+	CL_ClockCvars();
+	p->adaptive = cl_interpAdaptive->integer;
+	p->jitterK = cl_interpJitterK->value;
+	p->floorMs = cl_interpFloor->value;
+	p->stepRef = Q_max( 0.0f, cl_timeStepRef->value );
+	p->steady = ( com_timescale->value == 0 || com_timescale->value == 1 );
 }
 
 void CL_AdjustTimeDelta( void ) {
-	int		newDelta;
-	int		deltaDelta;
+	clClockParams_t	p;
+	int				extrapolated = cl.extrapolatedSnapshot;
+	int				result;
 
 	cl.newSnapshots = qfalse;
 
@@ -766,45 +732,20 @@ void CL_AdjustTimeDelta( void ) {
 		return;
 	}
 
-	newDelta = cl.snap.serverTime - cls.realtime;
-	deltaDelta = abs( newDelta - cl.serverTimeDelta );
-
-	CL_ClockCvars();
-	if ( deltaDelta > RESET_TIME ) {
-		clk.reseed = qtrue;
+	CL_ClockParams( &p );
+	result = CL_ClockAdjust( &clk, &p, cl.snap.serverTime, cls.realtime, &cl.serverTimeDelta, &extrapolated );
+	cl.extrapolatedSnapshot = extrapolated ? qtrue : qfalse;
+	if ( result == CLOCK_RESET ) {
 		cst.resets++;
-		cl.serverTimeDelta = newDelta;
 		cl.oldServerTime = cl.snap.serverTime;	// FIXME: is this a problem for cgame?
 		cl.serverTime = cl.snap.serverTime;
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<RESET> " );
 		}
-	} else if ( deltaDelta > 100 ) {
-		// fast adjust, cut the difference in half
+	} else if ( result == CLOCK_FAST ) {
+		cst.fasts++;
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<FAST> " );
-		}
-		clk.reseed = qtrue;
-		cst.fasts++;
-		cl.serverTimeDelta = ( cl.serverTimeDelta + newDelta ) >> 1;
-	} else if ( cl_interpAdaptive->integer && ( com_timescale->value == 0 || com_timescale->value == 1 ) ) {
-		CL_ClockEstimate( newDelta );
-		CL_AdaptiveDrift();
-	} else {
-		CL_ClockEstimate( newDelta );
-		// slow drift adjust, only move 1 or 2 msec
-
-		// if any of the frames between this and the previous snapshot
-		// had to be extrapolated, nudge our sense of time back a little
-		// the granularity of +1 / -2 is too high for timescale modified frametimes
-		if ( com_timescale->value == 0 || com_timescale->value == 1 ) {
-			if ( cl.extrapolatedSnapshot ) {
-				cl.extrapolatedSnapshot = qfalse;
-				cl.serverTimeDelta -= 2;
-			} else {
-				// otherwise, move our sense of time forward to minimize total latency
-				cl.serverTimeDelta++;
-			}
 		}
 	}
 
@@ -812,7 +753,6 @@ void CL_AdjustTimeDelta( void ) {
 		Com_Printf( "%i ", cl.serverTimeDelta );
 	}
 }
-
 
 /*
 ==================
@@ -931,9 +871,13 @@ void CL_SetCGameTime( void ) {
 		// note if we are almost past the latest frame (without timeNudge),
 		// so we will try and adjust back a bit when the next snapshot arrives
 		// (cl_interpAdaptive: only when it is past it; the margin is its own)
-		CL_ClockCvars();
-		if ( cls.realtime + cl.serverTimeDelta >= cl.snap.serverTime - ( cl_interpAdaptive->integer ? 0 : 5 ) ) {
-			cl.extrapolatedSnapshot = qtrue;
+		{
+			clClockParams_t p;
+
+			CL_ClockParams( &p );
+			if ( cls.realtime + cl.serverTimeDelta >= cl.snap.serverTime - CL_ClockEdge( &p ) ) {
+				cl.extrapolatedSnapshot = qtrue;
+			}
 		}
 
 		// the clock's counters (cl_clockLab)
