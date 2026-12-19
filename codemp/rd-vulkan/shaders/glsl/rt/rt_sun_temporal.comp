@@ -1,0 +1,60 @@
+#version 460
+// r_rt: the sun's visibility settled over frames. Each texel's point (from this frame's depth) is projected with last
+// frame's camera; where last frame's settled texel there showed the same surface (its view depth within a few percent)
+// the new ray blends into it (an exponential average whose share falls to rf.opts.y as frames build up), else it starts
+// over. The blocker distance settles the same way.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const vec3 rawd = imageLoad( sunRawImg, p ).xyz;
+	const vec2 raw = rawd.xy;
+	const float depth = rawd.z;
+	if ( depth == 0.0 ) {
+		imageStore( sunHistImg, p, vec4( 1.0, 0.0, 0.0, 0.0 ) );
+		return;
+	}
+	vec3 dir;
+	const vec3 P = rtPosition( p, depth, dir );
+	vec4 h = vec4( raw.x, 1.0, abs( depth ), raw.y );
+	if ( rf.prevEye.w > 0.5 ) {
+		const vec4 c = rf.prevViewProj * vec4( P, 1.0 );
+		if ( c.w > 1.0 ) {
+			const vec2 uv = c.xy / c.w * 0.5 + 0.5;
+			const vec2 st = uv * vec2( rf.size.xy ) - 0.5;
+			const float z = dot( P - rf.prevEye.xyz, rf.prevFwd.xyz );
+			// bilinear over the four texels that showed this surface
+			const ivec2 i0 = ivec2( floor( st ) );
+			const vec2 f = st - vec2( i0 );
+			vec4 sum = vec4( 0.0 );
+			float wsum = 0.0;
+			for ( int k = 0; k < 4; k++ ) {
+				const ivec2 q = i0 + ivec2( k & 1, k >> 1 );
+				if ( any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( uvec2( q ), rf.size.xy ) ) )
+					continue;
+				const vec4 o = imageLoad( sunPrevImg, q );
+				if ( o.y <= 0.0 || abs( o.z - z ) > 0.04 * z + 2.0 )
+					continue;
+				const float w = ( ( k & 1 ) != 0 ? f.x : 1.0 - f.x ) * ( ( k >> 1 ) != 0 ? f.y : 1.0 - f.y );
+				sum += o * w;
+				wsum += w;
+			}
+			if ( wsum > 1e-3 ) {
+				const vec4 o = sum / wsum;
+				const float n = min( o.y + 1.0, 64.0 );
+				const float a = max( 1.0 / n, rf.opts.y );
+				h.x = mix( o.x, raw.x, a );
+				h.y = n;
+				h.w = raw.y > 0.0 ? ( o.w > 0.0 ? mix( o.w, raw.y, a ) : raw.y ) : o.w * ( 1.0 - a );
+			}
+		}
+	}
+	imageStore( sunHistImg, p, h );
+}

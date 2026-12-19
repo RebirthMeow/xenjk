@@ -1180,7 +1180,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
 
     // alpha to coverage
     // (not for r_charOccHair's 1x occluder pass: the shader must discard below the alpha test there)
-    if ( S->alphaToCoverage && vkSamples != VK_SAMPLE_COUNT_1_BIT && frag_spec_data.alpha_test_func
+    if ( S->alphaToCoverage && ( vkSamples != VK_SAMPLE_COUNT_1_BIT || ( renderPassIndex == RENDER_PASS_HAIR_OVERLAY && vk.hairOverlay.samples > 1 ) )
+        && frag_spec_data.alpha_test_func
         && renderPassIndex != RENDER_PASS_CHAR_OCCLUDER && renderPassIndex != RENDER_PASS_CHAR_HAIRMAP ) {
         // 1: Ghoul2 surfaces (characters) get the one-pixel coverage ramp, everything else the old coverage; 2: the ramp
         // everywhere; 3: the old coverage everywhere (shader spec: 2 ramp, 1 old; gen_frag CoverageAlpha)
@@ -1538,6 +1539,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         multisample_state.rasterizationSamples = (VkSampleCountFlagBits)VK_SAMPLE_COUNT_1_BIT;
     if ( renderPassIndex == RENDER_PASS_WATER_MIRROR )	// r_sceneWaterCharsSamples
         multisample_state.rasterizationSamples = (VkSampleCountFlagBits)MAX( vk.waterMirror.samples, 1 );
+    if ( renderPassIndex == RENDER_PASS_HAIR_OVERLAY )	// r_hairAfterUpscale
+        multisample_state.rasterizationSamples = (VkSampleCountFlagBits)MAX( vk.hairOverlay.samples, 1 );
     
     // r_g2SampleShading: alpha-tested character surfaces evaluate every sample (texture and alpha test at the sample)
     multisample_state.sampleShadingEnable = ( vk.sampleRateShading && S->g2SampleShading && def->vbo_ghoul2
@@ -1551,7 +1554,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
     multisample_state.minSampleShading = 1.0f;
     multisample_state.pSampleMask = NULL;
     multisample_state.alphaToCoverageEnable = alphaToCoverage;
-    multisample_state.alphaToOneEnable = VK_FALSE;
+    // r_hairAfterUpscale: a covered sample's alpha 1, so the resolve holds the coverage (the composite's premultiplied over)
+    multisample_state.alphaToOneEnable = ( renderPassIndex == RENDER_PASS_HAIR_OVERLAY && vk.alphaToOne ) ? VK_TRUE : VK_FALSE;
 
     // r_g2SampleShading 2: single-texture stages with the coverage ramp test their alpha at every sample in the shader
     // and write the result as the sample mask (gen_frag USE_SAMPLE_MASK), so the coverage is per-sample shading's while
@@ -1865,6 +1869,8 @@ VkPipeline vk_build_pipeline_ex( const Vk_Pipeline_Def *def, renderPass_t render
         create_info.renderPass = vk.hairMap.render_pass;
     else if ( renderPassIndex == RENDER_PASS_WATER_MIRROR )
         create_info.renderPass = vk.waterMirror.render_pass;
+    else if ( renderPassIndex == RENDER_PASS_HAIR_OVERLAY )
+        create_info.renderPass = vk.hairOverlay.render_pass;
     else
         create_info.renderPass = vk.render_pass.main.handle;
 

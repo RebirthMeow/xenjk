@@ -37,6 +37,7 @@ re-pointed (one more buffer per LOD per model); the model's own index buffer and
 #include "tr_local.h"
 #include "rd-common/tr_hair_local.h"
 #include "vk_hair.h"
+#include "vk_rt.h"
 
 // the Ghoul2 vertex's bone refs and weights (4 bytes each, adjacent): tr_local.h's G2_VERT_OFS_*
 static_assert( G2_VERT_OFS_WEIGHTS == G2_VERT_OFS_BONES + 4, "the hair patch writes the refs and weights as one 8-byte range" );
@@ -80,6 +81,8 @@ static bool Hair_VkCreateBuffer( VkDeviceSize size, VkBufferUsageFlags usage, Vk
 	Com_Memset( &desc, 0, sizeof( desc ) );
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.size = size;
+	if ( usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT )
+		usage |= vk_rt_geometry_usage();	// (r_rt: Ghoul2 skinning reads the hair's vertices)
 	desc.usage = usage;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	if ( qvkCreateBuffer( vk.device, &desc, NULL, buf ) != VK_SUCCESS ) return false;
@@ -92,6 +95,7 @@ static bool Hair_VkCreateBuffer( VkDeviceSize size, VkBufferUsageFlags usage, Vk
 	// device-local buffers: system memory past the VRAM budget (vk_vram.cpp)
 	alloc.memoryTypeIndex = props == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? vk_vram_memory_type( req.memoryTypeBits, req.size )
 		: vk_find_memory_type( req.memoryTypeBits, props );
+	vk_rt_chain_alloc_flags( &alloc, usage );
 	if ( vk_vram_allocate_named( vk.device, &alloc, mem, "hair" ) != VK_SUCCESS ) {
 		qvkDestroyBuffer( vk.device, *buf, NULL );
 		*buf = VK_NULL_HANDLE;

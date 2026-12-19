@@ -1,0 +1,18 @@
+#version 460
+// r_rtShade with HDR Ray Reconstruction: its output (linear light, after the scene's exposure) through the scene's tone
+// curve in place (vk_rt.cpp vk_rt_rr_tone), what rt_shade_composite.comp does to the frame without it.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_tone.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba16f) uniform image2D img;
+layout(push_constant) uniform TonePush { vec4 tone; } tp;	// x the curve, y its gain, z its gamma
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( p, imageSize( img ) ) ) )
+		return;
+	const vec4 c = imageLoad( img, p );
+	imageStore( img, p, vec4( rtToDisplay( max( c.rgb, vec3( 0.0 ) ), tp.tone.x, tp.tone.y, tp.tone.z ), c.a ) );
+}

@@ -1,0 +1,41 @@
+#version 460
+// r_rt: the emissive triangles' power CDF (rt_emissive.glsl), after rt_emis_build.comp: one workgroup; each thread sums
+// its run of triangles, the runs' sums are scanned in shared memory, then each thread writes its run's running sum,
+// normalised by the total (emisTotal.x)
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_material.glsl"
+#define EMIS_QUAL
+#include "rt_emissive.glsl"
+
+layout(local_size_x = 1024) in;
+shared float runSum[1024];
+
+void main()
+{
+	const uint t = gl_LocalInvocationID.x, n = emisHead.x;
+	const uint per = ( n + 1023u ) / 1024u, first = t * per, last = min( first + per, n );
+	float s = 0.0;
+	for ( uint i = first; i < last; i++ )
+		s += emisTris[i].radPow.w;
+	runSum[t] = s;
+	barrier();
+	for ( uint off = 1u; off < 1024u; off <<= 1 ) {	// (inclusive scan, Hillis-Steele)
+		const float add = t >= off ? runSum[t - off] : 0.0;
+		barrier();
+		runSum[t] += add;
+		barrier();
+	}
+	const float total = runSum[1023];
+	float run = t > 0u ? runSum[t - 1u] : 0.0;
+	for ( uint i = first; i < last; i++ ) {
+		run += emisTris[i].radPow.w;
+		emisCdf[i] = total > 0.0 ? ( i + 1u == n ? 1.0 : run / total ) : 0.0;
+	}
+	if ( t == 0u )
+		emisTotal = vec4( total, float( n ), 0.0, 0.0 );
+}

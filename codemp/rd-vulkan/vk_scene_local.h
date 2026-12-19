@@ -220,6 +220,7 @@ typedef struct {
 								// a SpeedTree leaf (flag 0x800: r_sceneFoliage), 64 a masked glow with a hologram's dots (an
 								// .xscr template-5 record: r_sceneHoloDots)
 	image_t		*detail;		// a multilayered material's main layer, tiled (maps/<map>.xdet); white when none
+	float		detailParm[4];	// its version 1 record's tiles per UV unit, normal strength, roughness range, colour strength (r_rtDetail)
 	uint32_t	srcFlags;		// the scene file's material flags (r_sceneSkip's classes)
 } sceneMaterial_t;
 
@@ -345,7 +346,7 @@ typedef struct {
 	float		shade4[4];		// x r_sceneBounce, y r_sceneSsrGlossy, z its roughness (0: off)
 	float		charMirror[4];	// r_sceneWaterChars (binding 35): x its value when drawn this frame (0: none), y the water's z,
 								// z, w 1 / the screen's width and height
-	float		charBed[4];		// x 1 when the depth extract (binding 36) holds this frame's hair depth (RB_CharOcclusion)
+	float		charBed[4];		// x 1 when the depth extract (binding 36) holds this frame's hair depth (RB_CharOcclusion); z r_sceneWaterRefract's strength when binding 44 holds this frame's opaque frame; w r_sceneLightShadowSoft
 	float		charMirrorRect[4];	// r_sceneWaterChars: the window's rectangle its view is cropped to (x0, y0 from the top left, 1 / its
 								// width and height)
 	float		charMirrorMap[4];	// x, y the target's used share across and down, z r_sceneWaterCharsBlur, w r_sceneWaterCharsRipple
@@ -354,7 +355,8 @@ typedef struct {
 								// resolve), y r_sceneGradeExposure, z the hour blend, w r_sceneGradeHueCap
 	float		grade2[4];		// x r_sceneGradeHueWhite; y 1: the frame holds light (r_sceneLinear)
 	float		sunPrevMvp[3][16];	// r_sunShadowStep: the previous step's cascades (layers 4..6)
-	float		sunPrev[4];		// x the current set's share, y 1 when the previous set is read
+	float		sunPrev[4];		// x the current set's share, y 1 when the previous set is read; z 1: r_rtSun's traced
+								// visibility in the occlusion image's b (scene.frag rtSunAt)
 } sceneFrame_t;
 
 // a traffic signal's cycle (maps/<map>.signals, cp2gltf SceneSignals): its group's program from its intersection's
@@ -403,6 +405,7 @@ typedef struct {
 	uint32_t		numLeaves;		// material flag 0x800 (SpeedTree leaves) on an opaque or cutout kind
 	uint32_t		numTerrain;		// material flag 0x1000 (terrain) on an opaque kind, pushed back (r_sceneTerrainPush)
 	uint32_t		numHoloDots;	// masked glows with a hologram's dots (.xscr template 5)
+	uint32_t		numCoarseBlends;	// r_sceneBlendCoarse: blend materials shading coarse (scene.vert's VRS module, info.w 256 / 512)
 	uint32_t		numHolograms;	// blend materials with a masked glow (info.w 4 or 64): also in the glow list
 	uint64_t		numTriangles;
 	vec3_t			mins, maxs;				// world bounds of every full instance's sphere (the light grid, the rain view)
@@ -530,6 +533,7 @@ typedef struct {
 	VkPipeline				pipeDepthFade, gdPipeDepthFade;	// the opaque depth prepass with the hide fade's dither (scene.frag mode 7)
 	VkPipeline				gdPipeFadeMask[2];	// r_sceneHideDither 2: the GPU-driven opaque (7) and cutout (4) depth prepass, the fade as a sample mask
 	VkPipeline				gdPipeWaterChars;	// r_sceneWaterCharsOcclude: the opaque depth in r_sceneWaterChars' pass
+	VkPipeline				gdPipeWaterScene[3];	// r_sceneWaterScene: the cutouts' depth, the lit opaque, the blends in that pass
 	qboolean				tvbDraw;			// r_sceneTerrainVb: this lit draw records (Scene_DrawView)
 	VkPipeline				gdPipeLitVb;		// r_sceneTerrainVb: gdPipeLitCov recording the far terrain's blocks (vk_scene_tvt.cpp)
 	VkPipeline				gdPipeLitCov;		// r_sceneCutoutCoverage: the EQUAL lit pass writing the cutouts' coverage (the prepass: gdPipeFadeMask[1])
@@ -543,6 +547,7 @@ typedef struct {
 	VkImage					fogImage[3];
 	VkDeviceMemory			fogMem[3];
 	VkImageView				fogView[3];
+	VkImageView				rtShadeView[NUM_COMMAND_BUFFERS];	// draw binding 43 as written (vk_scene_rt_shade_slot)
 	// r_sceneFogTemporal: last frame's haze volume (its eye, axes and depth range) and whether its scatter was written
 	float					hazePrev[4][4];
 	float					hazePrevLog;
@@ -692,6 +697,11 @@ typedef struct {
 	// every draw set; 1 x 1 without water), their spectra and the rows between the two passes
 	VkImage					wavesImage;
 	VkDeviceMemory			wavesMem;
+	// r_sceneWaterRefract: the memory of the opaque frame's half-size copy (vk.sceneRefract_image), made only for a
+	// scene with water (Scene_CreateRefractImage), and its size and format
+	VkDeviceMemory			refractMem;
+	uint32_t				refractW, refractH;
+	VkFormat				refractFormat;
 	VkImageView				wavesView, wavesView0;	// every level (sampled); level 0 (scene_water.comp's storage)
 	uint32_t				wavesLevels;
 	VkSampler				wavesSampler;
@@ -923,6 +933,10 @@ qboolean		Scene_LoadFogVolumes( const char *scnName );
 qboolean		Scene_LoadRotations( const char *scnName, const xscnInstance_t *inst, uint32_t numInst );
 void			Scene_RotateFree( void );
 void			Scene_RotateFrame( VkCommandBuffer cb, int f );
+qboolean		Scene_LoadDrifts( const char *scnName, const xscnInstance_t *inst, uint32_t numInst );	// maps/<map>.xdrf
+void			Scene_DriftFree( void );
+float			Scene_DriftReach( uint32_t inst );
+void			Scene_DriftFrame( VkCommandBuffer cb );
 void			Scene_LoadScreens( const char *scnName, std::vector<float> &params );
 
 // vk_scene_files.cpp

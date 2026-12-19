@@ -1,0 +1,117 @@
+#version 460
+// r_rtShade without Ray Reconstruction, the denoiser's second half: one iteration of an edge-aware a-trous wavelet
+// filter (SVGF-class; Dammertz et al. 2010, Schied et al. 2017), run r_rtShadeFilter times (5: steps 1, 2, 4, 8,
+// 16; vk_rt.cpp RT_ShadePasses), ping-ponging between sDiffTmp/sSpecTmp and sDiffOut/sSpecOut (rgb light, a its variance;
+// the last lands in Out, what the composite takes). A 3 x 3 kernel (cheaper than SVGF's 5 x 5; the steps still reach 31 texels), each tap
+// weighed by
+// - the view depth, allowing for the step (a slanted surface's depth changes across it),
+// - the normal,
+// - the luminance against the centre's, in units of its standard deviation (the variance prefiltered 3 x 3; r_rtShadeFilterSigma of them): where the
+//   history has settled the variance is small and the filter keeps detail; where young, it blurs,
+// - for the specular, the roughness: a smooth surface's reflection is filtered only at the first steps (a mirror's not).
+// The variance carried on as sum(w^2 var) / sum(w)^2. The first iteration's diffuse goes back into the history
+// (SVGF's feedback: the next frame starts from a cleaner image).
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+#include "rt_shade_io.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+float shLum( const vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
+
+vec4 loadIn( const bool spec, const bool fromTmp, const ivec2 q )
+{
+	if ( fromTmp )
+		return spec ? imageLoad( sSpecTmp, q ) : imageLoad( sDiffTmp, q );
+	return spec ? imageLoad( sSpecOut, q ) : imageLoad( sDiffOut, q );
+}
+
+// the centre's variance blurred 3 x 3 (gaussian), for its luminance weight
+float varBlur( const bool spec, const bool fromTmp, const ivec2 p )
+{
+	float v = 0.0, ws = 0.0;
+	for ( int y = -1; y <= 1; y++ )
+		for ( int x = -1; x <= 1; x++ ) {
+			const ivec2 q = clamp( p + ivec2( x, y ), ivec2( 0 ), ivec2( rf.size.zw ) - 1 );
+			const float w = ( x == 0 ? 0.5 : 0.25 ) * ( y == 0 ? 0.5 : 0.25 );
+			v += loadIn( spec, fromTmp, q ).a * w;
+			ws += w;
+		}
+	return v / ws;
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	const int step = int( sp.opts3.x + 0.5 ), bits = int( sp.opts3.y + 0.5 );	// bits: 1 from Tmp into Out (else back), 2 the first
+	const bool fromTmp = ( bits & 1 ) != 0;
+	const vec4 g = imageLoad( sGeo[CUR], p );
+	if ( g.z <= 0.0 ) {
+		if ( fromTmp ) {
+			imageStore( sDiffOut, p, vec4( 0.0 ) );
+			imageStore( sSpecOut, p, vec4( 0.0 ) );
+		} else {
+			imageStore( sDiffTmp, p, vec4( 0.0 ) );
+			imageStore( sSpecTmp, p, vec4( 0.0 ) );
+		}
+		return;
+	}
+	const vec3 N = rtOctDecode( g.xy );
+	const float rough = g.w;
+	// the specular filtered only up to a step its roughness allows (a mirror: not at all)
+	const bool specOn = float( step ) <= mix( 0.0, 16.0, smoothstep( 0.04, 0.4, rough ) );
+	const vec4 cd = loadIn( false, fromTmp, p ), cs = loadIn( true, fromTmp, p );
+	const float ld = shLum( cd.rgb ), ls = shLum( cs.rgb );
+	const float sigD = sp.opts3.w * sqrt( max( varBlur( false, fromTmp, p ), 0.0 ) ) + 1e-3;
+	const float sigS = specOn ? sp.opts3.w * sqrt( max( varBlur( true, fromTmp, p ), 0.0 ) ) + 1e-3 : 1.0;
+	// a 3 x 3 kernel (1/4 1/2 1/4 each way) at the step: each tap's surface weight shared by both signals
+	const float c0 = 0.25;
+	vec3 sd = cd.rgb * c0, ss = cs.rgb * c0;
+	float wd = c0, ws = c0, vd = cd.a * c0 * c0, vs = cs.a * c0 * c0;
+	for ( int y = -1; y <= 1; y++ )
+		for ( int x = -1; x <= 1; x++ ) {
+			if ( x == 0 && y == 0 )
+				continue;
+			const ivec2 q = p + ivec2( x, y ) * step;
+			if ( any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( q, ivec2( rf.size.zw ) ) ) )
+				continue;
+			const vec4 qg = imageLoad( sGeo[CUR], q );
+			if ( qg.z <= 0.0 )
+				continue;
+			const float dist = length( vec2( x, y ) ) * float( step );
+			const float wg = ( x == 0 ? 0.5 : 0.25 ) * ( y == 0 ? 0.5 : 0.25 )
+				* exp( -abs( qg.z - g.z ) / ( 0.004 * g.z * dist + 0.5 ) )
+				* pow( max( dot( rtOctDecode( qg.xy ), N ), 0.0 ), 64.0 );
+			if ( wg < 1e-4 )
+				continue;
+			const vec4 qd = loadIn( false, fromTmp, q );
+			const float w = wg * exp( -abs( shLum( qd.rgb ) - ld ) / sigD );
+			sd += qd.rgb * w;
+			wd += w;
+			vd += qd.a * w * w;
+			if ( specOn ) {
+				const vec4 qs = loadIn( true, fromTmp, q );
+				const float w2 = wg * exp( -abs( shLum( qs.rgb ) - ls ) / sigS - abs( qg.w - rough ) * 16.0 );
+				ss += qs.rgb * w2;
+				ws += w2;
+				vs += qs.a * w2 * w2;
+			}
+		}
+	vec4 res[2];
+	res[0] = vec4( sd / wd, vd / ( wd * wd ) );
+	res[1] = specOn ? vec4( ss / ws, vs / ( ws * ws ) ) : cs;
+	if ( fromTmp ) {
+		imageStore( sDiffOut, p, res[0] );
+		imageStore( sSpecOut, p, res[1] );
+	} else {
+		imageStore( sDiffTmp, p, res[0] );
+		imageStore( sSpecTmp, p, res[1] );
+	}
+	if ( ( bits & 2 ) != 0 ) {	// the feedback: the history's diffuse from the first iteration (its frames kept)
+		const vec4 h = imageLoad( sDiffHist[CUR], p );
+		imageStore( sDiffHist[CUR], p, vec4( res[0].rgb, h.a ) );
+	}
+}

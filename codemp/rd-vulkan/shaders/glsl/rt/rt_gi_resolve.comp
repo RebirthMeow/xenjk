@@ -1,0 +1,30 @@
+#version 460
+// r_rtGI, the cache's resolve (once a frame over every slot): a cell fed this frame blends its mean into its settled
+// value; a cell left unfed for 64 frames is freed
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+#include "rt_gi_cache.glsl"
+
+layout(local_size_x = 64) in;
+
+void main()
+{
+	const uint s = gl_GlobalInvocationID.x;
+	if ( s >= RT_CACHE_SIZE || cacheKey[s] == 0u )
+		return;
+	const uvec4 a = cacheAccum[s];
+	vec4 v = cacheValue[s];
+	const uint n = a.w & 0x7fffffffu;	// (the top bit: r_rtShade's mark where a light changed, rt_cache.glsl rtCacheInsert)
+	if ( n > 0u ) {
+		const vec3 m = vec3( a.xyz ) / ( RT_CACHE_FIX * float( n ) );
+		v.rgb = v.w >= 1000.0 ? m : mix( v.rgb, m, 0.15 );	// (w >= 1000: a new cell)
+		v.w = 0.0;
+		cacheAccum[s] = uvec4( 0u );
+	} else if ( ( v.w += 1.0 ) > 64.0 ) {
+		cacheAccum[s] = uvec4( 0u );
+		cacheKey[s] = 0u;
+		v = vec4( 0.0, 0.0, 0.0, 1000.0 );
+	}
+	cacheValue[s] = v;
+}

@@ -1,0 +1,97 @@
+#version 460
+// r_rtLights, pass 1: initial candidates (RIS over uniformly picked lights and points along them), their pick's
+// visibility (an occluded pick weighs 0: visibility reuse), and last frame's reservoir at the same surface merged in
+// (its M capped at 20 x this frame's)
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(std430, set = 0, binding = 1) readonly buffer Geoms { RtGeom geoms[]; };
+
+bool rtVisible( const vec3 o, const vec3 target )
+{
+	const vec3 d = target - o;
+	const float len = length( d );
+	if ( len < 1.0 )
+		return true;
+	rayQueryEXT rq;
+	rayQueryInitializeEXT( rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, RT_MASK_SOLID, o, 0.05, d / len, len - 1.0 );	// (the sky left out)
+	while ( rayQueryProceedEXT( rq ) ) {
+		if ( rayQueryGetIntersectionTypeEXT( rq, false ) == gl_RayQueryCandidateIntersectionTriangleEXT ) {
+			const uint g = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, false ) + rayQueryGetIntersectionGeometryIndexEXT( rq, false ) );
+			if ( ( geoms[g].flags & RT_GEOM_SKY ) == 0u
+				&& rtAlphaPass( geoms[g], uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, false ) ), rayQueryGetIntersectionBarycentricsEXT( rq, false ) ) )
+				rayQueryConfirmIntersectionEXT( rq );
+		}
+	}
+	return rayQueryGetIntersectionTypeEXT( rq, true ) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const float depth = imageLoad( sunRawImg, p ).z;
+	const vec4 g = imageLoad( gNormalImg, p );
+	const uint n = lightHead.x;
+	if ( depth == 0.0 || ( n == 0u && rf.sceneL.x < 0.5 ) ) {
+		imageStore( resvImg, p, vec4( 0.0 ) );
+		return;
+	}
+	vec3 dir;
+	const vec3 P = rtPosition( p, depth, dir );
+	const uvec2 cell = rtSceneCell( P );
+	const vec3 N = g.z > 0.0 ? rtOctDecode( g.xy ) : -dir;
+	const uint frame = uint( rf.eye.w );
+	const vec3 o = P + N * ( 0.5 + 0.002 * abs( depth ) );
+
+	// initial candidates
+	Reservoir r = Reservoir( 0.0, 0.0, 0.0, 0.0 );
+	// (the dynamic lights and the surface's light grid cell's scene lights: RIS over the two, each candidate from one by
+	// half, its weight p-hat / its source pdf)
+	const int M = int( min( n + cell.y, cell.y > 0u ? 12u : 8u ) );
+	for ( int k = 0; k < M; k++ ) {
+		float pdf;
+		const float y = rtPickLight( cell, rtRand( uvec2( p ), frame, 10u + uint( k ) * 3u ), rtRand( uvec2( p ), frame, 11u + uint( k ) * 3u ), pdf );
+		const float w = pdf > 0.0 ? rtLum( rtLightContrib( y, P, N ) ) / pdf : 0.0;
+		rtResvUpdate( r, y, w, rtRand( uvec2( p ), frame, 12u + uint( k ) * 3u ) );
+	}
+	float ph = r.wsum > 0.0 ? rtLum( rtLightContrib( r.y, P, N ) ) : 0.0;
+	r.W = ph > 0.0 ? r.wsum / ( r.M * ph ) : 0.0;
+	if ( r.W > 0.0 && !rtVisible( o, rtLightEnd( r.y, o ) ) ) {
+		r.W = 0.0;
+		r.wsum = 0.0;
+	}
+
+	// last frame's reservoir at this surface
+	if ( rf.prevEye.w > 0.5 ) {
+		const vec4 c = rf.prevViewProj * vec4( P, 1.0 );
+		if ( c.w > 1.0 ) {
+			const vec2 uv = c.xy / c.w * 0.5 + 0.5;
+			const ivec2 q = ivec2( floor( uv * vec2( rf.size.xy ) ) );
+			if ( all( greaterThanEqual( q, ivec2( 0 ) ) ) && all( lessThan( uvec2( q ), rf.size.xy ) ) ) {
+				const vec4 o4 = imageLoad( resvPrevImg, q );
+				const float z = dot( P - rf.prevEye.xyz, rf.prevFwd.xyz );
+				if ( o4.z > 0.0 && abs( o4.w - z ) < 0.03 * z + 2.0 && rtSampleValid( o4.x ) ) {
+					const float pm = min( o4.z, 20.0 * max( r.M, 1.0 ) );
+					const float pph = rtLum( rtLightContrib( o4.x, P, N ) );
+					Reservoir s = r;
+					s.wsum = r.W * ph * r.M;	// (this frame's, as a reservoir of r.M samples)
+					s.M = r.M;
+					rtResvUpdate( s, o4.x, pph * o4.y * pm, rtRand( uvec2( p ), frame, 40u ) );
+					s.M = r.M + pm;
+					const float sph = rtLum( rtLightContrib( s.y, P, N ) );
+					s.W = sph > 0.0 ? s.wsum / ( s.M * sph ) : 0.0;
+					r = s;
+				}
+			}
+		}
+	}
+	imageStore( resvImg, p, vec4( r.y, r.W, r.M, abs( depth ) ) );
+}

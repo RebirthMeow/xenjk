@@ -328,6 +328,13 @@ void main()
 		const float far_ = ( code == 128u || detailKind == -3.0 ) ? pc.tint.x : code == 32u ? pc.tint.y : pc.tint.z;
 		vCoarse = ( far_ > 0.0 && distance( vPos, pc.eye.xyz ) > far_ ) ? 1u : 0u;
 		gl_PrimitiveShadingRateEXT = vCoarse != 0u ? ( gl_ShadingRateFlag2VerticalPixelsEXT | gl_ShadingRateFlag2HorizontalPixelsEXT ) : 0;
+		// r_sceneBlendCoarse: a soft blended card (the waterfall's mist and spray, info.w 256: 2 x 2, 512: 4 x 4) at any
+		// distance (only the blend pipelines take the rate)
+		if ( code == 256u || code == 512u ) {
+			vCoarse = 1u;
+			gl_PrimitiveShadingRateEXT = code == 512u ? ( gl_ShadingRateFlag4VerticalPixelsEXT | gl_ShadingRateFlag4HorizontalPixelsEXT )
+				: ( gl_ShadingRateFlag2VerticalPixelsEXT | gl_ShadingRateFlag2HorizontalPixelsEXT );
+		}
 	}
 #endif
 	if ( detailKind == -9.0 || detailKind == -10.0 ) {
@@ -411,4 +418,10 @@ void main()
 	// product's cancellation, so surfaces that close fought (a facade panel and its backing 4 cm behind it, flipping
 	// triangle by triangle as the eye moved)
 	gl_Position = pc.viewProj * vec4( pc.eye.w > 1.5 ? drawn - pc.eye.xyz : drawn, 1.0 );
+	// r_sceneWaterScene's mirror view (eye w -1): the soft cards (r_sceneBlendCoarseMaterials, the falls' mist and
+	// spray, info.w 256 or 512) left out: a haze of cards seen from under the water (no visible change at the falls)
+#ifdef GPU_DRIVEN
+	if ( pc.eye.w < -0.5 && ( materials[vMat].info.w == 256u || materials[vMat].info.w == 512u ) )
+		gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+#endif
 }

@@ -51,7 +51,8 @@
 #define VK_DESC_SCREEN_AO				19	// r_charAO: the opaque depth prepass's ambient occlusion (white when off)
 #define VK_DESC_SCREEN_DEPTH			20	// r_charContactShadows: the prepass's linear depth (white when off)
 #define VK_DESC_HAIR_MAP				21	// r_charSelfShadowHairMap: the first self-shadow tile's hair map (black when off)
-#define VK_DESC_COUNT					22
+#define VK_DESC_RT_SUN					22	// r_rtSun: last frame's traced sun (vk_rt.cpp's mask: b visibility, g view depth; white when off)
+#define VK_DESC_COUNT					23
 // the sets actually bound. 0 uniform, 1..3 textures, 4 collapsed fog, then ONE push-descriptor set
 // holding every material and screen map (the VK_DESC_PBR_* / SUN / SCREEN / HAIR slots above stay as the C side's
 // slot numbers and map to its bindings, VK_MAT_*), and the reflection probes' set: 7 sets instead of 22, within
@@ -75,7 +76,8 @@
 #define VK_MAT_SCREEN_AO				13
 #define VK_MAT_SCREEN_DEPTH				14
 #define VK_MAT_HAIR_MAP					15
-#define VK_MAT_COUNT					16
+#define VK_MAT_RT_SUN					16
+#define VK_MAT_COUNT					17
 #else
 #define VK_DESC_COUNT					5
 #define VK_DESC_PHYSICAL_COUNT			5
@@ -239,6 +241,11 @@ STRUCT(
     VEC4( charGround )          // own surfaces mirror (scene.frag hemiR); the characters' reflections in place of the probes
     VEC4( charSunLinear )       // r_charLinear 3: the sun for characters lit by the scene and toned by the shader (linear,
                                 // after exposure); sunCol keeps the display form every other model adds
+    VEC4( rtSun )               // r_rtSun (vk_rt.cpp vk_rt_gen_sun): x 1 when last frame's traced sun is read (rt_sun_texture)
+    MAT4( rtSunPrevViewProj )   // last frame's world to clip, as its rays were traced; its eye and forward axis
+    VEC4( rtSunPrevEye )
+    VEC4( rtSunPrevFwd )
+    VEC4( hairTile )            // r_hairAfterUpscale's pass: xy the tile's origin in output pixels (gl_FragCoord is the tile's)
 , vkUniformCamera_t)
 
 // fog

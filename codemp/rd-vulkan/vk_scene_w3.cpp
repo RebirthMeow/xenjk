@@ -270,14 +270,18 @@ void Scene_LoadW3Blend( const char *scnName, std::vector<float> &params )
 				const qboolean hasF0 = ( p[20] > 0.0f || p[21] > 0.0f || p[22] > 0.0f ) ? qtrue : qfalse;
 				if ( p[23] == 3.0f && params[i * 4u] == 0.0f ) {
 					// flowing water (Witcher 3 waterfall strips and dam sheets; -8, scene.frag): 0 (scroll speed u, v
-					// in tiles a second, tiling u, v); the sheet's opacity scale in md.z
-					float block[4] = { p[1], p[2], p[3] > 0.0f ? p[3] : 1.0f, p[4] > 0.0f ? p[4] : 1.0f };
+					// in tiles a second, tiling u, v); the sheet's opacity scale in md.z. p[6] > 0 (rt_waterfall.py's
+					// aerated fall): md.w 1 and block 1 (a second layer's tiling u, v and speed, as multiples of the
+					// first's, its weight): scene.frag blends the two layers and takes the vertex colour's aeration (r:
+					// clear water to white) and opacity (a)
+					float block[8] = { p[1], p[2], p[3] > 0.0f ? p[3] : 1.0f, p[4] > 0.0f ? p[4] : 1.0f,
+						p[7] > 0.0f ? p[7] : 1.0f, p[8] > 0.0f ? p[8] : 1.0f, p[9], Com_Clamp( 0.0f, 1.0f, p[10] ) };
 					float *d = &params[i * 4u];
 					d[0] = -8.0f;
 					d[1] = (float)( params.size() / 4u );
 					d[2] = p[5] > 0.0f ? p[5] : 1.0f;
-					d[3] = 0.0f;
-					params.insert( params.end(), block, block + 4 );
+					d[3] = p[6] > 0.0f ? 1.0f : 0.0f;
+					params.insert( params.end(), block, block + ( d[3] > 0.0f ? 8 : 4 ) );
 					sc.numW3Blend++;
 					continue;
 				}

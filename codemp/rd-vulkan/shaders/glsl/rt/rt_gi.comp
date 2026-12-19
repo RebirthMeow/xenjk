@@ -1,0 +1,111 @@
+#version 460
+// r_rtGI, pass 1 (half size): one cosine-weighted ray per texel; at its hit the direct light (the sun with a shadow ray,
+// one of the view's dynamic lights with another) and the irradiance cache's settled value there, times the hit's albedo:
+// the texel's one-bounce irradiance estimate. The texel's estimate is added to its own cell of the cache.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_gi_cache.glsl"
+#include "rt_material.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 17, rgba16f) uniform image2D giRawImg;
+
+const float RT_GLOW_MAX = 6.0;	// the brightest emissive light a bounce ray brings back (after exposure)
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const float depth = imageLoad( sunRawImg, p ).z;
+	const vec4 gn = imageLoad( gNormalImg, p );
+	if ( depth == 0.0 || gn.z <= 0.0 ) {
+		imageStore( giRawImg, p, vec4( 0.0 ) );
+		return;
+	}
+	vec3 dir;
+	const vec3 P = rtPosition( p, depth, dir );
+	const vec3 N = rtOctDecode( gn.xy );
+	const uint frame = uint( rf.eye.w );
+	const float z = abs( depth );
+
+	// a cosine-weighted direction about N
+	const float u1 = rtRand( uvec2( p ), frame, 100u ), u2 = rtRand( uvec2( p ), frame, 101u );
+	const vec3 T = normalize( abs( N.z ) < 0.9 ? cross( N, vec3( 0.0, 0.0, 1.0 ) ) : cross( N, vec3( 1.0, 0.0, 0.0 ) ) );
+	const vec3 B = cross( N, T );
+	const float r = sqrt( u1 ), phi = 6.2831853 * u2;
+	const vec3 d = normalize( T * ( r * cos( phi ) ) + B * ( r * sin( phi ) ) + N * sqrt( max( 1.0 - u1, 0.0 ) ) );
+
+	vec3 E = vec3( 0.0 );
+	uint gi, prim;
+	vec2 bary;
+	mat4x3 o2w;
+	const vec3 o = P + N * ( 0.5 + 0.002 * z );
+	const float t = rtTraceHit( o, d, 0.1, rf.gi.x, gi, prim, bary, o2w );
+	if ( t > 0.0 ) {
+		const RtGeom g = geoms[gi];
+		const uvec3 tri = rtTriangle( g, prim );
+		RtVertices v = RtVertices( g.vtx );
+		const vec3 w = vec3( 1.0 - bary.x - bary.y, bary.x, bary.y );
+		const vec3 a = rtVertexPos( v, tri.x ), b = rtVertexPos( v, tri.y ), c = rtVertexPos( v, tri.z );
+		vec3 Nh = normalize( mat3( o2w ) * cross( b - a, c - a ) );
+		if ( dot( Nh, d ) > 0.0 )
+			Nh = -Nh;
+		const vec3 Ph = o + d * t;
+		const vec3 oh = Ph + Nh * 0.5;
+		vec3 albedo = vec3( 0.5 );
+		const vec2 uv = rtVertexUV( v, tri.x ) * w.x + rtVertexUV( v, tri.y ) * w.y + rtVertexUV( v, tri.z ) * w.z;
+		if ( ( g.flags & RT_GEOM_IMAGE ) != 0u )
+			albedo = textureLod( rtImages[nonuniformEXT( g.image )], uv, 4.0 ).rgb;
+		// an emissive surface's own light (neon, screens, lit windows, a lamp's panel): what the ray brings back from it
+		// (bounded: one ray a texel finds a small bright panel rarely, and its fireflies went into the cache and stayed;
+		// a lamp's fixture whose light is a scene light of its own already lights the room through it)
+		vec3 glow = rf.gi.z > 0.5 ? rtGeomEmissive( g, pow( albedo, vec3( 2.2 ) ) ) : vec3( 0.0 );
+		const float gl = max( glow.r, max( glow.g, glow.b ) );
+		if ( gl > RT_GLOW_MAX )
+			glow *= RT_GLOW_MAX / gl;
+		vec3 direct = vec3( 0.0 );
+		if ( rf.gi.w > 0.5 && rf.gi.z > 0.5 ) {	// (a render scene's, traced or not; a BSP map's sun is in its lightmaps)
+			const vec3 L = normalize( rf.sunDir.xyz );
+			const float NL = dot( Nh, L );
+			if ( NL > 0.0 )	// (r_rtGlass: through glass, its colour)
+				direct += rf.sunCol.rgb * NL * rtTransmit( oh, L, 65536.0 );
+		}
+		{	// one of the dynamic lights or the hit's light grid cell's scene lights (night scenes' bounce)
+			float pdf;
+			const float y = rtPickLight( rtSceneCell( Ph ), rtRand( uvec2( p ), frame, 102u ), rtRand( uvec2( p ), frame, 103u ), pdf );
+			const vec3 lc = pdf > 0.0 ? rtLightContrib( y, Ph, Nh ) : vec3( 0.0 );
+			if ( dot( lc, lc ) > 0.0 ) {
+				const vec3 L = rtLightEnd( y, oh ) - oh;
+				const float len = length( L );
+				direct += lc / pdf * rtTransmit( oh, L / len, max( len - 1.0, 0.1 ) );
+			}
+		}
+		// the cache's settled irradiance where the ray landed (further bounces)
+		const uint s = rtCacheSlot( rtCacheHash( Ph, Nh, rf.eye.xyz, rf.gi.y ), false );
+		const vec3 indirect = s != ~0u ? cacheValue[s].rgb : vec3( 0.0 );
+		// (a render scene's units: a lit surface's diffuse is albedo / pi x the irradiance, as scene.frag's brdf; the
+		// q3 dlights' light multiplies the albedo as is)
+		// (an emissive kind is drawn unlit: its light alone)
+		E = ( glow.r + glow.g + glow.b ) > 0.0 ? glow : albedo * ( direct * ( rf.gi.z > 0.5 ? 1.0 / RT_PI : 1.0 ) + indirect );
+	} else if ( rf.gi.z > 0.5 ) {	// a miss on a render scene: its sky (as scene.frag's ambient hemisphere along the ray)
+		E = mix( rf.groundAmb.rgb, rf.skyAmb.rgb, d.z * 0.5 + 0.5 );
+	}
+	E = min( E, vec3( 16.0 ) );	// (fireflies)
+	imageStore( giRawImg, p, vec4( E, 1.0 ) );
+
+	// this texel's estimate into its cell
+	const uint s = rtCacheSlot( rtCacheHash( P, N, rf.eye.xyz, rf.gi.y ), true );
+	if ( s != ~0u ) {
+		const uvec3 q = uvec3( clamp( E, vec3( 0.0 ), vec3( 16.0 ) ) * RT_CACHE_FIX + 0.5 );
+		atomicAdd( cacheAccum[s].x, q.x );
+		atomicAdd( cacheAccum[s].y, q.y );
+		atomicAdd( cacheAccum[s].z, q.z );
+		atomicAdd( cacheAccum[s].w, 1u );
+	}
+}

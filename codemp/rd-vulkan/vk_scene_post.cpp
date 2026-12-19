@@ -24,6 +24,7 @@ and AO's capture and trace (vk_scene_capture), the auto exposure's meter (r_scen
 (maps/<map>.xlut, vk_scene_grade). Moved from vk_scene.cpp.
 */
 #include "vk_scene_local.h"
+#include "vk_rt.h"
 #include <algorithm>
 
 static qboolean Scene_CreateGradeCompute( void );
@@ -779,7 +780,7 @@ qboolean vk_scene_capture_wanted( void )
 		return qfalse;
 	// the reflections, or r_sceneAO (traced in the same pass)
 	const qboolean reflect = ( r_sceneReflect->value > 0.0f && ( Env( r_sceneWet )->value > 0.0f || sc.numWater ) ) ? qtrue : qfalse;
-	return ( reflect || Env( r_sceneAO )->value > 0.0f ) ? qtrue : qfalse;
+	return ( reflect || Env( r_sceneAO )->value > 0.0f || vk_rt_sun_wanted() ) ? qtrue : qfalse;	// (r_rtSun writes into its occlusion image)
 }
 
 // after the main view's render pass ends: with MSAA its resolve (vk_one_resolve_pass), without it the single-sample
@@ -829,6 +830,107 @@ static void Scene_Meter( void )
 	qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0, NULL );
 	sceneMeter.exposure[f] = MAX( sceneMeter.drawn, 1e-6f );
 	vk_gputime_section_end( timed );
+}
+
+// r_rtSun (vk_rt.cpp): when this frame's capture traced, its occlusion image (the one the next frame's scene.frag reads,
+// rewritten in b and g), the scene's sun (w > 0.5: lit by one) and its colour
+// r_rtShadeEarly (vk_rt_shade_early): the screen passes run before this frame's capture; its images then are last
+// frame's (the caller writes neither: the sun goes to its own mask, r_rtShade writes no bounce image)
+static qboolean sceneRtEarly;
+void vk_scene_rt_early( qboolean on )
+{
+	sceneRtEarly = on;
+}
+
+// this frame's capture ran (r_rtShadeEarly: last frame's, the passes running before it)
+static qboolean Scene_RtCaptured( void )
+{
+	if ( sc.capturedAt == 0 )
+		return qfalse;
+	return ( sc.capturedAt == sc.frameNo || ( sceneRtEarly && sc.capturedAt + 1 == sc.frameNo ) ) ? qtrue : qfalse;
+}
+
+qboolean vk_scene_rt_target( VkImage *image, VkImageView *view, float *sunDir, float *sunCol )
+{
+	if ( !sc.loaded || !Scene_RtCaptured() || !sc.aoImage[sc.reflectIndex] )
+		return qfalse;
+	const sceneFrame_t *sf = (const sceneFrame_t *)sc.framePtr[vk.cmd_index];
+	*image = sc.aoImage[sc.reflectIndex];
+	*view = sc.aoView[sc.reflectIndex];
+	Com_Memcpy( sunDir, sf->sunDir, sizeof( float ) * 4 );
+	Com_Memcpy( sunCol, sf->sunCol, sizeof( float ) * 3 );
+	return qtrue;
+}
+
+// r_rtGI / r_rtLights on a render scene (vk_rt.cpp): the bounce image the next frame's scene.frag reads (rtLightAt), and
+// the scene's light units: its sky and ground ambient (linear, before exposure), the exposure, the dynamic lights' power
+// and reach (r_sceneDlights, r_sceneDlightReach), as scene.frag lights them
+qboolean vk_scene_rt_light( VkImage *image, VkImageView *view, float *skyAmb, float *groundAmb, float *exposure, float *dlPower, float *dlReach )
+{
+	if ( !sc.loaded || !Scene_RtCaptured() || !sc.bounceImage[sc.reflectIndex] )
+		return qfalse;
+	const sceneFrame_t *sf = (const sceneFrame_t *)sc.framePtr[vk.cmd_index];
+	*image = sc.bounceImage[sc.reflectIndex];
+	*view = sc.bounceView[sc.reflectIndex];
+	Com_Memcpy( skyAmb, sf->skyAmbient, sizeof( float ) * 3 );
+	Com_Memcpy( groundAmb, sf->groundAmbient, sizeof( float ) * 3 );
+	*exposure = MAX( sf->params[1], 1e-6f );
+	// the dynamic lights' power as scene.frag takes it (dlightCount.y: r_sceneDlights, or with r_sceneLinear
+	// r_sceneDlightLevel over the exposure); was r_sceneDlights alone, which with the level made the traced dlights
+	// about 15 x the raster's at exposure 1
+	*dlPower = MAX( sf->dlightCount[1], 0.0f );
+	*dlReach = MAX( ri.Cvar_VariableValue( "r_sceneDlightReach" ), 0.0f );
+	return qtrue;
+}
+
+// r_rtReflectRough (vk_rt.cpp rt_reflect.comp): this frame's reflection image (the pass's wet and water texels in it),
+// last frame's and last frame's occlusion image, and the emissives' scale (params[2], before the exposure)
+qboolean vk_scene_rt_water( VkImageView *cur, VkImageView *prev, VkImageView *aoCur, float band[2] )
+{
+	// (the capture after the early passes writes the images reflectIndex does not name)
+	if ( !sc.loaded || !sc.numWater || !sceneRtEarly || !sc.reflectInit || !sc.reflectView[0] || !sc.reflectView[1]
+		|| !sc.aoView[0] || !sc.aoView[1] )
+		return qfalse;
+	*cur = sc.reflectView[sc.reflectIndex ^ 1];
+	*prev = sc.reflectView[sc.reflectIndex];
+	*aoCur = sc.aoView[sc.reflectIndex ^ 1];
+	band[0] = sc.waterLo;
+	band[1] = sc.waterHi;
+	return qtrue;
+}
+
+qboolean vk_scene_rt_reflect( VkImageView *cur, VkImageView *prev, VkImageView *aoPrev, float *emissiveScale )
+{
+	if ( !sc.loaded || sc.capturedAt != sc.frameNo || sc.capturedAt == 0 || !sc.reflectView[0] || !sc.reflectView[1] || !sc.aoView[0] || !sc.aoView[1] )
+		return qfalse;
+	const sceneFrame_t *sf = (const sceneFrame_t *)sc.framePtr[vk.cmd_index];
+	*cur = sc.reflectView[sc.reflectIndex];
+	*prev = sc.reflectView[sc.reflectIndex ^ 1];
+	*aoPrev = sc.aoView[sc.reflectIndex ^ 1];
+	*emissiveScale = sf->params[2];
+	return qtrue;
+}
+
+// r_rtLights on a render scene (vk_rt.cpp): its lights as scene.frag reads them (the records, the light grid's cells and
+// lists, the boxes, this slot's fades), the grid, the lights' count and scale (r_sceneLightScale) and whether tubes keep
+// their shape; qfalse when the scene has none
+qboolean vk_scene_rt_lights( VkBuffer bufs[5], float grid[4], int32_t dims[4], uint32_t *count, float *lightScale, float *tubes )
+{
+	if ( !sc.loaded || !sc.numLights || !sc.lights.buf || !sc.cells.buf || !sc.cellLights.buf || !sc.lightBoxes.buf
+		|| !sc.lightFade[vk.cmd_index].buf )
+		return qfalse;
+	const sceneFrame_t *sf = (const sceneFrame_t *)sc.framePtr[vk.cmd_index];
+	bufs[0] = sc.lights.buf;
+	bufs[1] = sc.cells.buf;
+	bufs[2] = sc.cellLights.buf;
+	bufs[3] = sc.lightBoxes.buf;
+	bufs[4] = sc.lightFade[vk.cmd_index].buf;
+	Com_Memcpy( grid, sf->gridOrigin, sizeof( float ) * 4 );
+	Com_Memcpy( dims, sf->gridDims, sizeof( int32_t ) * 4 );
+	*count = sc.numLights;
+	*lightScale = sf->params[0];
+	*tubes = sf->fx2[1];
+	return qtrue;
 }
 
 void vk_scene_capture( qboolean haveDepthExtract )
@@ -990,7 +1092,7 @@ void vk_scene_capture( qboolean haveDepthExtract )
 		Scene_ToneAdjust( &sp->refl[2], &sp->refl[3] );	// (r_sceneToneAdjust: the history back to light)
 		// r_sceneContactShadow: the ray toward the sun (with r_sceneAO's pass; none while the cascades were not drawn)
 		VectorCopy( sf->sunDir, sp->contact );
-		sp->contact[3] = ao && sf->shade[3] > 0.0f && sf->sunDir[3] > 0.5f
+		sp->contact[3] = ao && sf->shade[3] > 0.0f && sf->sunDir[3] > 0.5f && !vk_rt_sun_wanted()
 			? Com_Clamp( 0.05f, 4.0f, Env( r_sceneContactLength )->value ) * 37.5f : 0.0f;
 		sp->contact2[0] = (float)Com_Clamp( 2, 32, r_sceneContactSteps->integer );
 		sp->contact2[1] = Com_Clamp( 0.0f, 4.0f, Env( r_sceneContactThickness )->value ) * 37.5f;
@@ -1000,7 +1102,7 @@ void vk_scene_capture( qboolean haveDepthExtract )
 		sp->gloss[0] = traceRefl && sf->shade4[1] > 0.0f ? 1.0f : 0.0f;
 		sp->gloss[1] = sf->shade4[2];
 		sp->gloss[2] = sf->shade4[0] > 0.0f ? 1.0f : 0.0f;
-		sp->gloss[3] = 0.0f;
+		sp->gloss[3] = vk_rt_reflect_glossy() > 0.0f ? 1.0f : 0.0f;	// (r_rtReflectRough: rt_reflect.comp takes the dry texels)
 	}
 
 	VkDescriptorImageInfo si[11];
@@ -1051,7 +1153,10 @@ void vk_scene_capture( qboolean haveDepthExtract )
 	qvkUpdateDescriptorSets( vk.device, 11, sw, 0, NULL );
 	vk_gputime_section_end( timed );
 	// async compute (r_sceneAsync): the trace on the compute queue, after this frame's commands so far are submitted
-	const qboolean async = ( sc.asyncReady && r_sceneAsync->integer ) ? qtrue : qfalse;
+	// (not with r_rtSun, nor when r_rt's screen passes follow: the sun's filter rewrites this trace's occlusion image right
+	// after it, in this command buffer, with r_rtSun 0 too when r_rtGI or r_rtLights run them)
+	const qboolean async = ( sc.asyncReady && r_sceneAsync->integer && !vk_rt_sun_wanted() && !vk_rt_passes_after_capture()
+		&& !vk_rt_reflect_wanted() ) ? qtrue : qfalse;
 	VkCommandBuffer traceCb = cb;
 	if ( async ) {
 		Scene_SplitFrame( f );
@@ -1072,6 +1177,7 @@ void vk_scene_capture( qboolean haveDepthExtract )
 		cbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 		VK_CHECK( qvkBeginCommandBuffer( traceCb, &cbi ) );
 	} else {
+		vk_rt_frame_prepare( cb );	// (r_rtReflect: the frame's TLAS, timed apart from the trace)
 		timed = vk_gputime_section_begin( "scene ssr" );
 	}
 
@@ -1099,9 +1205,13 @@ void vk_scene_capture( qboolean haveDepthExtract )
 	// (a compute queue knows no fragment stage: there the semaphore already ordered the last frame's reads)
 	qvkCmdPipelineBarrier( traceCb, async ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &mb, 0, NULL, nrb, rb );
-	qvkCmdBindPipeline( traceCb, VK_PIPELINE_BIND_POINT_COMPUTE, sc.ssrPipe );
-	qvkCmdBindDescriptorSets( traceCb, VK_PIPELINE_BIND_POINT_COMPUTE, sc.ssrPipeLayout, 0, 1, &sc.ssrSet[f], 0, NULL );
+	if ( async || !vk_rt_ssr_bind( traceCb, sc.ssrLayout, sc.ssrSet[f], vk.storageR16f ? 0 : 3 ) ) {	// (r_rtReflect: traced)
+		qvkCmdBindPipeline( traceCb, VK_PIPELINE_BIND_POINT_COMPUTE, sc.ssrPipe );
+		qvkCmdBindDescriptorSets( traceCb, VK_PIPELINE_BIND_POINT_COMPUTE, sc.ssrPipeLayout, 0, 1, &sc.ssrSet[f], 0, NULL );
+	}
 	qvkCmdDispatch( traceCb, ( MAX( glConfig.vidWidth / 2, 1 ) + 7 ) / 8, ( MAX( glConfig.vidHeight / 2, 1 ) + 7 ) / 8, 1 );
+	if ( !async )
+		vk_rt_water_pass( traceCb );	// (r_rtWaterReflect: when this frame's early passes readied it)
 
 	if ( async ) {
 		// waits for captured, signals traced; the next submit whose fragments read the reflections waits for that
@@ -1216,6 +1326,12 @@ void Scene_WriteGradeLut( void )
 // vk_one_resolve_pass, inside the post 1x pass after its SSAO, glow and smoke blends (before bloom and the HUD): the
 // map's colour grade over the main view. The pass ends, the resolved frame is copied aside, and the pass begins again
 // (colour loaded) with a full-frame draw reading the copy through the grade. Debug views are left raw.
+// r_hairAfterUpscale: a colour grade would run on the main view's frame (its hair drawn after the upscale would not get it)
+qboolean vk_scene_grade_on( void )
+{
+	return ( sc.loaded && sc.gradeReady && r_scene->integer && Env( r_sceneGrade )->value > 0.0f && !r_sceneDebug->integer ) ? qtrue : qfalse;
+}
+
 void vk_scene_grade( void )
 {
 	vkSecTimer_t tSec( VK_SEC_SCENEGRADE );	// r_cpuTimes

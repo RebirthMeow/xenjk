@@ -2367,6 +2367,10 @@ extern cvar_t	*r_ssaoReuseExtract;
 extern cvar_t	*r_g2SampleShading;
 extern cvar_t	*r_g2SampleCoverage;
 extern cvar_t	*r_charHairCoverage;
+extern cvar_t	*r_hairAfterUpscale;
+extern cvar_t	*r_hairAfterUpscaleBias;
+extern cvar_t	*r_hairAfterUpscaleMargin;
+extern cvar_t	*r_dlssSrPreset;
 extern cvar_t	*r_g2SampleReport;
 extern cvar_t	*r_portraitRig;
 extern cvar_t	*r_portraitRigDist;
@@ -2437,6 +2441,9 @@ extern cvar_t	*r_fmaDebug;
 extern cvar_t	*r_charOccHalfDepth;
 extern cvar_t	*r_charOccMask;
 extern cvar_t	*r_charAORadiusCap;
+extern cvar_t	*r_cortaoRadius;
+extern cvar_t	*r_cortaoSamples;
+extern cvar_t	*r_cortaoScreenRadius;
 extern cvar_t	*r_charContactGridShare;
 extern cvar_t	*r_charContactMask;
 extern cvar_t	*r_charAORadius;
@@ -2497,6 +2504,13 @@ void R_RenderWaterMirror( const viewParms_t *eye );
 void RB_RenderWaterMirror( void );
 qboolean R_SceneWaterPlane( const vec3_t eye, float *z );	// vk_scene.cpp
 extern cvar_t *r_sceneWaterChars;
+extern cvar_t *r_sceneWaterScene, *r_sceneWaterSceneScale;
+qboolean vk_scene_water_scene_ready( void );
+const cvar_t *Scene_Env( const cvar_t *cv );
+// the waterfall garden's flames and fireflies (tr_scene.cpp; look values, a map's .xenv sets them)
+extern cvar_t *r_rtTestCandles, *r_rtTestCandleLight, *r_rtTestCandleFlicker;
+extern cvar_t *r_rtTestFireflies, *r_rtTestFireflyLight, *r_rtTestFireflyShader, *r_rtTestFireflySize;
+void R_RegisterSceneTestLights( void );
 extern cvar_t *r_sceneWaterCharsOcclude, *r_sceneWaterCharsSoft, *r_sceneWaterCharsSize, *r_sceneWaterCharsSamples, *r_sceneWaterCharsScale, *r_sceneWaterCharsRipple, *r_sceneWaterCharsBlur;
 void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, int entityNum );
 void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs );
@@ -3283,6 +3297,7 @@ typedef struct backEndData_s {
 	// r_sceneWaterChars: this frame's characters mirrored in the water (RB_RenderWaterMirror) and the water's height
 	struct drawSurfsCommand_s	*waterMirrorCmd;
 	float				waterMirrorZ;
+	qboolean			waterMirrorScene;	// r_sceneWaterScene: the render scene drawn in it too (the whole view)
 	float				waterMirrorRect[4];	// the window's rectangle the mirror view is cropped to (pixels from the top left)
 	int					waterMirrorUsed[2];	// the target's part it is drawn over (from the top left)
 	float				waterMirrorCasters[8][4];	// the casters' x, y (the water's ripples bend their reflection by the distance)

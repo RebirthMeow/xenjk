@@ -1,0 +1,37 @@
+#version 460
+// r_rtDlssRR: DLSS Ray Reconstruction's guides at the input's size, from the half-size G-buffer: each pixel takes the
+// texel of the four nearest whose depth is closest to its own (a joint nearest upsample, so edges stay on their side).
+// Diffuse albedo; specular albedo as a dielectric's F0 (the G-buffer has no metal yet); the normal with roughness in w.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 8, rgba8) uniform writeonly image2D rrDiffuseImg;
+layout(set = 1, binding = 9, rgba8) uniform writeonly image2D rrSpecularImg;
+layout(set = 1, binding = 10, rgba16f) uniform writeonly image2D rrNormalImg;
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	const float z = abs( texelFetch( depthTex, p, 0 ).r );
+	const ivec2 base = ( p - 1 ) / 2;
+	ivec2 best = min( p / 2, ivec2( rf.size.xy ) - 1 );
+	float bestD = 1e30;
+	for ( int k = 0; k < 4; k++ ) {
+		const ivec2 q = clamp( base + ivec2( k & 1, k >> 1 ), ivec2( 0 ), ivec2( rf.size.xy ) - 1 );
+		const float d = abs( abs( imageLoad( sunRawImg, q ).z ) - z );
+		if ( d < bestD ) {
+			bestD = d;
+			best = q;
+		}
+	}
+	const vec4 g = imageLoad( gNormalImg, best );
+	const vec3 N = g.z > 0.0 ? rtOctDecode( g.xy ) : vec3( 0.0, 0.0, 1.0 );
+	imageStore( rrDiffuseImg, p, vec4( imageLoad( gAlbedoImg, best ).rgb, 1.0 ) );
+	imageStore( rrSpecularImg, p, vec4( vec3( 0.04 ), 1.0 ) );
+	imageStore( rrNormalImg, p, vec4( N, g.z > 0.0 ? g.z : 1.0 ) );
+}

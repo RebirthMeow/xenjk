@@ -1,0 +1,300 @@
+#version 460
+// r_rtReflectRough (half size, after the G-buffer and the bounce): a traced reflection for every render scene surface
+// smoother than the cut, from its material's roughness and metal (the G-buffer's, rt_sun.comp). One ray a texel sampled
+// from GGX's visible normals (Heitz 2018) about the shading normal (a mirror's ray along the mirror direction); its hit
+// shaded from the hit's own material: its emissive light, its albedo x (the sun with a shadow ray + one traced light with
+// a shadow ray) / pi, + its albedo x the bounce cache there (the light arriving from everywhere else); characters are
+// hit too. A miss leaves the scene's own (its probes, its sky): out are the hits alone, premultiplied, and their share,
+// as r_sceneSsrGlossy's (the scene's reflection image rgb and its occlusion image's a; scene.frag applies the
+// surface's Fresnel and colour, so a metal's reflection takes its colour and a dielectric's its Fresnel). Settled over
+// frames, a smooth surface's faster (a mirror's reflection moves with the eye). Texels the scene's pass gave wet ground
+// or water keep its reflection.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_gi_cache.glsl"
+#include "rt_material.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 30, rgba16f) uniform image2D reflImg;		// the scene's, this frame: rgb the hits' light, a view depth
+layout(set = 1, binding = 31, rgba16f) uniform image2D reflPrevImg;	// last frame's
+layout(set = 1, binding = 32, rgba16f) uniform image2D aoPrevImg;	// last frame's occlusion image (a: the hits' share);
+									// the water's mode: this frame's
+// x the roughness cut, y 1 / exposure, z 1: last frame's images valid. The water's mode (r_rtWaterReflect, after the
+// scene's reflection pass): z 2 (3 with last frame's image valid), x and w the water's band (its lowest and highest z)
+layout(push_constant) uniform Push { vec4 opts; } pc;
+
+vec3 sampleVndf( const vec3 Ve, const float alpha, const float u1, const float u2 )
+{
+	const vec3 Vh = normalize( vec3( alpha * Ve.x, alpha * Ve.y, Ve.z ) );
+	const float lensq = Vh.x * Vh.x + Vh.y * Vh.y;
+	const vec3 T1 = lensq > 0.0 ? vec3( -Vh.y, Vh.x, 0.0 ) * inversesqrt( lensq ) : vec3( 1.0, 0.0, 0.0 );
+	const vec3 T2 = cross( Vh, T1 );
+	const float r = sqrt( u1 ), phi = 6.2831853 * u2;
+	const float t1 = r * cos( phi ), s = 0.5 * ( 1.0 + Vh.z );
+	const float t2 = ( 1.0 - s ) * sqrt( max( 1.0 - t1 * t1, 0.0 ) ) + s * r * sin( phi );
+	const vec3 Nh = t1 * T1 + t2 * T2 + sqrt( max( 1.0 - t1 * t1 - t2 * t2, 0.0 ) ) * Vh;
+	return normalize( vec3( alpha * Nh.x, alpha * Nh.y, max( Nh.z, 0.0 ) ) );
+}
+
+// the light leaving a hit toward the ray's origin (after exposure)
+vec3 shadeHit( const uint gi, const uint prim, const vec2 bary, const mat4x3 o2w, const vec3 Ph, const vec3 d, const float t,
+	const ivec2 p, const uint frame, const uint picks )
+{
+	const RtGeom g = geoms[gi];
+	const uvec3 tri = rtTriangle( g, prim );
+	RtVertices v = RtVertices( g.vtx );
+	const vec3 w = vec3( 1.0 - bary.x - bary.y, bary.x, bary.y );
+	const vec3 a = rtVertexPos( v, tri.x ), b = rtVertexPos( v, tri.y ), c = rtVertexPos( v, tri.z );
+	const mat3 m = mat3( o2w );
+	vec3 Ng = normalize( m * cross( b - a, c - a ) );
+	if ( dot( Ng, d ) > 0.0 )
+		Ng = -Ng;
+	vec3 n = rtVertexNormal( v, tri.x ) * w.x + rtVertexNormal( v, tri.y ) * w.y + rtVertexNormal( v, tri.z ) * w.z;
+	vec3 N = dot( n, n ) > 1e-6 ? normalize( transpose( inverse( m ) ) * n ) : Ng;
+	if ( dot( N, Ng ) < 0.0 )
+		N = -N;
+	const vec2 uv = rtVertexUV( v, tri.x ) * w.x + rtVertexUV( v, tri.y ) * w.y + rtVertexUV( v, tri.z ) * w.z;
+	// (the texture's level by the ray's length: a mirror shows near things sharp)
+	const float lod = clamp( log2( max( t / 96.0, 1.0 ) ), 0.0, 4.0 );
+	vec3 albedo = vec3( 0.5 );
+	if ( ( g.flags & RT_GEOM_IMAGE ) != 0u )
+		albedo = pow( textureLod( rtImages[nonuniformEXT( g.image )], uv, lod ).rgb, vec3( 2.2 ) );
+	const vec3 glow = rtGeomEmissive( g, albedo );
+	if ( glow.r + glow.g + glow.b > 0.0 )
+		return glow;	// (an emissive kind is drawn unlit)
+	const vec2 rm = rtGeomRoughMetal( g, uv, lod );
+	const vec3 oh = Ph + Ng * 0.5;
+	vec3 direct = vec3( 0.0 );
+	if ( rf.gi.w > 0.5 ) {	// the sun
+		const vec3 L = normalize( rf.sunDir.xyz );
+		const float NL = dot( N, L );
+		if ( NL > 0.0 && dot( Ng, L ) > -0.05 )	// (r_rtGlass: through glass, its colour)
+			direct += rf.sunCol.rgb * NL * rtTransmit( oh, L, 65536.0 );
+	}
+	{	// `picks` of the dynamic lights or the hit's light grid cell's scene lights (the water's mirror: 4, a night lit
+		// by a score of small lights left one pick a texel in specks), each pick's share clamped at 8 x the
+		// picks' mean so one near light cannot spike a texel
+		const uvec2 cell = rtSceneCell( Ph );
+		vec3 sum = vec3( 0.0 );
+		for ( uint k = 0u; k < picks; k++ ) {
+			float pdf;
+			const float y = rtPickLight( cell, rtRand( uvec2( p ), frame, 302u + 2u * k ), rtRand( uvec2( p ), frame, 303u + 2u * k ), pdf );
+			const vec3 lc = pdf > 0.0 ? rtLightContrib( y, Ph, N ) : vec3( 0.0 );
+			if ( dot( lc, lc ) > 0.0 ) {
+				const vec3 L = rtLightEnd( y, oh ) - oh;
+				const float len = length( L );
+				const vec3 add = lc / pdf * rtTransmit( oh, L / len, max( len - 1.0, 0.1 ) );
+				if ( !any( isnan( add ) ) && !any( isinf( add ) ) )	// (a NaN here blacked out the whole hit: see waterMain)
+					sum += add;
+			}
+		}
+		direct += sum / float( max( picks, 1u ) );
+	}
+	const uint s = rtCacheSlot( rtCacheHash( Ph, Ng, rf.eye.xyz, rf.gi.y ), false );
+	// (no cache entry: a hit the eye never saw, an underside, the far side of a rock; half the sky and ground ambient
+	// that way, unoccluded, in place of black. A character is never in the cache, its pixels being rastered, and
+	// stands in the open: the whole ambient)
+	const bool chr = ( ( g.flags >> RT_GEOM_SRC_SHIFT ) & 15u ) == RT_SRC_CHAR;
+	const vec3 indirect = s != ~0u && !chr ? cacheValue[s].rgb
+		: ( chr ? 1.0 : 0.5 ) * mix( rf.groundAmb.rgb, rf.skyAmb.rgb, N.z * 0.5 + 0.5 );
+	// diffuse as the bounce shades its hits; a metal's surroundings by its colour (its sharp mirror of them left out)
+	return albedo * ( 1.0 - rm.y ) * ( direct / RT_PI + indirect ) + albedo * rm.y * ( indirect + direct * ( 0.25 / RT_PI ) );
+}
+
+// the lit sabers' blades (the first lightHead.y dynamic lights, vk_rt_take_lights: segments) as glowing capsules,
+// the way cgame draws one (a white core in a coloured glow), for what a ray from o along d (unit) passes before tMax:
+// the raster draws the blade as a sprite, which no traced ray can hit (docs/renderer-raytracing.md 11.20). Returns the
+// glow (rgb, the emissive units shadeHit returns) and its coverage (a: the core's, 1 on the blade). `px`: the units a
+// texel spans at the blade (its distance x the ray's spread): the glow is never thinner than about a texel
+vec4 rtBladeGlow( const vec3 o, const vec3 d, const float tMax, const float spread )
+{
+	vec4 acc = vec4( 0.0 );
+	const uint n = min( min( lightHead.y, lightHead.x ), 16u );	// (the sabers come first: lightHead.y of them)
+	for ( uint i = 0u; i < n; i++ ) {
+		const RtLight l = lights[i];
+		const vec3 a = l.pos.xyz, ab = l.axis.xyz;
+		const float L2 = dot( ab, ab );
+		if ( L2 < 1.0 )
+			continue;
+		// the closest approach of the ray and the segment (a + s ab, s in 0..1)
+		const vec3 w0 = o - a;
+		const float b = dot( d, ab ), dd = dot( d, w0 ), e = dot( ab, w0 );
+		const float den = L2 - b * b;
+		float s = den > 1e-4 ? clamp( ( e - dd * b ) / den, 0.0, 1.0 ) : 0.0;
+		float t = s * b - dd;
+		if ( t <= 0.0 || t >= tMax )
+			continue;
+		s = clamp( dot( o + d * t - a, ab ) / L2, 0.0, 1.0 );
+		t = clamp( dot( a + ab * s - o, d ), 0.0, tMax );
+		const float dist = length( o + d * t - ( a + ab * s ) );
+		const float px = max( t * spread, 0.05 );
+		const float rc = max( 0.9, px ), rg = max( 3.2, 1.5 * px );	// the core's radius and the glow's (units)
+		const float core = exp( -( dist * dist ) / ( rc * rc ) ) * ( 0.9 / rc );	// (a wider footprint: less, so the sum holds)
+		const float halo = exp( -( dist * dist ) / ( rg * rg ) ) * ( 3.2 / rg );
+		const float m = max( l.color.r, max( l.color.g, l.color.b ) );
+		const vec3 hue = m > 0.0 ? l.color.rgb / m : vec3( 1.0 );
+		acc.rgb += vec3( 5.0 ) * core + hue * ( 2.2 * halo + 3.0 * core );
+		acc.a = max( acc.a, min( core, 1.0 ) );
+	}
+	return acc;
+}
+
+// r_rtWaterReflect: a texel the scene's pass reflected as water (its band, level, seen from above) traced again along
+// the flat water's mirror direction, the hit shaded (characters, what is off screen); a miss leaves the water's own
+// sky to scene.frag (share 0: the pass's march of the screen, which a miss here would keep, finds what lies in front
+// of the sky on screen: a red bridge smeared over open water). scene.frag adds the ripples' glints and the Fresnel
+void waterMain( const ivec2 p )
+{
+	// (the scene's reflection images are half the frame's size, the trace's half its render size: the texel's
+	// direction by its place on the screen; a depth that is not a number is left alone: a ray of NaNs may never end)
+	const ivec2 S = imageSize( reflImg );
+	if ( any( greaterThanEqual( p, S ) ) )
+		return;
+	const vec4 sr = imageLoad( reflImg, p );
+	if ( !( sr.a > 0.0 && sr.a < 1e6 ) )
+		return;
+	const vec2 toRender = vec2( rf.size.xy ) / vec2( S );
+	const vec3 dir = rtViewDir( ( vec2( p ) + 0.5 ) * toRender - 0.5 );
+	const float spread = length( rtViewDir( ( vec2( p ) + vec2( 1.5, 0.5 ) ) * toRender - 0.5 ) - dir );	// (radians a texel)
+	const vec3 P = rf.eye.xyz + dir * ( sr.a / max( dot( dir, rf.fwd.xyz ), 1e-4 ) );
+	if ( !( dir.z < 0.0 ) || !( P.z >= pc.opts.x - 2.0 && P.z <= pc.opts.w + 2.0 ) )
+		return;
+	const vec3 N = vec3( 0.0, 0.0, 1.0 );
+	const vec3 R = reflect( dir, N );
+	const uint frame = uint( rf.eye.w );
+	uint gi, prim;
+	vec2 bary;
+	mat4x3 o2w;
+	const vec3 o = P + N * ( 0.5 + 0.002 * sr.a );
+	const float t = rtTraceHit( o, R, 0.1, 65536.0, gi, prim, bary, o2w );
+	// a lit blade between the water and what the ray hits (or the sky): its glow over it
+	const vec4 blade = rtBladeGlow( o, R, t > 0.0 ? t : 65536.0, spread );
+	if ( t <= 0.0 ) {
+		// (a miss: the sky is scene.frag's, under the blade's coverage; the glow over it. scene.frag's reflectedLightAt
+		// sums the texels' rgb as it finds them and divides by their summed share: rgb is stored premultiplied by
+		// the share, so a texel's light comes back as glow / share and the mix over the sky by that share leaves the glow)
+		const float share = clamp( max( blade.a, dot( blade.rgb, vec3( 0.08 ) ) ), 0.0, 1.0 );
+		imageStore( reflImg, p, vec4( share > 0.0 ? blade.rgb * pc.opts.y : vec3( 0.0 ), sr.a ) );
+		const vec4 ao0 = imageLoad( aoPrevImg, p );
+		imageStore( aoPrevImg, p, vec4( ao0.rgb, share ) );
+		return;
+	}
+	const vec3 Ph = o + R * t;
+	vec3 c = min( shadeHit( gi, prim, bary, o2w, Ph, R, t, p, frame, 4u ), vec3( 64.0 ) );
+	if ( any( isnan( c ) ) || any( isinf( c ) ) )
+		c = vec3( 0.0 );
+	c = ( c + blade.rgb ) * pc.opts.y;
+	// settled over frames (z 3: last frame's image valid): the mirror image's own history, found through the hit's
+	// image under the water (the plane mirrors it to Pv; the last view saw it where its ray to Pv crossed the water),
+	// accepted where that texel's depth is the water's there; each side weighted down by its brightness (Karis 2014).
+	// Last frame's image holds the screen-space pass's values elsewhere: the depth test keeps them out
+	if ( pc.opts.z > 2.5 && rf.prevEye.w > 0.5 ) {
+		const vec3 Pv = vec3( Ph.xy, 2.0 * P.z - Ph.z );
+		const vec4 cp = rf.prevViewProj * vec4( Pv, 1.0 );
+		const vec3 e0 = rf.prevEye.xyz;
+		if ( cp.w > 1.0 && abs( Pv.z - e0.z ) > 1e-3 ) {
+			const vec2 pu = cp.xy / cp.w * 0.5 + 0.5;
+			if ( all( greaterThanEqual( pu, vec2( 0.0 ) ) ) && all( lessThan( pu, vec2( 1.0 ) ) ) ) {
+				const vec3 Pw = e0 + ( Pv - e0 ) * ( ( P.z - e0.z ) / ( Pv.z - e0.z ) );
+				const float zp = dot( Pw - e0, rf.prevFwd.xyz );
+				const vec4 h = imageLoad( reflPrevImg, ivec2( pu * vec2( S ) ) );
+				if ( zp > 0.0 && abs( h.a - zp ) < 0.02 * zp + 4.0 && !any( isnan( h.rgb ) ) ) {
+					const vec3 lum = vec3( 0.2126, 0.7152, 0.0722 ) / max( pc.opts.y, 1e-6 );
+					const float share = 0.3;
+					const float wc = share / ( 1.0 + dot( c, lum ) ), wh = ( 1.0 - share ) / ( 1.0 + dot( h.rgb, lum ) );
+					c = ( h.rgb * wh + c * wc ) / ( wh + wc );
+				}
+			}
+		}
+	}
+	imageStore( reflImg, p, vec4( c, sr.a ) );
+	const vec4 ao = imageLoad( aoPrevImg, p );
+	imageStore( aoPrevImg, p, vec4( ao.rgb, 1.0 ) );
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( pc.opts.z > 1.5 ) {	// (bounded by its own images' size)
+		waterMain( p );
+		return;
+	}
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const float depth = imageLoad( sunRawImg, p ).z;
+	const vec4 gn = imageLoad( gNormalImg, p );
+	if ( depth <= 0.0 || gn.z <= 0.0 )	// (sky, characters: the scene draws neither)
+		return;
+	if ( imageLoad( reflImg, p ).a > 0.0 )	// the scene's pass had wet ground or water here
+		return;
+	const float rough = gn.z;
+	const vec4 ao = imageLoad( outImg, p );
+	if ( rough >= pc.opts.x ) {	// (left to the probes: as the scene's pass left it, nothing)
+		imageStore( reflImg, p, vec4( 0.0 ) );
+		imageStore( outImg, p, vec4( ao.rgb, 0.0 ) );
+		return;
+	}
+	vec3 dir;
+	const vec3 P = rtPosition( p, depth, dir );
+	const vec3 N = rtOctDecode( gn.xy );
+	const vec3 V = -dir;
+	const uint frame = uint( rf.eye.w );
+	const float z = abs( depth );
+
+	// the reflected ray: GGX's visible normals about N (a mirror's: N itself)
+	vec3 R = reflect( dir, N );
+	if ( rough > 0.03 ) {
+		const vec3 T = normalize( abs( N.z ) < 0.9 ? cross( N, vec3( 0.0, 0.0, 1.0 ) ) : cross( N, vec3( 1.0, 0.0, 0.0 ) ) );
+		const vec3 B = cross( N, T );
+		const vec3 Ve = vec3( dot( V, T ), dot( V, B ), max( dot( V, N ), 1e-3 ) );
+		const vec3 He = sampleVndf( Ve, rough * rough, rtRand( uvec2( p ), frame, 300u ), rtRand( uvec2( p ), frame, 301u ) );
+		const vec3 Rs = reflect( dir, normalize( T * He.x + B * He.y + N * He.z ) );
+		if ( dot( Rs, N ) > 0.0 )
+			R = Rs;
+	}
+	vec4 cur = vec4( 0.0 );	// the hit's light (premultiplied by its share), the share
+	{
+		uint gi, prim;
+		vec2 bary;
+		mat4x3 o2w;
+		const vec3 o = P + N * ( 0.5 + 0.002 * z );
+		const float t = rtTraceHit( o, R, 0.1, 65536.0, gi, prim, bary, o2w );
+		// (a lit blade in front of the hit or the probes' sky: its glow, as the water's mode)
+		const float spread = length( rtViewDir( vec2( p ) + vec2( 1.0, 0.0 ) ) - rtViewDir( vec2( p ) ) );
+		const vec4 blade = rough < 0.15 ? rtBladeGlow( o, R, t > 0.0 ? t : 65536.0, max( spread, rough ) ) : vec4( 0.0 );
+		if ( t > 0.0 )
+			cur = vec4( ( min( shadeHit( gi, prim, bary, o2w, o + R * t, R, t, p, frame, 1u ), vec3( 64.0 ) ) + blade.rgb ) * pc.opts.y, 1.0 );
+		else if ( blade.a > 0.0 || dot( blade.rgb, blade.rgb ) > 0.0 ) {
+			const float share = clamp( max( blade.a, dot( blade.rgb, vec3( 0.08 ) ) ), 1e-3, 1.0 );
+			cur = vec4( blade.rgb * pc.opts.y, share );	// (premultiplied: scene.frag's bounceAt adds rgb as it is, a only dims the ambient)
+		}
+	}
+
+	// settled over frames where last frame had this surface; each side weighted down by its brightness (Karis 2014);
+	// a smooth surface takes most of the new frame (its reflection moves with the eye, not with the surface)
+	if ( pc.opts.z > 0.5 && rf.prevEye.w > 0.5 ) {
+		const vec4 c = rf.prevViewProj * vec4( P, 1.0 );
+		if ( c.w > 1.0 ) {
+			const vec2 pu = c.xy / c.w * 0.5 + 0.5;
+			if ( all( greaterThanEqual( pu, vec2( 0.0 ) ) ) && all( lessThan( pu, vec2( 1.0 ) ) ) ) {
+				const ivec2 q = ivec2( pu * vec2( rf.size.xy ) );
+				const vec4 h = imageLoad( reflPrevImg, q );
+				const float zp = dot( P - rf.prevEye.xyz, rf.prevFwd.xyz );
+				if ( h.a > 0.0 && abs( h.a - zp ) < 0.05 * zp + 8.0 ) {
+					const vec4 hist = vec4( h.rgb, imageLoad( aoPrevImg, q ).a );
+					const float share = mix( 0.8, 0.12, smoothstep( 0.03, 0.3, rough ) );
+					const vec3 lum = vec3( 0.2126, 0.7152, 0.0722 ) / max( pc.opts.y, 1e-6 );
+					const float wc = share / ( 1.0 + dot( cur.rgb, lum ) ), wh = ( 1.0 - share ) / ( 1.0 + dot( hist.rgb, lum ) );
+					cur = ( hist * wh + cur * wc ) / ( wh + wc );
+				}
+			}
+		}
+	}
+	imageStore( reflImg, p, vec4( cur.rgb, z ) );
+	imageStore( outImg, p, vec4( ao.rgb, cur.a ) );
+}

@@ -552,6 +552,7 @@ typedef enum {
 	RENDER_PASS_CHAR_OCCLUDER,	// r_charOccHair: alpha-tested character stages' linear depth into the depth extract (MIN)
 	RENDER_PASS_CHAR_HAIRMAP,	// r_charSelfShadowHairMap: the nearest character's hair, optical depth and its moments
 	RENDER_PASS_WATER_MIRROR,	// r_sceneWaterChars: the characters mirrored in the water (tr_watermirror.cpp), r_sceneWaterCharsSamples
+	RENDER_PASS_HAIR_OVERLAY,	// r_hairAfterUpscale: the characters' hair after DLSS, at the output's size, 4x MSAA (vk_hairoverlay.cpp)
 	RENDER_PASS_COUNT
 } renderPass_t;
 
@@ -833,6 +834,28 @@ typedef struct {
 		int				width, height, samples, levels;
 	} waterMirror;
 
+	// r_hairAfterUpscale (vk_hairoverlay.cpp): the characters' hair drawn again after DLSS, at the output's size, into
+	// its own 4x MSAA colour and depth (the depth from the frame's first), resolved and put over DLSS's output
+	struct {
+		VkImage			msImage, depthImage, image;
+		VkDeviceMemory	msMemory, depthMemory, memory;
+		VkImageView		msView, depthView, view;
+		VkFramebuffer	framebuffer;
+		VkRenderPass	render_pass;
+		VkSampler		sampler;
+		VkDescriptorPool	pool;
+		VkDescriptorSetLayout	depthSetLayout, compSetLayout;
+		VkDescriptorSet	depthSet[NUM_COMMAND_BUFFERS], compSet[NUM_COMMAND_BUFFERS];
+		VkPipelineLayout	depthLayout, compLayout;
+		VkPipeline		depthPipe, compPipe;
+		int				width, height, samples;	// width, height: the target (a tile, half the output's size each way)
+		int				outWidth, outHeight;	// the output's size the tile was sized for
+		int				originX, originY;		// the tile being drawn: its origin and size in output pixels
+		int				tileW, tileH;
+		qboolean		failed;
+	} hairOverlay;
+	qboolean		alphaToOne;		// device feature: r_hairAfterUpscale's pass writes a covered sample's alpha as 1
+
 	// VK_KHR_present_wait (r_presentWait)
 	qboolean		presentWaitAvailable;
 	qboolean		materialPushSet;		// VK_KHR_push_descriptor on: the material maps are one pushed set
@@ -907,6 +930,8 @@ typedef struct {
 	
 	VkImage			refraction_extract_image;
 	VkImageView		refraction_extract_image_view;
+	VkImage			sceneRefract_image;			// r_sceneWaterRefract: the opaque frame under the water, half size (vk_scene_water_refract)
+	VkImageView		sceneRefract_image_view;
 	VkDescriptorSet	refraction_extract_descriptor;
 
 	VkImage			bloom_image[1 + VK_NUM_BLUR_PASSES * 2];
@@ -1676,6 +1701,13 @@ void		R_SceneCycle( void );	// the render scene's day/night cycle, each world sc
 uint32_t	vk_scene_shadow_key( void );
 void		vk_begin_hair_map_render_pass( void );
 void		vk_create_water_mirror( void );	// tr_watermirror.cpp
+qboolean	vk_hair_overlay_ensure( int width, int height );	// vk_hairoverlay.cpp (r_hairAfterUpscale)
+void		vk_hair_overlay_sets( void );
+void		vk_hair_overlay_begin( const float *projection, int x, int y, int w, int h );
+void		vk_hair_overlay_composite( void );
+void		vk_destroy_hair_overlay( void );
+qboolean	RB_HairAfterUpscale( void );	// tr_backend.cpp: the hair pass, after DLSS (vk_dlss_finish_world)
+qboolean	vk_scene_grade_on( void );	// vk_scene_post.cpp: the scene's colour grade runs on the main view
 void		vk_destroy_water_mirror( void );
 void		vk_begin_water_mirror_render_pass( void );
 void		vk_water_mirror_mips( int usedW, int usedH );
@@ -1731,6 +1763,8 @@ void		GfxInfo_f( void );
 void		vk_ssao_extract_blur( void );
 void		vk_ssao_extract_blur_mode( qboolean charPass, const int *charRect );
 void		vk_ssao_blend( void );
+qboolean	vk_cortao_extract( void );	// r_ssao 3 (vk_cortao.cpp)
+void		vk_cortao_destroy( void );
 #endif
 
 // render scenes (vk_scene.cpp, docs/levelport-scene.md)
@@ -1739,6 +1773,13 @@ void		R_SceneRegister( void );
 void		R_SceneShutdown( void );
 void		R_SceneLoad( const char *bspName );
 void		R_SceneFree( void );
+// the render scene's drifting instances (maps/<map>.xdrf, vk_scene_cp77.cpp: the waterfall garden's toro nagashi): their
+// count, drift k's instance, mesh and matrix at a game time (ms), whether instance i drifts, and a point carried by the
+// drift whose origin lies within nearDist across of it (qfalse: none; out = p)
+int			R_SceneDriftCount( void );
+qboolean	R_SceneDriftAt( int k, int timeMs, uint32_t *inst, uint32_t *mesh, float out[12] );
+qboolean	R_SceneDrifting( uint32_t inst );
+qboolean	R_SceneDriftPoint( const vec3_t p, float nearDist, int timeMs, vec3_t out );
 int			R_SceneAddView( struct viewParms_s *vp );
 void		R_SceneVkBeginFrame( void );
 void		vk_scene_haze( void );
@@ -1746,6 +1787,11 @@ qboolean	vk_scene_capture_wanted( void );
 void		vk_scene_samplers_changed( void );
 qboolean	vk_scene_color_storage( void );
 qboolean	vk_scene_splits_main( void );
+qboolean	vk_scene_rt_haze( float out[11][4], VkImageView *view, VkSampler *sampler );
+qboolean	vk_scene_rt_shade_slot( VkImageView view );
+qboolean	vk_scene_rt_shade_ready( VkImageView view );
+void		vk_scene_rt_early( qboolean on );
+void		vk_scene_rt_shade_on( qboolean on );
 VkSemaphore	vk_scene_take_wait( void );
 void		vk_scene_draw( int pass );
 qboolean	vk_scene_tree_casters( void );
@@ -1753,6 +1799,7 @@ void		vk_scene_draw_trees( void );
 void		vk_scene_capture( qboolean haveDepthExtract );
 qboolean	vk_scene_occlusion( void );
 void		vk_scene_char_bed( void );
+void		vk_scene_water_refract( void );
 void		vk_scene_char_bed_descriptors( void );
 qboolean	vk_scene_decals( void );
 void		vk_scene_grade( void );

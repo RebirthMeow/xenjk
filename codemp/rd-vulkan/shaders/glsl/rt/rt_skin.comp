@@ -1,0 +1,69 @@
+#version 460
+// r_rt: a Ghoul2 surface's vertices skinned with the bone palette the view uploaded (the vertex shaders' skinning,
+// dlss_objmotion.vert's form: four weighted bones, rows of 3x4 matrices) into the character's RT vertex buffer (28 bytes:
+// position, normal and tangent as snorm8x4, uv), in model space at the LOD's vertex numbering, so the model's IBO
+// indexes it unchanged. vk_rt.cpp RT_DrawCharacters: one dispatch a surface, 64 vertices a group.
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) uniform Bones { mat3x4 bones[256]; };
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer SrcWords { uint w[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer DstWords { uint w[]; };
+
+layout(push_constant) uniform Push {
+	uvec2 src;		// the model's (or hair chains') VBO: interleaved, `stride` bytes a vertex
+	uvec2 dst;		// the character's RT vertices
+	uint first;		// the surface's first vertex (LOD numbering)
+	uint count;
+	uint stride;
+	uint pad;
+	uint ofsPos, ofsNrm, ofsUv, ofsBones, ofsWeights, ofsTan, pad1, pad2;	// bytes in a vertex
+} pc;
+
+vec3 xform( const mat3x4 b, const vec4 p )
+{
+	return vec3( dot( b[0], p ), dot( b[1], p ), dot( b[2], p ) );
+}
+
+vec2 snorm16x2( uint w )
+{
+	return unpackSnorm2x16( w );
+}
+
+void main()
+{
+	const uint k = gl_GlobalInvocationID.x;
+	if ( k >= pc.count )
+		return;
+	const uint v = pc.first + k;
+	SrcWords s = SrcWords( pc.src );
+	const uint base = ( v * pc.stride ) >> 2;
+	const uint po = base + ( pc.ofsPos >> 2 ), no = base + ( pc.ofsNrm >> 2 ), uo = base + ( pc.ofsUv >> 2 );
+	const uint bo = base + ( pc.ofsBones >> 2 ), wo = base + ( pc.ofsWeights >> 2 ), to = base + ( pc.ofsTan >> 2 );
+	const vec4 p = vec4( uintBitsToFloat( s.w[po] ), uintBitsToFloat( s.w[po + 1u] ), uintBitsToFloat( s.w[po + 2u] ), 1.0 );
+	const vec4 n = vec4( snorm16x2( s.w[no] ), snorm16x2( s.w[no + 1u] ).x, 0.0 );
+	const vec4 tw = vec4( snorm16x2( s.w[to] ), snorm16x2( s.w[to + 1u] ) );
+	const vec4 t = vec4( tw.xyz, 0.0 );
+	const uint br = s.w[bo];
+	const vec4 wt = unpackUnorm4x8( s.w[wo] );
+	const uvec4 b = uvec4( br & 255u, ( br >> 8 ) & 255u, ( br >> 16 ) & 255u, br >> 24 );
+
+	vec3 P = xform( bones[b.x], p ) * wt.x + xform( bones[b.y], p ) * wt.y + xform( bones[b.z], p ) * wt.z + xform( bones[b.w], p ) * wt.w;
+	vec3 N = xform( bones[b.x], n ) * wt.x + xform( bones[b.y], n ) * wt.y + xform( bones[b.z], n ) * wt.z + xform( bones[b.w], n ) * wt.w;
+	vec3 T = xform( bones[b.x], t ) * wt.x + xform( bones[b.y], t ) * wt.y + xform( bones[b.z], t ) * wt.z + xform( bones[b.w], t ) * wt.w;
+	N = dot( N, N ) > 1e-12 ? normalize( N ) : vec3( 0.0, 0.0, 1.0 );
+	T = dot( T, T ) > 1e-12 ? normalize( T ) : vec3( 1.0, 0.0, 0.0 );
+
+	DstWords d = DstWords( pc.dst );
+	const uint o = v * 7u;
+	d.w[o] = floatBitsToUint( P.x );
+	d.w[o + 1u] = floatBitsToUint( P.y );
+	d.w[o + 2u] = floatBitsToUint( P.z );
+	d.w[o + 3u] = packSnorm4x8( vec4( N, 0.0 ) );
+	d.w[o + 4u] = packSnorm4x8( vec4( T, tw.w ) );
+	d.w[o + 5u] = s.w[uo];
+	d.w[o + 6u] = s.w[uo + 1u];
+}

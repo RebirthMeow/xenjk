@@ -1,0 +1,66 @@
+#version 460 core
+// xenjk r_ssao 3: CORTAO's main pass (CORTAO reference implementation v1.0.3, Daniel Isheden, MIT: see
+// cortao/LICENSE.txt). 16 samples, 16 rays through the 32x32x24 occluder lookup table; the normal is the packed
+// buffer's own (cortao_decodeNormal). Empty pixels write 1 (the main pass skips them).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : enable
+
+#define CORTAO_GLSL 1
+#define CORTAO_PERSPECTIVE_PROJECTION 1
+#define CORTAO_16_BIT 0
+#ifndef CORTAO_SAMPLE_COUNT
+#define CORTAO_SAMPLE_COUNT 16
+#endif
+#define CORTAO_RAY_COUNT 16
+#define CORTAO_OCCLUDER_LOOKUP_TABLE 1
+#include "cortao/CORTAOMainPass.h"
+
+layout(push_constant) uniform Push {
+	CORTAOMainPassParameters parameters;
+};
+
+layout(set = 0, binding = 0) uniform usampler2D packedData;		// nearest, clamp to border (0 = empty)
+layout(set = 0, binding = 1) uniform usampler3D occluderTable;	// nearest, clamp to edge
+layout(set = 0, binding = 2, r8) uniform restrict writeonly image2D aoOut;
+
+cortao_uint cortao_samplePackedData( cortao_float2 uv, cortao_float mip )
+{
+	return textureLod( packedData, uv, mip ).r;
+}
+
+cortao_half3 cortao_loadNormal( cortao_int2 p )
+{
+	return cortao_decodeNormal( texelFetch( packedData, p, 0 ).r );
+}
+
+cortao_uint cortao_sampleOccluderLookupTable( cortao_float3 uvw )
+{
+	return textureLod( occluderTable, uvw, 0.0 ).r;
+}
+
+void cortao_writeResult( cortao_int2 p, cortao_half occlusion, cortao_half3 bentNormal, cortao_half3x3 tangentSpace, cortao_uint rayBits )
+{
+	imageStore( aoOut, p, vec4( occlusion, 0.0, 0.0, 0.0 ) );
+}
+
+uvec2 deinterleave( uint index )
+{
+	uvec2 p = uvec2( index, index ) >> uvec2( 0, 1 );
+	p &= 0x5555u;
+	p = ( p ^ ( p >> 1u ) ) & 0x3333u;
+	p = ( p ^ ( p >> 2u ) ) & 0x0f0fu;
+	p = ( p ^ ( p >> 4u ) ) & 0x00ffu;
+	return p;
+}
+
+layout(local_size_x = 16, local_size_y = 16) in;
+void main()
+{
+	const uvec2 p = gl_WorkGroupID.xy * gl_WorkGroupSize.xy + deinterleave( gl_LocalInvocationIndex );
+	const uvec2 res = cortao_getResolution( parameters.packedResolution );
+	if ( p.x < res.x && p.y < res.y && texelFetch( packedData, ivec2( p ), 0 ).r == 0u ) {
+		imageStore( aoOut, ivec2( p ), vec4( 1.0 ) );
+		return;
+	}
+	cortao_mainPass( p, parameters );
+}

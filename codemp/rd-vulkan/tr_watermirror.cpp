@@ -50,6 +50,7 @@ none. The casters are bounded (WATER_MIRROR_*).
 */
 
 #include "tr_local.h"
+#include "vk_rt.h"
 
 #define WATER_MIRROR_MAX		8		// the nearest casters
 #define WATER_MIRROR_REACH		4096.0f	// from the eye, across the water
@@ -161,7 +162,11 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 	int		n = 0, i, k;
 	float	h;
 
-	if ( !r_sceneWaterChars || r_sceneWaterChars->value <= 0.0f || !vk.waterMirror.framebuffer || !r_drawentities->integer )
+	// r_sceneWaterScene: the render scene mirrored too, over the whole view (the characters with it where r_sceneWaterChars)
+	const qboolean charsOn = ( r_sceneWaterChars && r_sceneWaterChars->value > 0.0f && r_drawentities->integer ) ? qtrue : qfalse;
+	const qboolean sceneOn = ( r_sceneWaterScene && vk_scene_water_scene_ready() && Scene_Env( r_sceneWaterScene )->integer ) ? qtrue : qfalse;
+	if ( ( !charsOn && !sceneOn ) || !vk.waterMirror.framebuffer
+		|| vk_rt_water_reflect() )	// (r_rtWaterReflect: the traced water holds the characters and the scene)
 		return;
 	if ( !tr.world || ( tr.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) || eye->portalView != PV_NONE || !eye->sceneView
 		|| eye->targetCube != nullptr || backEndData->waterMirrorCmd )	// (one a frame: the first eye view's)
@@ -169,7 +174,8 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 	if ( !R_SceneWaterPlane( eye->ori.origin, &h ) || eye->ori.origin[2] <= h + 1.0f )
 		return;
 
-	for ( i = 0; i < tr.refdef.num_entities; i++ ) {
+	// (the characters, and their blades, with the scene's mirror too: the screen's reflection under it is covered)
+	for ( i = 0; i < tr.refdef.num_entities && ( charsOn || ( sceneOn && r_drawentities->integer ) ); i++ ) {
 		const trRefEntity_t *ent = &tr.refdef.entities[i];
 		float d;
 
@@ -193,7 +199,7 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 				n++;
 		}
 	}
-	if ( !n )
+	if ( !n && !sceneOn )
 		return;
 
 	// the eye mirrored in the plane z = h: every axis's z negated (a left-handed view: PV_MIRROR flips the culling),
@@ -207,7 +213,7 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 	parms.portalPlane.dist = h;
 	parms.portalPlane.type = PLANE_Z;
 	SetPlaneSignbits( &parms.portalPlane );
-	parms.waterMirror = 1;
+	parms.waterMirror = sceneOn ? 2 : 1;
 	parms.sceneView = 0;
 	parms.sunCascade = 0;
 	parms.charShadow = 0;
@@ -238,9 +244,14 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 	// from the eye (the mirrored eye sees a point where the eye sees its mirror image); the mirror view is cropped to
 	// that rectangle and drawn over the target's used part, so a figure gets the target's texels however small it is
 	float rect[4];
-	if ( !R_WaterMirrorRect( eye, h, ents, armed, n, rect ) )
+	if ( sceneOn ) {	// (the scene's reflection can fall anywhere on the water: the whole view, at r_sceneWaterSceneScale)
+		rect[0] = (float)eye->viewportX;
+		rect[1] = (float)( glConfig.vidHeight - ( eye->viewportY + eye->viewportHeight ) );
+		rect[2] = rect[0] + (float)eye->viewportWidth;
+		rect[3] = rect[1] + (float)eye->viewportHeight;
+	} else if ( !R_WaterMirrorRect( eye, h, ents, armed, n, rect ) )
 		return;
-	const float scale = Com_Clamp( 0.25f, 4.0f, r_sceneWaterCharsScale->value );
+	const float scale = sceneOn ? Com_Clamp( 0.125f, 2.0f, r_sceneWaterSceneScale->value ) : Com_Clamp( 0.25f, 4.0f, r_sceneWaterCharsScale->value );
 	const int usedW = (int)Com_Clamp( 16.0f, (float)vk.waterMirror.width, ceilf( ( rect[2] - rect[0] ) * scale ) );
 	const int usedH = (int)Com_Clamp( 16.0f, (float)vk.waterMirror.height, ceilf( ( rect[3] - rect[1] ) * scale ) );
 	// (get_viewport_rect counts viewportY from the target's bottom: the used part at its top left)
@@ -276,7 +287,7 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 	// how far along the mirrored eye's view its farthest caster's box reaches (with a blade's): what lies past that
 	// hides none of them (R_SceneAddView's far plane for the world's depth)
 	tr.viewParms.waterMirrorReach = 0.0f;
-	for ( i = 0; i < n; i++ ) {
+	for ( i = 0; i < n && !sceneOn; i++ ) {	// (the scene's mirror: all of it, no far cut)
 		vec3_t o;
 		VectorSubtract( tr.refdef.entities[ents[i]].e.origin, tr.viewParms.ori.origin, o );
 		tr.viewParms.waterMirrorReach = MAX( tr.viewParms.waterMirrorReach, DotProduct( o, tr.viewParms.ori.axis[0] ) + ( armed[i] ? 224.0f : 160.0f ) );
@@ -305,6 +316,7 @@ void R_RenderWaterMirror( const viewParms_t *eye )
 		}
 	}
 	backEndData->waterMirrorZ = h;
+	backEndData->waterMirrorScene = ( sceneOn && tr.viewParms.sceneView ) ? qtrue : qfalse;
 	Vector4Copy( rect, backEndData->waterMirrorRect );
 	backEndData->waterMirrorUsed[0] = usedW;
 	backEndData->waterMirrorUsed[1] = usedH;

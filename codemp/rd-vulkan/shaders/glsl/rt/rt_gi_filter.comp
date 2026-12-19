@@ -1,0 +1,107 @@
+#version 460
+// r_rtGI, pass 2 (half size): the raw bounce settled over frames (reprojected as the sun's, by last frame's sun history
+// depth) and spread over a 12-tap disc on the same surface (depth and normal weights). The settling is A-SVGF's
+// adaptive kind in a simple form (Schied et al. 2018, written for this renderer): the history is clipped to this
+// frame's raw samples around the texel (their mean +- r_rtGIClamp deviations), so light that changed (a door, a saber
+// switched on, the sun moved) replaces the history at once instead of fading in over 32 frames, while a steady
+// surface keeps accumulating. The spatial disc also weighs luminance by the settled neighbourhood's spread.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 17, rgba16f) uniform image2D giRawImg;
+layout(set = 1, binding = 18, rgba16f) uniform image2D giHistImg;	// this frame's settled: rgb, a frames
+layout(set = 1, binding = 19, rgba16f) uniform image2D giPrevImg;	// last frame's
+layout(set = 1, binding = 20, rgba16f) uniform image2D giOutImg;	// filtered (the composite's)
+
+layout(push_constant) uniform Push { uvec4 mode; } pc;	// x 0 the temporal pass, 1 the spatial; y r_rtGIClamp x 100 (0 off)
+
+const vec2 POISSON[12] = vec2[]( vec2( -0.326, -0.406 ), vec2( -0.840, -0.074 ), vec2( -0.696, 0.457 ), vec2( -0.203, 0.621 ),
+	vec2( 0.962, -0.195 ), vec2( 0.473, -0.480 ), vec2( 0.519, 0.767 ), vec2( 0.185, -0.893 ), vec2( 0.507, 0.064 ),
+	vec2( 0.896, 0.412 ), vec2( -0.322, -0.933 ), vec2( -0.792, -0.598 ) );
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const float depth = imageLoad( sunRawImg, p ).z;
+	if ( depth == 0.0 ) {
+		if ( pc.mode.x == 0u )
+			imageStore( giHistImg, p, vec4( 0.0 ) );
+		else
+			imageStore( giOutImg, p, vec4( 0.0 ) );
+		return;
+	}
+	const float z = abs( depth );
+	if ( pc.mode.x == 0u ) {
+		vec4 h = vec4( imageLoad( giRawImg, p ).rgb, 1.0 );
+		if ( rf.prevEye.w > 0.5 ) {
+			vec3 dir;
+			const vec3 P = rtPosition( p, depth, dir );
+			const vec4 c = rf.prevViewProj * vec4( P, 1.0 );
+			if ( c.w > 1.0 ) {
+				const ivec2 q = ivec2( floor( ( c.xy / c.w * 0.5 + 0.5 ) * vec2( rf.size.xy ) ) );
+				if ( all( greaterThanEqual( q, ivec2( 0 ) ) ) && all( lessThan( uvec2( q ), rf.size.xy ) ) ) {
+					const float pz = imageLoad( sunPrevImg, q ).z;
+					const float zz = dot( P - rf.prevEye.xyz, rf.prevFwd.xyz );
+					if ( pz > 0.0 && abs( pz - zz ) < 0.04 * zz + 2.0 ) {
+						vec4 o = imageLoad( giPrevImg, q );
+						if ( pc.mode.y > 0u ) {	// the raw neighbourhood's moments: the history clipped to its spread
+							vec3 m1 = vec3( 0.0 ), m2 = vec3( 0.0 );
+							float cnt = 0.0;
+							for ( int dy = -1; dy <= 1; dy++ )
+								for ( int dx = -1; dx <= 1; dx++ ) {
+									const ivec2 r = p + ivec2( dx, dy );
+									if ( any( lessThan( r, ivec2( 0 ) ) ) || any( greaterThanEqual( uvec2( r ), rf.size.xy ) ) || imageLoad( sunRawImg, r ).z == 0.0 )
+										continue;
+									const vec3 c3 = imageLoad( giRawImg, r ).rgb;
+									m1 += c3;
+									m2 += c3 * c3;
+									cnt += 1.0;
+								}
+							const vec3 mean = m1 / max( cnt, 1.0 );
+							const vec3 sd = sqrt( max( m2 / max( cnt, 1.0 ) - mean * mean, vec3( 0.0 ) ) );
+							const float k = float( pc.mode.y ) * 0.01;
+							const vec3 clipped = clamp( o.rgb, mean - k * sd, mean + k * sd );
+							// a history clipped far: a change; its frame count restarts in step
+							const float moved = length( clipped - o.rgb ) / max( length( mean + sd ), 1e-3 );
+							o.a *= clamp( 1.0 - moved, 0.1, 1.0 );
+							o.rgb = clipped;
+						}
+						const float n = min( o.a + 1.0, 32.0 );
+						h = vec4( mix( o.rgb, h.rgb, 1.0 / n ), n );
+					}
+				}
+			}
+		}
+		imageStore( giHistImg, p, h );
+		return;
+	}
+	const vec3 N = rtOctDecode( imageLoad( gNormalImg, p ).xy );
+	const vec4 h0 = imageLoad( giHistImg, p );
+	const float radius = mix( 2.0, 8.0, clamp( 4.0 / h0.a, 0.0, 1.0 ) );
+	const float a = rtRand( uvec2( p ), uint( rf.eye.w ), 120u ) * 6.2831853;
+	const mat2 rot = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) );
+	vec3 sum = h0.rgb;
+	float wsum = 1.0;
+	const float l0 = dot( h0.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+	const float lspread = 0.5 * l0 + 0.05;	// (the luminance weight's scale: the settled signal is smooth, an edge is not)
+	for ( int k = 0; k < 12; k++ ) {
+		const ivec2 q = p + ivec2( round( rot * POISSON[k] * radius ) );
+		if ( any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( uvec2( q ), rf.size.xy ) ) )
+			continue;
+		const float dq = abs( imageLoad( sunRawImg, q ).z );
+		if ( dq == 0.0 )
+			continue;
+		const vec3 Nq = rtOctDecode( imageLoad( gNormalImg, q ).xy );
+		const vec3 hq = imageLoad( giHistImg, q ).rgb;
+		const float wl = h0.a >= 4.0 ? exp( -abs( dot( hq, vec3( 0.2126, 0.7152, 0.0722 ) ) - l0 ) / lspread ) : 1.0;	// (young history: no luminance edge to keep)
+		const float w = exp( -abs( dq - z ) / ( 0.02 * z + 1.0 ) ) * pow( max( dot( N, Nq ), 0.0 ), 8.0 ) * wl;
+		sum += hq * w;
+		wsum += w;
+	}
+	imageStore( giOutImg, p, vec4( sum / wsum, 1.0 ) );
+}

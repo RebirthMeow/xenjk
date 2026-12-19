@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "rd-common/tr_hair.h"
 #include "vk_hair.h"
 #include "vk_dlss_motion.h"
+#include "vk_rt.h"
 #include "qcommon/matcomp.h"
 #include "rd-common/tr_g2blend.h"
 #include "rd-common/tr_g2joints.h"
@@ -652,7 +653,15 @@ void RemoveBoneCache(CBoneCache *boneCache)
 	R_ClothForgetBoneCache(boneCache);
 	R_HairForgetBoneCache(boneCache);
 	R_DlssForgetBoneCache(boneCache);
+	vk_rt_forget_bone_cache(boneCache);
 	delete boneCache;
+}
+
+// r_rt (vk_rt.cpp): the bone palette this view uploaded for a cache (its offset in the frame's geometry buffer), ~0U
+// when it has none this frame
+uint32_t R_G2BonePaletteOffset(const CBoneCache *boneCache)
+{
+	return (boneCache && boneCache->uboFrameCount == backEnd.viewParms.frameCount) ? boneCache->uboOffset : ~0U;
 }
 
 const mdxaBone_t *R_ClothEvalBone(CBoneCache *boneCache, int index)

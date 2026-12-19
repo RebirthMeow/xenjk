@@ -286,7 +286,9 @@ void vk_ssao_extract_blur_mode( qboolean charPass, const int *charRect )
 
 	const qboolean do_blur = vk_require_ssao_blur();
 
-	vk_ssao_extract( width, height, screen_width, screen_height );
+	// r_ssao 3: CORTAO's compute passes write the world pass's target (vk_cortao.cpp); GTAO stands in if it fails
+	if ( charPass || r_ssao->integer != 3 || !vk_cortao_extract() )
+		vk_ssao_extract( width, height, screen_width, screen_height );
 
 	if ( do_blur ) {
 		// separable bilateral blur; the result ends in the extract image

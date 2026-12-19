@@ -1,0 +1,41 @@
+#version 460
+// r_rtShade's radiance cache (rt_cache.glsl), once a frame over every slot: a cell fed this frame blends the frame's mean
+// in by its share of the samples (its confidence grows to 256: a running mean that keeps following changed light);
+// an unfed cell's confidence decays and below a quarter the cell is freed; a cell marked where a dynamic light changed
+// lately (rtLightChanged) has its confidence cut to 8 first
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+#include "rt_gi_cache.glsl"
+
+layout(local_size_x = 64) in;
+
+void main()
+{
+	const uint s = gl_GlobalInvocationID.x;
+	if ( s >= RT_CACHE_SIZE || cacheKey[s] == 0u )
+		return;
+	const uvec4 a = cacheAccum[s];
+	vec4 v = cacheValue[s];
+	if ( ( a.w & 0x80000000u ) != 0u )
+		v.w = min( v.w, 8.0 );	// (a dynamic light changed here lately: rt_cache.glsl rtCacheInsert)
+	if ( ( a.w & 0x7fffffffu ) > 0u ) {
+		const float n = float( a.w & 0x7fffffffu );
+		const vec3 m = vec3( a.xyz ) / ( 32.0 * n );	// (rt_cache.glsl RT_SHADE_CACHE_FIX)
+		// (the frame's share n / (old + n), the old confidence capped: was n / min( old + n, 256 ), past 1 once a cell
+		// took more than 256 samples in a frame (native resolution, a cell wide on screen) and the mix then overshot the
+		// frame's mean: the cell rang, its channels running out apart, black specks and red or magenta blotches that
+		// the paths spread)
+		v.rgb = mix( v.rgb, m, n / ( min( v.w, 256.0 ) + n ) );
+		v.w = min( v.w + n, 256.0 );
+		cacheAccum[s] = uvec4( 0u );
+	} else {
+		cacheAccum[s] = uvec4( 0u );
+		v.w *= 0.97;
+		if ( v.w < 0.25 ) {
+			cacheKey[s] = 0u;
+			v = vec4( 0.0 );
+		}
+	}
+	cacheValue[s] = v;
+}

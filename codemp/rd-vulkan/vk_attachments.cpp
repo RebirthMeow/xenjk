@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "tr_local.h"
+#include "vk_rt.h"
 
 typedef struct vk_attach_desc_s {
     VkImage                 descriptor;
@@ -380,7 +381,8 @@ void vk_create_attachments( void )
         // post-processing / msaa-resolve (a storage image too where a render scene's grade runs on it in place)
         vk.colorStorage = vk_scene_color_storage();
         create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
-           usage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | ( vk.colorStorage ? VK_IMAGE_USAGE_STORAGE_BIT : 0 ), &vk.color_image, &vk.color_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+           usage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | ( vk.colorStorage ? VK_IMAGE_USAGE_STORAGE_BIT : 0 )
+           | ( vk_rt_geometry_usage() ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0 ), &vk.color_image, &vk.color_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
         // screenmap-msaa
         if ( vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT ) {
@@ -407,6 +409,8 @@ void vk_create_attachments( void )
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
                 usage, &vk.refraction_extract_image, &vk.refraction_extract_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );     
         }
+        // (r_sceneWaterRefract's half-size copy of the opaque frame is the render scene's: made only for a scene with
+        // water, vk_scene.cpp Scene_CreateRefractImage)
 
         // MSAA
         if (vk.msaaActive) {
@@ -492,7 +496,9 @@ void vk_create_attachments( void )
             uint32_t width = vk.ssao.width;
             uint32_t height = vk.ssao.height;
 
-            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.ssao_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, 
+            // r_ssao 3: CORTAO's filter stores into it from a compute pass
+            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.ssao_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                | ( r_ssao->integer == 3 ? VK_IMAGE_USAGE_STORAGE_BIT : 0 ), 
                 &vk.ssao.extract.image, &vk.ssao.extract.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.ssao_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -698,6 +704,7 @@ void vk_destroy_attachments( void )
 
 #ifdef USE_VK_SSAO
     if ( vk.ssaoActive ) {
+        vk_cortao_destroy();
         vk_destroy_image( &vk.ssao.extract.image, &vk.ssao.extract.image_view );
         vk_destroy_image( &vk.ssao.blur.image, &vk.ssao.blur.image_view );
     }

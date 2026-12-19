@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_cache.h"
+#include "vk_rt.h"
 
 #include <algorithm>
 #include <vector>
@@ -3354,6 +3355,7 @@ void RE_LoadWorldMap( const char *name )
 	double t0 = R_SunProfNow();
 	RE_LoadWorldMap_Actual( name, s_worldData, 0 );
 	tr_loadProf[LOADPROF_WORLD] = R_SunProfNow() - t0;
+	vk_rt_world_load();	// r_rt: the brush models' acceleration structures (vk_rt.cpp)
 
 	// the map's render scene, if it has one (vk_scene.cpp): before the probes, so they could see it. Its images are
 	// deferred to the workers too (r_imageThreads); every pending image is created before the probes render

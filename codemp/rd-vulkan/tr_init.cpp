@@ -310,6 +310,10 @@ cvar_t	*r_ssaoReuseExtract;
 cvar_t	*r_g2SampleShading;
 cvar_t	*r_g2SampleCoverage;
 cvar_t	*r_charHairCoverage;
+cvar_t	*r_hairAfterUpscale;
+cvar_t	*r_hairAfterUpscaleBias;
+cvar_t	*r_hairAfterUpscaleMargin;
+cvar_t	*r_dlssSrPreset;
 cvar_t	*r_g2SampleReport;
 cvar_t	*r_portraitRig;
 cvar_t	*r_portraitRigDist;
@@ -379,6 +383,9 @@ cvar_t	*r_fmaDebug;
 cvar_t	*r_charOccHalfDepth;
 cvar_t	*r_charOccMask;
 cvar_t	*r_charAORadiusCap;
+cvar_t	*r_cortaoRadius;
+cvar_t	*r_cortaoSamples;
+cvar_t	*r_cortaoScreenRadius;
 cvar_t	*r_charContactGridShare;
 cvar_t	*r_charContactMask;
 cvar_t	*r_charAORadius;
@@ -1287,6 +1294,7 @@ void R_Register( void )
 		"0 - disabled\n"
 		"1 - SSAO\n"
 		"2 - GTAO\n"
+		"3 - CORTAO (circular occluder ray-traced AO; r_cortao*)\n"
 		"WIP feature");
 	r_ssao_samples						= ri.Cvar_Get("r_ssao_samples",						 "6",						CVAR_ARCHIVE, "SSAO (r_ssao 1): samples per pixel (1..32)" );
 	r_ssao_radius						= ri.Cvar_Get("r_ssao_radius",						 "6.0",						CVAR_ARCHIVE, "Ambient occlusion search radius, game units (r_ssao 1 and 2)" );
@@ -1307,6 +1315,21 @@ void R_Register( void )
 	r_g2SampleCoverage					= ri.Cvar_Get("r_g2SampleCoverage",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Alpha-tested character stages with no sample-mask variant (two-texture stages) use the coverage ramp with hardware alpha to coverage, lit once per pixel, instead of r_g2SampleShading's per-sample shading (4x the lit shader at MSAA 4); 0 = per sample (today). r_g2SampleReport 1 names those stages" );
 	r_charHairCoverage = ri.Cvar_Get( "r_charHairCoverage", "0", CVAR_ARCHIVE_ND,
 		"At 1x, blend the filtered edges of alpha-tested hair cards over the opaque scene" );
+	r_hairAfterUpscale = ri.Cvar_Get( "r_hairAfterUpscale", "1", CVAR_ARCHIVE_ND,
+		"With DLSS (r_renderScale 6, Super Resolution or Ray Reconstruction): draw the characters' alpha-tested hair again "
+		"after the upscale, at the output's size with its own 4x MSAA, over the upscaled frame (the whole frame stays "
+		"single-sample), over the characters' screen rectangle only, in tiles of half the output each way; skipped while "
+		"a scene's colour grade runs: 0 off, 1 on, 2 on with the tiles tinted green and outlined" );
+	r_hairAfterUpscaleBias = ri.Cvar_Get( "r_hairAfterUpscaleBias", "2", CVAR_ARCHIVE_ND,
+		"r_hairAfterUpscale: how far (game units, plus half a percent of the distance) behind the frame's depth the hair "
+		"drawn again may lie and still show (the frame holds a lower-resolution copy of the same hair)" );
+	r_dlssSrPreset = ri.Cvar_Get( "r_dlssSrPreset", "K", CVAR_ARCHIVE_ND | CVAR_LATCH,
+		"DLSS Super Resolution's model (NGX render preset; at vid_restart): K (default) the first transformer model, about half "
+		"of M's cost at 4K with no visible difference in a waterfall scene; E the last CNN model (lighter still); "
+		"empty or 0 NGX's default for the mode (Performance: M, the second transformer); or the preset's number" );
+	r_hairAfterUpscaleMargin = ri.Cvar_Get( "r_hairAfterUpscaleMargin", "12", CVAR_ARCHIVE_ND,
+		"r_hairAfterUpscale: game units added around a character's posed joints (skeleton and hair chains) for its hair "
+		"cards; the pass draws only inside that box's screen rectangle" );
 	r_g2SampleReport					= ri.Cvar_Get("r_g2SampleReport",					"0",						CVAR_NONE, "Test: 1 = name, once, each character stage that r_g2SampleShading still shades per sample at MSAA" );
 	r_portraitRig						= ri.Cvar_Get("r_portraitRig",						"0",						CVAR_NONE, "Test lighting for character comparisons against the research Cycles renders: 1 = key, fill, rim and top dynamic lights placed around the point r_portraitRigDist ahead of the camera (the Cycles studio rig: positions, colours and power ratios), and characters lit by a flat r_portraitRigWorld ambient instead of the light grid");
 	r_portraitRigDist					= ri.Cvar_Get("r_portraitRigDist",					"34",						CVAR_NONE, "Portrait rig: distance from the camera to the subject, game units");
@@ -1379,6 +1402,9 @@ void R_Register( void )
 	r_charOccHalfDepth					= ri.Cvar_Get("r_charOccHalfDepth",					"1",						CVAR_NONE, "Character occlusion pass (r_charAO, r_charContactShadows): read a half-size copy of the depth (one texel of each 2x2) instead of the full-size one, a quarter of the memory per step (its masks are half size already); the lit pass's own fine rays keep full size. Default 1 (2026-10-20, Install 25); 0 = full size" );
 	r_charOccMask						= ri.Cvar_Get("r_charOccMask",						"1",						CVAR_NONE, "Character occlusion pass: only near model pixels (the depth prepass marks them in the stencil); elsewhere the masks are left clear, and the blur ignores them. 0 = every pixel of r_charOccRect's rectangle" );
 	r_charAORadiusCap					= ri.Cvar_Get("r_charAORadiusCap",					"128",						CVAR_NONE, "r_charAO: cap on the GTAO screen radius in occlusion-target pixels (8..255; the AO radius of a close character reaches it, and wider taps miss the cache)" );
+	r_cortaoRadius						= ri.Cvar_Get("r_cortaoRadius",						"48",						CVAR_ARCHIVE, "r_ssao 3 (CORTAO): the occlusion radius in game units (it is also capped at r_cortaoScreenRadius of the screen height)" );
+	r_cortaoSamples						= ri.Cvar_Get("r_cortaoSamples",					"16",						CVAR_ARCHIVE, "r_ssao 3 (CORTAO): occluder samples per pixel, 8 or 16 (16 rays each way)" );
+	r_cortaoScreenRadius				= ri.Cvar_Get("r_cortaoScreenRadius",				"0.2",						CVAR_ARCHIVE, "r_ssao 3 (CORTAO): the largest sampled radius as a share of the screen height (0.02..0.5)" );
 	ri.Cvar_CheckRange( r_charContactBlur, 0, 8, qtrue );
 	r_charContactGridShare				= ri.Cvar_Get("r_charContactGridShare",				"1",						CVAR_NONE, "Contact shadows on the light grid's light: 1 = scaled by its directed share of the light (directed / (directed + ambient)), the rest of the grid light counting as coming from everywhere; 0 = full strength" );
 	r_charContactMask					= ri.Cvar_Get("r_charContactMask",					"1",						CVAR_NONE, "Contact shadows: 1 = up to 3 lights through the blurred screen masks, 0 = every light traced in the lit shader (A/B)" );

@@ -155,7 +155,8 @@ layout(std140, set = 0, binding = 5) uniform Frame {
 	vec4 shade4;		// x r_sceneBounce (its strength; 0 off, only with r_sceneAO), y r_sceneSsrGlossy's share, z its
 						// roughness (0 off); w r_sceneExactSkips (1: terrain, near-reach shadow and W3 fog reads that weigh 0 skipped)
 	vec4 charMirror;	// r_sceneWaterChars: x its value when drawn this frame (0: none), y the water's z, z, w 1 / the screen's size
-	vec4 charBed;		// x 1 when charBedTex holds this frame's hair depth (RB_CharOcclusion, r_charOccHair)
+	vec4 charBed;		// x 1 when charBedTex holds this frame's hair depth (RB_CharOcclusion, r_charOccHair); y 1 when rtShadeTex
+						// holds this frame's traced light (vk_rt_shade_early: the opaque world takes it in place of its shading)
 	vec4 charMirrorRect;	// r_sceneWaterChars: the window's rectangle its view is cropped to (x0, y0, 1 / width, 1 / height; pixels)
 	vec4 charMirrorMap;	// x, y the target's used share, z the mip bias (r_sceneWaterCharsBlur), w the ripples' share
 	vec4 charMirrorCasters[8];	// x, y each caster's (1e9: none); [0].w r_sceneWaterCharsSoft
@@ -163,11 +164,15 @@ layout(std140, set = 0, binding = 5) uniform Frame {
 						// LUT's input scale (r_sceneGradeExposure), z the hour blocks' blend (Scene_GradeSlice), w r_sceneGradeHueCap
 	vec4 grade2;		// x r_sceneGradeHueWhite; y 1: the frame holds light (r_sceneLinear: toned and graded after the resolve)
 	mat4 sunPrevMvp[3];	// r_sunShadowStep: the previous step's cascades (layers 4..6), as they were drawn
-	vec4 sunPrev;		// x the current step's share (the sun's turn past it over the step), y 1 when the previous set is read
+	vec4 sunPrev;		// x the current step's share (the sun's turn past it over the step), y 1 when the previous set is read;
+						// z r_rtSun's traced sun; w r_rtGI's traced diffuse light in the bounce image (1 the ambient's stand-in, 2 lights alone)
 } fr;
 // the depth extract (vk_depth_extract_ex): g the alpha-tested characters' linear depth (hair, lashes; 1e9 none), which the
 // depth prepass and so waterBed() leave out: a bed for the water, so hair under it shows through as the body does
 layout(set = 0, binding = 36) uniform sampler2D charBedTex;
+layout(set = 0, binding = 43) uniform sampler2D rtShadeTex;
+// r_sceneWaterRefract: the opaque frame before the blends, half size (vk_scene_water_refract; fr.charBed.z when it holds this frame's)
+layout(set = 0, binding = 44) uniform sampler2D refractTex;	// r_rtShade: the traced light, lit and hazed in the frame's encoding (a 2: traced)
 layout(set = 0, binding = 37) uniform sampler3D gradeLutTex;	// r_sceneGradeEncode: the map's grade (scene_grade.frag's LUT)
 // r_sceneWaterChars: the characters mirrored in the water this frame (tr_watermirror.cpp), alpha their coverage
 layout(set = 0, binding = 35) uniform sampler2D charMirrorTex;
@@ -225,6 +230,44 @@ float lightShadow( const uint li, const vec3 P, const vec3 n, const vec3 l, cons
 		return 1.0;
 	const vec2 uv = q.xy * 0.5 + 0.5;
 	const vec2 lo = vec2( 0.5 * F.texel.y ), hi = vec2( 1.0 - 0.5 * F.texel.y );
+	if ( taps <= 1 && fr.charBed.w > 0.0 ) {
+		// r_sceneLightShadowSoft (R4): the light a ball of charBed.w units, its shadow's edge hard at contact and wider
+		// with the blocker's distance (PCSS). The atlas compares only: the blocker found by comparing again with the
+		// receiver moved toward the light (still in shadow there: the blocker lies farther from the receiver), 4 taps
+		// over the widest penumbra at 0, 16, 48 and 128 units; then 16 comparisons over the penumbra it gives
+		const vec3 P0 = P + n * ( 1.5 * texel ) + l * texel;
+		const float R = fr.charBed.w, texW = max( F.texel.x * d, 1e-3 );
+		const float search = clamp( R / texW, 1.0, 8.0 ) * F.texel.y;
+		const float stepsD[4] = float[4]( 0.0, 16.0, 48.0, 128.0 );
+		float sep = -1.0;
+		for ( int s = 0; s < 4; s++ ) {
+			if ( stepsD[s] >= d * 0.9 )
+				break;
+			const vec4 cs = F.viewProj * vec4( P0 + l * stepsD[s], 1.0 );
+			if ( cs.w <= 0.0 )
+				break;
+			const vec3 qs = cs.xyz / cs.w;
+			const vec2 us = qs.xy * 0.5 + 0.5;
+			float lit = 0.0;
+			for ( int k = 0; k < 4; k++ ) {
+				const vec2 o = vec2( ( k & 1 ) != 0 ? 0.7 : -0.7, ( k & 2 ) != 0 ? 0.7 : -0.7 ) * search;
+				lit += texture( lightShadowTex, vec4( F.tile.yz + clamp( us + o, lo, hi ) * F.tile.x, F.tile.w, qs.z ) );
+			}
+			if ( lit > 3.999 )
+				break;	// nothing in front from here: the blocker lies nearer the receiver than this step
+			sep = s < 3 ? stepsD[s + 1] : d * 0.5;
+		}
+		if ( sep < 0.0 )
+			return 1.0;	// nothing about it blocks the light
+		sep = min( sep, d * 0.9 );
+		const float r = clamp( R * sep / max( d - sep, 1.0 ) / texW, 1.0, 8.0 ) * F.texel.y;
+		float sum = 0.0;
+		for ( int k = 0; k < 16; k++ ) {
+			const vec2 o = ( vec2( k & 3, k >> 2 ) - 1.5 ) / 1.5 * r;
+			sum += texture( lightShadowTex, vec4( F.tile.yz + clamp( uv + o, lo, hi ) * F.tile.x, F.tile.w, q.z ) );
+		}
+		return sum / 16.0;
+	}
 	if ( taps <= 1 )
 		return texture( lightShadowTex, vec4( F.tile.yz + clamp( uv, lo, hi ) * F.tile.x, F.tile.w, q.z ) );
 	float sum = 0.0;
@@ -398,12 +441,15 @@ layout(set = 0, binding = 25) uniform sampler2D decalEmissionTex;	// their emiss
 const float UNITS_PER_METRE = 37.5;
 const float PI = 3.14159265;
 
-// FF7 Rebirth's baked probe GI (vk_scene_ple.cpp, maps/<map>.xple; fr.ple.x its scale, 0: none): the surface's point
-// looked up in the environments' sparse grids, its cell's 8 corner probes blended in log2 space (each weighted by
-// whether one of the cell's occluder triangles stands between them), and the blend's ambient cube evaluated along a
-// direction, as the game's SampleGI pass does (frostbone25's ShaderInjector, MIT, documents its layout)
+// Baked irradiance probes (vk_scene_ple.cpp, maps/<map>.xple, FF7 Rebirth's PrecomputedLightEnvironment layout;
+// fr.ple.x its scale, 0: none): the surface's point looked up in the environments' sparse grids and its cell's 8 corner
+// probes interpolated trilinearly, each weighted by whether one of the cell's occluder triangles stands between it and
+// the point (frostbone25's ShaderInjector, MIT, documents the layout). A probe is an ambient cube: the irradiance
+// arriving about each of the six axes. The file stores it factored (one colour and six intensities); each corner is
+// expanded to its six RGB faces and those are interpolated linearly, as irradiance adds linearly (the game blends the
+// factors in log2 space, a geometric mean that darkens between unlike probes), then evaluated along a direction
 layout(std430, set = 0, binding = 31) readonly buffer Ple { uint ple[]; };
-struct PleField { vec3 base; vec3 pos; vec3 neg; };
+struct PleField { vec3 p0, p1, p2, n0, n1, n2; };	// the faces about +x +y +z and -x -y -z (the source's axes: y mirrored)
 
 float pleF( const uint i ) { return uintBitsToFloat( ple[i] ); }
 
@@ -443,7 +489,7 @@ float pleVisible( const uint t, const uint b, const vec3 o, const vec3 d, const 
 // the probes' field at scene point P; false where no environment's grid holds it
 bool pleField( const vec3 P, out PleField field )
 {
-	field = PleField( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
+	field = PleField( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
 	const uint envs = ple[0];
 	// the scene's units to the source's centimetres, Quake axes to UE's (y negated)
 	const vec3 q = P / pleF( 4u ) + vec3( pleF( 1u ), pleF( 2u ), pleF( 3u ) );
@@ -482,7 +528,7 @@ bool pleField( const vec3 P, out PleField field )
 			return false;
 		const uint b = ple[t + 26u] + entry * 12u;
 		const vec3 f = clamp( ( g - vec3( ple[b + 8u], ple[b + 9u], ple[b + 10u] ) ) / float( ple[b + 11u] & 0xffu ), 0.0, 1.0 );
-		float c[9] = float[9]( 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 );
+		vec3 face[6] = vec3[6]( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
 		float total = 0.0;
 		for ( uint k = 0u; k < 8u; k++ ) {
 			const int pi = int( ple[b + k] );
@@ -493,30 +539,35 @@ bool pleField( const vec3 P, out PleField field )
 			const float dist = length( toProbe );
 			const vec3 sel = vec3( k & 1u, ( k >> 1u ) & 1u, ( k >> 2u ) & 1u );
 			const vec3 cw = mix( 1.0 - f, f, sel );
-			const float w = cw.x * cw.y * cw.z * ( dist > 0.0 ? pleVisible( t, entry, local, toProbe / dist, dist ) : 1.0 );
+			// (a hidden probe keeps a floor weight, as DDGI's minimum: where every corner is hidden the point takes their
+			// plain trilinear blend, not the flat ambient; any visible corner still outweighs the hidden ones 10^4 times)
+			const float vis = dist > 0.0 ? pleVisible( t, entry, local, toProbe / dist, dist ) : 1.0;
+			const float w = cw.x * cw.y * cw.z * max( vis, 1e-4 );
 			if ( w <= 0.0 )
 				continue;
+			// the probe's faces: its colour (normalised to unit luminance) times each axis' intensity
 			const uint cb = ple[t + 25u] + uint( pi ) * 9u;
-			for ( uint j = 0u; j < 9u; j++ )
-				c[j] += log2( max( pleF( cb + j ), 1e-9 ) ) * w;
+			const vec3 base = max( vec3( pleF( cb ), pleF( cb + 1u ), pleF( cb + 2u ) ), vec3( 0.0 ) );
+			const float lum = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) );
+			const vec3 chroma = lum > 0.0 ? base / lum : vec3( 0.0 );
+			for ( uint j = 0u; j < 6u; j++ )
+				face[j] += chroma * ( max( pleF( cb + 3u + j ), 0.0 ) * w );
 			total += w;
 		}
 		if ( total <= 0.0 )
 			return false;
-		for ( uint j = 0u; j < 9u; j++ )
-			c[j] = exp2( c[j] / total );
-		field = PleField( vec3( c[0], c[1], c[2] ), vec3( c[3], c[4], c[5] ), vec3( c[6], c[7], c[8] ) );
+		const float inv = 1.0 / total;
+		field = PleField( face[0] * inv, face[1] * inv, face[2] * inv, face[3] * inv, face[4] * inv, face[5] * inv );
 		return true;
 	}
 	return false;
 }
 
-// the field's light along scene direction d: its colour, scaled by the axis lobes' cosine-squared blend
+// the field's irradiance about scene direction d: the ambient cube's faces blended by the direction's squared components
 vec3 pleEval( const PleField field, const vec3 d )
 {
-	const vec3 u = vec3( d.x, -d.y, d.z ), a = max( u, 0.0 ), n = max( -u, 0.0 );
-	const float lum = dot( field.base, vec3( 0.2126, 0.7152, 0.0722 ) );
-	return lum > 0.0 ? field.base * ( ( dot( field.pos, a * a ) + dot( field.neg, n * n ) ) / lum ) : vec3( 0.0 );
+	const vec3 u = vec3( d.x, -d.y, d.z ), a = max( u, 0.0 ), n = max( -u, 0.0 ), a2 = a * a, n2 = n * n;
+	return field.p0 * a2.x + field.p1 * a2.y + field.p2 * a2.z + field.n0 * n2.x + field.n1 * n2.y + field.n2 * n2.z;
 }
 
 // r_scenePleRadiance (ShaderInjector's SampleGI): the probe's ambient cube as order-2 spherical harmonics (its L0, L1
@@ -530,10 +581,14 @@ const float SH_Y00 = 0.2820947918, SH_Y1 = 0.4886025119, SH_Y20 = 0.3153915653, 
 struct PleSH { vec3 chroma; float c0, c1, c2, c3, c6, c8; };
 PleSH pleSH( const PleField f )
 {
-	const vec3 avg = 0.5 * ( f.pos + f.neg ), dif = 0.5 * ( f.pos - f.neg );
-	const float lum = dot( f.base, vec3( 0.2126, 0.7152, 0.0722 ) );
+	// (the bands from the faces' luminances; one colour for the whole: their mean's)
+	const vec3 Y = vec3( 0.2126, 0.7152, 0.0722 );
+	const vec3 pos = vec3( dot( f.p0, Y ), dot( f.p1, Y ), dot( f.p2, Y ) ), neg = vec3( dot( f.n0, Y ), dot( f.n1, Y ), dot( f.n2, Y ) );
+	const vec3 avg = 0.5 * ( pos + neg ), dif = 0.5 * ( pos - neg );
+	const vec3 mean = ( f.p0 + f.p1 + f.p2 + f.n0 + f.n1 + f.n2 ) / 6.0;
+	const float lum = dot( mean, Y );
 	const float ok = lum > 1e-6 ? 1.0 : 0.0;
-	return PleSH( ok > 0.0 ? f.base / lum : vec3( 0.0 ), ok * SH_Y00 * 4.1887902 * ( avg.x + avg.y + avg.z ),
+	return PleSH( ok > 0.0 ? mean / lum : vec3( 0.0 ), ok * SH_Y00 * 4.1887902 * ( avg.x + avg.y + avg.z ),
 		ok * SH_Y1 * PI * dif.y, ok * SH_Y1 * PI * dif.z, ok * SH_Y1 * PI * dif.x,
 		ok * SH_Y20 * 1.675516 * ( 2.0 * avg.z - avg.x - avg.y ), ok * SH_Y22 * 1.675516 * ( avg.x - avg.y ) );
 }
@@ -1197,6 +1252,36 @@ float sunCascade( const int set, const int i, const vec3 P, const vec3 Ng, out v
 		s = vec3( c.xy / c.w * 0.5 + 0.5, c.z / c.w );
 		if ( any( greaterThan( abs( s.xy - 0.5 ), vec2( 0.5 - 2.0 / size ) ) ) || s.z > 1.0 )
 			return -1.0;
+		if ( fr.clouds2.w < 0.0 ) {
+			// r_sceneShadowPcss (contact hardening; -w the sun disk's tan): the blockers' distance above P from comparisons
+			// alone (the cascade is a shadow sampler): 8 taps over the widest penumbra, each compared at P's depth and at
+			// 32, 96 and 256 units toward the sun (a tap still shadowed there: its blocker lies farther above), their mean
+			// distance the penumbra's (its width: distance x 2 tan), a 16-tap grid over it (never under 0.75 texel)
+			const float tanR = -fr.clouds2.w, texel = fr.sunTexel[i];
+			const mat4 m = sunSetMvp( set, i );
+			const float dz = dot( vec3( m[0][2], m[1][2], m[2][2] ), fr.sunDir.xyz );	// (depth a unit toward the sun)
+			const float search = max( 256.0 * tanR / texel, 1.0 ) / size;
+			float blocked = 0.0, dist = 0.0;
+			for ( int k = 0; k < 8; k++ ) {
+				const float an = float( k ) * 0.7853982 + 0.3926991, rr = ( k & 1 ) == 0 ? 1.0 : 0.5;
+				const vec2 uv = s.xy + vec2( cos( an ), sin( an ) ) * search * rr;
+				const float o0 = 1.0 - texture( sunShadowTex, vec4( uv, layer, s.z ) );
+				blocked += o0;
+				dist += o0 * 32.0 + ( 1.0 - texture( sunShadowTex, vec4( uv, layer, s.z + 32.0 * dz ) ) ) * 64.0
+					+ ( 1.0 - texture( sunShadowTex, vec4( uv, layer, s.z + 96.0 * dz ) ) ) * 160.0
+					+ ( 1.0 - texture( sunShadowTex, vec4( uv, layer, s.z + 256.0 * dz ) ) ) * 128.0;
+			}
+			const float sep = blocked > 0.0 ? dist / blocked : 0.0;
+			// (the grid spans 3 steps: its width; a step over 2 texels left the bilinear taps' gaps as bands, so the width
+			// stops at 6 texels: the near cascade's 4096 texels hold the penumbrae a sun's disk gives within a few metres)
+			const float step = clamp( sep * 2.0 * tanR / texel, 1.5, 6.0 ) / 3.0 / size;
+			float acc = 0.0;
+			for ( int k = 0; k < 16; k++ ) {
+				const vec2 o = vec2( float( k & 3 ) - 1.5, float( k >> 2 ) - 1.5 ) * step;
+				acc += texture( sunShadowTex, vec4( s.xy + o, layer, s.z ) );
+			}
+			return acc / 16.0;
+		}
 		if ( fr.clouds2.w > 0.0 ) {
 			// r_sceneShadowSoft: a 4 x 4 grid of filtered comparisons over that many texels each way (a wide tent): softer
 			// edges for fine casters (Beauclair's leaf shadows are sharp at 1.5 texels). A fixed grid, no noise: stable
@@ -1370,6 +1455,29 @@ vec4 reflectedLightAt( const vec3 P )
 		csum += clamp( cov, 0.0, 1.0 ) * w;
 		wsum += w;
 	}
+	if ( wsum <= 0.0 ) {
+		// none of the texels holds this surface: a character stood there in the reflection pass's view (it skips her
+		// texels) and that view's silhouette is not quite this frame's (she or the camera moved: last frame's images,
+		// reprojected). The water there took the flat sky fill, a blue patch in her shape behind her in the pond (11.25).
+		// The nearest texels around that hole that hold this surface, on rings of 8 directions out to 108 texels
+		const vec2 st0 = st + 0.5;
+		for ( int r = 1; r <= 6 && wsum <= 0.0; r++ ) {
+			const float rad = float( 3 * r * r );
+			for ( int k = 0; k < 8; k++ ) {
+				const float an = 0.7853982 * ( float( k ) + 0.5 * float( r & 1 ) );
+				const ivec2 at = ivec2( st0 + vec2( cos( an ), sin( an ) ) * rad );
+				if ( any( lessThan( at, ivec2( 0 ) ) ) || any( greaterThanEqual( at, size ) ) )
+					continue;
+				const vec4 h = fr.ssr.w > 0.5 ? texelFetch( reflectTex1, at, 0 ) : texelFetch( reflectTex0, at, 0 );
+				if ( h.a <= 0.0 || abs( h.a - z ) > 0.1 * z + 16.0 )
+					continue;
+				const float cov = fr.ssr.w > 0.5 ? texelFetch( aoTex1, at, 0 ).a : texelFetch( aoTex0, at, 0 ).a;
+				sum += h.rgb;
+				csum += clamp( cov, 0.0, 1.0 );
+				wsum += 1.0;
+			}
+		}
+	}
 	return csum > 1e-4 ? vec4( sum / csum, csum / wsum ) : vec4( 0.0 );
 }
 // r_sceneWaterChars: the characters near the water mirrored in it (drawn this frame from the eye mirrored in the plane
@@ -1402,11 +1510,21 @@ vec4 charMirrorAt( const vec3 P, const vec3 N, const vec3 Ng )
 	}
 	const vec3 I = normalize( P - pc.eye.xyz );
 	vec2 toEye = pc.eye.xy - C;
-	const vec3 n = vec3( length( toEye ) > 1.0 ? normalize( toEye ) : -I.xy / max( length( I.xy ), 1e-4 ), 0.0 );
-	const vec3 Nr = normalize( mix( Ng, N, fr.charMirrorMap.w ) );
+	vec3 n = vec3( length( toEye ) > 1.0 ? normalize( toEye ) : -I.xy / max( length( I.xy ), 1e-4 ), 0.0 );
+	// (r_sceneWaterScene: the scene's share of the rippled normal, r_sceneWaterSceneRipple, casters[2].w, figures too:
+	// the target holds the scene behind them, and the traced water breaks both up)
+	const vec3 Nr = normalize( mix( Ng, N, fr.charMirrorCasters[1].w > 0.5 ? fr.charMirrorCasters[2].w : fr.charMirrorMap.w ) );
 	const vec3 R0 = reflect( I, Ng ), R1 = reflect( I, Nr );
 	// each ray's length to the proxy (the flat one's is the figure's mirror image the target holds at this pixel)
-	const float c0 = dot( vec3( C, P.z ) - P, n );
+	float c0 = dot( vec3( C, P.z ) - P, n );
+	if ( fr.charMirrorCasters[1].w > 0.5 && dc > 512.0 ) {
+		// r_sceneWaterScene, no figure near: the scene's mirror image, whose distance the target does not keep; a proxy
+		// 512 units on, facing the eye, bends the ripples' lookup as the scene's middle distance would
+		n = vec3( -I.xy / max( length( I.xy ), 1e-4 ), 0.0 );
+		c0 = -512.0;
+	}
+	// (the scene's mirror image is sharp, as the traced water's: the softening with the ray's length is the figures')
+	const bool sceneTexel = fr.charMirrorCasters[1].w > 0.5 && dc > 512.0;
 	const float t0 = abs( dot( R0, n ) ) > 1e-3 ? c0 / dot( R0, n ) : 0.0, t1 = abs( dot( R1, n ) ) > 1e-3 ? c0 / dot( R1, n ) : 0.0;
 	vec3 H0 = P + R0 * max( t0, 0.0 ), H1 = P + R1 * clamp( t1, 0.0, max( t0, 0.0 ) * 4.0 + 64.0 );
 	H0.z = 2.0 * h - H0.z;
@@ -1421,7 +1539,7 @@ vec4 charMirrorAt( const vec3 P, const vec3 N, const vec3 Ng )
 	// the level: the flat water's lookup (the target's texels per window pixel, across and down) scaled by the softening;
 	// the ripples move the lookup but do not blur it by their own pixel-to-pixel change, which in the distance would wash
 	// a figure out to nothing
-	const float bias = fr.charMirrorMap.z + fr.charMirrorCasters[0].w * log2( 1.0 + max( t0, 0.0 ) / 64.0 );
+	const float bias = fr.charMirrorMap.z + ( sceneTexel ? 0.0 : fr.charMirrorCasters[0].w * log2( 1.0 + max( t0, 0.0 ) / 64.0 ) );
 	const vec2 g = fr.charMirrorRect.zw * fr.charMirrorMap.xy * exp2( max( bias, -4.0 ) );
 	const vec4 m = textureGrad( charMirrorTex, t * fr.charMirrorMap.xy, vec2( g.x, 0.0 ), vec2( 0.0, g.y ) );
 	// the target holds the display's encoding times coverage (the samples' resolve, the levels' averages): the figure's
@@ -1473,7 +1591,7 @@ vec4 bounceAt( const vec3 P, const bool glossy )
 			const vec4 b = fr.ssr.w > 0.5 ? texelFetch( bounceTex1, at, 0 ) : texelFetch( bounceTex0, at, 0 );
 			if ( b.a <= 0.0 || abs( b.a - z ) > 0.05 * z + 8.0 )
 				continue;
-			h = vec4( b.rgb, 0.0 );
+			h = vec4( b.rgb, 1.0 );	// (a: 1 where a texel had this surface: r_rtGI's light, rtLightAt)
 		}
 		sum += h * w;
 		wsum += w;
@@ -1514,6 +1632,46 @@ vec2 occlusionAt( const vec3 P )
 		wsum += w;
 	}
 	return wsum > 0.0 ? sum / wsum : vec2( 1.0 );
+}
+
+// r_rtSun (vk_rt.cpp rt_sun*.comp): last frame's ray-traced sun visibility at P, filtered and settled, in the occlusion
+// image's b (its g the view depth it was traced at), reprojected as occlusionAt; y 0 where no texel showed this surface
+// (the cascades stand in there: a disocclusion, the screen's edge)
+vec2 rtSunAt( const vec3 P )
+{
+	const vec4 c = fr.prevViewProj * vec4( P, 1.0 );
+	if ( c.w <= 1.0 )
+		return vec2( 1.0, 0.0 );
+	const vec2 uv = c.xy / c.w * 0.5 + 0.5;
+	if ( any( lessThan( uv, vec2( 0.0 ) ) ) || any( greaterThan( uv, vec2( 1.0 ) ) ) )
+		return vec2( 1.0, 0.0 );
+	const float z = dot( P - fr.prevEye.xyz, fr.prevFwd.xyz );
+	const ivec2 size = textureSize( aoTex0, 0 );
+	const vec2 st = uv * vec2( size ) - 0.5;
+	const ivec2 i0 = ivec2( floor( st ) );
+	const vec2 f = st - vec2( i0 );
+	float sum = 0.0, wsum = 0.0;
+	for ( int k = 0; k < 4; k++ ) {
+		const ivec2 at = clamp( i0 + ivec2( k & 1, k >> 1 ), ivec2( 0 ), size - 1 );
+		const vec3 h = fr.ssr.w > 0.5 ? texelFetch( aoTex1, at, 0 ).rgb : texelFetch( aoTex0, at, 0 ).rgb;
+		if ( h.g <= 0.0 || abs( h.g - z ) > 0.04 * z + 4.0 )
+			continue;
+		const float w = ( ( k & 1 ) != 0 ? f.x : 1.0 - f.x ) * ( ( k >> 1 ) != 0 ? f.y : 1.0 - f.y ) + 1e-3;
+		sum += h.b * w;
+		wsum += w;
+	}
+	return wsum > 0.0 ? vec2( sum / wsum, 1.0 ) : vec2( 1.0, 0.0 );
+}
+
+// the sun's share at P: r_rtSun's traced visibility where it has this surface, else the cascades
+float sunVisibility( const vec3 P, const vec3 Ng )
+{
+	if ( fr.sunPrev.z > 0.5 ) {
+		const vec2 r = rtSunAt( P );
+		if ( r.y > 0.5 )
+			return r.x;
+	}
+	return sunShadow( P, Ng );
 }
 
 // wet ground: the misses take the haze, a quarter for a ray along the ground (the city round it) to a half for one
@@ -1857,6 +2015,15 @@ float waterBed()
 		d[k] = pyramids[fr.waterBed.x + q.y * size.x + q.x];
 	}
 	return mix( mix( d.x, d.y, f.x ), mix( d.z, d.w, f.x ), f.y );
+}
+
+// as waterBed, at another pixel of the eye's view (its nearest 2 x 2 of the pyramid's level 0, unfiltered)
+float waterBedAt( const vec2 frag )
+{
+	if ( fr.waterBed.w == 0 || pc.eye.w < 0.5 )
+		return 1e30;
+	const ivec2 q = clamp( ivec2( frag * 0.5 ), ivec2( 0 ), fr.waterBed.yz - 1 );
+	return pyramids[fr.waterBed.x + q.y * fr.waterBed.y + q.x];
 }
 
 // the ripples: the normal image twice over the world plane (metres), the second a 0.37 tile turned 110 degrees running at
@@ -2485,6 +2652,8 @@ void main()
 	// scaled (md.z)
 	vec2 mUV = vUV;
 	float flowAlpha = 1.0;
+	vec2 flowUV2 = vec2( 0.0 );	// (an aerated fall, md.w 1: its second layer's UV, its weight and the vertex's aeration)
+	float flowW2 = 0.0, flowAer = -1.0;
 	float bbFade = 0.0;	// (a billboard card's lost share of the pitch band, below)
 	float bbMix = 0.0;	// (a turning card's share of its next stored view, blended: r_sceneCardBlend)
 	bool bbCard = false;	// (a billboard card: the sun wraps round it, below)
@@ -2495,6 +2664,15 @@ void main()
 			const vec4 f = materialDetail[uint( fd.y )];
 			mUV = vUV * f.zw + fract( fr.water.x * f.xy );
 			flowAlpha = fd.z;
+#ifdef GPU_DRIVEN
+			if ( fd.w > 0.5 ) {	// rt_waterfall.py's fall: a second layer at its own scale and speed, the vertex's aeration
+				const vec4 f2 = materialDetail[uint( fd.y ) + 1u];
+				flowUV2 = vUV * f.zw * f2.xy + fract( fr.water.x * f.xy * f2.z ) + vec2( 0.371, 0.613 );
+				flowW2 = f2.w;
+				flowAer = clamp( vCol.r, 0.0, 1.0 );
+				flowAlpha *= vCol.a;
+			}
+#endif
 		}
 #ifdef GPU_DRIVEN
 		// Witcher 3 SpeedTree billboards (.xw3b version 3: -9 the card turned to the viewer, -10 the top card): over the
@@ -2523,6 +2701,14 @@ void main()
 	if ( bbMix > 0.0 && ( gInfo.y & 1u ) != 0u )
 		base = mix( base, texture( ALBEDO_TEX, vUV1, COARSE_BIAS ), bbMix );
 #endif
+	if ( flowAer >= 0.0 && ( gInfo.y & 1u ) != 0u ) {
+		// the two layers (the brighter wins part: streaks cross, not average out); clear water, dark (the rock seen
+		// through it), where it has not broken up yet; white aerated water where it has
+		const vec4 b2 = texture( ALBEDO_TEX, flowUV2, COARSE_BIAS );
+		base = mix( base, max( base, b2 ) * 0.6 + b2 * 0.4, flowW2 );
+		base.rgb = mix( base.rgb * vec3( 0.26, 0.34, 0.36 ), base.rgb, flowAer );
+		base.a *= mix( 0.6, 1.0, flowAer );
+	}
 	base *= gTint;
 	base.a *= flowAlpha;
 	base.a -= bbFade;
@@ -2556,6 +2742,40 @@ void main()
 			discard;
 		if ( mode == 4 ) {
 			outColor = vec4( 0.0 );
+			return;
+		}
+	}
+	// r_rtShade (vk_rt_shade_early): the trace shaded this pixel's surface before this pass (lit, through the haze, in the
+	// frame's encoding); an opaque world surface it traced (a cutout past its alpha test) takes that in place of its own shading. The blended passes,
+	// particles and characters draw over it as over the raster's
+	if ( fr.charBed.y > 0.5 && pc.eye.w > 0.5 && ( mode == 0 || mode == 1 || mode == 3 ) ) {
+		const ivec2 px = ivec2( gl_FragCoord.xy );
+		vec4 t = texelFetch( rtShadeTex, px, 0 );
+		if ( fr.fx2.w > 1.5 ) {
+			// MSAA: the trace shaded the surface of each pixel's first sample (its alpha: 2 + that surface's view depth).
+			// Where this fragment is another surface (an edge: it covers the pixel's other samples), it takes the traced
+			// light of the neighbour that shows its surface (the depth's nearest within the slope's tolerance), else its
+			// own shading, so world edges keep their coverage instead of one surface's light on every sample
+			const float z = dot( vPos - fr.eye.xyz, fr.fogFwd.xyz );
+			const float tol = 1.0 + 0.004 * z + 2.0 * fwidth( z );
+			float best = t.a > 1.5 ? abs( t.a - 2.0 - z ) : 1e30;
+			if ( best > tol ) {
+				const ivec2 lim = textureSize( rtShadeTex, 0 ) - 1;
+				for ( int k = 0; k < 8; k++ ) {
+					const ivec2 o = ivec2( k < 3 ? k - 1 : k < 5 ? ( k == 3 ? -1 : 1 ) : k - 6, k < 3 ? -1 : k < 5 ? 0 : 1 );
+					const vec4 n = texelFetch( rtShadeTex, clamp( px + o, ivec2( 0 ), lim ), 0 );
+					const float d = n.a > 1.5 ? abs( n.a - 2.0 - z ) : 1e30;
+					if ( d < best ) {
+						best = d;
+						t = n;
+					}
+				}
+				if ( best > tol )
+					t.a = 0.0;
+			}
+		}
+		if ( t.a > 1.5 ) {
+			outColor = vec4( t.rgb, 1.0 );
 			return;
 		}
 	}
@@ -3181,7 +3401,8 @@ void main()
 	// (r_sceneProbeSky: CP2077 lights ambient from the surface's reflection probes' relit captures, whose sky texels
 	// give the sky's light; an enclosed room's capture holds none)
 	// (an FF7 Rebirth scene's probe GI where its grid holds the point, else the hemisphere)
-	PleField pf = PleField( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
+	// (every material, blends too: a probe holds the light arriving at a point, whatever surface stands there)
+	PleField pf = PleField( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
 	const bool pleOn = fr.ple.x > 0.0 && pleField( vPos, pf );
 	const vec3 hemi = pleOn ? pleEval( pf, N ) * fr.ple.x : mix( fr.groundAmbient.rgb, fr.skyAmbient.rgb, N.z * 0.5 + 0.5 )
 		* ( 1.0 - fr.surface2.z * float( vSignal >> 28u ) / 15.0 );
@@ -3201,7 +3422,10 @@ void main()
 	// takes a smooth surface's mirrored light more at grazing angles than its diffuse, a rough one's like its diffuse
 	const float specAO = fr.shade.y > 0.0
 		? mix( ao, clamp( pow( NdotV + ao, exp2( -16.0 * rough - 1.0 ) ) - 1.0 + ao, 0.0, 1.0 ), fr.shade.y ) : ao;
-	const vec3 aoD = fr.shade2.y > 0.0 ? mix( vec3( ao ), aoMultiBounce( ao, albedoWet ), fr.shade2.y ) : vec3( ao );
+	// r_sceneAOMultiBounce's fit stands in for the light the occluders send back; r_sceneBounce (below) measures that light
+	// from the screen, so with it the diffuse occlusion stays plain (else it came back twice)
+	const bool screenBounce = fr.shade4.x > 0.0 && fr.clouds2.z > 0.0 && pc.eye.w > 0.5 && !water;
+	const vec3 aoD = fr.shade2.y > 0.0 && !screenBounce ? mix( vec3( ao ), aoMultiBounce( ao, albedoWet ), fr.shade2.y ) : vec3( ao );
 	const vec3 specOcc = fr.shade2.y > 0.0 ? mix( vec3( specAO ), aoMultiBounce( specAO, albedoWet ), fr.shade2.y ) : vec3( specAO );
 	// r_sceneSsrGlossy: the screen's reflection on dry surfaces smoother than its roughness, over the probes' where a ray
 	// hit (ambSpec keeps the rest: r_sceneSpecDirect takes only the probes' share, as the mod's leaves its SSR whole)
@@ -3214,9 +3438,28 @@ void main()
 			ssrSpec = g.rgb * ( F0 * w3ab.x + w3ab.y ) * wG;
 		}
 	}
-	vec3 ambient = hemi * diffuseColor * aoD + ( ambSpec + ssrSpec ) * specOcc;
-	// r_sceneBounce: the light the occluders send back, after the occlusion (it is the occluded directions' light)
-	if ( fr.shade4.x > 0.0 && fr.clouds2.z > 0.0 && pc.eye.w > 0.5 && !water )
+	// r_rtGI / r_rtLights (vk_rt.cpp rt_lights_composite.comp): last frame's traced diffuse light in the bounce image,
+	// before the exposure, reprojected as the sun's. Kind 1 (fr.sunPrev.w) is the bounce, the sky through the rays and
+	// the traced lights: it stands in for the ambient hemisphere, the screen's occlusion and r_sceneBounce where a texel
+	// had this surface (the rays saw the occluders; the material's own occlusion stays). Kind 2: the traced lights alone,
+	// added
+	// (+4: the scene's own lights were traced into it too: their diffuse below is left to it, their specular stays)
+	bool rtAmb = false, rtSceneLit = false;
+	vec3 rtDiffuse = vec3( 0.0 );
+	if ( fr.sunPrev.w > 0.5 && pc.eye.w > 0.5 && !water ) {
+		const vec4 t = bounceAt( vPos, false );
+		if ( t.a > 0.5 ) {
+			const int kind = int( fr.sunPrev.w + 0.5 );
+			rtDiffuse = t.rgb * matAO;
+			rtAmb = ( kind & 3 ) == 1;
+			rtSceneLit = ( kind & 4 ) != 0;
+		}
+	}
+	vec3 ambient = ( rtAmb ? diffuseColor * rtDiffuse : hemi * diffuseColor * aoD + diffuseColor * rtDiffuse ) + ( ambSpec + ssrSpec ) * specOcc;
+	// r_sceneBounce: the light the occluders send back, after the occlusion (it is the occluded directions' light). With
+	// the probes too: the occlusion took the occluded directions' share of their far-field light, and this puts back what
+	// the near occluders send from those directions (the screen's near field, the probes' far field: nothing counted twice)
+	if ( screenBounce && !rtAmb )
 		ambient += diffuseColor * bounceAt( vPos, false ).rgb * fr.shade4.x;
 	if ( fr.shade3.y > 0.0 && !water ) {
 		// r_sceneCameraFill (ShaderInjector's camera ambient light): the ambient again from the eye, full within 5 m and
@@ -3254,10 +3497,18 @@ void main()
 				outColor = vec4( fr.charMirror.x > 2.5 ? vec3( raw.a ) : mix( vec3( 0.0, 0.0, 0.3 ), raw.rgb, clamp( raw.a, 0.0, 1.0 ) ), 1.0 );
 				return;
 			}
-			// over what the screen's reflection holds, premultiplied (a saber's glow: light with no coverage)
-			const float a = r.a * ( 1.0 - m.a ) + m.a;
-			r = vec4( a > 0.0 ? r.rgb * ( r.a * ( 1.0 - m.a ) / a ) : vec3( 0.0 ), a );
-			charLight = m.rgb;
+			if ( fr.charMirrorCasters[1].w > 1.5 ) {
+				// r_sceneWaterScene with no figure in it: the screen's reflection first (what it found, a saber's glow and the
+				// effects the mirror does not draw), the mirrored scene where it found nothing
+				const float a = r.a + m.a * ( 1.0 - r.a );
+				charLight = m.rgb * ( 1.0 - r.a );
+				r = vec4( a > 0.0 ? r.rgb * ( r.a / a ) : vec3( 0.0 ), a );
+			} else {
+				// over what the screen's reflection holds, premultiplied (a saber's glow: light with no coverage)
+				const float a = r.a * ( 1.0 - m.a ) + m.a;
+				r = vec4( a > 0.0 ? r.rgb * ( r.a * ( 1.0 - m.a ) / a ) : vec3( 0.0 ), a );
+				charLight = m.rgb;
+			}
 		}
 		if ( fr.waterWaves2.z > 0.0 ) {
 			// r_sceneWaterFresnel: The Witcher 3's water (static 00868): ((1 - N.V)^4 / 4 + 0.05) to the env's power,
@@ -3291,7 +3542,7 @@ void main()
 		const float wrapL = max( ( dot( N, l ) + w ) / ( 1.0 + w ), 0.0 );
 		const float back = pow( max( -dot( V, l ), 0.0 ), 4.0 ) + 0.25 * max( -dot( N, l ), 0.0 );
 		if ( wrapL > 0.0 || back > 0.0 ) {
-			sun = sunShadow( vPos, dot( Ng, l ) < 0.0 ? -Ng : Ng ) * contact;
+			sun = sunVisibility( vPos, dot( Ng, l ) < 0.0 ? -Ng : Ng ) * contact;
 			const vec3 trans = min( diffuseColor * diffuseColor * 4.0, vec3( 1.0 ) );
 			sunPart = ( diffuseColor * wrapL + trans * ( fr.foliage.z * back ) ) * ( fr.sunCol.rgb * ( sun / PI ) );
 			col += sunPart;
@@ -3303,7 +3554,7 @@ void main()
 		// 3D tree's leaves catch it from every side: cardmatch.py's sun ratios spread 20x between the two headings)
 		const float NdotL = bbCard ? ( dot( N, l ) + 0.5 ) / 1.5 : dot( N, l );
 		if ( NdotL > 0.0 && ( bbCard || dot( Ng, l ) > -0.1 ) ) {
-			sun = sunShadow( vPos, bbCard && dot( Ng, l ) < 0.0 ? -Ng : Ng ) * contact;
+			sun = sunVisibility( vPos, bbCard && dot( Ng, l ) < 0.0 ? -Ng : Ng ) * contact;
 			if ( sun > 0.0 )
 				sunPart = brdf( N, V, l, NdotL, NdotV, F0, diffuseColor, rough, 0.0 ) * fr.sunCol.rgb * ( NdotL * sun * bbFix.w
 					* ( microW > 0.0 ? mix( 1.0, clamp( NdotL + 2.0 * matAO * matAO - 1.0, 0.0, 1.0 ), microW ) : 1.0 ) * cardShade );
@@ -3397,7 +3648,10 @@ void main()
 				att *= fr.signals[min( type >> 6, 255 )][( type >> 4 ) & 3];
 			if ( att <= 0.0 )
 				continue;	// outside its cone or in its shadow: the BRDF would be scaled by zero (most lights are spots)
-			col += brdf( N, V, l, NdotL, NdotV, F0, diffuseColor, rough, fr.wet.z / ( 2.0 * max( dm, 0.1 ) ) ) * L.colorPower.rgb * ( L.colorPower.w * fr.params.x * att * NdotL );
+			// (r_rtSceneLights: a light the trace lit (vk_rt rtSceneTraced: no haze-only, signal or interior light, no
+			// tube with its shape) gives its specular here, its diffuse through the traced light above)
+			const bool traced = rtSceneLit && ( type & 8 ) == 0 && L.cosInnerType.z < 0.5 && S.x == 0.0 && S.y == 0.0 && S.z == 0.0;
+			col += brdf( N, V, l, NdotL, NdotV, F0, traced ? vec3( 0.0 ) : diffuseColor, rough, fr.wet.z / ( 2.0 * max( dm, 0.1 ) ) ) * L.colorPower.rgb * ( L.colorPower.w * fr.params.x * att * NdotL );
 		}
 		// CP2077's distant lights past their hide distance (r_sceneLightDistant): the cell's stand-ins as plain points,
 		// with the full light's falloff, cone and state but no shadow, box or haze, at the share the full light gave up
@@ -3547,6 +3801,25 @@ void main()
 		const float a = clamp( max( 1.0 - waterSeen * ( 1.0 - F ), foam ) * smoothstep( 0.0, max( gEmissive.y, 0.01 ), waterPath ), 0.0, 1.0 );
 		if ( a < 1.0 / 255.0 )
 			discard;	// (it writes depth: nothing, not even depth, where the shore fade leaves it transparent)
+		if ( fr.charBed.z > 0.0 && pc.eye.w > 0.5 ) {
+			// r_sceneWaterRefract: the bed through the rest, from the opaque frame where the refracted ray meets it (the
+			// ripples bend it, the flat surface not: only their difference moves the lookup, up to 256 units under), as
+			// far as it lies under the water: a lookup landing on something nearer than the surface takes the bed unbent
+			const vec2 full = vec2( textureSize( refractTex, 0 ) ) * 2.0;
+			const vec2 uv0 = gl_FragCoord.xy / full;
+			const vec3 I = normalize( vPos - pc.eye.xyz );
+			const float L = min( waterPath * UNITS_PER_METRE, 256.0 );
+			const vec4 pa = fr.prevViewProj * vec4( vPos + refract( I, waterFlatN, 0.75 ) * L, 1.0 );
+			const vec4 pb = fr.prevViewProj * vec4( vPos + refract( I, N, 0.75 ) * L, 1.0 );
+			vec2 uv = uv0;
+			if ( pa.w > 1.0 && pb.w > 1.0 )
+				uv += ( pb.xy / pb.w - pa.xy / pa.w ) * 0.5 * fr.charBed.z;
+			if ( waterBedAt( uv * full ) < dot( vPos - pc.eye.xyz, fr.fogFwd.xyz ) )
+				uv = uv0;
+			const vec3 bed = textureLod( refractTex, clamp( uv, vec2( 0.0 ), vec2( 1.0 ) ), 0.0 ).rgb;
+			outColor = vec4( mix( bed, toFrame( throughHaze( col / max( a, 1e-3 ), haze( 0.0 ), haze( fr.fogVol.w ) ) ), a ), 1.0 );
+			return;
+		}
 		outColor = vec4( toFrame( throughHaze( col / max( a, 1e-3 ), haze( 0.0 ), haze( fr.fogVol.w ) ) ), a );
 		return;
 	}

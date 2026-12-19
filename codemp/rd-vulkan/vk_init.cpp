@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <stdio.h>
 #include "tr_local.h"
 #include "vk_dlss.h"
+#include "vk_rt.h"
 #include <algorithm>
 #include <vector>
 #include "../rd-common/tr_common.h"
@@ -71,8 +72,7 @@ static void vk_set_render_scale( void )
 
 			const int width = gls.windowWidth - 2 * vk.blitX0;
 			const int height = gls.windowHeight - 2 * vk.blitY0;
-			if ( dlss && width >= glConfig.vidWidth && height >= glConfig.vidHeight &&
-				(width > glConfig.vidWidth || height > glConfig.vidHeight) ) {
+			if ( dlss && width >= glConfig.vidWidth && height >= glConfig.vidHeight ) {	// (equal: DLAA, DLSS at the native size)
 				vk.dlssWidth = width;
 				vk.dlssHeight = height;
 			}
@@ -86,6 +86,12 @@ static void vk_set_render_scale( void )
 		}
 
 		vk.windowAdjusted = qtrue;
+	}
+	else if ( r_renderScale->integer == 6 && gls.windowWidth > 0 && gls.windowHeight > 0 )
+	{
+		// DLAA: DLSS (or Ray Reconstruction) at the native size, its anti-aliasing and denoising without the upscale
+		vk.dlssWidth = gls.windowWidth;
+		vk.dlssHeight = gls.windowHeight;
 	}
 
 	if (r_ext_supersample->integer && !r_renderScale->integer)
@@ -109,6 +115,11 @@ void get_viewport_rect( VkRect2D *r )
 		r->offset.y = vk.renderHeight - (backEnd.viewParms.viewportY + backEnd.viewParms.viewportHeight) * vk.renderScaleY;
 		r->extent.width = (float)backEnd.viewParms.viewportWidth * vk.renderScaleX;
 		r->extent.height = (float)backEnd.viewParms.viewportHeight * vk.renderScaleY;
+		if ( vk.renderPassIndex == RENDER_PASS_HAIR_OVERLAY ) {
+			// r_hairAfterUpscale: the output-sized view shifted onto the tile being drawn
+			r->offset.x -= vk.hairOverlay.originX;
+			r->offset.y -= vk.hairOverlay.originY;
+		}
 	}
 }
 
@@ -164,7 +175,15 @@ void get_viewport( VkViewport *viewport, Vk_Depth_Range depth_range ) {
 
 void get_scissor_rect( VkRect2D *r ) {
 
-	if (vk.renderPassIndex == RENDER_PASS_WATER_MIRROR)
+	if (vk.renderPassIndex == RENDER_PASS_HAIR_OVERLAY)
+	{
+		// r_hairAfterUpscale: the tile (its view is shifted, and a scissor may not start below 0)
+		r->offset.x = 0;
+		r->offset.y = 0;
+		r->extent.width = vk.hairOverlay.tileW;
+		r->extent.height = vk.hairOverlay.tileH;
+	}
+	else if (vk.renderPassIndex == RENDER_PASS_WATER_MIRROR)
 	{
 		// r_sceneWaterChars: its target's used part (the view's viewport, in the target's texels)
 		get_viewport_rect(r);
@@ -757,6 +776,8 @@ void vk_initialize( void )
 		vk.ssaoCharMask = glConfig.stencilBits >= 8 ? qtrue : qfalse;
 		ri.Printf( PRINT_ALL, "SSAO character mask: %s (stencil %d bits)\n", vk.ssaoCharMask ? "on" : "off", glConfig.stencilBits );
 	}
+	if ( vk_rt_geometry_usage() )	// r_rt: the screen passes rebuild the view from it
+		vk.depth.extract.enabled = qtrue;
 #endif
 
 	// "Hardware" fog mode
@@ -809,6 +830,7 @@ void vk_initialize( void )
 #ifdef VK_COMPUTE_NORMALMAP
 	vk_create_compute_normalmap_pipelines();
 #endif
+	vk_rt_init();	// r_rt: ray query entry points and pipelines (nothing without the device's ray queries)
 	vk.renderPassIndex = RENDER_PASS_MAIN; // default render pass
 	vk.initSwapchainLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
@@ -842,12 +864,14 @@ void vk_shutdown( void )
 		goto __cleanup;
 	}
 
+	vk_rt_shutdown();
 	vk_gputime_shutdown();
 	vk_dlss_shutdown();
 	vk_video_shutdown();
 	vk_destroy_framebuffers();
 	vk_destroy_pipelines( qtrue ); // reset counter
 	vk_destroy_water_mirror();
+	vk_destroy_hair_overlay();
 	vk_destroy_sun_shadow();
 	vk_destroy_render_passes();
 	vk_destroy_attachments();

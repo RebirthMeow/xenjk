@@ -1,0 +1,43 @@
+#version 460
+// r_rt: the emissive triangles' world-space records (rt_emissive.glsl), once after a render scene's load: each listed
+// triangle's vertices through its placement, its area, the light at its centre (the texture's mip, without the scene's
+// scale: only the sampling's proportions need it) and power (luminance x area)
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_material.glsl"
+#define EMIS_QUAL
+#include "rt_emissive.glsl"
+
+layout(local_size_x = 64) in;
+
+void main()
+{
+	const uint i = gl_GlobalInvocationID.x;
+	if ( i >= emisHead.x )
+		return;
+	const uvec4 e = emisList[i];
+	const RtGeom g = geoms[e.x];
+	const uvec3 tri = rtTriangle( g, e.y );
+	RtVertices v = RtVertices( g.vtx );
+	const uint xo = emisHead.w + e.z * 12u;
+	mat4x3 m;
+	for ( int c = 0; c < 4; c++ )
+		for ( int r = 0; r < 3; r++ )
+			m[c][r] = uintBitsToFloat( emisAux[xo + uint( r ) * 4u + uint( c )] );	// (rows of a 3 x 4, VkTransformMatrixKHR)
+	const vec3 a = m * vec4( rtVertexPos( v, tri.x ), 1.0 ), b = m * vec4( rtVertexPos( v, tri.y ), 1.0 ), c = m * vec4( rtVertexPos( v, tri.z ), 1.0 );
+	const vec3 e1 = b - a, e2 = c - a;
+	const float area = 0.5 * length( cross( e1, e2 ) );
+	const vec2 uv = ( rtVertexUV( v, tri.x ) + rtVertexUV( v, tri.y ) + rtVertexUV( v, tri.z ) ) / 3.0;
+	vec3 alb = vec3( 0.5 );
+	if ( ( g.flags & RT_GEOM_IMAGE ) != 0u )
+		alb = pow( textureLod( rtImages[nonuniformEXT( g.image )], uv, 6.0 ).rgb, vec3( 2.2 ) );
+	const vec3 L = alb * vec3( unpackHalf2x16( g.emis.x ), unpackHalf2x16( g.emis.y ).x );
+	emisTris[i].p0a = vec4( a, area );
+	emisTris[i].e1g = vec4( e1, uintBitsToFloat( e.x ) );
+	emisTris[i].e2p = vec4( e2, uintBitsToFloat( e.y ) );
+	emisTris[i].radPow = vec4( L, rtLum( L ) * area + 1e-12 );
+}

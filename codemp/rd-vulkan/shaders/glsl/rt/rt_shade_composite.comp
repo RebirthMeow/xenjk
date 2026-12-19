@@ -1,0 +1,164 @@
+#version 460
+// r_rtShade: the traced light put together and written over the frame (rt_reference.comp's way: through scene.frag's
+// tone curve; pixels it did not trace keep the frame's): emissive + diffuse albedo x the diffuse light + specular albedo
+// x the specular light. The light is the filtered (rt_shade_filter.comp) or, with Ray Reconstruction (which denoises),
+// this frame's raw. r_rtAccum (a still camera's measure, sharing the reference's rgba32f image and its restart):
+// 1 the mean of the raw frames (the estimator's bias against the reference), 2 the mean of the filtered, 3 this frame
+// alone, shown and kept for rt_dumpAccum. With RR the linear light also goes to sRRColor (its HDR input).
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+#include "rt_shade_io.glsl"
+#include "rt_tone.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 15) uniform sampler2D frameTex;
+layout(set = 1, binding = 16, rgba16f) uniform writeonly image2D compositeImg;
+layout(set = 1, binding = 33, rgba32f) uniform image2D accumImg;
+layout(set = 1, binding = 38) uniform sampler3D fogLightTex;	// the scene's haze light (scene_fog.comp; scene.frag's)
+// Ray Reconstruction's guides (rt_shade.comp writes the traced pixels'; here, r_rtDlssRRGuides 2, the characters')
+layout(set = 1, binding = 8, rgba8) uniform writeonly image2D rrDiffuseImg;
+layout(set = 1, binding = 9, rgba8) uniform writeonly image2D rrSpecularImg;
+layout(set = 1, binding = 10, rgba16f) uniform writeonly image2D rrNormalImg;
+
+// the world-space point the depth extract holds at q (characters' depths are stored negated: abs), 0 depth: none
+vec3 rtDepthPoint( const ivec2 q, out float z )
+{
+	z = abs( texelFetch( depthTex, q, 0 ).r );
+	const vec3 dir = rtFullViewDir( q );
+	return rf.eye.xyz + dir * ( z / max( dot( dir, rf.fwd.xyz ), 1e-4 ) );
+}
+
+// r_rtDlssRRGuides 2: a character's pixel (the raster shades characters; the trace leaves them, rt_shade.comp clearPixel)
+// gets guides RR can follow instead of blanks: its shown colour as the diffuse albedo (RR's demodulated light is then
+// about even over her, so it keeps the raster's texture and strands rather than smoothing them), no specular, a normal
+// from the depth (the neighbour on each axis nearer in depth, so an edge takes her side), roughness 0.5
+void rtCharGuides( const ivec2 p, const vec3 shown )
+{
+	if ( ( uint( sp.opts.y + 0.5 ) & 65u ) != 65u || texelFetch( depthTex, p, 0 ).r >= 0.0 )
+		return;
+	float z, zx0, zx1, zy0, zy1;
+	const ivec2 hi = ivec2( rf.size.zw ) - 1;
+	const vec3 P = rtDepthPoint( p, z );
+	const vec3 x0 = rtDepthPoint( max( p - ivec2( 1, 0 ), ivec2( 0 ) ), zx0 ), x1 = rtDepthPoint( min( p + ivec2( 1, 0 ), hi ), zx1 );
+	const vec3 y0 = rtDepthPoint( max( p - ivec2( 0, 1 ), ivec2( 0 ) ), zy0 ), y1 = rtDepthPoint( min( p + ivec2( 0, 1 ), hi ), zy1 );
+	const vec3 dx = abs( zx1 - z ) < abs( z - zx0 ) ? x1 - P : P - x0;
+	const vec3 dy = abs( zy1 - z ) < abs( z - zy0 ) ? y1 - P : P - y0;
+	vec3 N = cross( dx, dy );
+	const vec3 V = rf.eye.xyz - P;
+	N = dot( N, N ) > 1e-12 ? normalize( N ) : normalize( V );
+	if ( dot( N, V ) < 0.0 )
+		N = -N;
+	imageStore( rrDiffuseImg, p, vec4( clamp( shown, vec3( 0.0 ), vec3( 1.0 ) ), 1.0 ) );
+	imageStore( rrSpecularImg, p, vec4( 0.0 ) );
+	imageStore( rrNormalImg, p, vec4( N, 0.5 ) );
+}
+
+// the scene's haze over the traced light at P, as scene.frag's throughHaze (its haze and hazeLight; the light here is after
+// the exposure, so its veil colour and scattered light are scaled by it). The Witcher 3's fog (w3Haze) is not reproduced.
+const float UNITS_PER_METRE = 37.5, FOG_SLICES = 64.0;
+float rtHaze( const vec3 P, const float start )
+{
+	if ( rf.haze[0].w <= 0.0 )
+		return 0.0;
+	const float dist = length( P - rf.eye.xyz ) / UNITS_PER_METRE;
+	const float d = max( dist - start, 0.0 ) + ( rf.haze[2].w != 1.0 ? max( dist - rf.haze[2].z, 0.0 ) * ( rf.haze[2].w - 1.0 ) : 0.0 );
+	const float h = max( 0.5 * ( P.z + rf.eye.z ) / UNITS_PER_METRE, 0.0 );
+	return min( 1.0 - exp( -d * rf.haze[0].w * exp( -h / rf.haze[1].x ) ), rf.haze[1].y );
+}
+vec3 rtHazeLight( const vec3 P )
+{
+	if ( rf.haze[3].y <= 0.0 )
+		return vec3( 0.0 );
+	const vec3 v = P - rf.eye.xyz;
+	const float z = dot( v, rf.haze[4].xyz );
+	if ( z <= 0.0 )
+		return vec3( 0.0 );
+	const vec2 uv = 0.5 - 0.5 * vec2( dot( v, rf.haze[5].xyz ) / ( z * rf.haze[5].w ), dot( v, rf.haze[6].xyz ) / ( z * rf.haze[6].w ) );
+	const float s = log( max( z / rf.haze[4].w, 1e-3 ) ) / rf.haze[3].x * FOG_SLICES;
+	const vec3 L = textureLod( fogLightTex, vec3( uv, clamp( ( s - 0.5 ) / FOG_SLICES, 0.5 / FOG_SLICES, 1.0 - 0.5 / FOG_SLICES ) ), 0.0 ).rgb;
+	return L * clamp( s, 0.0, 1.0 );
+}
+vec3 rtThroughHaze( const vec3 c, const ivec2 p, const float z )
+{
+	if ( rf.haze[7].w < 0.5 || rf.haze[7].z > 0.5 || z <= 0.0 )
+		return c;
+	const vec3 dir = rtFullViewDir( p );
+	const vec3 P = rf.eye.xyz + dir * ( z / max( dot( dir, rf.fwd.xyz ), 1e-3 ) );
+	const float f = rtHaze( P, 0.0 ), veil = rtHaze( P, rf.haze[3].w );
+	const vec3 fogCol = rtFromDisplay( rf.haze[0].rgb, sp.opts2.x, sp.opts2.y, sp.opts2.z );	// (after the exposure already)
+	return c * ( 1.0 - f ) + fogCol * veil + rtHazeLight( P ) * rf.haze[7].x;
+}
+
+// a pixel of the frame back to light: the inverse of the encoding main() writes (where the frame holds light, its gain
+// and gamma; else the tone curve's)
+vec3 frameLight( const vec3 fr )
+{
+	if ( rf.haze[7].y > 0.5 )
+		return sp.opts2.z > 0.0 ? pow( max( fr, vec3( 0.0 ) ), vec3( sp.opts2.z ) ) / max( sp.opts2.y, 1e-6 ) : fr;
+	return rtFromDisplay( fr, sp.opts2.x, sp.opts2.y, sp.opts2.z );
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	const int mode0 = int( sp.opts.w + 0.5 );	// 0 filtered, 1 raw (RR); +4 x r_rtAccum; +32 composed before the lit pass;
+												// +64 Ray Reconstruction's input from the finished frame (below)
+	if ( ( mode0 & 64 ) != 0 ) {	// (composed early with RR: the frame, its glass, water and effects over the traced
+		// light, is RR's whole linear input; vk_rt.cpp RT_RRFromFrame)
+		const vec3 shownF = texelFetch( frameTex, p, 0 ).rgb;
+		const vec3 after = frameLight( shownF );
+		if ( imageLoad( sSpecAlb, p ).a <= 0.0 )
+			rtCharGuides( p, rf.haze[7].y > 0.5 ? rtToDisplay( after, sp.opts2.x, sp.opts2.y, sp.opts2.z ) : shownF );
+		if ( sp.opts.z > 0.5 )	// r_rtDlssRRTransparency: the light before the blends (traced pixels: the early composite's
+			// RR input, still in sRRColor; the rest: the frame's own) kept in sDiffTmp for RR's ColorBeforeTransparency
+			imageStore( sDiffTmp, p, vec4( imageLoad( sSpecAlb, p ).a > 0.0 ? imageLoad( sRRColor, p ).rgb : after, 1.0 ) );
+		imageStore( sRRColor, p, vec4( after, 1.0 ) );
+		return;
+	}
+	const bool early = ( mode0 & 32 ) != 0;		// (vk_rt_shade_early: scene.frag takes the traced pixels, a 2; the frame is not drawn yet)
+	const int mode = mode0 & 31;
+	const int accum = mode >> 2;
+	const bool raw = ( mode & 3 ) == 1 || accum == 1;
+	const vec4 sa = imageLoad( sSpecAlb, p );
+	if ( sa.a <= 0.0 ) {
+		if ( early ) {
+			imageStore( compositeImg, p, vec4( 0.0 ) );
+			return;
+		}
+		if ( accum > 0 )
+			imageStore( accumImg, p, vec4( 0.0, 0.0, 0.0, -1.0 ) );
+		const vec4 fr = texelFetch( frameTex, p, 0 );
+		if ( ( mode & 3 ) == 1 ) {	// (Ray Reconstruction's linear input: the frame's own pixel back through the curve)
+			imageStore( sRRColor, p, vec4( frameLight( fr.rgb ), 1.0 ) );
+			rtCharGuides( p, rf.haze[7].y > 0.5 ? rtToDisplay( frameLight( fr.rgb ), sp.opts2.x, sp.opts2.y, sp.opts2.z ) : fr.rgb );
+		}
+		imageStore( compositeImg, p, fr );
+		return;
+	}
+	const vec3 D = raw ? imageLoad( sDiffRaw, p ).rgb : imageLoad( sDiffOut, p ).rgb;
+	const vec3 S = raw ? imageLoad( sSpecRaw, p ).rgb : imageLoad( sSpecOut, p ).rgb;
+	vec3 c = imageLoad( sEmis, p ).rgb + imageLoad( sDiffAlb, p ).rgb * max( D, vec3( 0.0 ) ) + sa.rgb * max( S, vec3( 0.0 ) );
+	if ( accum > 0 ) {
+		const float n = sp.opts2.w;
+		vec4 acc = imageLoad( accumImg, p );
+		const float k = ( n < 0.5 || accum == 3 || acc.a < 0.0 ) ? 0.0 : acc.a;
+		acc = vec4( ( acc.rgb * k + c ) / ( k + 1.0 ), k + 1.0 );
+		imageStore( accumImg, p, acc );
+		c = acc.rgb;
+	}
+	const float viewZ = imageLoad( sGeo[CUR], p ).z;
+	if ( accum == 0 )	// (the measures compare with the reference, which has no haze)
+		c = rtThroughHaze( c, p, viewZ );
+	if ( ( mode & 3 ) == 1 )	// Ray Reconstruction's input as linear light (used when it was made HDR; it tone maps after)
+		imageStore( sRRColor, p, vec4( c, 1.0 ) );
+	// the frame's encoding: the tone curve's, or light itself where the frame holds light (r_sceneLinear: the grade tones it)
+	const vec3 outc = rf.haze[7].y > 0.5 ? ( sp.opts2.z > 0.0 ? pow( max( c * sp.opts2.y, vec3( 0.0 ) ), vec3( 1.0 / sp.opts2.z ) ) : c )
+		: rtToDisplay( c, sp.opts2.x, sp.opts2.y, sp.opts2.z );
+	// early: a 2 + the traced surface's view depth, so the lit pass under MSAA can tell which of a pixel's surfaces the
+	// trace shaded (scene.frag, binding 43)
+	imageStore( compositeImg, p, vec4( outc, early ? 2.0 + max( viewZ, 0.0 ) : 1.0 ) );
+}

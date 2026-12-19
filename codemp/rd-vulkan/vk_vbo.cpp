@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_rt.h"
 #include <map>
 #include <mutex>
 #include <vector>
@@ -650,7 +651,7 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 
 	// device-local buffer
 	desc.size = vbo_size;
-	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | vk_rt_geometry_usage();	// (r_rt: Ghoul2 BLASes read it)
 	VK_CREATE_BUFFER(vk.device, &desc, &tr.ibos[tr.numIBOs]->buffer, "ibo device-local buffer");
 
 	qvkGetBufferMemoryRequirements( vk.device, tr.ibos[tr.numIBOs]->buffer, &vb_mem_reqs );
@@ -658,6 +659,7 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 	alloc_info.pNext = NULL;
 	alloc_info.allocationSize = vb_mem_reqs.size;
 	alloc_info.memoryTypeIndex = vk_vram_memory_type( vb_mem_reqs.memoryTypeBits, vb_mem_reqs.size );	// (system memory past the VRAM budget)
+	vk_rt_chain_alloc_flags( &alloc_info, desc.usage );
 	VK_ALLOCATE_MEMORY_CHECK( vk.device, &alloc_info, &tr.ibos[tr.numIBOs]->memory, "ibo device-local memory" );
 	qvkBindBufferMemory( vk.device, tr.ibos[tr.numIBOs]->buffer, tr.ibos[tr.numIBOs]->memory, 0 );
 
@@ -698,7 +700,7 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 
 	// device-local buffer
 	desc.size = vbo_size;
-	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | vk_rt_geometry_usage();	// (r_rt: Ghoul2 skinning reads it)
 	VK_CREATE_BUFFER(vk.device, &desc, &tr.vbos[tr.numVBOs]->buffer, "vbo device local");
 
 	qvkGetBufferMemoryRequirements( vk.device, tr.vbos[tr.numVBOs]->buffer, &vb_mem_reqs );
@@ -706,6 +708,7 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 	alloc_info.pNext = NULL;
 	alloc_info.allocationSize = vb_mem_reqs.size;
 	alloc_info.memoryTypeIndex = vk_vram_memory_type( vb_mem_reqs.memoryTypeBits, vb_mem_reqs.size );	// (system memory past the VRAM budget)
+	vk_rt_chain_alloc_flags( &alloc_info, desc.usage );
 	VK_ALLOCATE_MEMORY_CHECK(vk.device, &alloc_info, &tr.vbos[tr.numVBOs]->memory, "vbo device-local memory" );
 	qvkBindBufferMemory( vk.device, tr.vbos[tr.numVBOs]->buffer, tr.vbos[tr.numVBOs]->memory, 0 );
 

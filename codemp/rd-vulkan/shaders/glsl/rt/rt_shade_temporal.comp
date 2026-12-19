@@ -1,0 +1,213 @@
+#version 460
+// r_rtShade without Ray Reconstruction, the denoiser's first half (SVGF-class, our own; Schied et al. 2017's
+// spatiotemporal variance-guided filter, with A-SVGF's idea of dropping history where the signal changed): the diffuse
+// and specular light settled over frames, their luminance moments for the a-trous filter's variance
+// (rt_shade_filter.comp).
+// - The history: each pixel's surface found in last frame's image (its point through last frame's camera, the 2 x 2
+//   texels round it weighted bilinearly, each kept only where its view depth and normal match). A smooth surface's
+//   specular is followed instead to its reflection's virtual point (the surface point pushed back along the eye ray by
+//   the specular ray's hit distance: where a mirror's reflected image moves), so a reflection keeps many frames too.
+// - The history clamped to a fast mean (settle below): what moved or changed (a light, a reflected object) is not
+//   smeared; a history pulled far is trusted less (its frames cut).
+// - A firefly's raw luminance limited against the history and the neighbourhood once there is history (r_rtShadeFirefly).
+// - The variance: from the moments once 4 frames have gathered, else the neighbourhood's.
+// Writes the settled light to sDiffHist/sSpecHist[CUR] (a: frames), the moments to sMom[CUR], and light + variance to
+// sDiffTmp/sSpecTmp or sDiffOut/sSpecOut (the filter's first input; opts3.y bit 1: Tmp).
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+#include "rt_shade_io.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+float shLum( const vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
+
+// last frame's settled light (and moments) at the 2 x 2 texels round the point P's projection, those whose surface
+// matches (normal N, view depth within tol of the surface's); w: the weights' sum
+struct Prev { vec4 d, s, m; float w; };
+Prev fetchPrev( const vec3 P, const vec3 N, const float rough, const float zSurf, const float tol, const bool spec )
+{
+	Prev r;
+	r.d = vec4( 0.0 ); r.s = vec4( 0.0 ); r.m = vec4( 0.0 ); r.w = 0.0;
+	const vec4 c = rf.prevViewProj * vec4( P, 1.0 );
+	if ( c.w <= 1.0 )
+		return r;
+	const vec2 q = ( c.xy / c.w * 0.5 + 0.5 ) * vec2( rf.size.zw ) - 0.5;
+	const ivec2 q0 = ivec2( floor( q ) );
+	const vec2 f = q - vec2( q0 );
+	for ( int k = 0; k < 4; k++ ) {
+		const ivec2 o = ivec2( k & 1, k >> 1 );
+		const ivec2 qq = q0 + o;
+		if ( any( lessThan( qq, ivec2( 0 ) ) ) || any( greaterThanEqual( qq, ivec2( rf.size.zw ) ) ) )
+			continue;
+		const vec4 pg = imageLoad( sGeo[PREV], qq );
+		if ( pg.z <= 0.0 || abs( pg.z - zSurf ) > tol || dot( rtOctDecode( pg.xy ), N ) < ( spec ? 0.95 : 0.9 )
+			|| ( spec && abs( pg.w - rough ) > 0.1 ) )
+			continue;
+		const float w = ( o.x == 1 ? f.x : 1.0 - f.x ) * ( o.y == 1 ? f.y : 1.0 - f.y );
+		if ( spec )
+			r.s += imageLoad( sSpecHist[PREV], qq ) * w;
+		else
+			r.d += imageLoad( sDiffHist[PREV], qq ) * w;
+		r.m += imageLoad( sMom[PREV], qq ) * w;
+		r.w += w;
+	}
+	return r;
+}
+
+// one signal's history h (rgb, frames) and luminance moments m settled with this frame's raw light:
+// - a firefly: the raw limited to r_rtShadeFirefly x what the history and neighbourhood (nbLum) say, once 4 frames
+//   have gathered;
+// - the moments updated (a fast mean: share at least 1/5);
+// - the clamp: the history's luminance kept within 3 of the fast mean's standard deviations (about the raw's sigma) of
+//   the fast mean: the fast mean follows a change in a few frames, the long history is pulled after it; noise alone
+//   does not reach so far, so a settled signal keeps its brightness (a clamp to the raw neighbourhood's box darkens: a
+//   pixel's few samples rarely hold the bright tail). A smooth surface's specular (box) is also kept within this
+//   frame's raw 3 x 3 box, which a near mirror's low noise makes tight (a reflected object's motion);
+// - a history pulled far trusted less (its frames cut);
+// - where a dynamic light changed lately (chgVar >= 0: this frame's raw 3 x 3 variance), the fast mean quicker (2/5) and
+//   a history further from it than its noise (twice the fast mean's sigma) keeps 4 frames: the clamp alone took 30
+//   frames (the change itself widens the moments' variance that sets its band), and a cap on all the frames there
+//   doubled the grain while a light moved;
+// returns rgb settled, a its frames (at most fmax); mo the moments, v the temporal variance
+vec4 settle( const vec4 h, const vec2 m, inout vec3 raw, const vec3 boxMean, const vec3 boxSig, const bool box, const float fmax,
+	const float nbLum, const float chgVar, out vec2 mo, out float v )
+{
+	const float f0 = min( h.a, 64.0 );
+	const float Lh = shLum( h.rgb );
+	if ( f0 >= 4.0 && sp.opts3.z > 0.0 ) {
+		const float lim = sp.opts3.z * max( Lh, nbLum ) + 0.1, l = shLum( raw );
+		if ( l > lim )
+			raw *= lim / l;
+	}
+	const float l = shLum( raw );
+	const bool chg = chgVar >= 0.0;
+	mo = mix( m, vec2( l, l * l ), max( 1.0 / min( f0 + 1.0, fmax ), chg ? 0.4 : 0.2 ) );
+	v = max( mo.y - mo.x * mo.x, 0.0 );
+	vec3 c = h.rgb;
+	const float ck = floor( ( sp.opts3.y + 0.5 ) / 4.0 ) * 0.25;	// r_rtShadeClamp: the box's width in the fast mean's sigmas / 3
+	if ( f0 >= 4.0 && ck > 0.0 ) {
+		const float half_ = ck * ( sqrt( v ) + 0.05 * mo.x ) + 0.005;
+		const float Lc = clamp( Lh, mo.x - half_, mo.x + half_ );
+		c = Lh > 1e-6 ? c * ( Lc / Lh ) : c + vec3( Lc );
+	}
+	if ( box && ck > 0.0 )
+		c = clamp( c, boxMean - 2.0 * boxSig - 0.01, boxMean + 2.0 * boxSig + 0.01 );
+	const float moved = abs( shLum( c ) - Lh ) / ( Lh + 0.05 );
+	// a light changed: the history away from the fast mean by more than the fast mean's noise keeps 4 frames
+	const float zf = chg ? abs( Lh - mo.x ) / ( 0.45 * sqrt( chgVar ) + 0.05 * mo.x + 0.005 ) : 0.0;
+	const float n = min( f0 * clamp( 1.0 - 2.0 * moved, 0.1, 1.0 ) + 1.0, zf > 2.0 ? min( fmax, 4.0 ) : fmax );
+	return vec4( mix( c, raw, 1.0 / n ), n );
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	const vec4 g = imageLoad( sGeo[CUR], p );
+	const vec4 dr = imageLoad( sDiffRaw, p ), sr = imageLoad( sSpecRaw, p );
+	if ( g.z <= 0.0 ) {
+		imageStore( sDiffHist[CUR], p, vec4( 0.0 ) );
+		imageStore( sSpecHist[CUR], p, vec4( 0.0 ) );
+		imageStore( sMom[CUR], p, vec4( 0.0 ) );
+		if ( ( int( sp.opts3.y + 0.5 ) & 1 ) != 0 ) {
+			imageStore( sDiffTmp, p, vec4( 0.0 ) );
+			imageStore( sSpecTmp, p, vec4( 0.0 ) );
+		} else {
+			imageStore( sDiffOut, p, vec4( 0.0 ) );
+			imageStore( sSpecOut, p, vec4( 0.0 ) );
+		}
+		return;
+	}
+	const vec3 dir = rtFullViewDir( p );
+	const float along = g.z / max( dot( dir, rf.fwd.xyz ), 1e-4 );
+	const vec3 P = rf.eye.xyz + dir * along;
+	const vec3 N = rtOctDecode( g.xy );
+	const float rough = g.w;
+
+	// the raw light's 3 x 3 neighbourhood on the same surface: mean and sigma (the clamp's box, the young variance)
+	vec3 dm1 = vec3( 0.0 ), dm2 = vec3( 0.0 ), sm1 = vec3( 0.0 ), sm2 = vec3( 0.0 );
+	float dl1 = 0.0, dl2 = 0.0, sl1 = 0.0, sl2 = 0.0, n = 0.0, dlx = 0.0, slx = 0.0, nx = 0.0;	// (x: without the centre)
+	for ( int y = -1; y <= 1; y++ )
+		for ( int x = -1; x <= 1; x++ ) {
+			const ivec2 q = clamp( p + ivec2( x, y ), ivec2( 0 ), ivec2( rf.size.zw ) - 1 );
+			const vec4 qg = imageLoad( sGeo[CUR], q );
+			if ( qg.z <= 0.0 || abs( qg.z - g.z ) > 0.05 * g.z + 1.0 || dot( rtOctDecode( qg.xy ), N ) < 0.8 )
+				continue;
+			const vec3 a = imageLoad( sDiffRaw, q ).rgb, b = imageLoad( sSpecRaw, q ).rgb;
+			dm1 += a; dm2 += a * a; sm1 += b; sm2 += b * b;
+			const float la = shLum( a ), lb = shLum( b );
+			dl1 += la; dl2 += la * la; sl1 += lb; sl2 += lb * lb;
+			n += 1.0;
+			if ( x != 0 || y != 0 ) {
+				dlx += la; slx += lb; nx += 1.0;
+			}
+		}
+	n = max( n, 1.0 );
+	dm1 /= n; sm1 /= n;
+	const vec3 dsig = sqrt( max( dm2 / n - dm1 * dm1, vec3( 0.0 ) ) ), ssig = sqrt( max( sm2 / n - sm1 * sm1, vec3( 0.0 ) ) );
+	const float dVarN = max( dl2 / n - ( dl1 / n ) * ( dl1 / n ), 0.0 ), sVarN = max( sl2 / n - ( sl1 / n ) * ( sl1 / n ), 0.0 );
+
+	// last frame's: the diffuse at the surface, the specular at the reflection's virtual point when smooth
+	Prev hd, hs;
+	hd.w = 0.0; hs.w = 0.0;
+	bool virt = false;
+	if ( sp.opts.z > 0.5 && rf.prevEye.w > 0.5 ) {
+		const float zp = dot( P - rf.prevEye.xyz, rf.prevFwd.xyz );
+		hd = fetchPrev( P, N, rough, zp, 0.02 * zp + 1.0, false );
+		if ( rough < 0.35 ) {
+			const float hit = sr.a > 0.0 ? sr.a : 8192.0;
+			hs = fetchPrev( P + dir * hit, N, rough, zp, 0.1 * zp + 2.0, true );
+			virt = hs.w > 0.05;
+		}
+		if ( !virt )
+			hs = fetchPrev( P, N, rough, zp, 0.02 * zp + 1.0, true );
+	}
+
+	// a dynamic light changed within reach lately (rtLightChanged, 12 frames): settle's chgVar
+	const bool lchg = rtLightChanged( P, 0.5 );
+	const float fcap = 32.0;
+	vec3 D = dr.rgb, S = sr.rgb;
+	vec4 od = vec4( D, 1.0 ), os = vec4( S, 1.0 );
+	vec4 mom = vec4( shLum( D ), shLum( D ) * shLum( D ), shLum( S ), shLum( S ) * shLum( S ) );
+	float dVar = dVarN * 4.0, sVar = sVarN * 4.0;	// (young: the neighbourhood's, raised; SVGF's)
+	if ( hd.w > 0.05 ) {
+		float v;
+		vec2 mo;
+		od = settle( hd.d / hd.w, ( hd.m / hd.w ).xy, D, dm1, dsig, false, fcap, dl1 / n, lchg ? dVarN : -1.0, mo, v );
+		mom.xy = mo;
+		if ( od.a >= 4.0 )
+			dVar = v;
+	}
+	if ( hs.w > 0.05 ) {
+		// a smooth surface followed by its surface point (no virtual match) keeps few frames: its reflection slides
+		const float smax = min( virt ? 32.0 : mix( 4.0, 32.0, smoothstep( 0.05, 0.5, rough ) ), fcap );
+		float v;
+		vec2 mo;
+		os = settle( hs.s / hs.w, ( hs.m / hs.w ).zw, S, sm1, ssig, rough < 0.15, smax, sl1 / n, lchg ? sVarN : -1.0, mo, v );
+		mom.zw = mo;
+		if ( os.a >= 4.0 )
+			sVar = v;
+	}
+	// (a non-finite history would spread through the clamp's neighbourhoods and the filters: restarted)
+	if ( any( isnan( od ) ) || any( isinf( od ) ) || any( isnan( mom ) ) || any( isinf( mom ) ) ) {
+		od = vec4( 0.0 );
+		mom = vec4( 0.0 );
+		dVar = 0.0;
+	}
+	if ( any( isnan( os ) ) || any( isinf( os ) ) ) {
+		os = vec4( 0.0 );
+		sVar = 0.0;
+	}
+	imageStore( sDiffHist[CUR], p, od );
+	imageStore( sSpecHist[CUR], p, os );
+	imageStore( sMom[CUR], p, mom );
+	if ( ( int( sp.opts3.y + 0.5 ) & 1 ) != 0 ) {	// (into the filter's first input: Tmp, or Out with an even count of iterations)
+		imageStore( sDiffTmp, p, vec4( od.rgb, dVar ) );
+		imageStore( sSpecTmp, p, vec4( os.rgb, sVar ) );
+	} else {
+		imageStore( sDiffOut, p, vec4( od.rgb, dVar ) );
+		imageStore( sSpecOut, p, vec4( os.rgb, sVar ) );
+	}
+}

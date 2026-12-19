@@ -1,0 +1,73 @@
+#version 460
+// r_rtLights and r_rtGI, the composite (full size). The traced diffuse light (half-size images, a joint nearest upsample
+// as rt_rrguide.comp): the lights' irradiance x push.x (diffuse / pi in a render scene's units) and the bounce x push.y.
+// On a render scene it goes to the scene's bounce image (half size, before the exposure; scene.frag lights its surfaces
+// with it next frame, in linear light), and only characters take it here; elsewhere it is added over the frame in linear
+// light (the frame and the albedo decoded from gamma 2.2), into an image copied back over the frame
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 15) uniform sampler2D frameTex;
+layout(set = 1, binding = 16, rgba16f) uniform writeonly image2D compositeImg;
+layout(set = 1, binding = 20, rgba16f) uniform image2D giOutImg;
+layout(set = 1, binding = 24, rgba16f) uniform writeonly image2D sceneLightImg;	// the render scene's bounce image
+
+// x the lights' scale, y the bounce's (0: not run), z the render scene's bounce image written (0 no, 1 the ambient's
+// stand-in, 2 the lights alone), w back to before the scene's exposure
+layout(push_constant) uniform Push { vec4 scale; } pc;
+
+vec3 tracedAt( const ivec2 q )
+{
+	vec3 E = vec3( 0.0 );
+	if ( pc.scale.x > 0.0 )
+		E += imageLoad( lightOutImg, q ).rgb * pc.scale.x;
+	if ( pc.scale.y > 0.0 )
+		E += imageLoad( giOutImg, q ).rgb * pc.scale.y;
+	return E;
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	const bool sceneLight = pc.scale.z > 0.5;
+	if ( sceneLight && all( equal( p & 1, ivec2( 0 ) ) ) ) {	// one thread a half-size texel: rgb the light, a its view depth
+		const ivec2 q = p / 2;
+		if ( all( lessThan( uvec2( q ), rf.size.xy ) ) ) {
+			const float zq = imageLoad( sunRawImg, q ).z;
+			imageStore( sceneLightImg, q, zq > 0.0 ? vec4( tracedAt( q ) * pc.scale.w, zq ) : vec4( 0.0 ) );
+		}
+	}
+	vec4 c = texelFetch( frameTex, p, 0 );
+	const float zs = texelFetch( depthTex, p, 0 ).r;
+	const float z = abs( zs );
+	if ( z > 0.0 && !( sceneLight && zs > 0.0 ) ) {	// (a render scene's surfaces: scene.frag lit them)
+		const ivec2 base = ( p - 1 ) / 2;
+		ivec2 best = min( p / 2, ivec2( rf.size.xy ) - 1 );
+		float bestD = 1e30;
+		for ( int k = 0; k < 4; k++ ) {
+			const ivec2 q = clamp( base + ivec2( k & 1, k >> 1 ), ivec2( 0 ), ivec2( rf.size.xy ) - 1 );
+			const float d = abs( abs( imageLoad( sunRawImg, q ).z ) - z );
+			if ( d < bestD ) {
+				bestD = d;
+				best = q;
+			}
+		}
+		// (a render scene's characters: the traced lights only; their ambient is the raster's own, the bounce would come
+		// on top of it)
+		const vec3 E = sceneLight ? ( pc.scale.x > 0.0 ? imageLoad( lightOutImg, best ).rgb * pc.scale.x : vec3( 0.0 ) ) : tracedAt( best );
+		const vec4 alb = imageLoad( gAlbedoImg, best );
+		const vec3 albLin = pow( alb.a > 0.0 ? alb.rgb : vec3( 0.5 ), vec3( 2.2 ) );
+		// the lights' specular (rt_restir_spatial.comp: a, per irradiance): push.x is the diffuse's scale, its 1 / pi taken
+		// back in the scene's units (on a BSP map it already holds q3's pi)
+		const vec3 S = pc.scale.x > 0.0 ? imageLoad( lightOutImg, best ).rgb * ( imageLoad( lightOutImg, best ).a * pc.scale.x * ( sceneLight ? RT_PI : 1.0 ) )
+			: vec3( 0.0 );
+		c.rgb = pow( pow( max( c.rgb, vec3( 0.0 ) ), vec3( 2.2 ) ) + albLin * E + S, vec3( 1.0 / 2.2 ) );
+	}
+	imageStore( compositeImg, p, c );
+}

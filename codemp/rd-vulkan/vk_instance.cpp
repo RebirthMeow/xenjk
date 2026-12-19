@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_dlss_ngx.h"
+#include "vk_rt.h"
 #include "rd-common/tr_public.h"
 
 unsigned char s_intensitytable[256];
@@ -848,6 +849,10 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		vk.sampleRateShading = device_features.sampleRateShading ? qtrue : qfalse;
 		if ( vk.sampleRateShading )
 			features.sampleRateShading = VK_TRUE;
+		// r_hairAfterUpscale: its hair pass writes alpha 1 for each covered sample, so the resolve holds the coverage
+		vk.alphaToOne = device_features.alphaToOne ? qtrue : qfalse;
+		if ( vk.alphaToOne )
+			features.alphaToOne = VK_TRUE;
 
 #ifdef _DEBUG
 		if ( device_features.shaderInt64 ) {
@@ -959,8 +964,10 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		// descriptor indexing (every scene image in one array). Not with the debug build's own 1.2 feature structs.
 		vk.gpuDriven = qfalse;
 		vk.subgroupOps = qfalse;
+		const char *rtSkip = "a debug build (no Vulkan 1.2 feature structs)";	// (r_rt 1 told why it stays off)
 #ifndef _DEBUG
 		{
+			rtSkip = "Vulkan 1.2 is not available (instance or device)";
 			VkPhysicalDeviceProperties props;
 			qvkGetPhysicalDeviceProperties( physical_device, &props );
 			PFN_vkGetPhysicalDeviceFeatures2 getFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)qvkGetInstanceProcAddr( vk.instance, "vkGetPhysicalDeviceFeatures2" );
@@ -979,6 +986,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 				const qboolean have = ( features11.shaderDrawParameters && features12.drawIndirectCount && features12.runtimeDescriptorArray
 					&& features12.shaderSampledImageArrayNonUniformIndexing && device_features.multiDrawIndirect
 					&& device_features.shaderStorageBufferArrayDynamicIndexing ) ? qtrue : qfalse;	// (scene_compact.comp's buffer arrays)
+				rtSkip = "the device lacks the GPU-driven draws' features (draw parameters, draw indirect count, descriptor indexing)";
 
 				VkPhysicalDeviceSubgroupProperties sg;
 				VkPhysicalDeviceProperties2 p2;
@@ -1009,6 +1017,9 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 						tail = (const void **)&( (VkBaseOutStructure *)*tail )->pNext;
 					*tail = &features11;
 					vk.gpuDriven = qtrue;
+					// r_rt (latched): acceleration structures and ray queries, with buffer device addresses
+					vk_rt_device_setup( physical_device, getFeatures2, extension_properties.data(), count, device_extension_list,
+						&device_extension_count, &device_desc, &features12 );
 				}
 
 				// render scenes' coarse shading of far surfaces (r_sceneVrs): a rate per triangle, written by the
@@ -1038,6 +1049,8 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 			}
 		}
 #endif
+		if ( !vk.gpuDriven )	// (vk_rt_device_setup is called only on the GPU-driven path)
+			vk_rt_device_skipped( rtSkip );
 		// the driver's statistics of a pipeline (registers, occupancy: r_sceneShaderStats prints the render scene's); only
 		// when asked for (set before the renderer starts)
 		vk.pipelineStats = qfalse;

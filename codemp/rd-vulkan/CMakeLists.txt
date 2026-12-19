@@ -54,6 +54,7 @@ set(MPVulkanRendererFiles
 	"${MPDir}/rd-vulkan/tr_cmds.cpp"
 	"${MPDir}/rd-vulkan/tr_charshadow.cpp"
 	"${MPDir}/rd-vulkan/tr_watermirror.cpp"
+	"${MPDir}/rd-vulkan/vk_hairoverlay.cpp"
 	"${MPDir}/rd-vulkan/tr_curve.cpp"
 	"${MPDir}/rd-vulkan/tr_decals.cpp"
 	"${MPDir}/rd-vulkan/tr_ghoul2.cpp"
@@ -128,6 +129,10 @@ set(MPVulkanRendererFiles
 	"${MPDir}/rd-vulkan/vk_smoke.cpp"
 	"${MPDir}/rd-vulkan/vk_charocc.cpp"
 	"${MPDir}/rd-vulkan/vk_ssao.cpp"
+	"${MPDir}/rd-vulkan/vk_cortao.cpp"
+	"${MPDir}/rd-vulkan/vk_rt.cpp"
+	"${MPDir}/rd-vulkan/vk_rt.h"
+	"${MPDir}/rd-vulkan/shaders/spirv/rt_shader_data.c"
 	"${MPDir}/rd-vulkan/vk_sunshadow.cpp"
 	"${MPDir}/rd-vulkan/vk_swapchain.cpp"
 	"${MPDir}/rd-vulkan/vk_model_warm.cpp"
@@ -322,4 +327,12 @@ if(XENJK_DLSS_SDK)
 	add_custom_command(TARGET ${MPVulkanRenderer} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
 		"${ngx_dll}" "$<TARGET_FILE_DIR:${MPVulkanRenderer}>/nvngx_dlss.dll" VERBATIM)
 	install(FILES "${ngx_dll}" DESTINATION ${JKAInstallDir} COMPONENT ${JKAMPClientComponent})
+	# Ray Reconstruction's redistributable (r_rtDlssRR), when the SDK folder holds it (the SDK release ships it beside
+	# nvngx_dlss.dll); without it DLSS runs Super Resolution
+	set(ngx_dlssd "${XENJK_DLSS_SDK}/lib/Windows_x86_64/rel/nvngx_dlssd.dll")
+	if(EXISTS "${ngx_dlssd}")
+		add_custom_command(TARGET ${MPVulkanRenderer} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			"${ngx_dlssd}" "$<TARGET_FILE_DIR:${MPVulkanRenderer}>/nvngx_dlssd.dll" VERBATIM)
+		install(FILES "${ngx_dlssd}" DESTINATION ${JKAInstallDir} COMPONENT ${JKAMPClientComponent})
+	endif()
 endif()

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "vk_dlss.h"
 #include "vk_cloth.h"
+#include "vk_rt.h"
 
 void vk_create_sync_primitives( void )
 {
@@ -858,6 +859,10 @@ void vk_dlss_finish_world( void ) {
     vk_gputime_section_end( timed );
 
     vk.dlssFrameReady = vk_dlss_evaluate();
+    // r_hairAfterUpscale: the characters' hair again at the output's size, 4x MSAA, over DLSS's output (still GENERAL;
+    // RB_HairAfterUpscale composites each tile it draws)
+    if ( vk.dlssFrameReady )
+        RB_HairAfterUpscale();
     if ( !vk.dlss_ldr_image ) {
         vk_record_image_layout_transition( cmd, vk.dlss_world_image, VK_IMAGE_ASPECT_COLOR_BIT,
             VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
@@ -934,9 +939,19 @@ void vk_end_frame( void )
         const VkPipelineLayout outputLayout = composite ? vk.pipeline_layout_blend : vk.pipeline_layout_post_process;
         const uint32_t outputSetCount = composite ? 3 : 1;
 
+        // r_rt: the frame's TLAS (and r_rtDebug's view, over the colour image) at the first pass boundary below
+        bool rtDone = !vk_rt_enabled();
+        auto rtStep = [&]() {
+            if ( !rtDone ) {
+                rtDone = true;
+                vk_rt_end_frame();
+            }
+        };
+
         if ( capture )
         {
             vk_end_render_pass();
+            rtStep();
 
             // render to capture FBO
             vk_begin_render_pass(vk.render_pass.capture.handle, vk.framebuffers.capture, qfalse, vk_capture_width(), vk_capture_height());
@@ -948,6 +963,7 @@ void vk_end_frame( void )
 
         if ( present ) {
             vk_end_render_pass();
+            rtStep();
 
             vk.renderWidth = gls.windowWidth;
             vk.renderHeight = gls.windowHeight;
@@ -1266,7 +1282,9 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     {
         // Clients without GetCaptureSize size their movie for the renderer input.
         // Read that complete image instead of the top-left region of the reconstructed output.
-        const bool legacyMovieSize = (vk.fsrWidth || vk.dlssWidth) && width == (uint32_t)glConfig.vidWidth && height == (uint32_t)glConfig.vidHeight;
+        // (DLAA: the reconstruction is the input's size, so the capture buffer is right)
+        const bool legacyMovieSize = (vk.fsrWidth || vk.dlssWidth) && width == (uint32_t)glConfig.vidWidth && height == (uint32_t)glConfig.vidHeight
+            && !(vk.dlssWidth == glConfig.vidWidth && vk.dlssHeight == glConfig.vidHeight);
         if (vk.capture.image && !legacyMovieSize) {
             // dedicated capture buffer
             srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;

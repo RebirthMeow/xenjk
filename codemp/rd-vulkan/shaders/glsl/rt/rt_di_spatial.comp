@@ -1,0 +1,102 @@
+#version 460
+// r_rtShade's ReSTIR DI, second pass (rt_di.glsl): the pixel's reservoir merged with 4 neighbours' (within 24 pixels,
+// the same surface by depth and normal), weighed by the pick's target at this surface; normalised by the counts of the
+// reservoirs (this one and the neighbours) whose surface the pick could light at all (the 1/Z of Bitterli et al.: no
+// darkening where a neighbour's light does not reach here; visibility is not part of it). Then one shadow ray toward the
+// pick and its light added to the pixel's demodulated diffuse and specular light (rt_shade.comp's sun and paths there).
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_material.glsl"
+#include "rt_bsdf.glsl"
+#include "rt_emissive.glsl"
+#include "rt_shade_io.glsl"
+#include "rt_di.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	const DiSurf s = diSurface( p );
+	if ( !s.ok )
+		return;
+	const vec3 o = s.P + s.N * ( 0.5 + 0.002 * s.z );
+	uint rng = rtSeed( uvec2( p ), uint( rf.eye.w ), 12u );
+	const int K = 4;
+	ivec2 nb[K + 1];
+	float nbM[K + 1];
+	nb[0] = p;
+	DiResv r = diLoad( imageLoad( sResv[CUR], p ) );
+	nbM[0] = r.M;
+	float wsum = 0.0, pick = 0.0;
+	DiResv sel = r;
+	{
+		vec3 cd, cs, q;
+		if ( r.W > 0.0 && diEval( r.id, r.uv, s, o, cd, cs, q ) ) {
+			pick = rtLum( cd + cs );
+			wsum = pick * r.W * r.M;
+		}
+	}
+	int n = 1;
+	for ( int k = 0; k < K; k++ ) {
+		const float a = 2.0 * RT_PI * rtNext( rng ), rad = 24.0 * sqrt( rtNext( rng ) );
+		const ivec2 q = p + ivec2( round( vec2( cos( a ), sin( a ) ) * rad ) );
+		if ( q == p || any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( q, ivec2( rf.size.zw ) ) ) )
+			continue;
+		const vec4 qg = imageLoad( sGeo[CUR], q );
+		if ( qg.z <= 0.0 || abs( qg.z - s.z ) > 0.1 * s.z || dot( rtOctDecode( qg.xy ), s.N ) < 0.9 )
+			continue;
+		const DiResv h = diLoad( imageLoad( sResv[CUR], q ) );
+		if ( h.M <= 0.0 )
+			continue;
+		nb[n] = q;
+		nbM[n] = h.M;
+		n++;
+		if ( h.W <= 0.0 )
+			continue;
+		vec3 cd, cs, qq;
+		if ( !diEval( h.id, h.uv, s, o, cd, cs, qq ) )
+			continue;
+		const float t = rtLum( cd + cs ), w = t * h.W * h.M;
+		wsum += w;
+		if ( w > 0.0 && rtNext( rng ) * wsum <= w ) {
+			sel = h;
+			pick = t;
+		}
+	}
+	if ( pick <= 0.0 )
+		return;
+	// Z: the counts of the reservoirs whose surfaces the pick lights (its target there above 0)
+	float Z = 0.0;
+	for ( int k = 0; k < n; k++ ) {
+		if ( k == 0 ) {
+			Z += nbM[0];
+			continue;
+		}
+		const DiSurf sn = diSurface( nb[k] );
+		vec3 cd, cs, qq;
+		if ( sn.ok && diEval( sel.id, sel.uv, sn, sn.P + sn.N, cd, cs, qq ) && rtLum( cd + cs ) > 0.0 )
+			Z += nbM[k];
+	}
+	const float W = wsum / ( max( Z, 1.0 ) * pick );
+	vec3 cd, cs, q;
+	diEval( sel.id, sel.uv, s, o, cd, cs, q );
+	const vec3 to = q - o;
+	const float len = length( to );
+	const vec3 T = len > 1e-3 ? rtTransmit( o, to / len, len ) : vec3( 1.0 );	// (r_rtGlass: through glass, its colour)
+	if ( T.r + T.g + T.b <= 0.0 )
+		return;
+	cd *= T;
+	cs *= T;
+	const vec3 dAlb = imageLoad( sDiffAlb, p ).rgb, sAlb = imageLoad( sSpecAlb, p ).rgb;
+	const vec4 dr = imageLoad( sDiffRaw, p ), sr = imageLoad( sSpecRaw, p );
+	if ( dr.a > 0.5 )
+		imageStore( sDiffRaw, p, vec4( dr.rgb + cd * W / max( dAlb, vec3( 1e-4 ) ), dr.a ) );
+	imageStore( sSpecRaw, p, vec4( sr.rgb + cs * W / max( sAlb, vec3( 1e-4 ) ), sr.a ) );
+}

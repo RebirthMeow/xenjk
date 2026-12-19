@@ -407,6 +407,229 @@ void Scene_RotateFrame( VkCommandBuffer cb, int f )
 		0, 1, &mb, 0, NULL, 0, NULL );
 }
 
+// maps/<name>.xdrf (tools/levelport rt_waterfall.py): floating things that drift on the water (the waterfall garden's
+// toro nagashi). Text: "xdrf 1", then one line a drifting instance: "x y z wander period bob spin phase" (its placement's
+// origin, matched within 2 units; how far it wanders, units; the slow loop's period, s; its bob, units; its slow turn,
+// rad/s; a phase, rad). Each frame its matrix is its placement turned about its own origin (yaw, a small rock) and moved
+// along a closed wander (two sines an axis at unrelated rates: it never leaves its pool), on the game's clock, so the
+// raster's instance buffer (Scene_DriftFrame), the trace's TLAS (vk_rt.cpp, a dynamic instance) and the lights on it
+// (tr_scene.cpp r_rtTestCandles) all see the same place. Its bounds take the wander (Scene_DriftReach)
+typedef struct { uint32_t inst, mesh; float m[12], wander, period, bob, spin, phase; } sceneDrift_t;
+static std::vector<sceneDrift_t> sceneDrifts;
+static std::vector<float> sceneDriftReach;	// per instance (empty: none drift)
+
+void Scene_DriftFree( void )
+{
+	sceneDrifts.clear();
+	sceneDriftReach.clear();
+}
+
+qboolean Scene_LoadDrifts( const char *scnName, const xscnInstance_t *inst, uint32_t numInst )
+{
+	char name[MAX_QPATH];
+	char *buf = NULL;
+
+	Scene_DriftFree();
+	COM_StripExtension( scnName, name, sizeof( name ) );
+	Q_strcat( name, sizeof( name ), ".xdrf" );
+	const int len = ri.FS_ReadFile( name, (void **)&buf );
+	if ( len <= 0 || !buf ) {
+		if ( buf )
+			ri.FS_FreeFile( buf );
+		return qfalse;
+	}
+	std::string text( buf, (size_t)len );
+	ri.FS_FreeFile( buf );
+	// one record a line, each line parsed alone: the header exactly "xdrf 1", then eight finite numbers and nothing else
+	// (blank lines and # comments skipped); a malformed line or a second record for an instance is ignored and counted
+	const char *s = text.c_str();
+	const char *eol = strchr( s, '\n' );
+	size_t n = eol ? (size_t)( eol - s ) : strlen( s );
+	while ( n && ( s[n - 1] == '\r' || s[n - 1] == ' ' || s[n - 1] == '\t' ) )
+		n--;
+	if ( n != 6 || strncmp( s, "xdrf 1", 6 ) ) {
+		ri.Printf( PRINT_WARNING, "WARNING: %s: not a version 1 drift file, ignored\n", name );
+		return qfalse;
+	}
+	s = eol;
+	uint32_t lines = 0, bad = 0, repeats = 0;
+	std::vector<char> taken( numInst, 0 );
+	while ( s && *s ) {
+		s++;
+		eol = strchr( s, '\n' );
+		const size_t len = eol ? (size_t)( eol - s ) : strlen( s );
+		char line[512];
+		if ( len >= sizeof( line ) ) {
+			bad++;
+			s = eol;
+			continue;
+		}
+		Com_Memcpy( line, s, len );
+		line[len] = 0;
+		s = eol;
+		const char *c = line;
+		while ( *c == ' ' || *c == '\t' || *c == '\r' )
+			c++;
+		if ( !*c || *c == '#' )
+			continue;
+		float v[8];
+		int used = 0;
+		if ( sscanf( line, "%f %f %f %f %f %f %f %f%n", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &used ) != 8 ) {
+			bad++;
+			continue;
+		}
+		const char *rest = line + used;
+		while ( *rest == ' ' || *rest == '\t' || *rest == '\r' )
+			rest++;
+		qboolean finite = qtrue;
+		for ( int k = 0; k < 8; k++ )
+			if ( !isfinite( v[k] ) )
+				finite = qfalse;
+		if ( *rest || !finite ) {
+			bad++;
+			continue;
+		}
+		{
+			lines++;
+			for ( uint32_t i = 0; i < numInst; i++ ) {
+				const float *m = inst[i].m;
+				if ( fabsf( m[3] - v[0] ) < 2.0f && fabsf( m[7] - v[1] ) < 2.0f && fabsf( m[11] - v[2] ) < 2.0f ) {
+					if ( taken[i] ) {	// (one drift an instance: a repeat would move it twice a frame)
+						repeats++;
+						break;
+					}
+					taken[i] = 1;
+					sceneDrift_t d;
+					d.inst = i;
+					d.mesh = inst[i].mesh;
+					Com_Memcpy( d.m, m, sizeof( d.m ) );
+					d.wander = Com_Clamp( 0.0f, 512.0f, v[3] );
+					d.period = MAX( v[4], 1.0f );
+					d.bob = Com_Clamp( 0.0f, 8.0f, v[5] );
+					d.spin = v[6];
+					d.phase = v[7];
+					sceneDrifts.push_back( d );
+					break;
+				}
+			}
+		}
+	}
+	if ( bad || repeats )
+		ri.Printf( PRINT_WARNING, "WARNING: %s: %u malformed lines and %u repeated instances ignored\n", name, bad, repeats );
+	if ( !sceneDrifts.empty() ) {
+		sceneDriftReach.assign( numInst, 0.0f );
+		for ( const sceneDrift_t &d : sceneDrifts )
+			sceneDriftReach[d.inst] = d.wander * 1.42f + d.bob + 2.0f;
+	}
+	ri.Printf( PRINT_ALL, "scene drifts %s: %u of %u records matched an instance\n", name, (uint32_t)sceneDrifts.size(), lines );
+	return sceneDrifts.empty() ? qfalse : qtrue;
+}
+
+float Scene_DriftReach( uint32_t i )
+{
+	return i < sceneDriftReach.size() ? sceneDriftReach[i] : 0.0f;
+}
+
+qboolean R_SceneDrifting( uint32_t i )
+{
+	return ( i < sceneDriftReach.size() && sceneDriftReach[i] > 0.0f ) ? qtrue : qfalse;
+}
+
+int R_SceneDriftCount( void )
+{
+	return (int)sceneDrifts.size();
+}
+
+// drift k's matrix at the game's time (ms): its placement turned by R about its origin and moved by its wander
+static void Scene_DriftMotion( const sceneDrift_t &d, int timeMs, float R[9], vec3_t off )
+{
+	const double t = (double)(uint32_t)timeMs * 0.001;
+	const double w = 2.0 * M_PI / d.period, p = d.phase;
+	// a closed wander: two sines an axis at rates 1 and 2.3 (x), 0.8 and 1.9 (y) of the loop's
+	off[0] = d.wander * (float)( 0.72 * sin( w * t + p ) + 0.28 * sin( 2.3 * w * t + 1.7 * p + 0.4 ) );
+	off[1] = d.wander * (float)( 0.72 * sin( 0.8 * w * t + 2.1 * p + 1.3 ) + 0.28 * sin( 1.9 * w * t + 0.6 * p ) );
+	off[2] = d.bob * (float)sin( 2.0 * M_PI * t / 2.7 + 3.0 * p );
+	const float yaw = (float)fmod( d.spin * t + 0.35 * sin( 0.5 * w * t + p ), 2.0 * M_PI );
+	// a little rock on the ripples (about 2 degrees), its own rates
+	const float rx = 0.035f * (float)sin( 2.0 * M_PI * t / 3.1 + p ), ry = 0.03f * (float)sin( 2.0 * M_PI * t / 3.7 + 2.0 * p );
+	const float cy = cosf( yaw ), sy = sinf( yaw ), cx = cosf( rx ), sx = sinf( rx ), cr = cosf( ry ), sr = sinf( ry );
+	// R = Rz(yaw) Ry(ry) Rx(rx)
+	R[0] = cy * cr;	R[1] = cy * sr * sx - sy * cx;	R[2] = cy * sr * cx + sy * sx;
+	R[3] = sy * cr;	R[4] = sy * sr * sx + cy * cx;	R[5] = sy * sr * cx - cy * sx;
+	R[6] = -sr;		R[7] = cr * sx;					R[8] = cr * cx;
+}
+
+qboolean R_SceneDriftAt( int k, int timeMs, uint32_t *inst, uint32_t *mesh, float out[12] )
+{
+	if ( k < 0 || k >= (int)sceneDrifts.size() )
+		return qfalse;
+	const sceneDrift_t &d = sceneDrifts[k];
+	float R[9];
+	vec3_t off;
+	Scene_DriftMotion( d, timeMs, R, off );
+	for ( int r = 0; r < 3; r++ ) {	// [R A | o + off]
+		for ( int c = 0; c < 3; c++ )
+			out[r * 4 + c] = R[r * 3] * d.m[c] + R[r * 3 + 1] * d.m[4 + c] + R[r * 3 + 2] * d.m[8 + c];
+		out[r * 4 + 3] = d.m[r * 4 + 3] + off[r];
+	}
+	if ( inst )
+		*inst = d.inst;
+	if ( mesh )
+		*mesh = d.mesh;
+	return qtrue;
+}
+
+// a point carried by whatever drifts under it: the nearest drift whose placement lies within `near` units across (its
+// origin's x and y), R (p - o) + o + off; qfalse (out = p): none
+qboolean R_SceneDriftPoint( const vec3_t p, float nearDist, int timeMs, vec3_t out )
+{
+	int best = -1;
+	float bestD = nearDist * nearDist;
+	for ( int k = 0; k < (int)sceneDrifts.size(); k++ ) {
+		const float *m = sceneDrifts[k].m;
+		const float dx = p[0] - m[3], dy = p[1] - m[7], d2 = dx * dx + dy * dy;
+		if ( d2 < bestD ) {
+			bestD = d2;
+			best = k;
+		}
+	}
+	VectorCopy( p, out );
+	if ( best < 0 )
+		return qfalse;
+	const sceneDrift_t &d = sceneDrifts[best];
+	float R[9];
+	vec3_t off, q;
+	Scene_DriftMotion( d, timeMs, R, off );
+	const vec3_t o = { d.m[3], d.m[7], d.m[11] };
+	VectorSubtract( p, o, q );
+	for ( int r = 0; r < 3; r++ )
+		out[r] = R[r * 3] * q[0] + R[r * 3 + 1] * q[1] + R[r * 3 + 2] * q[2] + o[r] + off[r];
+	return qtrue;
+}
+
+// the drifting instances' matrices now, written into the instance buffer before the culls (outside a render pass)
+void Scene_DriftFrame( VkCommandBuffer cb )
+{
+	if ( sceneDrifts.empty() || !sc.instances.buf || !sc.cmdUpdateBuffer )
+		return;
+	VkMemoryBarrier mb;
+	Com_Memset( &mb, 0, sizeof( mb ) );
+	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	mb.srcAccessMask = 0;	// every earlier command's reads of the instances before the writes
+	mb.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+	qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL );
+	for ( int k = 0; k < (int)sceneDrifts.size(); k++ ) {
+		float m[12];
+		uint32_t i;
+		R_SceneDriftAt( k, sc.signalTime, &i, NULL, m );
+		sc.cmdUpdateBuffer( cb, sc.instances.buf, (VkDeviceSize)i * 64u, sizeof( m ), m );
+	}
+	mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+	mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+	qvkCmdPipelineBarrier( cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+		0, 1, &mb, 0, NULL, 0, NULL );
+}
+
 // maps/<name>.xscr (tools/levelport, scene_map_files): this header, then count records of 68 bytes, one per screen
 // material (an ad, a UI, a television, a parallax screen, a hologram): its index in the scene's materials, then 16 f32 as
 // CP2077's material says them: template (1 television_ad, 2 metal_base_ui, 3 parallaxscreen, 4 its transparent kinds,

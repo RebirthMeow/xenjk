@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_rt.h"
 
 static VkBuffer shade_bufs[12];	// +4 qtangents, lightdir, bones, weight
 
@@ -1039,7 +1040,7 @@ static const int s_matSlot[VK_MAT_COUNT] = {
 	VK_DESC_PBR_BRDFLUT, VK_DESC_PBR_NORMAL, VK_DESC_PBR_PHYSICAL, VK_DESC_PBR_DELUXE, VK_DESC_SUN_SHADOW,
 	VK_DESC_PBR_DETAIL, VK_DESC_PBR_MASK, VK_DESC_PBR_DETAILMAP, VK_DESC_PBR_EMISSIVE, VK_DESC_PBR_TINT,
 	VK_DESC_PBR_LAYERMASK, VK_DESC_PBR_LAYERALBEDO, VK_DESC_PBR_LAYERNORMAL, VK_DESC_SCREEN_AO, VK_DESC_SCREEN_DEPTH,
-	VK_DESC_HAIR_MAP };
+	VK_DESC_HAIR_MAP, VK_DESC_RT_SUN };
 
 static struct {
 	VkDescriptorSet		sets[VK_MAT_COUNT];
@@ -3311,6 +3312,11 @@ void RB_StageIteratorGeneric( void )
 			vk_reset_descriptor( VK_DESC_HAIR_MAP );
 			vk_update_descriptor( VK_DESC_HAIR_MAP, ( vk.hairMap.descriptor && !backEnd.isHairMapPass )
 				? vk.hairMap.descriptor : tr.blackImage->descriptor_set );
+
+			// r_rtSun: last frame's traced sun (the shaders read it only where the camera's rtSun.x is 1)
+			vk_reset_descriptor( VK_DESC_RT_SUN );
+			const VkDescriptorSet rtSunSet = vk_rt_sun_descriptor();
+			vk_update_descriptor( VK_DESC_RT_SUN, rtSunSet ? rtSunSet : tr.whiteImage->descriptor_set );
 		}
 
 		// removed glow handling statement, this results in unnecessary glow pass binds?

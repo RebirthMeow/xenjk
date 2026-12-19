@@ -761,9 +761,18 @@ bool vk_dlss_motion_record(VkCommandBuffer cmd, vkDlssInputs_t *out) {
     out->jitterX = history.push.jitter[0];
     out->jitterY = history.push.jitter[1];
     out->reset = history.reset;
+    Com_Memcpy(out->worldToView, history.current.view, sizeof(out->worldToView));
+    Com_Memcpy(out->viewToClip, history.current.proj, sizeof(out->viewToClip));
     history.prev = history.current;
     history.valid = true;
     history.recorded = false;
+    return true;
+}
+
+bool vk_dlss_motion_projection(float out[16]) {
+    if (!history.valid || history.prev.frame != backEnd.viewParms.frameCount) return false;
+    Com_Memcpy(out, history.prev.proj, sizeof(history.prev.proj));
+    out[5] = -out[5];	// (Camera::proj has [5] flipped)
     return true;
 }
 

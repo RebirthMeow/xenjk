@@ -1,0 +1,74 @@
+#version 460
+// r_rtDebug: camera rays through the TLAS, one a pixel. 1 the hit's geometric normal (world, 0.5 + 0.5 n) shaded by
+// facing, 2 the instance (hashed colour), 3 the geometry (hashed), 4 the hit distance (log), 5 the source (red world,
+// green scene, blue character). Sky (no hit, or a sky surface) is dark blue; alpha-tested candidates are tested.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(std430, set = 0, binding = 1) readonly buffer Geoms { RtGeom geoms[]; };
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D outImage;
+
+layout(push_constant) uniform Push {
+	vec4 origin;	// w: mode
+	vec4 fwd;
+	vec4 right;		// the view's right * tan(fovX / 2)
+	vec4 up;		// up * tan(fovY / 2)
+	uvec4 size;		// width, height
+} pc;
+
+void main()
+{
+	const uvec2 p = gl_GlobalInvocationID.xy;
+	if ( p.x >= pc.size.x || p.y >= pc.size.y )
+		return;
+	const vec2 ndc = ( vec2( p ) + 0.5 ) / vec2( pc.size.xy ) * 2.0 - 1.0;
+	const vec3 dir = normalize( pc.fwd.xyz + ndc.x * pc.right.xyz - ndc.y * pc.up.xyz );
+	const int mode = int( pc.origin.w + 0.5 );
+
+	rayQueryEXT rq;
+	rayQueryInitializeEXT( rq, tlas, gl_RayFlagsNoneEXT, RT_MASK_ALL, pc.origin.xyz, 1.0, dir, 1e6 );
+	while ( rayQueryProceedEXT( rq ) ) {
+		if ( rayQueryGetIntersectionTypeEXT( rq, false ) == gl_RayQueryCandidateIntersectionTriangleEXT ) {
+			const uint gi = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, false ) + rayQueryGetIntersectionGeometryIndexEXT( rq, false ) );
+			if ( rtAlphaPass( geoms[gi], uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, false ) ), rayQueryGetIntersectionBarycentricsEXT( rq, false ) ) )
+				rayQueryConfirmIntersectionEXT( rq );
+		}
+	}
+
+	vec3 c = vec3( 0.05, 0.07, 0.15 );
+	bool hit = rayQueryGetIntersectionTypeEXT( rq, true ) == gl_RayQueryCommittedIntersectionTriangleEXT;
+	uint gi = 0u;
+	if ( hit ) {
+		gi = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, true ) + rayQueryGetIntersectionGeometryIndexEXT( rq, true ) );
+		hit = ( geoms[gi].flags & RT_GEOM_SKY ) == 0u;	// a sky surface: where the map ends
+	}
+	if ( hit ) {
+		const uint inst = uint( rayQueryGetIntersectionInstanceIdEXT( rq, true ) );
+		const RtGeom g = geoms[gi];
+		const uvec3 tri = rtTriangle( g, uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, true ) ) );
+		RtVertices v = RtVertices( g.vtx );
+		const vec3 a = rtVertexPos( v, tri.x ), b = rtVertexPos( v, tri.y ), cc = rtVertexPos( v, tri.z );
+		const mat4x3 o2w = rayQueryGetIntersectionObjectToWorldEXT( rq, true );
+		vec3 n = normalize( mat3( o2w ) * cross( b - a, cc - a ) );
+		if ( dot( n, dir ) > 0.0 )
+			n = -n;
+		const float t = rayQueryGetIntersectionTEXT( rq, true );
+		const float facing = 0.35 + 0.65 * abs( dot( n, dir ) );
+		if ( mode == 2 )
+			c = rtHashColor( inst ) * facing;
+		else if ( mode == 3 )
+			c = rtHashColor( gi ) * facing;
+		else if ( mode == 4 )
+			c = vec3( fract( log2( t ) * 0.25 ) );
+		else if ( mode == 5 ) {
+			const uint src = ( g.flags >> RT_GEOM_SRC_SHIFT ) & 15u;
+			c = ( src == RT_SRC_WORLD ? vec3( 1.0, 0.3, 0.2 ) : src == RT_SRC_SCENE ? vec3( 0.3, 1.0, 0.3 ) : vec3( 0.3, 0.4, 1.0 ) ) * facing;
+		} else
+			c = ( n * 0.5 + 0.5 ) * facing;
+	}
+	imageStore( outImage, ivec2( p ), vec4( c, 1.0 ) );
+}

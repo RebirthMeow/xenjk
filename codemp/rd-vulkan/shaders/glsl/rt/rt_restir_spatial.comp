@@ -1,0 +1,91 @@
+#version 460
+// r_rtLights, pass 2: four neighbours' reservoirs (within 10 texels, the same surface by depth and normal) merged into
+// this texel's, then its pick shaded with one shadow ray: the irradiance the composite multiplies by the albedo
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(std430, set = 0, binding = 1) readonly buffer Geoms { RtGeom geoms[]; };
+
+bool rtVisible( const vec3 o, const vec3 target )
+{
+	const vec3 d = target - o;
+	const float len = length( d );
+	if ( len < 1.0 )
+		return true;
+	rayQueryEXT rq;
+	rayQueryInitializeEXT( rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, RT_MASK_SOLID, o, 0.05, d / len, len - 1.0 );	// (the sky left out)
+	while ( rayQueryProceedEXT( rq ) ) {
+		if ( rayQueryGetIntersectionTypeEXT( rq, false ) == gl_RayQueryCandidateIntersectionTriangleEXT ) {
+			const uint g = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, false ) + rayQueryGetIntersectionGeometryIndexEXT( rq, false ) );
+			if ( ( geoms[g].flags & RT_GEOM_SKY ) == 0u
+				&& rtAlphaPass( geoms[g], uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, false ) ), rayQueryGetIntersectionBarycentricsEXT( rq, false ) ) )
+				rayQueryConfirmIntersectionEXT( rq );
+		}
+	}
+	return rayQueryGetIntersectionTypeEXT( rq, true ) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const vec4 c0 = imageLoad( resvImg, p );
+	const float depth = imageLoad( sunRawImg, p ).z;
+	const uint n = lightHead.x;
+	if ( depth == 0.0 || ( n == 0u && rf.sceneL.x < 0.5 ) ) {
+		imageStore( lightOutImg, p, vec4( 0.0 ) );
+		return;
+	}
+	vec3 dir;
+	const vec3 P = rtPosition( p, depth, dir );
+	const vec4 g = imageLoad( gNormalImg, p );
+	const vec3 N = g.z > 0.0 ? rtOctDecode( g.xy ) : -dir;
+	const uint frame = uint( rf.eye.w );
+	const float z = abs( depth );
+
+	Reservoir r = Reservoir( c0.x, 0.0, c0.z, c0.y );
+	float ph = c0.y > 0.0 ? rtLum( rtLightContrib( c0.x, P, N ) ) : 0.0;
+	r.wsum = ph * c0.y * c0.z;
+	for ( int k = 0; k < 4; k++ ) {
+		const float a = rtRand( uvec2( p ), frame, 60u + uint( k ) ) * 6.2831853;
+		const float rad = 2.0 + 8.0 * rtRand( uvec2( p ), frame, 70u + uint( k ) );
+		const ivec2 q = p + ivec2( round( vec2( cos( a ), sin( a ) ) * rad ) );
+		if ( any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( uvec2( q ), rf.size.xy ) ) )
+			continue;
+		const vec4 s = imageLoad( resvImg, q );
+		if ( s.z <= 0.0 || abs( s.w - z ) > 0.05 * z + 2.0 || !rtSampleValid( s.x ) )
+			continue;
+		const vec4 gq = imageLoad( gNormalImg, q );
+		if ( gq.z <= 0.0 || dot( rtOctDecode( gq.xy ), N ) < 0.9 )
+			continue;
+		const float sph = rtLum( rtLightContrib( s.x, P, N ) );
+		const float m = r.M;
+		rtResvUpdate( r, s.x, sph * s.y * s.z, rtRand( uvec2( p ), frame, 80u + uint( k ) ) );
+		r.M = m + s.z;
+	}
+	ph = rtLum( rtLightContrib( r.y, P, N ) );
+	r.W = ph > 0.0 ? r.wsum / ( r.M * ph ) : 0.0;
+	vec3 E = vec3( 0.0 );
+	float spec = 0.0;
+	const vec3 o = P + N * ( 0.5 + 0.002 * z );
+	if ( r.W > 0.0 && rtVisible( o, rtLightEnd( r.y, o ) ) ) {
+		E = rtLightContrib( r.y, P, N ) * r.W;
+		// the specular lobe toward the pick (GGX, Smith's visibility, Schlick's F0 0.04), per irradiance: a the share the
+		// composite adds as E x a (the surface's roughness from the G-buffer)
+		const vec3 L = normalize( rtLightPoint( r.y ) - P ), V = -dir, H = normalize( L + V );
+		const float NL = max( dot( N, L ), 1e-3 ), NV = max( dot( N, V ), 1e-3 ), NH = max( dot( N, H ), 0.0 );
+		const float rough = clamp( g.z > 0.0 ? g.z : 1.0, 0.15, 1.0 ), a2 = rough * rough * rough * rough, k = rough * rough * 0.5;
+		const float dd = NH * NH * ( a2 - 1.0 ) + 1.0;
+		const float D = a2 / ( RT_PI * dd * dd ), vis = 0.25 / ( ( NL * ( 1.0 - k ) + k ) * ( NV * ( 1.0 - k ) + k ) );
+		const float F = 0.04 + 0.96 * pow( 1.0 - max( dot( V, H ), 0.0 ), 5.0 );
+		spec = min( D * vis * F, 16.0 );
+	}
+	imageStore( lightOutImg, p, vec4( E, spec ) );
+}

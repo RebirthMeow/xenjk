@@ -1,0 +1,353 @@
+#version 460
+// r_rtShade (full input resolution, a render scene's): the traced shading of every pixel the raster drew from the scene
+// (characters and the sky keep the raster's). The surface comes from the raster's depth (a ray along the pixel's eye ray
+// in a window round it: rt_sun.comp's way, so it stays on the pixel the raster and DLSS see); its material from the hit
+// (rt_bsdf.glsl, the reference's model). Two rays a pixel, each the start of a path (rt_path.glsl): one from the diffuse
+// lobe (the cosine) and one from the specular (GGX's visible normals), so both signals get a sample every frame. The
+// direct light (the sun, one light, each with a shadow ray) is added to its lobe.
+// Out, demodulated (the light / the lobe's directional albedo: what the denoisers smooth and RR expects): the diffuse and
+// specular light, the specular ray's hit distance; the lobes' albedos (RR's guides too), the emissive light, the normal,
+// roughness and view depth (the history's tests).
+// r_rtShadeSparse (our denoiser): two passes. RT_SHADE_PATHS, at half size, traces the paths of one pixel of each 2 x 2
+// (rtSparseOffset, the four in turn: each pixel its own every 4th frame) into sPathD/S/G; RT_SHADE_PRIMARY, at full size
+// after it, does the rest (the surface, its albedos, the direct light) for every pixel and takes the paths' light from
+// the 3 x 3 traced pixels round it that lie on its surface (rtSparseGather): about a quarter of the paths' cost, the
+// texture detail and direct light still per pixel.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_material.glsl"
+#define RT_HIT_NORMALMAP	// (the primary hit's normal map: rtHitNM, below)
+#include "rt_bsdf.glsl"
+#include "rt_emissive.glsl"
+#include "rt_gi_cache.glsl"
+#include "rt_cache.glsl"
+#define RT_PATH_CACHE
+#include "rt_path.glsl"
+#include "rt_shade_io.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 8, rgba8) uniform writeonly image2D rrDiffuseImg;
+layout(set = 1, binding = 9, rgba8) uniform writeonly image2D rrSpecularImg;
+layout(set = 1, binding = 10, rgba16f) uniform writeonly image2D rrNormalImg;
+layout(set = 1, binding = 39, r32f) uniform writeonly image2D rrHitImg;	// the specular ray's world-space hit distance (RR)
+
+const float RR_NO_HIT = 65504.0;	// (RR's guide: the sky's, and a specular ray that met nothing)
+
+#ifdef RT_SHADE_PRIMARY
+// r_rtShadeSparse: the paths' light at pixel p (surface z, N, rough) from the traced pixels of the 3 x 3 blocks round
+// its own, each weighted by its distance and how well its surface matches (depth, normal, roughness); a pixel no traced
+// pixel matches (a thin edge, this frame) takes the nearest that matches its depth, else the nearest
+void rtSparseGather( const ivec2 p, const vec3 N, const float z, const float rough, out vec3 pd, out vec3 ps, out float pts )
+{
+	const ivec2 hs = ivec2( ( rf.size.zw + 1u ) / 2u ), b = p >> 1, off = rtSparseOffset( uint( rf.eye.w ) );
+	vec3 d[3], s[3];
+	float w[3], best = 0.0;
+	for ( int t = 0; t < 3; t++ ) {
+		d[t] = vec3( 0.0 ); s[t] = vec3( 0.0 ); w[t] = 0.0;
+	}
+	pts = 0.0;
+	const float tol = 0.02 * z + 1.0;
+	for ( int y = -1; y <= 1; y++ )
+		for ( int x = -1; x <= 1; x++ ) {
+			const ivec2 q = b + ivec2( x, y );
+			if ( any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( q, hs ) ) )
+				continue;
+			const vec4 g = imageLoad( sPathG, q );
+			if ( g.z <= 0.0 )
+				continue;
+			const vec2 dp = vec2( min( q * 2 + off, ivec2( rf.size.zw ) - 1 ) - p );
+			const float ws = exp( -0.25 * dot( dp, dp ) );	// (sigma about 1.4 pixels)
+			const float dz = abs( g.z - z ) / tol;
+			const float wz = dz < 1.0 ? 1.0 - dz * dz : 0.0;
+			const float nd = max( dot( rtOctDecode( g.xy ), N ), 0.0 );
+			const float wn = nd * nd * nd * nd;
+			const float wa = ws * wz * wn * wn * exp( -8.0 * abs( g.w - rough ) );
+			const vec3 ld = imageLoad( sPathD, q ).rgb;
+			const vec4 ls = imageLoad( sPathS, q );
+			const float wt[3] = float[3]( wa, ws * wz, ws * 1e-3 );
+			for ( int t = 0; t < 3; t++ ) {
+				d[t] += ld * wt[t];
+				s[t] += ls.rgb * wt[t];
+				w[t] += wt[t];
+			}
+			if ( wa > best ) {	// (the hit distance of the best match: a mean would mix hits and misses)
+				best = wa;
+				pts = ls.a;
+			}
+		}
+	const int t = w[0] > 1e-4 ? 0 : w[1] > 1e-4 ? 1 : 2;
+	pd = w[t] > 0.0 ? d[t] / w[t] : vec3( 0.0 );
+	ps = w[t] > 0.0 ? s[t] / w[t] : vec3( 0.0 );
+}
+#endif
+
+// zs: the raster's depth there (0 the sky; negative a character, its depth negated)
+void clearPixel( const ivec2 p, const float zs )
+{
+	imageStore( sGeo[CUR], p, vec4( 0.0 ) );
+	imageStore( sDiffAlb, p, vec4( 0.0 ) );
+	imageStore( sSpecAlb, p, vec4( 0.0 ) );
+	imageStore( sEmis, p, vec4( 0.0 ) );
+	imageStore( sBase, p, vec4( 0.0 ) );
+	imageStore( sDiffRaw, p, vec4( 0.0 ) );
+	imageStore( sSpecRaw, p, vec4( 0.0 ) );
+	const uint flags = uint( sp.opts.y + 0.5 );
+	if ( ( flags & 1u ) != 0u ) {
+		// r_rtDlssRRGuides 2: the sky as NVIDIA's guide asks (diffuse albedo 0.5, the rest 0); a character's are the
+		// composite's (rt_shade_composite.comp: from its shown colour and depth, the frame being drawn by then)
+		const bool sky = ( flags & 64u ) != 0u && zs == 0.0;
+		imageStore( rrDiffuseImg, p, vec4( sky ? 0.5 : 0.0 ) );
+		imageStore( rrSpecularImg, p, vec4( 0.0 ) );
+		imageStore( rrNormalImg, p, sky ? vec4( 0.0 ) : vec4( 0.0, 0.0, 1.0, 1.0 ) );
+		imageStore( rrHitImg, p, vec4( RR_NO_HIT ) );
+	}
+}
+
+#ifdef RT_SHADE_PATHS	// (the half-size pass: what it skips is the full-size pass's; its own output is the path images)
+#define CLEAR_PIXEL()	{ imageStore( sPathG, id, vec4( 0.0 ) ); return; }
+#else
+#define CLEAR_PIXEL()	{ clearPixel( p, zs ); return; }
+#endif
+
+void main()
+{
+#ifdef RT_SHADE_PATHS
+	const ivec2 id = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( id ), ( rf.size.zw + 1u ) / 2u ) ) )
+		return;
+	const ivec2 p = min( id * 2 + rtSparseOffset( uint( rf.eye.w ) ), ivec2( rf.size.zw ) - 1 );
+#else
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+#endif
+	const float zs = texelFetch( depthTex, p, 0 ).r;
+	if ( zs <= 0.0 )	// the sky, a character: the raster's
+		CLEAR_PIXEL()
+	const vec3 dir = rtFullViewDir( p );
+	const float t0 = zs / max( dot( dir, rf.fwd.xyz ), 1e-4 );
+	uint gi, prim;
+	vec2 bary;
+	mat4x3 o2w;
+	const float window = 0.03 * t0 + 6.0;
+	float th = rtTraceHit( rf.eye.xyz, dir, max( t0 - window, 0.5 ), t0 + window, gi, prim, bary, o2w );
+	if ( th <= 0.0 )	// (a silhouette's pixel: the raster's coverage took the object, the centre's ray passes it; what lies behind)
+		th = rtTraceHit( rf.eye.xyz, dir, max( t0 - window, 0.5 ), 65536.0, gi, prim, bary, o2w );
+	if ( th <= 0.0 || ( ( geoms[gi].flags >> RT_GEOM_SRC_SHIFT ) & 15u ) != RT_SRC_SCENE )
+		CLEAR_PIXEL()
+	rtHitNM = true;	// (r_rtNormalMaps: the primary hit's normal map; the paths' hits stay smooth)
+	rtHitCone = length( rtFullViewDir( p + ivec2( 1, 0 ) ) - dir );	// (r_rtDetail: the pixel's angle, the tiled layer's level)
+	Hit h = rtHitAt( gi, prim, bary, o2w, rf.eye.xyz + dir * th, dir, 0.0 );
+	rtHitNM = false;
+	const uint flags = uint( sp.opts.y + 0.5 );
+	// primary surface replacement (r_rtShadePSR, without RR): a mirror (metal, smoother than 0.04) is followed to the first
+	// surface it shows (up to 3 mirrors), and that surface is shaded and denoised in the mirror's place: its light, its
+	// albedos tinted by the mirrors' reflectance, its point and normal mirrored back through them (the virtual surface:
+	// where the reflected image sits, so the filters and the history work on it as on any surface: a mirror's
+	// reflection settles and filters like what it reflects). The ReSTIR DI passes skip such a pixel (they see the
+	// virtual point); its lights are sampled here.
+	vec3 tint = vec3( 1.0 ), Vd = dir;
+	float dist = th;
+	bool psr = false, refr = false;
+	vec3 mn[3];
+	int nm = 0;
+	// r_rtRefract (with Ray Reconstruction too): thick glass between the eye and the raster's surface (glass is blended:
+	// not in the depth) is followed through, always the refracted way (the raster draws the glass's surface and its
+	// reflection over the trace), up to 2 bodies; the surface the bent ray reaches takes the pixel as a mirror's does
+	// above: its light, its albedos tinted by the glass's transmission, its distance along the bent ray as its depth; the DI
+	// passes skip it (its lights sampled here). Out into the sky: the sky and ground's light, unlit
+	vec3 skyGlass = vec3( -1.0 );
+#ifdef RT_REFRACT	// (the variant bound where the map has thick glass: vk_rt.cpp)
+	if ( rf.changeHead.w > 0.5 ) {
+		vec3 Ng, cg;
+		bool en;
+		float tg = rtGlassHit( rf.eye.xyz, dir, 0.5, th, Ng, en, cg );
+		if ( tg > 0.0 && en ) {
+			vec3 o = rf.eye.xyz, d = dir, tr = vec3( 1.0 );
+			float dg = 0.0;
+			uint rng0 = 0u;
+			for ( int b = 0; b < 2 && tg > 0.0; b++ ) {
+				dg += tg;
+				if ( !rtGlassEvent( o, d, o + d * tg, Ng, cg, tr, dg, false, rng0 ) ) {
+					tg = -1.0;
+					break;
+				}
+				uint gi2, prim2;
+				vec2 bary2;
+				mat4x3 o2w2;
+				const float t2 = rtTraceHit( o, d, 0.1, 65536.0, gi2, prim2, bary2, o2w2 );
+				tg = rtGlassHit( o, d, 0.1, t2 > 0.0 ? t2 : 65536.0, Ng, en, cg );
+				if ( tg > 0.0 && en && b == 0 )	// (a second body before the surface)
+					continue;
+				// single tint: the raster blends the glass's own surface over this light (its alpha darkens what is
+				// behind by about the two surfaces' Fresnel loss, and adds their reflection), so the trace bends the
+				// ray but does not take the transmission and the body's colour a second time (tr unused)
+				if ( t2 <= 0.0 )
+					skyGlass = rtMissLight( d );
+				else
+					h = rtHitAt( gi2, prim2, bary2, o2w2, o + d * t2, d, 0.0 );
+				dist = dg + max( t2, 0.0 );
+				Vd = d;
+				tint = vec3( 1.0 );
+				psr = refr = true;
+				break;
+			}
+		}
+	}
+#endif
+	if ( !refr && ( flags & 9u ) == 8u ) {
+		Hit hm = h;
+		float dm = th;
+		vec3 vm = dir, tm = vec3( 1.0 );
+		for ( int b = 0; b < 3; b++ ) {
+			if ( !( hm.rm.y > 0.5 && hm.rm.x < 0.04 ) || hm.glow.r + hm.glow.g + hm.glow.b > 0.0 )
+				break;
+			tm *= rtLobes( hm.albedo, hm.rm, max( dot( hm.N, -vm ), 1e-3 ) ).spec;
+			mn[b] = hm.N;
+			const vec3 r = reflect( vm, hm.N );
+			if ( dot( r, hm.Ng ) <= 0.0 )
+				break;
+			uint gi2, prim2;
+			vec2 bary2;
+			mat4x3 o2w2;
+			const float t2 = rtTraceHit( hm.P + hm.Ng * ( 0.5 + 0.002 * dm ), r, 0.1, 65536.0, gi2, prim2, bary2, o2w2 );
+			if ( t2 <= 0.0 )	// (the sky: the mirror stays the surface, its specular ray takes the sky)
+				break;
+			hm = rtHitAt( gi2, prim2, bary2, o2w2, hm.P + hm.Ng * ( 0.5 + 0.002 * dm ) + r * t2, r, 0.0 );
+			dm += t2;
+			vm = r;
+			nm = b + 1;
+			if ( !( hm.rm.y > 0.5 && hm.rm.x < 0.04 ) ) {	// a surface that is not a mirror: it takes the pixel
+				h = hm;
+				dist = dm;
+				Vd = vm;
+				tint = tm;
+				psr = true;
+				break;
+			}
+		}
+	}
+	const vec3 V = -Vd;
+	const float NV = max( dot( h.N, V ), 1e-3 );
+	const Lobes l = rtLobes( h.albedo, h.rm, NV );
+	vec3 Nv = h.N;	// (the virtual normal: back through the mirrors, the last first)
+	if ( psr )
+		for ( int b = nm - 1; b >= 0; b-- )
+			Nv = reflect( Nv, mn[b] );
+	const float viewZ = dist * dot( dir, rf.fwd.xyz );
+#ifndef RT_SHADE_PATHS
+	imageStore( sGeo[CUR], p, vec4( rtOctEncode( Nv ), viewZ, h.rm.x ) );	// (the hit's view depth; virtual when replaced)
+	if ( ( flags & 1u ) != 0u ) {	// Ray Reconstruction's guides: the lobes' albedos, the normal and roughness (through glass: tinted)
+		imageStore( rrDiffuseImg, p, vec4( l.diff * tint, 1.0 ) );
+		imageStore( rrSpecularImg, p, vec4( l.spec * tint, 1.0 ) );
+		imageStore( rrNormalImg, p, vec4( h.N, h.rm.x ) );
+		imageStore( rrHitImg, p, vec4( RR_NO_HIT ) );	// (the specular path's, below, once traced)
+	}
+#endif
+	if ( skyGlass.r >= 0.0 ) {	// (thick glass bending the eye ray into the sky: its light, unlit)
+		h.glow = skyGlass;
+		tint = vec3( 1.0 );
+	}
+	if ( h.glow.r + h.glow.g + h.glow.b > 0.0 ) {	// an emissive kind: drawn unlit
+#ifdef RT_SHADE_PATHS
+		CLEAR_PIXEL()
+#endif
+		imageStore( sDiffAlb, p, vec4( 0.0, 0.0, 0.0, h.rm.y ) );
+		imageStore( sSpecAlb, p, vec4( 0.0, 0.0, 0.0, 1.0 ) );
+		imageStore( sEmis, p, vec4( h.glow * tint, psr ? 0.0 : 1.0 ) );
+		imageStore( sBase, p, vec4( 0.0 ) );
+		imageStore( sDiffRaw, p, vec4( 0.0 ) );
+		imageStore( sSpecRaw, p, vec4( 0.0 ) );
+		return;
+	}
+#ifndef RT_SHADE_PATHS
+	imageStore( sDiffAlb, p, vec4( l.diff * tint, h.rm.y ) );
+	imageStore( sSpecAlb, p, vec4( l.spec * tint, 1.0 ) );
+	imageStore( sBase, p, vec4( h.albedo, h.rm.y ) );
+	imageStore( sEmis, p, vec4( 0.0, 0.0, 0.0, psr ? 0.0 : 1.0 ) );	// (a: 0 the DI passes skip it)
+#endif
+
+	uint rng = rtSeed( uvec2( p ), uint( rf.eye.w ), 0u );
+	const int hits = max( int( sp.opts.x ), 1 );	// a path's surface hits past this one
+	// the radiance cache (r_rtShadeCache): read by every path, written by a quarter of the pixels (one of each 2 x 2, in turn)
+#ifdef RT_SHADE_PATHS	// (sparse: half the traced pixels train, alternate rows by turns: half the dense pass's training paths; all of
+	// them training smoothed the bridge planks' glints, 11.21)
+	const int cacheMode = ( uint( sp.opts.y + 0.5 ) & 4u ) == 0u ? 0 : ( ( ( id.y + int( uint( rf.eye.w ) >> 1 ) ) & 1 ) == 0 ? 2 : 1 );
+#else
+	const int cacheMode = ( uint( sp.opts.y + 0.5 ) & 4u ) == 0u ? 0 : ( ( ( p.x & 1 ) + 2 * ( p.y & 1 ) ) == int( uint( rf.eye.w ) & 3u ) ? 2 : 1 );
+#endif
+	// (a training path goes a hit deeper than the others: with one hit a path the cache is still fed two, and through its own
+	// reads at the last vertex, all)
+	const int pathHits = cacheMode == 2 ? hits + 1 : hits;
+	const vec3 oh = h.P + h.Ng * ( 0.5 + 0.002 * dist );
+	vec3 Ld = vec3( 0.0 ), Ls = vec3( 0.0 );
+#ifndef RT_SHADE_PATHS
+	rtDirectSome( h, V, l, oh, -1.0, psr || ( flags & 2u ) == 0u, rng, Ld, Ls );	// (with ReSTIR DI the sun alone: rt_di_spatial.comp adds the lights)
+#endif
+
+	// the diffuse ray (a metal has none; f N.L / pdf is the diffuse albedo itself, so its light is already demodulated), then
+	// the specular ray: one loop, so the path is compiled once (two inlined copies cost occupancy: 1 ms at 1706 x 960)
+	const bool hasDiff = rtLum( l.diff ) > 1e-4;
+	vec3 R[2] = vec3[2]( vec3( 0.0 ), vec3( 0.0 ) );
+	float ts = 0.0;
+	// checkerboard (r_rtShadeChecker): a rough dielectric (both lobes broad) traces one lobe a frame, alternating in a
+	// checkerboard, that lobe's light doubled; the filters' neighbours and history hold the other
+	const bool checker = ( flags & 16u ) != 0u && hasDiff && h.rm.x > 0.35;
+#ifdef RT_SHADE_PATHS	// (by the block and the turn of four: each pixel's own sample alternates its lobe too)
+	const int only = checker ? ( ( id.x + id.y + int( uint( rf.eye.w ) >> 2 ) ) & 1 ) : -1;
+#else
+	const int only = checker ? ( ( p.x + p.y + int( uint( rf.eye.w ) ) ) & 1 ) : -1;
+#endif
+#ifdef RT_SHADE_PRIMARY	// (the paths: the half-size pass's, gathered)
+	vec3 pd, ps;
+	rtSparseGather( p, Nv, viewZ, h.rm.x, pd, ps, ts );
+	vec3 D = hasDiff ? pd + Ld / max( l.diff, vec3( 1e-4 ) ) : vec3( 0.0 );
+	vec3 S = ps + Ls / max( l.spec, vec3( 1e-4 ) );
+#else
+	for ( int lobe = 0; lobe < 2; lobe++ ) {
+		const float u1 = rtNext( rng ), u2 = rtNext( rng );
+		vec3 d, w = vec3( 1.0 );
+		float pdf;
+		bool go;
+		if ( lobe == 0 ) {
+			d = rtSampleCosine( h.N, u1, u2 );
+			pdf = rtPdfCosine( h.N, d );
+			go = hasDiff;
+		} else {
+			go = rtSampleSpecular( h.N, V, l, u1, u2, d, w );
+			pdf = go ? rtPdfSpecular( h.N, V, d, l ) : 0.0;
+		}
+		if ( go && only >= 0 && lobe != only )
+			go = false;
+		if ( go && dot( d, h.Ng ) > 0.0 ) {
+			float t;
+			R[lobe] = ( only >= 0 ? 2.0 : 1.0 ) * w * rtPath( oh, d, pathHits, pdf, rng, t, cacheMode );
+			if ( lobe == 1 )
+				ts = t;
+		}
+	}
+	vec3 D = hasDiff ? R[0] + Ld / max( l.diff, vec3( 1e-4 ) ) : vec3( 0.0 );
+	vec3 S = ( R[1] + Ls ) / max( l.spec, vec3( 1e-4 ) );
+#endif
+	// (a non-finite sample, e.g. a lit saber's tube light at a point on its segment, would spread through the history
+	// and the filters as growing black blocks: dropped, as the reflection pass does)
+	if ( any( isnan( D ) ) || any( isinf( D ) ) )
+		D = vec3( 0.0 );
+	if ( any( isnan( S ) ) || any( isinf( S ) ) )
+		S = vec3( 0.0 );
+#ifdef RT_SHADE_PATHS
+	imageStore( sPathD, id, vec4( D, hasDiff ? 1.0 : 0.0 ) );
+	imageStore( sPathS, id, vec4( S, ts ) );
+	imageStore( sPathG, id, vec4( rtOctEncode( Nv ), viewZ, h.rm.x ) );
+#else
+	imageStore( sDiffRaw, p, vec4( D, hasDiff ? 1.0 : 0.0 ) );
+	imageStore( sSpecRaw, p, vec4( S, ts ) );
+	if ( ( flags & 1u ) != 0u && ts > 0.0 )
+		imageStore( rrHitImg, p, vec4( ts ) );
+#endif
+}

@@ -1,0 +1,250 @@
+#version 460
+// r_rtReference (full size, a render scene's): a converged path trace from a still camera, the yardstick the raster and
+// r_rt 1 are measured against. One path a pixel a frame (a jittered primary ray), averaged in an rgba32f image while the
+// camera holds still (the CPU restarts it when the view moves). At each hit: its emissive light (an emissive kind ends the
+// path: drawn unlit, as the raster's), the sun and one light from the light grid (each with a shadow ray) through the
+// hit's material (rt_material.glsl: albedo, roughness, metal; GGX with Schlick's Fresnel and a Lambert diffuse), then
+// the next direction sampled from the specular lobe (GGX's visible normals) or the diffuse (cosine), Russian roulette
+// after the second bounce. A miss past the first hit takes the scene's sky and ground ambient (the bounce's). Shown
+// through the scene's exposure and tone curve (scene.frag toDisplay, r_sceneTonemap 0/1; GT7 falls back to ACES) over
+// the frame; pixels whose primary ray misses (the sky) keep the frame's. r_rtReference 2: the hit mask (white hit, black
+// kept), for measuring only the traced pixels.
+#extension GL_GOOGLE_include_directive : require
+#define RT_REFRACT	// (r_rtRefract: thick glass in the paths, rt_path.glsl)
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_material.glsl"
+#define RT_HIT_NORMALMAP	// (every hit's normal map: rtHitNM set in main)
+#include "rt_bsdf.glsl"
+#include "rt_emissive.glsl"
+#include "rt_path.glsl"
+#include "rt_tone.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 15) uniform sampler2D frameTex;
+layout(set = 1, binding = 16, rgba16f) uniform writeonly image2D compositeImg;
+layout(set = 1, binding = 33, rgba32f) uniform image2D accumImg;	// rgb the mean light (after exposure), a the paths (-1: the sky)
+
+// x the tone curve (scene.frag's params2.z; +10: the mask view; +100 x the hits a path, r_rtReferenceBounces), y r_sceneToneAdjust's gain, z its gamma (0 off),
+// w the paths so far (0: restart). r_rtReference 3, the probe bake (x negative: minus the hits a path): y 1 / the
+// exposure, z the grid's points (x + 256 y + 65536 z), grid: its first point (xyz) and spacing (w)
+layout(push_constant) uniform Push { vec4 opts; vec4 grid; } pc;
+
+// r_rtReference 3 (rt_bakeProbes): the probe grid's light for the raster's baked GI (r_scenePle, a .xple the tool
+// tools/levelport/xple_bake.py writes from rt_dumpAccum's image). Eight texels a point, in reading order: 0..5 the
+// light arriving about +x, -x, +y, -y, +z, -z (the mean of cosine-weighted paths along each axis: irradiance / pi, the
+// raster's ambient units, before the exposure), 6 where the point stands (r the share of random rays whose first hit
+// is a face's back, g the share that miss, b the mean hit distance): a point inside a solid sees backs. Each frame
+// adds 4 paths a texel to the image's running mean
+void probeMain( const ivec2 p )
+{
+	const uint i = uint( p.y ) * rf.size.z + uint( p.x ), slot = i & 7u, pt = i >> 3u;
+	const uint pk = uint( pc.opts.z ), nx = pk & 255u, ny = ( pk >> 8u ) & 255u, nz = pk >> 16u;
+	if ( slot == 7u || pt >= nx * ny * nz )
+		return;
+	const uvec3 g = uvec3( pt % nx, ( pt / nx ) % ny, pt / ( nx * ny ) );
+	const vec3 o = pc.grid.xyz + pc.grid.w * vec3( g );
+	const uint n = uint( pc.opts.w );
+	uint rng = rtSeed( uvec2( p ), n, 11u );
+	const int bounces = max( int( -pc.opts.x ), 1 );
+	vec3 L = vec3( 0.0 );
+	const int RAYS = 4;
+	for ( int r = 0; r < RAYS; r++ ) {
+		const float u1 = rtNext( rng ), u2 = rtNext( rng );
+		if ( slot < 6u ) {
+			const vec3 axis = slot < 2u ? vec3( slot == 0u ? 1.0 : -1.0, 0.0, 0.0 ) : slot < 4u ? vec3( 0.0, slot == 2u ? 1.0 : -1.0, 0.0 )
+				: vec3( 0.0, 0.0, slot == 4u ? 1.0 : -1.0 );
+			const vec3 d = rtSampleCosine( axis, u1, u2 );
+			float t0;
+			// (density 0: an emissive surface's light taken whole; the probe samples no lights of its own to weigh against)
+			L += min( rtPath( o, d, bounces, 0.0, rng, t0, 0 ), vec3( 256.0 ) );
+		} else {
+			const float z = 1.0 - 2.0 * u1, s = sqrt( max( 1.0 - z * z, 0.0 ) ), ph = 6.2831853 * u2;
+			const vec3 d = vec3( s * cos( ph ), s * sin( ph ), z );
+			uint gi, prim;
+			vec2 bary;
+			mat4x3 o2w;
+			const float t = rtTraceHit( o, d, 0.01, 65536.0, gi, prim, bary, o2w );
+			if ( t <= 0.0 )
+				L.g += 1.0;
+			else {
+				const RtGeom gm = geoms[gi];
+				const uvec3 tri = rtTriangle( gm, prim );
+				RtVertices v = RtVertices( gm.vtx );
+				const vec3 a = rtVertexPos( v, tri.x ), b = rtVertexPos( v, tri.y ), c = rtVertexPos( v, tri.z );
+				const vec3 Ng = mat3( o2w ) * cross( b - a, c - a );
+				L.r += dot( Ng, d ) > 0.0 ? 1.0 : 0.0;
+				L.b += min( t, 4096.0 );
+			}
+		}
+	}
+	L *= ( slot < 6u ? pc.opts.y : 1.0 ) / float( RAYS );
+	vec4 acc = n == 0u ? vec4( 0.0 ) : imageLoad( accumImg, p );
+	const float k = max( acc.a, 0.0 );
+	imageStore( accumImg, p, vec4( ( acc.rgb * k + L ) / ( k + 1.0 ), k + 1.0 ) );
+}
+
+// r_rtGlass: the nearest thin pane (a scene glass placement, not thick glass) along o + d t, t in tmin .. tmax (-1: none),
+// col: its linear colour and opacity (the texture's mean times its tint, as rtTransmit reads a pane)
+float rtPaneHit( const vec3 o, const vec3 d, const float tmin, const float tmax, out uint gi, out uint prim, out vec2 bary,
+	out mat4x3 o2w, out vec4 col )
+{
+	gi = prim = 0u;
+	bary = vec2( 0.0 );
+	o2w = mat4x3( 1.0 );
+	col = vec4( 1.0, 1.0, 1.0, 0.0 );
+	rayQueryEXT rq;
+	rayQueryInitializeEXT( rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_MASK_GLASS, o, tmin, d, tmax );
+	while ( rayQueryProceedEXT( rq ) ) {
+		if ( rayQueryGetIntersectionTypeEXT( rq, false ) != gl_RayQueryCandidateIntersectionTriangleEXT )
+			continue;
+		const uint g = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, false ) + rayQueryGetIntersectionGeometryIndexEXT( rq, false ) );
+		if ( ( geoms[g].flags & RT_GEOM_THICK ) == 0u )
+			rayQueryConfirmIntersectionEXT( rq );
+	}
+	if ( rayQueryGetIntersectionTypeEXT( rq, true ) != gl_RayQueryCommittedIntersectionTriangleEXT )
+		return -1.0;
+	gi = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, true ) + rayQueryGetIntersectionGeometryIndexEXT( rq, true ) );
+	prim = uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, true ) );
+	bary = rayQueryGetIntersectionBarycentricsEXT( rq, true );
+	o2w = rayQueryGetIntersectionObjectToWorldEXT( rq, true );
+	vec4 c = vec4( unpackHalf2x16( geoms[gi].pad2.x ), unpackHalf2x16( geoms[gi].pad2.y ) );
+	if ( ( geoms[gi].flags & RT_GEOM_IMAGE ) != 0u )
+		c *= textureLod( rtImages[nonuniformEXT( geoms[gi].image )], vec2( 0.5 ), 16.0 );
+	col = vec4( pow( c.rgb, vec3( 2.2 ) ), clamp( c.a, 0.0, 1.0 ) );	// (as rtTransmit: linear colour, opacity)
+	return rayQueryGetIntersectionTEXT( rq, true );
+}
+
+void main()
+{
+	rtHitNM = true;	// (r_rtNormalMaps: every hit's normal map, rt_bsdf.glsl)
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.zw ) ) )
+		return;
+	if ( pc.opts.x < 0.0 ) {	// r_rtReference 3: the probe bake (the screen keeps the frame)
+		probeMain( p );
+		imageStore( compositeImg, p, texelFetch( frameTex, p, 0 ) );
+		return;
+	}
+	const uint n = uint( pc.opts.w );
+	const uint seed = n * 7u + 1u;
+	const vec2 jit = vec2( rtRand( uvec2( p ), seed, 400u ), rtRand( uvec2( p ), seed, 401u ) );
+	const vec2 ndc = ( vec2( p ) + jit ) / vec2( rf.size.zw ) * 2.0 - 1.0;
+	vec3 d = normalize( rf.fwd.xyz + ndc.x * rf.right.xyz * rf.fwd.w - ndc.y * rf.up.xyz * rf.right.w );
+	vec3 o = rf.eye.xyz;
+
+	vec3 L = vec3( 0.0 );
+	bool primary = true;
+	const int bounces = max( int( pc.opts.x / 100.0 ), 1 );
+	uint rng = rtSeed( uvec2( p ), n, 7u );
+	{
+		uint gi, prim;
+		vec2 bary;
+		mat4x3 o2w;
+		float t = rtTraceHit( o, d, 1.0, 65536.0, gi, prim, bary, o2w );
+		for ( int k = 0; k < 4 && t > 0.0 && t < 24.0; k++ )	// (the eye inside the player's own model: past it)
+			t = rtTraceHit( o, d, t + 0.5, 65536.0, gi, prim, bary, o2w );
+		// r_rtRefract: thick glass before the first surface: reflected or refracted by Fresnel (rt_path.glsl rtGlassEvent),
+		// up to 4 bodies; the path goes on from where that leads, its light times the glass's colour
+		vec3 thr = vec3( 1.0 );
+		bool glass = false;
+		for ( int b = 0; b < 4 && rf.changeHead.w > 0.5; b++ ) {
+			vec3 Ng, cg;
+			bool en;
+			const float tg = rtGlassHit( o, d, b == 0 ? 1.0 : 0.1, t > 0.0 ? t : 65536.0, Ng, en, cg );
+			if ( !( tg > 0.0 && en ) )
+				break;
+			float dg = 0.0;
+			glass = true;
+			if ( !rtGlassEvent( o, d, o + d * tg, Ng, cg, thr, dg, true, rng ) ) {
+				thr = vec3( 0.0 );
+				break;
+			}
+			t = rtTraceHit( o, d, 0.1, 65536.0, gi, prim, bary, o2w );
+		}
+		// r_rtGlass: thin panes before the first surface (the yardstick had none, the real-time tiers draw them), as a thin
+		// dielectric: each reflects with its Fresnel chance (F0 0.04, a mirror bounce, then the path goes on from where the
+		// reflection lands), else the light comes through by its colour and opacity (mix( 1, colour, alpha ): the model
+		// the traced shadows through panes use, rtTransmit), unbent; up to 3 panes
+		for ( int k = 0; k < 3 && rf.changeHead.z > 0.5; k++ ) {
+			uint pg, pp;
+			vec2 pb;
+			mat4x3 po;
+			vec4 pc4;
+			const float tp = rtPaneHit( o, d, k == 0 ? 1.0 : 0.1, t > 0.0 ? t : 65536.0, pg, pp, pb, po, pc4 );
+			if ( tp <= 0.0 )
+				break;
+			glass = true;
+			const vec3 Pp = o + d * tp;
+			const Hit hp = rtHitAt( pg, pp, pb, po, Pp, d, 0.0 );
+			if ( rtNext( rng ) < rtGlassFresnel( abs( dot( d, hp.Ng ) ) ) ) {
+				d = reflect( d, hp.Ng );
+				o = Pp + hp.Ng * 0.05;
+				t = rtTraceHit( o, d, 0.1, 65536.0, gi, prim, bary, o2w );
+				break;
+			}
+			thr *= mix( vec3( 1.0 ), pc4.rgb, pc4.a );
+			o = Pp + d * 0.05;
+			t = t > 0.0 ? t - tp - 0.05 : t;
+			if ( t > 0.0 && t < 0.05 )
+				t = 0.05;
+		}
+		if ( t <= 0.0 ) {
+			primary = glass;	// (through glass into the sky: the sky and ground's light)
+			L = glass ? thr * rtMissLight( d ) : vec3( 0.0 );
+		} else {
+			// the first hit as rt_shade.comp's (its direct light, then one lobe's path: rt_path.glsl, the same model)
+			const Hit h = rtHitAt( gi, prim, bary, o2w, o + d * t, d, 0.0 );
+			if ( h.glow.r + h.glow.g + h.glow.b > 0.0 )
+				L = h.glow;
+			else {
+				const vec3 V = -d;
+				const Lobes l = rtLobes( h.albedo, h.rm, dot( h.N, V ) );
+				const vec3 oh = h.P + h.Ng * ( 0.5 + 0.002 * t );
+				vec3 Ld, Ls;
+				const float ps = rtSpecChance( l );
+				rtDirect( h, V, l, oh, bounces > 1 ? ps : 2.0, rng, Ld, Ls );
+				L = Ld + Ls;
+				if ( bounces > 1 ) {
+					const float u0 = rtNext( rng ), u1 = rtNext( rng ), u2 = rtNext( rng );
+					vec3 nd, w = vec3( 0.0 );
+					bool ok = true;
+					if ( u0 < ps ) {
+						ok = rtSampleSpecular( h.N, V, l, u1, u2, nd, w );
+						w /= ps;
+					} else {
+						nd = rtSampleCosine( h.N, u1, u2 );
+						w = l.diff / ( 1.0 - ps );
+					}
+					float tn;
+					if ( ok && dot( nd, h.Ng ) > 0.0 )
+						L += w * rtPath( oh, nd, bounces - 1, rtPdfMix( h.N, V, nd, l, ps ), rng, tn, 0 );
+				}
+			}
+			L *= thr;
+		}
+	}
+	L = min( L, vec3( 256.0 ) );	// (a rare firefly's cap, well above anything the tone curve tells apart)
+
+	vec4 acc = imageLoad( accumImg, p );
+	if ( n == 0u )
+		acc = vec4( 0.0 );
+	if ( !primary ) {	// (a jittered ray past a silhouette: no sample; only a pixel no ray has hit stays the frame's)
+		if ( acc.a <= 0.0 )
+			acc = vec4( 0.0, 0.0, 0.0, -1.0 );
+	} else {
+		const float k = max( acc.a, 0.0 );
+		acc = vec4( ( acc.rgb * k + L ) / ( k + 1.0 ), k + 1.0 );
+	}
+	imageStore( accumImg, p, acc );
+	const float mode = mod( pc.opts.x, 100.0 );
+	if ( mode >= 9.5 ) {
+		imageStore( compositeImg, p, vec4( vec3( acc.a > 0.0 ? 1.0 : 0.0 ), 1.0 ) );
+		return;
+	}
+	imageStore( compositeImg, p, acc.a > 0.0 ? vec4( rtToDisplay( acc.rgb, mode, pc.opts.y, pc.opts.z ), 1.0 ) : texelFetch( frameTex, p, 0 ) );
+}

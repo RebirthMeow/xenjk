@@ -1,0 +1,119 @@
+#version 460
+// r_rtShade's ReSTIR DI, first pass (rt_di.glsl): 8 candidates a pixel from the lights resampled by their target, the
+// pick's visibility traced (an occluded pick keeps its count but no weight: the next frames learn from it), last
+// frame's reservoir at the surface's reprojected pixel merged in (its count capped at 4 x this frame's, at this frame's
+// where a dynamic light changed: rtLightChanged; the same depth and
+// normal tests as the history), and the boiling filter (Wyman et al. 2023: in each 8 x 8 tile a reservoir whose weight
+// is far above the tile's mean is dropped: correlated fireflies that spatial reuse would spread). Stored for the
+// spatial pass and the next frame.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_restir.glsl"
+#include "rt_trace.glsl"
+#include "rt_material.glsl"
+#include "rt_bsdf.glsl"
+#include "rt_emissive.glsl"
+#include "rt_shade_io.glsl"
+#include "rt_di.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+shared float tileW[64];
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	const bool inside = all( lessThan( uvec2( p ), rf.size.zw ) );
+	DiResv r;
+	r.id = 0u; r.uv = vec2( 0.0 ); r.W = 0.0; r.M = 0.0;
+	float pick = 0.0;	// the pick's target
+	if ( inside ) {
+		const DiSurf s = diSurface( p );
+		if ( s.ok ) {
+			uint rng = rtSeed( uvec2( p ), uint( rf.eye.w ), 11u );
+			const vec3 o = s.P + s.N * ( 0.5 + 0.002 * s.z );
+			float wsum = 0.0;
+			const int NC = 4;
+			for ( int k = 0; k < NC; k++ ) {
+				uint id;
+				vec2 uv;
+				float pdf;
+				const bool ok = diDraw( s, rng, id, uv, pdf );
+				const float u = rtNext( rng );
+				if ( !ok || pdf <= 0.0 )
+					continue;
+				vec3 cd, cs, q;
+				if ( !diEval( id, uv, s, o, cd, cs, q ) )
+					continue;
+				const float t = rtLum( cd + cs ), w = t / pdf;
+				wsum += w;
+				if ( w > 0.0 && u * wsum <= w ) {
+					r.id = id;
+					r.uv = uv;
+					pick = t;
+				}
+			}
+			r.M = float( NC );
+			// (r_rtShadeSparse: the new pick's visibility in a checkerboard, by turns; the spatial pass's shadow ray is
+			// every pixel's, so an occluded pick that slips through costs a little noise, not light: walk frames within
+			// 0.05 / 255 of every pixel's test, docs/renderer-raytracing.md 11.21)
+			const bool vis = ( uint( sp.opts.y + 0.5 ) & 32u ) == 0u || ( ( p.x + p.y + int( uint( rf.eye.w ) ) ) & 1 ) == 0;
+			if ( pick > 0.0 && vis ) {
+				vec3 cd, cs, q;
+				diEval( r.id, r.uv, s, o, cd, cs, q );
+				const vec3 to = q - o;
+				const float len = length( to );
+				if ( len > 1e-3 && !rtUnblocked( o, to / len, len ) )
+					wsum = 0.0;	// (visibility reuse: the pick stays, weightless)
+			}
+			// last frame's reservoir at this surface (a light changed within reach: its count capped at this frame's, so
+			// the new light wins its share at once rather than over 30 frames)
+			const bool changed = rtLightChanged( s.P, 0.5 );
+			if ( sp.opts.z > 0.5 && rf.prevEye.w > 0.5 ) {
+				const vec4 c = rf.prevViewProj * vec4( s.P, 1.0 );
+				if ( c.w > 1.0 ) {
+					const ivec2 q = ivec2( floor( ( c.xy / c.w * 0.5 + 0.5 ) * vec2( rf.size.zw ) ) );
+					if ( all( greaterThanEqual( q, ivec2( 0 ) ) ) && all( lessThan( q, ivec2( rf.size.zw ) ) ) ) {
+						const vec4 pg = imageLoad( sGeo[PREV], q );
+						const float zp = dot( s.P - rf.prevEye.xyz, rf.prevFwd.xyz );
+						if ( pg.z > 0.0 && abs( pg.z - zp ) < 0.05 * zp + 2.0 && dot( rtOctDecode( pg.xy ), s.N ) > 0.9 ) {
+							const DiResv h = diLoad( imageLoad( sResv[PREV], q ) );
+							if ( h.M > 0.0 && h.W > 0.0 ) {
+								vec3 cd, cs, qq;
+								if ( diEval( h.id, h.uv, s, o, cd, cs, qq ) ) {
+									const float t = rtLum( cd + cs ), Mh = min( h.M, ( changed ? 1.0 : 4.0 ) * float( NC ) );
+									const float w = t * h.W * Mh;
+									wsum += w;
+									if ( w > 0.0 && rtNext( rng ) * wsum <= w ) {
+										r.id = h.id;
+										r.uv = h.uv;
+										pick = t;
+									}
+									r.M += Mh;
+								}
+							}
+						}
+					}
+				}
+			}
+			r.W = pick > 0.0 ? wsum / ( r.M * pick ) : 0.0;
+		}
+	}
+	// the boiling filter: the tile's mean of W x target (its light's estimate)
+	const uint li = gl_LocalInvocationIndex;
+	const float est = r.W * pick;
+	tileW[li] = est;
+	barrier();
+	for ( uint off = 32u; off > 0u; off >>= 1 ) {
+		if ( li < off )
+			tileW[li] += tileW[li + off];
+		barrier();
+	}
+	if ( est > 20.0 * tileW[0] / 64.0 + 1e-6 ) {
+		r.W = 0.0;
+		r.M = 0.0;
+	}
+	if ( inside )
+		imageStore( sResv[CUR], p, diPack( r ) );
+}

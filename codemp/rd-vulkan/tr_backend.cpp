@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "vk_cloth.h"
+#include "vk_rt.h"
 #include <algorithm>
 #include <vector>
 
@@ -398,6 +399,9 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 		RB_EndSurface();
 }
 
+static float rbHairOverlayScale = 0.0f;	// r_hairAfterUpscale's pass: the input's size over the output's (else 0)
+static int rbHairTileX, rbHairTileY;		// r_hairAfterUpscale's pass: the tile's origin in output pixels
+
 static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParms_t *viewParms ) 
 {
 	// set
@@ -409,6 +413,7 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 	Com_Memcpy( uniform.sunCol, refdef->sunCol, sizeof( vec4_t ) );
 	Com_Memcpy( uniform.sunAmbCol, refdef->sunAmbCol, sizeof( vec4_t ) );
 	Com_Memcpy( uniform.charSunLinear, refdef->charSunLinear, sizeof( vec4_t ) );
+	vk_rt_gen_sun( refdef, viewParms, uniform.rtSun, uniform.rtSunPrevViewProj, uniform.rtSunPrevEye, uniform.rtSunPrevFwd );
 	Com_Memcpy( uniform.sunShadowMvp0, refdef->sunShadowMvp[0], sizeof( float ) * 16 );
 	Com_Memcpy( uniform.sunShadowMvp1, refdef->sunShadowMvp[1], sizeof( float ) * 16 );
 	Com_Memcpy( uniform.sunShadowMvp2, refdef->sunShadowMvp[2], sizeof( float ) * 16 );
@@ -470,7 +475,10 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 		| ( vk.hairMap.format == VK_FORMAT_R16G16B16A16_SFLOAT && r_charHairMap16->integer != 2 ? 64 : 0 )
 		| ( r_fixFmaShadows->integer ? 128 : 0 ) | ( r_fixFmaShadows->integer >= 2 ? 256 : 0 )
 		| ( ( r_fmaDebug->integer & 7 ) << 9 )
-		| ( r_charHairNorm->integer ? 4096 : 0 ) );
+		| ( r_charHairNorm->integer ? 4096 : 0 ) )
+		+ rbHairOverlayScale;	// (r_hairAfterUpscale's pass: the input's size over the output's, as the fraction)
+	uniform.hairTile[0] = (float)rbHairTileX;
+	uniform.hairTile[1] = (float)rbHairTileY;
 
 	RB_CharOccCameraConstants( uniform, refdef, viewParms );	// vk_charocc.cpp
 
@@ -1473,10 +1481,13 @@ static void vk_one_resolve_pass( const drawSurfsCommand_t *cmd )
 
 	// r_smoke reads the depth extract; without world AO or the character pass nothing took one this frame
 #ifdef USE_VK_SSAO
-	if ( vk_smoke_wanted() && vk.depth.extract.enabled && !worldAO && !backEnd.charOccExtracted )
+	// (r_rt's screen passes read it too)
+	if ( ( vk_smoke_wanted() || vk_rt_wants_depth() ) && vk.depth.extract.enabled && !worldAO && !backEnd.charOccExtracted )
 		vk_depth_extract( glConfig.vidWidth, glConfig.vidHeight );
 	// render scene reflections: the resolved world and its depth, kept for the next frame
-	vk_scene_capture( ( worldAO || backEnd.charOccExtracted || vk_smoke_wanted() ) ? qtrue : qfalse );
+	vk_scene_capture( ( worldAO || backEnd.charOccExtracted || vk_smoke_wanted() || vk_rt_wants_depth() ) ? qtrue : qfalse );
+	if ( vk.depth.extract.enabled && ( worldAO || backEnd.charOccExtracted || vk_smoke_wanted() || vk_rt_wants_depth() ) )
+		vk_rt_screen_passes();	// r_rt: the G-buffer and the sun's rays (after the capture: its occlusion image takes the sun)
 #else
 	vk_scene_capture( vk.depth.extract.enabled );
 #endif
@@ -1529,7 +1540,8 @@ static void vk_postfx_pass(void)
 #else
 	const qboolean ao = qtrue;
 #endif
-	if ( !ao && !capture )
+	const qboolean rtPasses = vk_rt_wants_depth();
+	if ( !ao && !capture && !rtPasses )
 		return;
 
 	vk_end_render_pass();
@@ -1544,6 +1556,8 @@ static void vk_postfx_pass(void)
 #endif
 	if ( capture )
 		vk_scene_capture( qtrue );
+	if ( rtPasses )
+		vk_rt_screen_passes();	// r_rt: the G-buffer and the sun's rays
 
 	// blend
 	vk_begin_post_blend_render_pass( vk.render_pass.postfx.blend.handle, qfalse );
@@ -1737,6 +1751,196 @@ void RB_RenderWaterMirror( void )
 	vk_gputime_section_end( timed );
 }
 
+// the first surface of the sorted list whose shader sorts at or after sort (the list is in shader sort order)
+static drawSurf_t *RB_FirstSurfOfSort( drawSurf_t *surfs, int count, int sort ) {
+	return std::lower_bound( surfs, surfs + count, sort, []( const drawSurf_t &s, int sort ) {
+		return tr.sortedShaders[(s.sort >> QSORT_SHADERNUM_SHIFT) & QSORT_SHADERNUM_MASK]->sort < sort;
+	} );
+}
+
+// The world's surfaces, with the render scene's blends (vk_scene_draw SCENE_PASS_BLEND: its water, waterfall sheets,
+// mist, glass) drawn before the world's own blends (SS_BLEND0 on: saber blades and glows, effects, sprites). Neither
+// writes depth, so the later one covers the earlier wherever they overlap: the scene's blends drawn last hid a saber
+// in front of a waterfall. The scene's blends test the depth of everything opaque, so behind ones stay hidden.
+static void RB_DrawMainSurfaceRange( drawSurf_t *surfs, int count, qboolean sceneBlends ) {
+	const int split = sceneBlends ? (int)( RB_FirstSurfOfSort( surfs, count, SS_BLEND0 ) - surfs ) : count;
+	RB_RenderDrawSurfList( surfs, split );
+	if ( !sceneBlends )
+		return;
+	vk_scene_water_refract();	// (r_sceneWaterRefract: the opaque frame copied for the water, the pass resumed)
+	vk_scene_draw( SCENE_PASS_BLEND );
+	if ( count > split )
+		RB_RenderDrawSurfList( surfs + split, count - split );
+}
+
+// a character's alpha-tested hair card (one stage, PBR hair, alpha test at 0.5 or 0.75, writing depth, not blended):
+// r_charHairCoverage's fringe and r_hairAfterUpscale's choice
+static qboolean RB_HairCard( const drawSurf_t *s, int entityNum, const shader_t *shader ) {
+	const shaderStage_t *stage = shader->stages[0];
+	if ( shader->remappedShader || shader->numUnfoggedPasses != 1 || !stage || !( stage->mat.mode & PBR_MATERIAL_HAIR ) ||
+		shader->useDistortion || stage->depthFragment || entityNum == REFENTITYNUM_WORLD )
+		return qfalse;
+	const unsigned bits = stage->stateBits;
+	const unsigned test = bits & GLS_ATEST_BITS;
+	if ( ( test != GLS_ATEST_GE_80 && test != GLS_ATEST_GE_C0 ) || !(bits & GLS_DEPTHMASK_TRUE) ||
+		(bits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHTEST_DISABLE | GLS_DEPTHFUNC_EQUAL)) )
+		return qfalse;
+	const int fx = backEnd.refdef.entities[entityNum].e.renderfx;
+	if ( fx & (RF_FORCE_ENT_ALPHA | RF_DISINTEGRATE1 | RF_DISINTEGRATE2 | RF_DISTORTION | RF_NODEPTH | RF_DEPTHHACK | RF_FIRST_PERSON) )
+		return qfalse;
+	return qtrue;
+}
+
+// r_hairAfterUpscale: the main view whose world DLSS is upscaling (RB_DrawSurfs sets it just before vk_dlss_finish_world)
+static const drawSurfsCommand_t *rbHairCmd;
+static int rbHairPrinted = -1000;	// r_hairAfterUpscale 2: the last time the rectangle was printed (once a second)
+
+/*
+================
+RB_HairAfterUpscale
+
+vk_dlss_finish_world, once DLSS has written its output: the main view's hair cards drawn again at the output's size into
+r_hairAfterUpscale's 4x target (vk_hairoverlay.cpp), with the projection before DLSS's jitter, over the characters'
+screen rectangle only, tile by tile, each tile composited over DLSS's output. qtrue: drawn
+================
+*/
+qboolean RB_HairAfterUpscale( void ) {
+	const drawSurfsCommand_t *cmd = rbHairCmd;
+	rbHairCmd = NULL;
+	if ( !cmd || !r_hairAfterUpscale->integer || !vk.dlssWidth || !vk.vboGhoul2Active || vk_scene_grade_on() )
+		return qfalse;
+	std::vector<drawSurf_t> hair;
+	std::vector<int> ents;
+	const drawSurf_t *end = std::lower_bound( cmd->drawSurfs, cmd->drawSurfs + cmd->numDrawSurfs, SS_DECAL, []( const drawSurf_t &s, int sort ) {
+		return tr.sortedShaders[(s.sort >> QSORT_SHADERNUM_SHIFT) & QSORT_SHADERNUM_MASK]->sort < sort;
+	} );
+	for ( const drawSurf_t *s = cmd->drawSurfs; s != end; ++s ) {
+		if ( *s->surface != SF_MDX )
+			continue;
+		int entityNum, cubemap;
+		shader_t *shader;
+		R_DecomposeSort( s->sort, &entityNum, &shader, &cubemap );
+		if ( !RB_HairCard( s, entityNum, shader ) )
+			continue;
+		hair.push_back( *s );
+		if ( std::find( ents.begin(), ents.end(), entityNum ) == ents.end() )
+			ents.push_back( entityNum );
+	}
+	float proj[16];
+	if ( hair.empty() || !vk_dlss_motion_projection( proj ) || !vk_hair_overlay_ensure( (int)vk.dlssWidth, (int)vk.dlssHeight ) )
+		return qfalse;
+
+	// the characters' rectangle in output pixels: each hair-carrying entity's box in its model space, through the camera
+	// the hair is drawn with; full screen when a corner reaches behind the eye. The box is r_charOccRect's: this frame's
+	// posed joints, skeleton and hair chains (RB_Ghoul2JointBox), plus r_hairAfterUpscaleMargin for the cards beyond them;
+	// without a pose this frame, 48 across and -40..56 up about the origin (mid-body), times the model's scale
+	const int W = (int)vk.dlssWidth, H = (int)vk.dlssHeight;
+	const float sx = (float)W / glConfig.vidWidth, sy = (float)H / glConfig.vidHeight;
+	const viewParms_t &vp = backEnd.viewParms;
+	const float vx = vp.viewportX * sx, vy = H - ( vp.viewportY + vp.viewportHeight ) * sy;
+	const float vw = vp.viewportWidth * sx, vh = vp.viewportHeight * sy;
+	float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+	qboolean whole = qfalse;
+	for ( size_t e = 0; e < ents.size() && !whole; e++ ) {
+		const trRefEntity_t *ent = &backEnd.refdef.entities[ents[e]];
+		const refEntity_t &re = ent->e;
+		vec3_t mins, maxs;
+		const qboolean posed = RB_Ghoul2JointBox( ent, mins, maxs );
+		if ( r_hairAfterUpscale->integer == 2 && ( backEnd.refdef.time / 1000 ) != ( rbHairPrinted / 1000 ) )
+			ri.Printf( PRINT_ALL, "hairAfterUpscale ent %d posed %d box %.0f %.0f %.0f .. %.0f %.0f %.0f\n", ents[e], posed,
+				mins[0], mins[1], mins[2], maxs[0], maxs[1], maxs[2] );
+		if ( posed ) {
+			const float margin = MAX( r_hairAfterUpscaleMargin->value, 0.0f );
+			for ( int k = 0; k < 3; k++ ) {
+				mins[k] -= margin;
+				maxs[k] += margin;
+			}
+		} else {
+			const float scale = MAX( re.modelScale[0], MAX( re.modelScale[1], re.modelScale[2] ) ), k = scale > 0.0f ? scale : 1.0f;
+			VectorSet( mins, -48.0f * k, -48.0f * k, -40.0f * k );
+			VectorSet( maxs, 48.0f * k, 48.0f * k, 56.0f * k );
+		}
+		for ( int c = 0; c < 8; c++ ) {
+			const vec3_t q = { ( c & 1 ) ? maxs[0] : mins[0], ( c & 2 ) ? maxs[1] : mins[1], ( c & 4 ) ? maxs[2] : mins[2] };
+			vec3_t p;
+			VectorCopy( re.origin, p );
+			for ( int k = 0; k < 3; k++ )
+				VectorMA( p, q[k], re.axis[k], p );
+			const float *m = vp.world.modelViewMatrix;
+			float eye[4], clip[4];
+			for ( int i = 0; i < 4; i++ )
+				eye[i] = m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i];
+			for ( int i = 0; i < 4; i++ )
+				clip[i] = proj[i] * eye[0] + proj[4 + i] * eye[1] + proj[8 + i] * eye[2] + proj[12 + i] * eye[3];
+			if ( clip[3] < 1.0f ) {
+				whole = qtrue;
+				break;
+			}
+			const float px = vx + ( clip[0] / clip[3] * 0.5f + 0.5f ) * vw, py = vy + ( clip[1] / clip[3] * 0.5f + 0.5f ) * vh;
+			x0 = MIN( x0, px ); x1 = MAX( x1, px );
+			y0 = MIN( y0, py ); y1 = MAX( y1, py );
+		}
+	}
+	int rx0, ry0, rx1, ry1;
+	if ( whole ) {
+		rx0 = ry0 = 0;
+		rx1 = W;
+		ry1 = H;
+	} else {
+		// 8 pixels of margin, the origin on even pixels (the shader's 2 x 2 patterns keep their phase)
+		rx0 = MAX( 0, (int)floorf( x0 ) - 8 ) & ~1;
+		ry0 = MAX( 0, (int)floorf( y0 ) - 8 ) & ~1;
+		rx1 = MIN( W, (int)ceilf( x1 ) + 8 );
+		ry1 = MIN( H, (int)ceilf( y1 ) + 8 );
+	}
+	if ( r_hairAfterUpscale->integer == 2 && ( backEnd.refdef.time / 1000 ) != ( rbHairPrinted / 1000 ) ) {
+		rbHairPrinted = backEnd.refdef.time;
+		ri.Printf( PRINT_ALL, "hairAfterUpscale rect %d %d %d %d of %d x %d%s\n", rx0, ry0, rx1, ry1, W, H, whole ? " (whole)" : "" );
+	}
+	if ( rx1 <= rx0 || ry1 <= ry0 )
+		return qfalse;
+
+	const qboolean timed = vk_gputime_section_begin( "hair after upscale" );
+	const viewParms_t saved = backEnd.viewParms;
+	const uint32_t savedW = vk.renderWidth, savedH = vk.renderHeight;
+	const float savedSX = vk.renderScaleX, savedSY = vk.renderScaleY;
+	const uint32_t savedCamera = vk.cmd->camera_ubo_offset;
+	Com_Memcpy( backEnd.viewParms.projectionMatrix, proj, sizeof( proj ) );
+	backEnd.projection2D = qfalse;
+	// the rectangle in tiles of the target's size (vk_hairoverlay.cpp: half the output each way), each drawn, resolved
+	// and put over DLSS's output in turn
+	const int tw = vk.hairOverlay.width, th = vk.hairOverlay.height;
+	vk_hair_overlay_sets();
+	for ( int ty = ry0; ty < ry1; ty += th ) {
+		for ( int tx = rx0; tx < rx1; tx += tw ) {
+			rbHairOverlayScale = Com_Clamp( 0.0f, 0.999f, (float)glConfig.vidWidth / (float)vk.dlssWidth );
+			rbHairTileX = tx;
+			rbHairTileY = ty;
+			vk_update_camera_constants( &backEnd.refdef, &backEnd.viewParms );
+			rbHairOverlayScale = 0.0f;
+			rbHairTileX = rbHairTileY = 0;
+			vk_hair_overlay_begin( proj, tx, ty, MIN( tw, rx1 - tx ), MIN( th, ry1 - ty ) );
+			Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64 );
+			RB_RenderDrawSurfList( hair.data(), (int)hair.size() );
+			vk_end_render_pass();
+			vk_hair_overlay_composite();
+		}
+	}
+
+	backEnd.viewParms = saved;
+	vk.renderWidth = savedW;
+	vk.renderHeight = savedH;
+	vk.renderScaleX = savedSX;
+	vk.renderScaleY = savedSY;
+	vk.cmd->camera_ubo_offset = savedCamera;
+	vk.renderPassIndex = RENDER_PASS_MAIN;
+	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64 );
+	vk_gputime_section_end( timed );
+	return qtrue;
+}
+
 // The solid alpha-tested hair writes depth in the ordinary opaque draw. Once the
 // scene behind it has rendered, composite its partially covered texels with no
 // depth writes. Decals and later translucent draws retain their normal order.
@@ -1745,7 +1949,7 @@ static void RB_DrawMainSurfaces( const drawSurfsCommand_t *cmd ) {
 	const int count = cmd->numDrawSurfs;
 	if ( !r_charHairCoverage->integer || vk.msaaActive || !vk.vboGhoul2Active || !count ||
 		vk.renderPassIndex != RENDER_PASS_MAIN || !vk_is_main_world_view() ) {
-		RB_RenderDrawSurfList( surfs, count );
+		RB_DrawMainSurfaceRange( surfs, count, qtrue );
 		return;
 	}
 
@@ -1759,17 +1963,7 @@ static void RB_DrawMainSurfaces( const drawSurfsCommand_t *cmd ) {
 		int entityNum, cubemap;
 		shader_t *shader;
 		R_DecomposeSort( s->sort, &entityNum, &shader, &cubemap );
-		const shaderStage_t *stage = shader->stages[0];
-		if ( shader->remappedShader || shader->numUnfoggedPasses != 1 || !stage || !( stage->mat.mode & PBR_MATERIAL_HAIR ) ||
-			shader->useDistortion || stage->depthFragment || entityNum == REFENTITYNUM_WORLD )
-			continue;
-		const unsigned bits = stage->stateBits;
-		const unsigned test = bits & GLS_ATEST_BITS;
-		if ( ( test != GLS_ATEST_GE_80 && test != GLS_ATEST_GE_C0 ) || !(bits & GLS_DEPTHMASK_TRUE) ||
-			(bits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHTEST_DISABLE | GLS_DEPTHFUNC_EQUAL)) )
-			continue;
-		const int fx = backEnd.refdef.entities[entityNum].e.renderfx;
-		if ( fx & (RF_FORCE_ENT_ALPHA | RF_DISINTEGRATE1 | RF_DISINTEGRATE2 | RF_DISTORTION | RF_NODEPTH | RF_DEPTHHACK) )
+		if ( !RB_HairCard( s, entityNum, shader ) )
 			continue;
 		// A separate depth-equal fog pass cannot shade fringe that doesn't write depth.
 		if ( s->fogIndex && shader->fogPass && r_drawfog->integer && !( shader->fogCollapse && r_drawfog->value >= 2 ) )
@@ -1778,7 +1972,7 @@ static void RB_DrawMainSurfaces( const drawSurfsCommand_t *cmd ) {
 	}
 
 	if ( fringe.empty() ) {
-		RB_RenderDrawSurfList( surfs, count );
+		RB_DrawMainSurfaceRange( surfs, count, qtrue );
 		return;
 	}
 	const int opaqueCount = split - surfs;
@@ -1793,8 +1987,7 @@ static void RB_DrawMainSurfaces( const drawSurfsCommand_t *cmd ) {
 	backEnd.isHairFringePass = qfalse;
 	if ( outerPass )
 		vk_gputime_split( outerPass );
-	if ( count > opaqueCount )
-		RB_RenderDrawSurfList( surfs + opaqueCount, count - opaqueCount );
+	RB_DrawMainSurfaceRange( surfs + opaqueCount, count - opaqueCount, qtrue );
 }
 
 /*
@@ -1895,11 +2088,14 @@ const void	*RB_DrawSurfs( const void *data ) {
 			if ( tSec > 0.0 )
 				vk_cputime_section( VK_SEC_CHAROCC, R_SunProfNow() - tSec );
 		}
+		// r_rtShade (r_rtShadeEarly): the traced light now, from the prepass's depth, for the lit pass's opaque world; the
+		// blended passes below draw over it (vk_rt.cpp; the main world view)
+		if ( vk_is_main_world_view() && vk_rt_shade_early( cmd->drawSurfs, cmd->numDrawSurfs, backEnd.charOcclusion ) )
+			vk.cmd->last_pipeline = VK_NULL_HANDLE;
 	}
 
 	vk_scene_draw( SCENE_PASS_OPAQUE );		// render scene: before the BSP's surfaces (sky, blends)
-	RB_DrawMainSurfaces( cmd );
-	vk_scene_draw( SCENE_PASS_BLEND );
+	RB_DrawMainSurfaces( cmd );	// (the render scene's blends among them: before the world's own blends)
 
 #ifdef USE_VBO
 	VBO_UnBind();
@@ -1931,6 +2127,10 @@ const void	*RB_DrawSurfs( const void *data ) {
 	if ( r_showLightgrid->integer )
 		vk_render_lightgrid();
 #endif
+
+	// r_rt: this view's camera and brush-model instances for the frame's TLAS (vk_rt.cpp)
+	if ( vk_is_main_world_view() )
+		vk_rt_capture_view( cmd->drawSurfs, cmd->numDrawSurfs );
 
 	// draw main system development information (surface outlines, etc)
 	R_DebugGraphics();
@@ -2002,7 +2202,9 @@ const void	*RB_DrawSurfs( const void *data ) {
 		}
 		if ( vk_dlss_active() ) {
 			vk_end_render_pass();
+			rbHairCmd = cmd;	// (r_hairAfterUpscale: RB_HairAfterUpscale, from vk_dlss_finish_world)
 			vk_dlss_finish_world();
+			rbHairCmd = NULL;
 			vk_begin_main_reload_render_pass();
 		}
 		vk_restore_draw_state( qfalse );

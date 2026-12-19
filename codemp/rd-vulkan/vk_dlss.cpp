@@ -2,12 +2,17 @@
 #include "vk_dlss.h"
 #include "vk_dlss_ngx.h"
 #include "vk_dlss_motion.h"
+#include "vk_rt.h"
 
 static bool featureReady;
 static bool reportedEvaluation;
 
 bool vk_dlss_active() {
 	return featureReady;
+}
+
+bool vk_dlss_rr_running() {
+	return featureReady && vk_dlss_ngx_is_rr();
 }
 
 bool vk_dlss_start() {
@@ -39,10 +44,20 @@ bool vk_dlss_start() {
 #else
 	const bool reversed = false;
 #endif
-	featureReady = vk_dlss_ngx_create( cmd, glConfig.vidWidth, glConfig.vidHeight, vk.dlssWidth, vk.dlssHeight, reversed );
+	// r_rt with r_rtDlssRR: Ray Reconstruction, the RT passes' denoiser; without nvngx_dlssd.dll (or on a driver without
+	// it) Super Resolution as before, and the RT passes keep their own filters
+	featureReady = false;
+	if ( vk_rt_dlss_rr_wanted() ) {
+		featureReady = vk_dlss_ngx_create( cmd, glConfig.vidWidth, glConfig.vidHeight, vk.dlssWidth, vk.dlssHeight, reversed, true,
+			vk_rt_rr_hdr_wanted() ? true : false );
+		if ( !featureReady )
+			ri.Printf( PRINT_WARNING, "DLSS Ray Reconstruction unavailable (nvngx_dlssd.dll missing or unsupported); Super Resolution instead\n" );
+	}
+	if ( !featureReady )
+		featureReady = vk_dlss_ngx_create( cmd, glConfig.vidWidth, glConfig.vidHeight, vk.dlssWidth, vk.dlssHeight, reversed );
 	vk_end_command_buffer( cmd, __func__ );
 	if ( featureReady )
-		ri.Printf( PRINT_ALL, "DLSS Super Resolution: %dx%d -> %dx%d, single-sample scene, pre-HUD\n",
+		ri.Printf( PRINT_ALL, "DLSS %s: %dx%d -> %dx%d, single-sample scene, pre-HUD\n", vk_dlss_ngx_is_rr() ? "Ray Reconstruction" : "Super Resolution",
 			glConfig.vidWidth, glConfig.vidHeight, vk.dlssWidth, vk.dlssHeight );
 	return featureReady;
 }
@@ -58,9 +73,21 @@ qboolean vk_dlss_evaluate() {
 		(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight };
 	const vkDlssImage_t output = { vk.dlss_image, vk.dlss_image_view, vk.dlss_format, VK_IMAGE_ASPECT_COLOR_BIT,
 		(uint32_t)vk.dlssWidth, (uint32_t)vk.dlssHeight };
-	const qboolean timed = vk_gputime_section_begin( "DLSS SR" );
+	vkDlssGuides_t guides = {};
+	const bool rr = vk_dlss_ngx_is_rr();
+	if ( rr && !vk_rt_rr_guides( &guides ) ) {
+		vk_dlss_motion_discard();	// (no guides yet this frame: bilinear for it)
+		return qfalse;
+	}
+	if ( rr ) {
+		Com_Memcpy( guides.worldToView, inputs.worldToView, sizeof( guides.worldToView ) );
+		Com_Memcpy( guides.viewToClip, inputs.viewToClip, sizeof( guides.viewToClip ) );
+	}
+	const qboolean timed = vk_gputime_section_begin( rr ? "DLSS RR" : "DLSS SR" );
 	const bool ok = vk_dlss_ngx_evaluate( cmd, color, inputs.depth, inputs.motion, output, inputs.jitterX,
-		inputs.jitterY, inputs.reset );
+		inputs.jitterY, inputs.reset, rr ? &guides : nullptr );
+	if ( ok && rr && guides.hdr && vk_dlss_ngx_is_hdr() )	// (linear light out: the scene's tone curve, as without RR)
+		vk_rt_rr_tone( cmd, vk.dlss_image, vk.dlss_image_view, (uint32_t)vk.dlssWidth, (uint32_t)vk.dlssHeight );
 	vk_gputime_section_end( timed );
 	if ( !ok ) {
 		featureReady = false;

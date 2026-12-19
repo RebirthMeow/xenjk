@@ -1,0 +1,61 @@
+#version 460
+// r_rt: the settled sun visibility filtered in screen space, its radius from the penumbra's size (blocker distance x the
+// sun's angular radius, over the texel's footprint at that depth: SIGMA's idea, written for this pass), weighted by
+// depth and normal so it stays on the surface; fewer frames settled widen it. The result goes into the render scene's
+// occlusion image (b: the sun's share, which scene.frag applies as r_sceneContactShadow's), and the G-buffer depth into g.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_pass.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+const vec2 POISSON[12] = vec2[]( vec2( -0.326, -0.406 ), vec2( -0.840, -0.074 ), vec2( -0.696, 0.457 ), vec2( -0.203, 0.621 ),
+	vec2( 0.962, -0.195 ), vec2( 0.473, -0.480 ), vec2( 0.519, 0.767 ), vec2( 0.185, -0.893 ), vec2( 0.507, 0.064 ),
+	vec2( 0.896, 0.412 ), vec2( -0.322, -0.933 ), vec2( -0.792, -0.598 ) );
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	vec4 o = imageLoad( outImg, p );
+	const float depth = imageLoad( sunRawImg, p ).z;
+	if ( rf.opts.x < 0.5 )
+		o.r = 1.0;
+	if ( depth == 0.0 ) {
+		o.g = 0.0;
+		o.b = 1.0;
+		imageStore( outImg, p, o );
+		return;
+	}
+	const vec4 h = imageLoad( sunHistImg, p );
+	const float z = abs( depth );
+	const vec3 N = rtOctDecode( imageLoad( gNormalImg, p ).xy );
+	float vis = h.x;
+	if ( rf.opts.w > 0.5 ) {
+		// the penumbra's width at this point (world units) over a texel's width here
+		const float texelWorld = 2.0 * z * rf.fwd.w / float( rf.size.x );
+		const float pen = h.w > 0.0 ? h.w * rf.up.w * 2.0 : 0.0;
+		const float settle = clamp( 4.0 / h.y, 0.0, 1.0 );
+		const float radius = clamp( pen / texelWorld + 1.0 + 3.0 * settle, 1.0, rf.opts.z );
+		const float a = rtRand( uvec2( p ), uint( rf.eye.w ), 5u ) * 6.2831853;
+		const mat2 rot = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) );
+		float sum = h.x, wsum = 1.0;
+		for ( int k = 0; k < 12; k++ ) {
+			const ivec2 q = p + ivec2( round( rot * POISSON[k] * radius ) );
+			if ( any( lessThan( q, ivec2( 0 ) ) ) || any( greaterThanEqual( uvec2( q ), rf.size.xy ) ) )
+				continue;
+			const float dq = abs( imageLoad( sunRawImg, q ).z );
+			if ( dq == 0.0 )
+				continue;
+			const vec3 Nq = rtOctDecode( imageLoad( gNormalImg, q ).xy );
+			const float w = exp( -abs( dq - z ) / ( 0.02 * z + 1.0 ) ) * pow( max( dot( N, Nq ), 0.0 ), 8.0 );
+			sum += imageLoad( sunHistImg, q ).x * w;
+			wsum += w;
+		}
+		vis = sum / wsum;
+	}
+	o.g = z;
+	o.b = vis;
+	imageStore( outImg, p, o );
+}

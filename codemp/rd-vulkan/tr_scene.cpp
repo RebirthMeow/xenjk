@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_rt.h"
 
 #include "ghoul2/G2.h"
 #include "ghoul2/g2_local.h"
@@ -567,6 +568,11 @@ void RE_BeginScene( const refdef_t *fd ) {
 	if (r_dynamiclight->integer == 0) {
 		tr.refdef.num_dlights = 0;
 	}
+	// r_rtLights: the main world scene's lights are ray traced (vk_rt.cpp ReSTIR DI) instead
+	if ( !( tr.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
+		&& vk_rt_take_lights( tr.refdef.dlights, tr.refdef.num_dlights, tr.refdef.entities, tr.refdef.num_entities ) ) {
+		tr.refdef.num_dlights = 0;
+	}
 
 	// a single frame may have multiple scenes draw inside it --
 	// a 3D game view, 3D status bar renderings, 3D menus, etc.
@@ -601,6 +607,197 @@ to handle mirrors,
 void RE_RenderWorldEffects( void );
 void RE_RenderAutoMap( void );
 
+// r_rtTestLight "x y z radius r g b" (renderer test fixture, docs/renderer-raytracing.md 11.8): a dynamic light added to
+// every world view, as cgame's are (raster and trace alike), circling its point at r_rtTestLightOrbit units by
+// r_rtTestLightStep degrees a frame (counted in frames, not time: a capture repeats; 0 holds it where it is), its
+// angle reset by r_rtTestLightAngle (degrees, each change). Empty: none
+static void R_AddTestLight( void )
+{
+	static cvar_t *light, *orbit, *step, *angle0;
+	static float angle;
+	static int lastFrame = -1, angleMod = -1;
+	if ( !light ) {
+		light = ri.Cvar_Get( "r_rtTestLight", "", CVAR_TEMP, "Renderer test fixture: \"x y z radius r g b\", a dynamic light in every world view (the showcase's moving light); empty: none" );
+		orbit = ri.Cvar_Get( "r_rtTestLightOrbit", "0", CVAR_TEMP, "r_rtTestLight: the circle's radius (units) it moves on round its point" );
+		step = ri.Cvar_Get( "r_rtTestLightStep", "0", CVAR_TEMP, "r_rtTestLight: degrees it moves a frame (0: held where it is)" );
+		angle0 = ri.Cvar_Get( "r_rtTestLightAngle", "0", CVAR_TEMP, "r_rtTestLight: its angle on the circle (degrees), set at each change" );
+	}
+	if ( !light->string[0] )
+		return;
+	float v[7];
+	if ( sscanf( light->string, "%f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6] ) != 7 )
+		return;
+	if ( angleMod != angle0->modificationCount ) {
+		angleMod = angle0->modificationCount;
+		angle = angle0->value;
+	}
+	if ( lastFrame != tr.frameCount ) {	// (once a frame, whatever the views)
+		if ( lastFrame >= 0 )
+			angle = fmodf( angle + step->value, 360.0f );
+		lastFrame = tr.frameCount;
+	}
+	const float r = orbit->value, a = DEG2RAD( angle );
+	const vec3_t org = { v[0] + r * cosf( a ), v[1] + r * sinf( a ), v[2] };
+	RE_AddDynamicLightToScene( org, v[3], v[4], v[5], v[6], qfalse );
+}
+
+// r_rtTestSaber "x y z length colour": a lit saber blade standing at a point in every world view, as cgame draws one
+// (CG_DoSaber: its glow entity and the dynamic light at its middle, radius 1.4 x its length), swung round its hilt by
+// r_rtTestLightStep's degrees a frame (r_rtTestSaberPitch up from level); r_rtTestSaberFlicker 1 adds cgame's flicker
+// of the light's radius and the glow's. The showcase's saber case (docs/renderer-raytracing.md 11.10)
+static void R_AddTestSaber( void )
+{
+	static cvar_t *saberCv, *pitchCv, *flickerCv, *stepCv;
+	static float angle;
+	static int lastFrame = -1;
+	static char shaderColour[32];
+	static qhandle_t glow;
+	if ( !saberCv ) {
+		saberCv = ri.Cvar_Get( "r_rtTestSaber", "", CVAR_TEMP, "Renderer test fixture: \"x y z length colour\" (blue, red, green, yellow, orange, purple), a lit saber blade in every world view swung by r_rtTestLightStep; empty: none" );
+		pitchCv = ri.Cvar_Get( "r_rtTestSaberPitch", "60", CVAR_TEMP, "r_rtTestSaber: the blade's angle up from level (degrees)" );
+		flickerCv = ri.Cvar_Get( "r_rtTestSaberFlicker", "0", CVAR_TEMP, "r_rtTestSaber: 1 cgame's flicker of its light's radius and its glow's" );
+		stepCv = ri.Cvar_Get( "r_rtTestLightStep", "0", CVAR_TEMP, "r_rtTestLight: degrees it moves a frame (0: held where it is)" );
+	}
+	if ( !saberCv->string[0] )
+		return;
+	float v[4];
+	char colour[32];
+	if ( sscanf( saberCv->string, "%f %f %f %f %31s", &v[0], &v[1], &v[2], &v[3], colour ) != 5 || v[3] <= 1.0f )
+		return;
+	static const struct { const char *name; float rgb[3]; } colours[] = {	// (cgame's CG_RGBForSaberColor)
+		{ "red", { 1.0f, 0.2f, 0.2f } }, { "orange", { 1.0f, 0.5f, 0.1f } }, { "yellow", { 1.0f, 1.0f, 0.2f } },
+		{ "green", { 0.2f, 1.0f, 0.2f } }, { "blue", { 0.2f, 0.4f, 1.0f } }, { "purple", { 0.9f, 0.2f, 1.0f } } };
+	int c = 4;
+	for ( int i = 0; i < (int)ARRAY_LEN( colours ); i++ )
+		if ( !Q_stricmp( colour, colours[i].name ) )
+			c = i;
+	if ( Q_stricmp( shaderColour, colours[c].name ) ) {
+		Q_strncpyz( shaderColour, colours[c].name, sizeof( shaderColour ) );
+		glow = RE_RegisterShader( va( "gfx/effects/sabers/%s_glow", colours[c].name ) );
+	}
+	if ( lastFrame != tr.frameCount ) {
+		if ( lastFrame >= 0 )
+			angle = fmodf( angle + stepCv->value, 360.0f );
+		lastFrame = tr.frameCount;
+	}
+	const qboolean flicker = flickerCv->integer ? qtrue : qfalse;
+	const float len = v[3], yaw = DEG2RAD( angle ), pitch = DEG2RAD( pitchCv->value );
+	const vec3_t org = { v[0], v[1], v[2] };
+	const vec3_t dir = { cosf( pitch ) * cosf( yaw ), cosf( pitch ) * sinf( yaw ), sinf( pitch ) };
+	vec3_t mid;
+	VectorMA( org, len * 0.5f, dir, mid );
+	const float *rgb = colours[c].rgb;
+	RE_AddDynamicLightToScene( mid, len * 1.4f + ( flicker ? Q_flrand( 0.0f, 3.0f ) : 1.5f ), rgb[0], rgb[1], rgb[2], qfalse );
+	refEntity_t e;
+	Com_Memset( &e, 0, sizeof( e ) );
+	e.reType = RT_SABER_GLOW;
+	e.saberLength = len;
+	const float radius = 2.8f;	// (cgame: its blade's radius less 7.5%, flickering by as much)
+	e.radius = flicker ? radius * ( 1.0f + Q_flrand( -0.075f, 0.075f ) ) : radius;
+	VectorCopy( org, e.origin );
+	VectorCopy( dir, e.axis[0] );
+	e.customShader = glow;
+	e.shaderRGBA[0] = e.shaderRGBA[1] = e.shaderRGBA[2] = e.shaderRGBA[3] = 0xff;
+	RE_AddRefEntityToScene( &e );
+}
+
+// r_rtTestCandles "x y z x y z ...": up to 16 small flame lights (the waterfall garden's floating lanterns and candles,
+// docs/renderer-raytracing.md 11.19), each "r_rtTestCandleLight" ("radius r g b"); their radius flickers by a few
+// percent (summed sines and a jitter, each its own phase, on the view's game time in fiftieths of a second: a capture
+// under fixedtime repeats), inside RT_SameLight's 15 % so the trace's light-change tracking (11.8) does not re-arm round
+// them every frame. A flame over a drifting render scene instance (maps/<map>.xdrf: a toro nagashi) rides it. A map
+// sets them in its .xenv (look values: the waterfall garden's)
+cvar_t *r_rtTestCandles, *r_rtTestCandleLight, *r_rtTestCandleFlicker;
+cvar_t *r_rtTestFireflies, *r_rtTestFireflyLight, *r_rtTestFireflyShader, *r_rtTestFireflySize;
+
+void R_RegisterSceneTestLights( void )
+{
+	r_rtTestCandles = ri.Cvar_Get( "r_rtTestCandles", "", CVAR_TEMP, "Render scene: \"x y z x y z ...\" up to 16 small flickering flame lights (r_rtTestCandleLight) in every world view; empty: none. A look value (.xenv: the waterfall garden's floating lanterns)" );
+	r_rtTestCandleLight = ri.Cvar_Get( "r_rtTestCandleLight", "64 1 0.5 0.16", CVAR_TEMP, "r_rtTestCandles: each light's \"radius r g b\". A look value (.xenv)" );
+	r_rtTestCandleFlicker = ri.Cvar_Get( "r_rtTestCandleFlicker", "0.1", CVAR_TEMP, "r_rtTestCandles: how far the radius flickers (share; keep under 0.15, RT_SameLight's tolerance)" );
+	r_rtTestFireflies = ri.Cvar_Get( "r_rtTestFireflies", "", CVAR_TEMP, "Render scene: \"x y z sx sy sz count\", up to 12 fireflies wandering that box (centre, half sizes) in every world view; empty: none. A look value (.xenv)" );
+	r_rtTestFireflyLight = ri.Cvar_Get( "r_rtTestFireflyLight", "30 0.6 1 0.25", CVAR_TEMP, "r_rtTestFireflies: each one's light, \"radius r g b\" at full glow. A look value (.xenv)" );
+	r_rtTestFireflyShader = ri.Cvar_Get( "r_rtTestFireflyShader", "wf6/firefly", CVAR_TEMP, "r_rtTestFireflies: the glow sprite's shader (an additive one; empty: no sprite). A look value (.xenv)" );
+	r_rtTestFireflySize = ri.Cvar_Get( "r_rtTestFireflySize", "1.6", CVAR_TEMP, "r_rtTestFireflies: the glow sprite's radius (units)" );
+}
+
+static void R_AddTestCandles( int timeMs )
+{
+	if ( !r_rtTestCandles || !Scene_Env( r_rtTestCandles )->string[0] )
+		return;
+	const int frame = timeMs / 20;	// (fiftieths of a second)
+	float l[4];
+	if ( sscanf( Scene_Env( r_rtTestCandleLight )->string, "%f %f %f %f", &l[0], &l[1], &l[2], &l[3] ) != 4 )
+		return;
+	const float amp = Com_Clamp( 0.0f, 0.14f, r_rtTestCandleFlicker->value );
+	const char *s = Scene_Env( r_rtTestCandles )->string;
+	for ( int i = 0; i < 16; i++ ) {
+		vec3_t org;
+		int n = 0;
+		if ( sscanf( s, "%f %f %f%n", &org[0], &org[1], &org[2], &n ) != 3 )
+			break;
+		s += n;
+		R_SceneDriftPoint( org, 8.0f, timeMs, org );
+		const float t = (float)frame, p = 2.39996f * (float)( i + 1 );	// (the golden angle: phases apart)
+		const unsigned h = (unsigned)( frame / 3 ) * 2654435761u ^ (unsigned)( i + 1 ) * 40503u;	// a step every 3 frames
+		const float jitter = (float)( ( h >> 8 ) & 0xff ) / 255.0f - 0.5f;
+		const float f = 0.45f * sinf( 0.21f * t + p ) + 0.3f * sinf( 0.53f * t + 2.1f * p ) + 0.25f * 2.0f * jitter;
+		RE_AddDynamicLightToScene( org, l[0] * ( 1.0f + amp * f ), l[1], l[2], l[3], qfalse );
+	}
+}
+
+// r_rtTestFireflies "x y z sx sy sz count": up to 12 fireflies wandering a box (centre, half sizes) in every world view:
+// a small green-yellow light (r_rtTestFireflyLight "radius r g b") and a glow sprite (r_rtTestFireflyShader) each,
+// pulsing slowly on and off, on smooth paths of the view's game time (a capture under fixedtime repeats). They move, so
+// the trace re-arms its light-change tracking round each (11.8)
+static void R_AddTestFireflies( int timeMs )
+{
+	static qhandle_t sprite;
+	static char spriteName[MAX_QPATH] = { -1, 0 };
+	if ( !r_rtTestFireflies || !Scene_Env( r_rtTestFireflies )->string[0] )
+		return;
+	const char *shader = Scene_Env( r_rtTestFireflyShader )->string;
+	if ( strcmp( spriteName, shader ) ) {	// (the map's environment may name another: registered again on a change)
+		Q_strncpyz( spriteName, shader, sizeof( spriteName ) );
+		sprite = shader[0] ? RE_RegisterShader( shader ) : 0;
+	}
+	float b[6], l[4];
+	int count;
+	if ( sscanf( Scene_Env( r_rtTestFireflies )->string, "%f %f %f %f %f %f %d", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &count ) != 7 ||
+		 sscanf( Scene_Env( r_rtTestFireflyLight )->string, "%f %f %f %f", &l[0], &l[1], &l[2], &l[3] ) != 4 )
+		return;
+	count = Com_Clamp( 0, 12, count );
+	const float t = (float)( timeMs / 20 ) * 0.02f;	// (seconds, in fiftieths)
+	for ( int i = 0; i < count; i++ ) {
+		const float p = 2.39996f * (float)( i + 1 );
+		// a smooth wander: two sines a axis at unrelated rates
+		const vec3_t org = {
+			b[0] + b[3] * ( 0.65f * sinf( 0.23f * t + p ) + 0.35f * sinf( 0.61f * t + 1.7f * p ) ),
+			b[1] + b[4] * ( 0.65f * sinf( 0.19f * t + 2.3f * p ) + 0.35f * sinf( 0.53f * t + 0.6f * p ) ),
+			b[2] + b[5] * ( 0.6f * sinf( 0.31f * t + 0.9f * p ) + 0.4f * sinf( 0.83f * t + 2.9f * p ) ) };
+		// a slow pulse: dark for part of each cycle, its own period
+		const float cyc = 2.2f + 0.37f * (float)( i % 5 );
+		const float ph = fmodf( t / cyc + 0.13f * p, 1.0f );
+		const float glow = ph < 0.55f ? sinf( ph / 0.55f * (float)M_PI ) : 0.0f;
+		if ( glow < 0.03f )
+			continue;
+		RE_AddDynamicLightToScene( org, l[0] * ( 0.55f + 0.45f * glow ), l[1] * glow, l[2] * glow, l[3] * glow, qfalse );
+		if ( sprite ) {
+			refEntity_t e;
+			Com_Memset( &e, 0, sizeof( e ) );
+			e.reType = RT_SPRITE;
+			VectorCopy( org, e.origin );
+			e.radius = r_rtTestFireflySize->value;
+			e.customShader = sprite;
+			e.shaderRGBA[0] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[1] ) );
+			e.shaderRGBA[1] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[2] ) );
+			e.shaderRGBA[2] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[3] ) );
+			e.shaderRGBA[3] = 0xff;
+			RE_AddRefEntityToScene( &e );
+		}
+	}
+}
+
 void RE_RenderScene( const refdef_t *fd ) {
 	renderCommand_t	lastRenderCommand;
 	viewParms_t		parms;
@@ -634,6 +831,12 @@ void RE_RenderScene( const refdef_t *fd ) {
 	}
 
 	R_AddSceneRig( fd, r_firstSceneEntity, r_numentities );	// tr_rig.cpp
+	if ( !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
+		R_AddTestLight();	// r_rtTestLight: the showcase's moving light
+		R_AddTestSaber();	// r_rtTestSaber: its saber
+		R_AddTestCandles( fd->time );	// r_rtTestCandles: the waterfall garden's floating lanterns
+		R_AddTestFireflies( fd->time );	// r_rtTestFireflies
+	}
 
 	RE_BeginScene( fd );
 

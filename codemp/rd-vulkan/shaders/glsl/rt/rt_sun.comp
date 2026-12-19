@@ -1,0 +1,119 @@
+#version 460
+// r_rt: the thin G-buffer and the sun's shadow ray, a texel each (half resolution). The texel's point comes from the
+// raster's depth; a ray along the eye ray around that depth finds the surface it shows (its interpolated normal, uv and
+// texture: the G-buffer). From there one ray toward a random point of the sun's disk (contact-hardening penumbrae);
+// its blocker distance feeds the spatial filter's radius (rt_sun_filter.comp). Sky surfaces stop rays as misses.
+#extension GL_GOOGLE_include_directive : require
+#include "rt_common.glsl"
+#include "rt_alpha.glsl"
+#include "rt_pass.glsl"
+#include "rt_material.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(std430, set = 0, binding = 1) readonly buffer Geoms { RtGeom geoms[]; };
+
+// a ray's closest hit through the alpha tests: its geometry record, primitive and barycentrics, t (-1 none or sky)
+float rtTrace( const vec3 o, const vec3 d, const float tmin, const float tmax, const uint mask, out uint gi, out uint prim,
+	out vec2 bary, out mat4x3 o2w )
+{
+	rayQueryEXT rq;
+	rayQueryInitializeEXT( rq, tlas, gl_RayFlagsNoneEXT, mask, o, tmin, d, tmax );
+	while ( rayQueryProceedEXT( rq ) ) {
+		if ( rayQueryGetIntersectionTypeEXT( rq, false ) == gl_RayQueryCandidateIntersectionTriangleEXT ) {
+			const uint g = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, false ) + rayQueryGetIntersectionGeometryIndexEXT( rq, false ) );
+			if ( rtAlphaPass( geoms[g], uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, false ) ), rayQueryGetIntersectionBarycentricsEXT( rq, false ) ) )
+				rayQueryConfirmIntersectionEXT( rq );
+		}
+	}
+	gi = 0u;
+	prim = 0u;
+	bary = vec2( 0.0 );
+	o2w = mat4x3( 1.0 );
+	if ( rayQueryGetIntersectionTypeEXT( rq, true ) != gl_RayQueryCommittedIntersectionTriangleEXT )
+		return -1.0;
+	gi = uint( rayQueryGetIntersectionInstanceCustomIndexEXT( rq, true ) + rayQueryGetIntersectionGeometryIndexEXT( rq, true ) );
+	if ( ( geoms[gi].flags & RT_GEOM_SKY ) != 0u )
+		return -1.0;
+	prim = uint( rayQueryGetIntersectionPrimitiveIndexEXT( rq, true ) );
+	bary = rayQueryGetIntersectionBarycentricsEXT( rq, true );
+	o2w = rayQueryGetIntersectionObjectToWorldEXT( rq, true );
+	return rayQueryGetIntersectionTEXT( rq, true );
+}
+
+void main()
+{
+	const ivec2 p = ivec2( gl_GlobalInvocationID.xy );
+	if ( any( greaterThanEqual( uvec2( p ), rf.size.xy ) ) )
+		return;
+	const float depth = rtHalfDepth( p );
+	if ( depth == 0.0 ) {	// sky
+		imageStore( gNormalImg, p, vec4( 0.0 ) );
+		imageStore( gAlbedoImg, p, vec4( 0.0 ) );
+		imageStore( sunRawImg, p, vec4( 1.0, 0.0, 0.0, 0.0 ) );
+		return;
+	}
+	vec3 dir;
+	vec3 P = rtPosition( p, depth, dir );
+	const float t0 = distance( P, rf.eye.xyz );
+
+	// the G-buffer: the surface the raster drew here
+	vec3 N = -dir, Ng = -dir;
+	vec4 albedo = vec4( 0.5, 0.5, 0.5, 0.5 );
+	vec2 rm = vec2( 1.0, 0.0 );	// the material's roughness and metal (rt_material.glsl)
+	uint gi, prim, gflags = 0u;
+	vec2 bary;
+	mat4x3 o2w;
+	const float window = 0.03 * t0 + 6.0;
+	const float th = rtTrace( rf.eye.xyz, dir, max( t0 - window, 0.5 ), t0 + window, RT_MASK_ALL, gi, prim, bary, o2w );
+	if ( th > 0.0 ) {
+		const RtGeom g = geoms[gi];
+		gflags = g.flags;
+		const uvec3 tri = rtTriangle( g, prim );
+		RtVertices v = RtVertices( g.vtx );
+		const vec3 w = vec3( 1.0 - bary.x - bary.y, bary.x, bary.y );
+		const vec3 a = rtVertexPos( v, tri.x ), b = rtVertexPos( v, tri.y ), c = rtVertexPos( v, tri.z );
+		const mat3 m = mat3( o2w );
+		Ng = normalize( m * cross( b - a, c - a ) );
+		vec3 n = rtVertexNormal( v, tri.x ) * w.x + rtVertexNormal( v, tri.y ) * w.y + rtVertexNormal( v, tri.z ) * w.z;
+		N = dot( n, n ) > 1e-6 ? normalize( transpose( inverse( m ) ) * n ) : Ng;
+		if ( dot( Ng, dir ) > 0.0 )
+			Ng = -Ng;
+		if ( dot( N, Ng ) < 0.0 )
+			N = -N;
+		P = rf.eye.xyz + dir * th;
+		albedo.a = 1.0;
+		const vec2 uv = rtVertexUV( v, tri.x ) * w.x + rtVertexUV( v, tri.y ) * w.y + rtVertexUV( v, tri.z ) * w.z;
+		if ( ( g.flags & RT_GEOM_IMAGE ) != 0u )
+			albedo.rgb = textureLod( rtImages[nonuniformEXT( g.image )], uv, 3.0 ).rgb;
+		rm = rtGeomRoughMetal( g, uv, 2.0 );
+	}
+	imageStore( gNormalImg, p, vec4( rtOctEncode( N ), rm ) );
+	imageStore( gAlbedoImg, p, albedo );
+
+	// the sun: one ray toward a random point of its disk
+	vec2 sun = vec2( 1.0, 0.0 );
+	if ( rf.sunDir.w > 0.5 ) {
+		const vec3 L = normalize( rf.sunDir.xyz );
+		// a two-sided or cutout surface (leaves, cards, cloth) is lit from either side: its shadow is looked up on the
+		// sun's side (scene.frag's leaves)
+		if ( ( gflags & ( RT_GEOM_TWOSIDED | RT_GEOM_ALPHA ) ) != 0u && dot( Ng, L ) < 0.0 ) {
+			Ng = -Ng;
+			N = -N;
+		}
+		if ( th > 0.0 && dot( Ng, L ) <= 0.0 && dot( N, L ) <= 0.0 )
+			sun = vec2( 0.0, 0.0 );	// facing away: shadowed by itself (the raster's N.L takes it to 0 anyway)
+		else {
+			const vec3 T = normalize( abs( L.z ) < 0.9 ? cross( L, vec3( 0.0, 0.0, 1.0 ) ) : cross( L, vec3( 1.0, 0.0, 0.0 ) ) );
+			const vec3 B = cross( L, T );
+			const float r = sqrt( rtRand( uvec2( p ), uint( rf.eye.w ), 1u ) ) * rf.up.w;
+			const float phi = rtRand( uvec2( p ), uint( rf.eye.w ), 2u ) * 2.0 * RT_PI;
+			const vec3 d = normalize( L + ( cos( phi ) * T + sin( phi ) * B ) * r );
+			const vec3 o = P + Ng * ( 0.25 + 0.0015 * t0 );
+			const float ts = rtTrace( o, d, 0.05, 65536.0, RT_MASK_ALL, gi, prim, bary, o2w );
+			sun = ts > 0.0 ? vec2( 0.0, ts ) : vec2( 1.0, 0.0 );
+		}
+	}
+	imageStore( sunRawImg, p, vec4( sun, depth, 0.0 ) );
+}
