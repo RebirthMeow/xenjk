@@ -550,6 +550,7 @@ void CL_InitCGame( void ) {
 	info = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SERVERINFO ];
 	mapname = Info_ValueForKey( info, "mapname" );
 	Com_sprintf( cl.mapname, sizeof( cl.mapname ), "maps/%s.bsp", mapname );
+	S_AL_Rooms_LoadMap( cl.mapname );	// the map's room reverb: here the client knows the map, on any server or demo
 
 	// load the dll
 	CL_BindCGame();

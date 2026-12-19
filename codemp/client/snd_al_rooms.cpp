@@ -55,6 +55,7 @@ static cvar_t *s_alRooms;			// 1 room reverb on
 static cvar_t *s_alRoomsPreset;		// a preset for maps without a .rooms file
 static cvar_t *s_alRoomsFade;		// seconds for a slot to fade in or out
 static cvar_t *s_alRoomsDebug;		// 1 prints room changes
+static cvar_t *s_alHRTFSelf;		// 0: your own sounds skip HRTF (played down the middle, unfiltered)
 
 #define NUM_SLOTS			3
 #define EXCLUSION_GAIN		0.31623f	// -1000 mB: a sound outside the listener's room (stock EAX exclusion)
@@ -103,6 +104,7 @@ static struct {
 
 	qboolean		captureForcesSoftware;
 	qboolean		captureRestart;
+	qboolean		spatializeExt;		// AL_SOFT_source_spatialize
 } al = { };
 
 static struct alZoneInit_s { alZoneInit_s() { al.zonePreset = -1; } } alZoneInit;
@@ -116,6 +118,7 @@ void S_AL_RegisterCvars( void )
 	s_alRoomsPreset = Cvar_Get( "s_alRoomsPreset", "", CVAR_ARCHIVE, "OpenAL: an EFX reverb preset (e.g. hangar, stonecorridor) for maps with no room data" );
 	s_alRoomsFade = Cvar_Get( "s_alRoomsFade", "0.3", CVAR_ARCHIVE, "OpenAL: seconds for a room's reverb to fade in or out" );
 	s_alRoomsDebug = Cvar_Get( "s_alRoomsDebug", "0", 0, "OpenAL: 1 prints the listener's room and neighbours when they change" );
+	s_alHRTFSelf = Cvar_Get( "s_alHRTFSelf", "0", CVAR_ARCHIVE, "OpenAL with HRTF: 0 plays your own sounds (and the announcer) down the middle without the head filter, as the software mixer does; 1 filters them too" );
 }
 
 static int S_AL_FindPreset( const char *name )
@@ -223,6 +226,7 @@ static void S_AL_FreeMap( void )
 
 void S_AL_Rooms_Init( void )
 {
+	al.spatializeExt = alIsExtensionPresent( "AL_SOFT_source_spatialize" ) ? qtrue : qfalse;
 	memset( al.slot, 0, sizeof( al.slot ) );
 	memset( al.effect, 0, sizeof( al.effect ) );
 	al.efx = qfalse;
@@ -700,9 +704,26 @@ void S_AL_Rooms_UpdateListener( const vec3_t head, matrix3_t axis, int inwater )
 
 // ---- sources ---------------------------------------------------------------------------------------------------
 
+// Your own sounds sit at or next to the listener, where the HRTF head filter only colours them (thin, hollow
+// centre). Non-spatialized, a mono source plays equally in both ears, unfiltered, as the software mixer plays
+// them; gain and distance still apply. Everything else keeps HRTF.
+static void S_AL_UpdateSpatialize( channel_t *ch )
+{
+	if ( !al.spatializeExt ) {
+		return;
+	}
+	const qboolean own = (qboolean)( ch->entchannel == CHAN_ANNOUNCER || ch->entchannel == CHAN_VOICE_GLOBAL
+		|| ch->entnum == listener_number || ( ch->bLooping && ch->fixed_origin ) );
+	alSourcei( ch->alSource, AL_SOURCE_SPATIALIZE_SOFT, ( own && !s_alHRTFSelf->integer ) ? AL_FALSE : AL_AUTO_SOFT );
+}
+
 void S_AL_Rooms_UpdateSource( channel_t *ch )
 {
-	if ( !al.efx || !s_UseOpenAL || !ch || ch == s_channels ) {
+	if ( !s_UseOpenAL || !ch || ch == s_channels ) {
+		return;
+	}
+	S_AL_UpdateSpatialize( ch );
+	if ( !al.efx ) {
 		return;
 	}
 	const ALuint source = ch->alSource;

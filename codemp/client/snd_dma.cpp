@@ -592,7 +592,7 @@ void S_Init( void ) {
 		// for this level
 
 		S_AL_Rooms_Init();
-		S_AL_Rooms_LoadMap( Cvar_VariableString( "mapname" ) );
+		S_AL_Rooms_LoadMap( cl.mapname );	// "maps/<map>.bsp" while in a game, empty otherwise
 
 		S_SoundInfo_f();
 
@@ -904,11 +904,8 @@ void S_BeginRegistration( void )
 	s_soundMuted = qfalse;		// we can play again
 
 #ifdef USE_OPENAL
-	// Load the level's rooms (sound/rooms/<map>.rooms) for the reverb
-	if (s_UseOpenAL)
-	{
-		S_AL_Rooms_LoadMap( Cvar_VariableString( "mapname" ) );
-	}
+	// The level's rooms (sound/rooms/<map>.rooms) load in CL_InitCGame, once the gamestate names the map: the
+	// "mapname" cvar read here before was the local server's, so a client of another server or a demo had none.
 #endif
 
 	if (s_numSfx == 0) {

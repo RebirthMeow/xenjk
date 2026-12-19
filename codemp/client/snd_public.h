@@ -33,6 +33,8 @@ void S_AddAmbientLoopingSound( const vec3_t origin, unsigned char volume, sfxHan
 void S_StartAmbientSound( const vec3_t origin, int entityNum, unsigned char volume, sfxHandle_t sfxHandle );
 // the room reverb preset of the cgame's ambience zone the listener is in ("" none); OpenAL only (snd_al_rooms.cpp)
 void S_AL_Rooms_SetZonePreset( const char *preset );
+// the room reverb data of the map the client is entering (sound/rooms/<map>.rooms); OpenAL only (snd_al_rooms.cpp)
+void S_AL_Rooms_LoadMap( const char *mapname );
 void S_MuteSound(int entityNum, int entchannel);
 void S_StartSound( const vec3_t origin, int entnum, int entchannel, sfxHandle_t sfx );
 void S_StartLocalSound( sfxHandle_t sfx, int channelNum );
