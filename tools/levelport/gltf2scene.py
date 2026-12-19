@@ -61,6 +61,7 @@ WATER_FLAG = 0x80
 # maps/<map>.xwat fields (cp2gltf WATER_XWAT_FIELDS): visibility m, shore m, ripple tile m, speed, heading,
 # roughness (0: the ORM's), normal strength, foam band, foam intensity
 WATER_XWAT = (1.2, 0.4, 4.0, 0.08, 0.0, 0.0, 0.8, 0.0, 0.0)
+WATER_XWAT_NAMES = ('visibility', 'shore', 'tile', 'speed', 'heading', 'roughness', 'normal', 'foam_band', 'foam')
 
 
 def lod_screens(n, base=LOD_SCREEN):
@@ -145,13 +146,19 @@ class Materials:
                 if et is not None and kind == 'opaque':
                     kind = 'emissive'
                     paths[0] = self.images.add(np.ascontiguousarray(self.image(et)[..., :3]), 'a')
-                em = [float(c) * strength for c in ef] + [1.0]
+                # (the record's emissive: an sRGB colour and its intensity, as vk_scene.cpp reads it: linear rgb^2.2 x
+                # intensity; glTF's factor is linear)
+                em = [float(max(c, 0.0)) ** (1 / 2.2) for c in ef] + [strength]
         rec = (paths, SCENE_KIND[kind], flags, em, tint, window)
         i = len(self.recs)
         self.recs.append(rec)
         self.info.append({'index': i, 'name': name, 'mesh': name, 'kind': 'water' if water else kind, 'images': paths})
         if water:
-            self.water.append(i)
+            # (lp_water's 'xwat': the record's fields by name over WATER_XWAT, e.g. a calm pond's normal strength)
+            xw = list(WATER_XWAT)
+            for k, v in (water.get('xwat') or {}).items():
+                xw[WATER_XWAT_NAMES.index(k)] = float(v)
+            self.water.append((i, tuple(xw)))
         self.index[mi] = i
         return i
 
@@ -297,8 +304,8 @@ def main():
         z.writestr('maps/%s.xscn' % a.map, blob, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
         if mats.water:
             xw = struct.pack('<4sIII', b'XWAT', 1, len(mats.water), 0)
-            for wi in mats.water:
-                xw += struct.pack('<I9f', wi, *WATER_XWAT) + bytes(64)
+            for wi, fields in mats.water:
+                xw += struct.pack('<I9f', wi, *fields) + bytes(64)
             z.writestr('maps/%s.xwat' % a.map, xw)
         if a.env:
             z.writestr('maps/%s.xenv' % a.map, Path(a.env).read_bytes())

@@ -168,6 +168,7 @@ class Compiler:
         self.pool = None           # a process pool for the mesh-collision nodes (--jobs)
         self.map_path = None       # --scratch: the .map there, not in the stage
         self.slab_cache = None     # --slab-cache: mesh-collision nodes' brush text kept by their key
+        self.gltf_emissive = 0.0   # --gltf-emissive-light: glTF emissive (factor x strength) as q3map2 surface light
         self.map_pieces = None     # run(): the .map's text as written, for an in-memory split
         self.cook = False          # --cook: the brushes as colcook.py records, no .map text
         self.cook_recs = None      # run() with cook: the world's records, in the .map's order
@@ -221,7 +222,19 @@ class Compiler:
             shader = self.short(safe)
             img = self._embedded_image(mat_idx)
             water = (self.doc.materials[mat_idx].get('extras') or {}).get('lp_water') if mat_idx is not None else None
-            if water:
+            mirror = (self.doc.materials[mat_idx].get('extras') or {}).get('lp_mirror') if mat_idx is not None else None
+            if img is None and mat_idx is not None:
+                img = self._factor_image(shader, mat_idx)
+            if mirror:
+                # an idTech3 mirror: the renderer draws the view mirrored in the surface's plane first (one mirror a
+                # frame, no mirror in a mirror) where a misc_portal_surface stands within 64 units of the plane;
+                # this stage darkens it by the mirror's reflectance (and is all that shows where no view was drawn)
+                k = float(mirror) if not isinstance(mirror, bool) else 0.95
+                self.generated[shader] = (
+                    '%s\n{\n\tqer_editorimage textures/system/nodraw\n\tsurfaceparm nolightmap\n\tportal\n'
+                    '\t{\n\t\tmap $whiteimage\n\t\tblendFunc GL_ONE GL_ONE_MINUS_SRC_ALPHA\n\t\trgbGen const ( 0 0 0 )\n'
+                    '\t\talphaGen const %g\n\t\tdepthWrite\n\t}\n}\n' % (shader, 1.0 - k))
+            elif water:
                 self.generated[shader] = self.water_shader(shader, water)
             elif img:
                 data, ext = img
@@ -233,8 +246,8 @@ class Compiler:
                               mat.get('occlusionTexture', {}).get('index'))
                 ex = mat.get('extras') or {}
                 blend = ex.get('lp_blend')
-                if ex.get('lp_emissive'):
-                    em = ex['lp_emissive']
+                em = ex.get('lp_emissive') or self._gltf_emissive(mat)
+                if em:
                     rgb = [min(1.0, max(0.0, c)) for c in em.get('color', (1, 1, 1))]
                     gen = 'rgbGen const ( %g %g %g )' % tuple(rgb) if em.get('tint') else 'rgbGen identity'
                     self.generated[shader] = (
@@ -263,6 +276,11 @@ class Compiler:
                         '\t{\n\t\tmap %s%s\n\t\talphaFunc GE128\n\t\tdepthWrite\n\t\trgbGen identity\n\t}\n'
                         '\t{\n\t\tmap $lightmap\n\t\tblendFunc GL_DST_COLOR GL_ZERO\n\t\tdepthFunc equal\n'
                         '\t\trgbGen identity\n\t}\n}\n' % (shader, shader, ext, cull, MODEL_LIGHTING, shader, ext))
+                elif ex.get('lp_vertexlit'):
+                    # vertex-lit (a dense curved mesh, a sphere: per-triangle lightmap patches show as blotches)
+                    self.generated[shader] = (
+                        '%s\n{\n\tqer_editorimage %s%s\n\tsurfaceparm pointlight\n%s\t{\n\t\tmap %s%s\n'
+                        '\t\trgbGen vertex\n\t}\n}\n' % (shader, shader, ext, MODEL_LIGHTING, shader, ext))
                 else:
                     self.generated[shader] = (
                         '%s\n{\n\tqer_editorimage %s%s\n%s\t{\n\t\tmap $lightmap\n\t\trgbGen identity\n\t}\n'
@@ -282,6 +300,38 @@ class Compiler:
                 self.warnings.append('material %r has no shader or image: grey stand-in %s' % (mat_name, shader))
         self.material_shader[key] = shader
         return shader
+
+    def _gltf_emissive(self, mat):
+        """--gltf-emissive-light K: a glTF emissive material (emissiveFactor x KHR_materials_emissive_strength) as
+        lp_emissive's {color, intensity}: its surface light is 150 x K x strength x the factor's largest channel."""
+        f = mat.get('emissiveFactor')
+        if not self.gltf_emissive or not f or max(f) <= 0:
+            return None
+        k = float(mat.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1.0))
+        return {'color': [c / max(f) for c in f], 'intensity': self.gltf_emissive * k * max(f), 'tint': True,
+                'subdivide': 32}
+
+    def _factor_image(self, shader, mat_idx):
+        """A material with only factors (no base colour texture): a 4 x 4 image of its baseColorFactor (sRGB), so
+        the bake and the renderer see its colour (q3map2's bounce takes a surface's colour from its image), with an
+        _orm sidecar from its roughness and metal factors (rd-vulkan's PBR)."""
+        import io
+        from PIL import Image
+        pbr = self.doc.materials[mat_idx].get('pbrMetallicRoughness', {})
+        c = pbr.get('baseColorFactor')
+        if c is None:
+            return None
+        srgb = [int(round(255 * (12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)))
+                for v in (min(1.0, max(0.0, x)) for x in c[:3])]
+        def png(rgb):
+            b = io.BytesIO()
+            Image.new('RGB', (4, 4), tuple(rgb)).save(b, 'PNG')
+            return b.getvalue()
+        orm = (255, int(round(255 * float(pbr.get('roughnessFactor', 1.0)))), int(round(255 * float(pbr.get('metallicFactor', 1.0)))))
+        p = self.base / (shader + '_orm.png')
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(png(orm))
+        return png(srgb), '.png'
 
     def _embedded_image(self, mat_idx):
         if mat_idx is None:
@@ -565,7 +615,8 @@ class Compiler:
         if not em.get('light', True):
             return ''
         rgb = [min(1.0, max(0.0, c)) for c in em.get('color', (1, 1, 1))]
-        return '\tq3map_surfacelight %g\n\tq3map_lightRGB %g %g %g\n' % (150 * float(em.get('intensity', 1)), *rgb)
+        sub = '\tq3map_lightSubdivide %g\n' % em['subdivide'] if em.get('subdivide') else ''
+        return '\tq3map_surfacelight %g\n\tq3map_lightRGB %g %g %g\n%s' % (150 * float(em.get('intensity', 1)), *rgb, sub)
 
     def sidecars(self, img, normal, orm):
         """rd-vulkan's name-discovered PBR maps next to an albedo image: <img>_n (OpenGL normal) and <img>_orm.
@@ -1343,6 +1394,9 @@ def main(argv=None):
                     help='vertex-light the render models: dense meshes then merge into few large surfaces')
     ap.add_argument('--scale', type=float, default=1.0, help='uniform map scale (1.2 = 20%% larger in Quake units)')
     ap.add_argument('--no-compile', action='store_true')
+    ap.add_argument('--gltf-emissive-light', type=float, default=0.0,
+                    help='glTF emissive materials (emissiveFactor x strength) light the bake: surface light 150 x this '
+                    'x strength (0: off, lp_emissive only)')
     ap.add_argument('--no-render', action='store_true',
                     help='leave the render nodes out: the gameplay BSP of a render-scene level (gltf2scene.py draws them)')
     ap.add_argument('--jobs', type=int, default=max(1, min(16, (os.cpu_count() or 2) - 2)),
@@ -1436,6 +1490,7 @@ def main(argv=None):
     comp.worldspawn_extra = dict(kv.split('=', 1) for kv in a.worldspawn)
     comp.merge_verts = a.merge_verts
     comp.no_render = a.no_render
+    comp.gltf_emissive = a.gltf_emissive_light
     comp.cook = a.cook
     comp.package = bool(a.package)
     if a.col_chunk and a.scratch:
