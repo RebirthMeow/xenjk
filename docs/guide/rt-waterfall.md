@@ -25,7 +25,7 @@ Needs:
 - `XENJK_GAMEDATA`: a Jedi Academy `GameData` (q3map2 reads the base shaders).
 - For the probe bake (the default, `--probes bake`): an installed xenjk with rd-vulkan (`XENJK_RT_GAME`, its
   `GameData`), a GPU with ray queries, and `--dll` naming the renderer to bake with (default: the build tree's
-  `rd-vulkan_x86_64.dll`). The bake runs the game hidden for about fifteen minutes (two grids: a fine one over the
+  `rd-vulkan_x86_64.dll`). The bake runs the game hidden for under a minute (two grids: a fine one over the
   pond and bridge, a coarse one over the whole garden). `--probes none` skips it: the raster then lights the ambient
   flat instead of from the probes.
 

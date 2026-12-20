@@ -21,7 +21,9 @@ triangles crosses the segment from the shaded point to it (pleVisible), so a pro
 light the surface in front (no light through thin walls). The triangles are the level's opaque render geometry (what
 the bake's rays stop at; blends, cutouts and water are left out), simplified by vertex clustering at half the grid's
 spacing and inset along the surface's inward normal by half that again (the shaded point lies on the real surface,
-which the test does not skip: the inset keeps a surface's own occluder behind it). A cell keeps the triangles that
+which the test does not skip: the inset keeps a surface's own occluder behind it). A simplified triangle that comes
+within an eighth of the spacing of the real surface is dropped: on a part thinner than the inset (a bridge's deck, a
+plank) it would cut faceted patches into the light of the surface it crosses. A cell keeps the triangles that
 cross a segment between two of its kept corner points, the largest first, at most --cap (each costs 8 segment tests a
 shaded point).
 
@@ -142,6 +144,19 @@ def simplify(tris, cell, inset):
     out = rep[t]
     area = np.linalg.norm(np.cross(out[:, 1] - out[:, 0], out[:, 2] - out[:, 0]), axis=1)
     return out[area > 1e-3]
+
+
+def clear_of_surface(cand, ref, gap):
+    """the candidates whose corners, edge midpoints and centre all stand at least `gap` from the surface (the reference
+    mesh's vertices and triangle centres): a coarse triangle that passes through or along a real surface (a thin plate
+    collapsed to its middle, a cluster pulled across a thin part) would cut a hard-edged, faceted patch into the light
+    of the points it crosses (pleVisible is a yes or no per corner)"""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(np.concatenate([ref.reshape(-1, 3), ref.mean(1)]))
+    mid = (cand + cand[:, [1, 2, 0]]) / 2
+    probe = np.concatenate([cand, mid, cand.mean(1)[:, None]], axis=1)     # [cand, 7, 3]
+    dist, _ = tree.query(probe.reshape(-1, 3))
+    return dist.reshape(len(cand), -1).min(1) >= gap
 
 
 def segments_hit(tris, a, b):
@@ -290,19 +305,21 @@ def main():
     body = b''
     for k, (pfm, grid) in enumerate(a.bake):
         env = bake_env(pfm, grid, a.inside, a.floor)
-        occ_tris, occ_cells, capped = np.zeros((0, 3, 3)), {}, 0
+        occ_tris, occ_cells, capped, dropped = np.zeros((0, 3, 3)), {}, 0, 0
         if level is not None:
             cand = simplify(level, env['sp'] / 2, env['sp'] / 4)
             ref = simplify(level, env['sp'] / 8, 0.0)
+            near = ~clear_of_surface(cand, ref, env['sp'] / 8)
+            cand, dropped = cand[~near], int(near.sum())
             occ_tris, occ_cells, capped = occluders(env, cand, ref, min(a.cap, 255))
         blob, live = env_bytes(env, occ_tris, occ_cells)
         body += blob
         per = np.array([len(s) for s in occ_cells.values()] or [0])
         print('environment %d (%s): %d points (%d inside), %d of %d cells kept, light %.4f .. %.4f (median %.4f); '
-              '%d occluder triangles in %d cells (mean %.1f, max %d, %d capped at %d)' % (
+              '%d occluder triangles in %d cells (mean %.1f, max %d, %d capped at %d; %d candidates too near the surface)' % (
                   k, grid, len(env['q']), int(env['inside'].sum()), live, len(env['cell']), float(env['lum'].min()),
                   float(env['lum'].max()), float(np.median(env['lum'][~env['inside']])), len(occ_tris), len(occ_cells),
-                  per.mean(), per.max(), capped, a.cap))
+                  per.mean(), per.max(), capped, a.cap, dropped))
     f = bytearray(b'XPLE') + struct.pack('<II', 1, len(a.bake)) + struct.pack('<5f', 0, 0, 0, 1.0, a.sun) + body
     with zipfile.ZipFile(a.out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('maps/%s.xple' % a.map, bytes(f))

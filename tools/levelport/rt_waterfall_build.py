@@ -29,7 +29,7 @@ Steps (each skipped when its output exists; --clean starts over: it moves the pr
   5. the render scene (gltf2scene.py) and the flow records, drifts and firefly shader (rt_waterfall.py --flow)
                                                                     -> <work>/scene
   6. the baked probe GI (maps/rt_waterfall.xple, r_scenePle): --probes bake runs the game's path tracer over two probe
-     grids in one run (tools/rt_check.py, r_rtReference 3, about fifteen minutes): a fine one over the pond, the bridge
+     grids in one run (tools/rt_check.py, r_rtReference 3, under a minute of game time): a fine one over the pond, the bridge
      and the cliff's foot, and a coarse one over the whole walkable garden, so the light past the fine grid's edge comes
      from probes, not the flat ambient. xple_bake.py writes them, with occluder triangles from the level's opaque
      geometry (no probe lights a surface through a wall or floor); --probes <pfm> (and --probes-far <pfm>) takes an

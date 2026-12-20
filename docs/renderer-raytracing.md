@@ -1948,3 +1948,15 @@ unchanged (`pleVisible` and the environment walk were already there).
   corners are all inside a solid is written as empty (-1), so the lookup moves on to the coarse grid.
 - Not baked or looked at in the game yet: the two-grid file was checked with a synthetic coarse dump (it parses, every
   occluder range in its table). The next `rt_waterfall_build.py --probes bake` makes it.
+- Baked and looked at (2026-12-20, `rt_waterfall_build.py --probes bake`, the generator's own level: 301 and 201 frames,
+  about 20 s of game time; raster, 1080p, views wide `0 -720 150 90`, bridge `-520 -420 120 60`, falls `-60 20 40 90`):
+  past the fine grid's edge the light comes on from the coarse grid with no visible step. The occluders above cut
+  faceted, triangle-shaped patches into the bridge's underside: on a part thinner than the inset (the deck), a
+  clustered triangle lies across the real surface, and the yes-or-no test cuts its edges into the light. A candidate
+  that comes within an eighth of the spacing of the real surface (its corners, edge midpoints or centre against the
+  reference mesh) is now dropped: 25,171 of the fine grid's candidates and 10,144 of the coarse grid's, leaving 1,470 and
+  517 occluders. The patches are gone and the views otherwise match the bake without occluders. Raster GPU frame (one
+  sample each, 1080p): 5.3-5.8 ms. At 3840 x 2160 (before this fix, one sample each, two runs at the wide view): raster
+  with 4x MSAA 16.2 / 14.6 ms wide and 18.5 ms at the falls; RT with our denoiser and DLSS SR Performance
+  (`r_renderScale 6`, `r_renderWidth 1920`, `r_renderHeight 1080`, `r_rtDlssRR 0`) 16.2 / 16.7 ms wide and 17.2 ms at
+  the falls.
