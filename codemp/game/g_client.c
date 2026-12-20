@@ -2626,7 +2626,11 @@ void ClientBegin( int clientNum, qboolean allowTeamReset ) {
 
 	ent = g_entities + clientNum;
 
-	if ((ent->r.svFlags & SVF_BOT) && level.gametype >= GT_TEAM)
+	// bot_keepAddedTeam (default 0): a bot added to red or blue (addbot's team, addrunner, adddefender) stays there. Stock
+	// moves every bot to the smaller team when it begins, so bots alternate by slot whatever team was asked for (a
+	// game's runners and chasers could all land on one team and its defenders and campers on the other).
+	if ((ent->r.svFlags & SVF_BOT) && level.gametype >= GT_TEAM && !(trap->Cvar_VariableIntegerValue("bot_keepAddedTeam") &&
+		(ent->client->sess.sessionTeam == TEAM_RED || ent->client->sess.sessionTeam == TEAM_BLUE)))
 	{
 		if (allowTeamReset)
 		{

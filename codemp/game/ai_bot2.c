@@ -92,8 +92,52 @@ static void StrandedKill(int clientNum) {
 	G_Kill(ent);
 }
 
+// bot_decideMs (0, the default: every server frame): the step Bot2 decides and forecasts on, as a whole number of
+// server frames, the nearest to bot_decideMs; never shorter than one frame. At sv_fps 125 with 25 it is three 8 ms
+// frames (24 ms): a Bot2 bot sends one 24 ms command every third frame and does not move on the two between
+// (Bot2_HeldFrame; G_RunClient skips it), as a client at about 42 fps does, and every rollout steps 24 ms, a third
+// of the steps of an 8 ms rollout. The live command and the forecast's are then the same command from the same
+// commandTime, as at sv_fps 40 (25 ms). Re-sending the command on the frames between does not match: the decision's
+// command would then run from the previous frame's commandTime, 16 ms out of phase with every rollout, and Pmove
+// writes to the command it steps (a held jump releases after its first slice). At a frame of bot_decideMs or longer
+// (sv_fps 40 and below with 25) it is one frame: nothing changes.
+// Only under bot_movementOnly 2, whose dispatch (Bot2_RunPlayFrame) runs inside the game frame it decides for. The
+// other modes command bots from BotAIStartFrame, which a dedicated server calls before the game frame advances: the
+// held mark would carry the old level.time, G_RunClient would not see it, and the last command would run every frame
+// while the forecast steps the whole decision step. Those modes decide every frame.
+int Bot2_DecisionFrames(void) {
+	static int at=-1,frames=1;
+	if(level.time!=at) {
+		int ms=trap->Cvar_VariableIntegerValue("bot_decideMs"),frame=G_TickNominalFrameMsec();
+		if(trap->Cvar_VariableIntegerValue("bot_movementOnly")!=2)ms=0;
+		frames=ms>frame?max(1,(ms+frame/2)/frame):1;
+		at=level.time;
+	}
+	return frames;
+}
+
 int Bot2_GameStepMsec(void) {
-	return G_TickNominalFrameMsec();   // g_tick.c
+	return G_TickNominalFrameMsec()*Bot2_DecisionFrames();   // g_tick.c; a server frame unless bot_decideMs
+}
+
+// Between decisions (Bot2_DecisionFrames>1) a bot sends nothing and G_RunClient does not run it, so its next
+// command covers the whole step.
+static int heldAt[MAX_CLIENTS];
+qboolean Bot2_HeldFrame(int clientNum) {
+	return clientNum>=0 && clientNum<MAX_CLIENTS && heldAt[clientNum]==level.time && level.time>0;
+}
+// Each bot decides on its own frame of the step, client number modulo the frames: seven bots at three 8 ms frames
+// think two or three to a frame instead of all on one. A bot is never moved between its decisions, so a death, a
+// respawn or a teleport waits for its next own frame (at most a step) like any other change.
+static qboolean HoldCommand(int clientNum) {
+	int frame,frames=Bot2_DecisionFrames();
+	if(frames<=1 || movementFrame[clientNum]<=0)return qfalse;
+	frame=G_TickNominalFrameMsec();
+	if((level.time/frame+clientNum)%frames==0 || level.time-movementFrame[clientNum]>=2*frame*frames)return qfalse;
+	return qtrue;
+}
+static void SendHeld(int clientNum) {
+	heldAt[clientNum]=level.time;
 }
 
 // Tickrate independence (records/2026-10-21-tickrate-horizons.md): a duration Bot2 used to
@@ -237,6 +281,7 @@ void Bot2_Think(int clientNum, int time) {
 		// calls against the same world state. Keep one decision per game frame;
 		// ClientRunThink retains and consumes that command on the native tick.
 		if (movementFrame[clientNum] == level.time) return;
+		if (HoldCommand(clientNum)) { SendHeld(clientNum); return; }
 		RunnerCapKill(clientNum);
 		PitKill(clientNum);
 		StrandedKill(clientNum);
@@ -254,6 +299,7 @@ void Bot2_Think(int clientNum, int time) {
 	if (Bot2_DefenderIs(clientNum)) {
 		while (trap->BotGetServerCommand(clientNum, serverCmd, sizeof(serverCmd))) {}
 		if (movementFrame[clientNum] == level.time) return;
+		if (HoldCommand(clientNum)) { SendHeld(clientNum); return; }
 		PitKill(clientNum);
 		StrandedKill(clientNum);
 		meterBegan = Bot2_FrameMeterClock();

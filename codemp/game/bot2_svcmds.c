@@ -130,7 +130,7 @@ static qboolean PlayDecisionSeed(int *seed) {
 }
 
 void Svcmd_AddRunner_f(void) {
-    char team[16],path[MAX_QPATH];int i,freeSlot=0,serial,decisionSeed;qtime_t now;const char *runnerName="Runner_v2";
+    char team[16],path[MAX_QPATH];int i,freeSlot=0,serial,decisionSeed,keepTick,keepGravity;qtime_t now;const char *runnerName="Runner_v2";
     const char *header="level_time,client,team,objective,target,x,y,z,vx,vy,vz,health,force,powers_active,ground,carrying,captures,forward,right,up,buttons,generic,route_active,route,index,ps_time,speed_level,jump_level,release,yaw,command_yaw,pm_flags,movement_only,role,frame_msec,think_msec,sv_fps,timescale,goal_x,goal_y,goal_z,home_flag_status,enemy_flag_status,movement_owner\n";
     const char *settings[][2]={
         {"sv_fps","40"},{"timescale","1"},{"bot_pmoveFixed","1"},{"pmove_msec","8"},{"pmove_float","1"},
@@ -185,7 +185,15 @@ void Svcmd_AddRunner_f(void) {
         trap->Print("[BOT2 PLAY] telemetry: %s (4 Hz plus transitions; native state before command)\n",path);
     }
     PlayArchivedKeep();
-    for(i=0;i<ARRAY_LEN(settings);i++)trap->Cvar_Set(settings[i][0],settings[i][1]);
+    // bot_runnerKeepTick / bot_runnerKeepGravity 1 (local play at the server's own sv_fps and the map's gravity):
+    // leave those two rows alone. 0, the default, pins them as every bench, tape and campaign expects.
+    keepTick=trap->Cvar_VariableIntegerValue("bot_runnerKeepTick");
+    keepGravity=trap->Cvar_VariableIntegerValue("bot_runnerKeepGravity");
+    for(i=0;i<ARRAY_LEN(settings);i++) {
+        if(keepTick && !Q_stricmp(settings[i][0],"sv_fps"))continue;
+        if(keepGravity && !Q_stricmp(settings[i][0],"g_gravity"))continue;
+        trap->Cvar_Set(settings[i][0],settings[i][1]);
+    }
     trap->Cvar_Update(&g_forcePowerDisable);trap->Cvar_Update(&g_maxForceRank);
     trap->Cvar_Update(&g_forceBasedTeams);trap->Cvar_Update(&g_jediVmerc);
     if(decisionSeed) {

@@ -5,6 +5,7 @@
 #include "bot2_movecost.h"
 #include "bot2_finecmd.h"
 #include "bot2_mover.h"
+#include "g_tick.h"
 #include <stdint.h>
 #include <limits.h>
 #ifdef _WIN32
@@ -1090,7 +1091,7 @@ static void ForecastGenericCommand(gentity_t *ent, const usercmd_t *cmd, int tim
     ps->forceAllowDeactivateTime = time + 1500;
     ps->fd.forcePowersActive |= (1 << FP_SPEED);
     // A bot's command runs inside the game frame, a step after the last one (BE_FixDuration).
-    ps->fd.forcePowerDuration[FP_SPEED] = time + BE_FixDuration(duration, Bot2_GameStepMsec());
+    ps->fd.forcePowerDuration[FP_SPEED] = time + BE_FixDuration(duration, G_TickNominalFrameMsec());   // the live frame, not bot_decideMs
     ps->otherSoundLen = 256;
     ps->otherSoundTime = time + 100;
     ps->fd.forcePowerDebounce[FP_SPEED] = 0;

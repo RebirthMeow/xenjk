@@ -15,6 +15,8 @@ void Bot2_RequestSelfKill(int carrier,int requester);
 int Bot2_SelfKillRequested(int carrier);
 qboolean Bot2_SelfKillHonour(gentity_t *carrier,const char *role);   // bot_carrierSkHomeMs guard
 int Bot2_GameStepMsec(void);
+int Bot2_DecisionFrames(void);
+qboolean Bot2_HeldFrame(int clientNum);
 // Frames of the current game step that cover ms (nearest, at least 1; 0 for ms<=0), and a work budget counted per
 // 25 ms frame scaled to the current step (exact at 25 ms). Both exact at sv_fps 40 (ai_bot2.c).
 int Bot2_StepsFor(int ms);

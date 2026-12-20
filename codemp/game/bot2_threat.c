@@ -12,13 +12,18 @@
 // corridor checks run - every missile first seen less than this long ago is
 // unlinked, so no trace can hit it, and relinked before anything else runs.
 // Its native physics step is never touched: the body still collides.
+//
+// bot_threatHideMoving (default 0 off): also every missile in flight (not TR_STATIONARY), whatever its age. A rollout
+// holds every other entity where it is now, so a rocket seen for 850 ms became a wall frozen in the air that the
+// searches steered and hopped around, though at 900 u/s it is gone long before the bot gets there (bots seemed to
+// dodge rockets in midair). Mines, detpacks and other resting missiles keep the age rule.
 #include "g_local.h"
 #include "bot2_threat.h"
 
 #define THREAT_MAX_HIDDEN 256
 
 static struct {
-    int scanned, react, top;
+    int scanned, react, moving, top;
     int firstSeen[MAX_GENTITIES];
     unsigned char missile[MAX_GENTITIES];
     int hidden[THREAT_MAX_HIDDEN], hiddenCount, depth;
@@ -37,6 +42,7 @@ static void Scan(void) {
         threat.scanned = level.time;
         trap->Cvar_VariableStringBuffer("bot_threatReactMs", value, sizeof(value));
         threat.react = value[0] ? atoi(value) : 850;
+        threat.moving = trap->Cvar_VariableIntegerValue("bot_threatHideMoving");
     }
     // Slots at or above level.num_entities are never in use: clear them once if the count ever drops, then walk
     // only the live range.
@@ -54,11 +60,12 @@ static void Scan(void) {
 void Bot2_ThreatHideBegin(void) {
     int i;
     Scan();
-    if (threat.depth++ || threat.react <= 0) return;
+    if (threat.depth++ || (threat.react <= 0 && !threat.moving)) return;
     threat.hiddenCount = 0;
     for (i = MAX_CLIENTS; i < level.num_entities && threat.hiddenCount < THREAT_MAX_HIDDEN; i++) {
         gentity_t *ent = &g_entities[i];
-        if (!threat.missile[i] || !ent->r.linked || level.time - threat.firstSeen[i] >= threat.react) continue;
+        if (!threat.missile[i] || !ent->r.linked) continue;
+        if (!(threat.moving && ent->s.pos.trType != TR_STATIONARY) && level.time - threat.firstSeen[i] >= threat.react) continue;
         trap->UnlinkEntity((sharedEntity_t *)ent);
         threat.hidden[threat.hiddenCount++] = i;
     }

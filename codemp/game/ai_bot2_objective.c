@@ -8,6 +8,7 @@
 #include "bot2_move.h"
 #include "bot2_graph.h"
 #include "bot2_defender.h"
+#include "bot2_aim.h"
 #include "bot2_movecost.h"
 
 // Review batch-2 fixes: on by default; a cvar set to 0
@@ -1004,6 +1005,73 @@ qboolean Bot2_SelfKillHonour(gentity_t *carrier,const char *role) {
     return !skHonour[n].declined;
 }
 
+// bot_runnerCampWork (default 0 off): what a runner camping the enemy stand does while it waits, instead of standing
+// there: it heals when low, arms itself, and fights near the stand without leaving it. In order:
+//   medpack   health under bot_runnerCampMedHealth (50): the nearest medpack on its spot within
+//             bot_runnerCampItemRange (1,500) of the stand;
+//   repeater  no repeater: the nearest repeater on its spot within that range;
+//   fight     at its camp spot: shoots the enemy carrier (the fc goal no longer runs at it: it stays at the camp spot),
+//             else an enemy defender-layer bot seen within bot_runnerCampFightRange (900) of the stand, with the
+//             repeater's primary (else the blaster, else the pistol; none: no shots), aimed by the shared human aim
+//             kernel (bot2_aim.c, the defenders' settings) after a bot_runnerCampEngageMs (400) acquisition.
+// RUNNER_WORK lines log changes of what it does; RUNNER_WORK_FIRE a shot every 2 s at most.
+static struct {int work,since,target,acquired,fireLog,shots;} campWork[MAX_CLIENTS];
+static gentity_t *CampItem(const vec3_t stand,const vec3_t near,float range,int type,int tag) {
+    gentity_t *best=NULL;float bestD=0;int i;
+    for(i=MAX_CLIENTS;i<level.num_entities;i++) {
+        gentity_t *e=&g_entities[i];float d;
+        if(!e->inuse || !e->item || e->s.eType!=ET_ITEM || (e->s.eFlags&EF_NODRAW) || !e->r.contents)continue;
+        if(e->item->giType!=type || (tag>=0 && e->item->giTag!=tag))continue;
+        if(Distance(e->r.currentOrigin,stand)>range)continue;
+        d=Distance(e->r.currentOrigin,near);
+        if(!best || d<bestD) {best=e;bestD=d;}
+    }
+    return best;
+}
+static int CampGun(const playerState_t *ps) {
+    static const int order[3]={WP_REPEATER,WP_BLASTER,WP_BRYAR_PISTOL};int i;
+    for(i=0;i<3;i++)
+        if((ps->stats[STAT_WEAPONS]&(1<<order[i])) && ps->ammo[weaponData[order[i]].ammoIndex]>=weaponData[order[i]].energyPerShot)return order[i];
+    return WP_NONE;
+}
+static void CampFire(int clientNum,gentity_t *ent,gentity_t *target,usercmd_t *cmd) {
+    playerState_t *ps=&ent->client->ps;bot2_aimTarget_t t;bot2_aimSolution_t sol;bot2_aimHuman_t h;trace_t tr;
+    vec3_t eye,across,view;float along,dist,angular,left;int gun=CampGun(ps);
+    if(gun==WP_NONE)return;
+    cmd->weapon=gun;
+    if(campWork[clientNum].target!=target->s.number) {
+        campWork[clientNum].target=target->s.number;campWork[clientNum].acquired=level.time;Bot2_AimHumanReset(clientNum,ps->viewangles);
+    }
+    VectorCopy(ps->origin,eye);eye[2]+=ps->viewheight;
+    VectorCopy(target->client->ps.origin,t.origin);VectorCopy(target->client->ps.velocity,t.velocity);
+    VectorCopy(target->r.mins,t.mins);VectorCopy(target->r.maxs,t.maxs);
+    t.grounded=target->client->ps.groundEntityNum!=ENTITYNUM_NONE;t.skip=target->s.number;
+    if(!(Bot2_AimHumanPoint(eye,gun,BOT2_AIM_PRIMARY,&t,&sol)&BOT2_AIM_OK))return;
+    dist=Distance(eye,t.origin);
+    VectorSubtract(t.origin,eye,across);VectorNormalize(across);along=DotProduct(t.velocity,across);
+    VectorMA(t.velocity,-along,across,across);angular=VectorLength(across)/(dist>1?dist:1)*180/M_PI;
+    h.lagMs=RunnerCvar("bot_aimLagMs",300);h.turnRate=RunnerCvar("bot_aimTurnRate",500);
+    h.errorDeg=Bot2_AimHumanError(gun,BOT2_AIM_PRIMARY,angular,RunnerCvar("bot_aimErrorScale",1));h.errorMs=RunnerCvar("bot_aimErrorMs",200);
+    left=Bot2_AimHumanStep(clientNum,sol.angles,&h,view);
+    cmd->angles[PITCH]=ANGLE2SHORT(view[PITCH])-ps->delta_angles[PITCH];
+    cmd->angles[YAW]=ANGLE2SHORT(view[YAW])-ps->delta_angles[YAW];cmd->angles[ROLL]=0;
+    if(level.time-campWork[clientNum].acquired<RunnerCvar("bot_runnerCampEngageMs",400) || left>4 || ps->weapon!=gun)return;
+    trap->Trace(&tr,eye,NULL,NULL,sol.point,clientNum,MASK_SHOT,qfalse,0,0);
+    if(tr.fraction<1 && tr.entityNum!=target->s.number)return;
+    cmd->buttons|=BUTTON_ATTACK;campWork[clientNum].shots++;
+    if(level.time>=campWork[clientNum].fireLog) {
+        campWork[clientNum].fireLog=level.time+2000;
+        trap->Print("[RUNNER] RUNNER_WORK_FIRE level=%d client=%d target=%d carrier=%d weapon=%d dist=%.0f shots=%d health=%d\n",level.time,clientNum,
+            target->s.number,target->client->ps.powerups[PW_REDFLAG] || target->client->ps.powerups[PW_BLUEFLAG],gun,dist,campWork[clientNum].shots,ent->health);
+    }
+}
+static void CampWorkLog(int clientNum,int work,const char *name,gentity_t *ent,const vec3_t to,int other) {
+    if(work==campWork[clientNum].work && campWork[clientNum].since)return;
+    trap->Print("[RUNNER] RUNNER_WORK level=%d client=%d work=%s ms=%d health=%d other=%d x=%.0f y=%.0f to=%.0f,%.0f,%.0f\n",level.time,clientNum,name,
+        campWork[clientNum].since?level.time-campWork[clientNum].since:0,ent->health,other,ent->client->ps.origin[0],ent->client->ps.origin[1],to[0],to[1],to[2]);
+    campWork[clientNum].work=work;campWork[clientNum].since=level.time;
+}
+
 // bot_runnerCamp (default 1): a runner whose teammate carries
 // the enemy flag "should go to enemy base, camp around the flagstand, and if the
 // enemy carrier comes around it should try to kill them OR if their FC is low
@@ -1019,11 +1087,12 @@ qboolean Bot2_SelfKillHonour(gentity_t *carrier,const char *role) {
 // asks a teammate carrier with health under bot_runnerCampSkHealth (40), or
 // Force under 20 without Speed, to /kill (Bot2_RequestSelfKill); the runner and
 // the camper honour it while carrying. RUNNER_CAMP lines log goal changes.
-static struct {int goal,since,spotTime,have,skNext;vec3_t spot;} runnerCamp[MAX_CLIENTS];
+static struct {int goal,since,spotTime,have,skNext,retry;vec3_t spot;} runnerCamp[MAX_CLIENTS];
 static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,usercmd_t *cmd) {
     playerState_t *ps=&ent->client->ps;int team=ent->client->sess.sessionTeam,i,goal=0;
     int ownPw=team==TEAM_RED?PW_REDFLAG:PW_BLUEFLAG,enemyPw=team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG;
-    gentity_t *mate=NULL,*fc=NULL;vec3_t stand,to;float leash=RunnerCvar("bot_runnerCampLeash",1000);
+    gentity_t *mate=NULL,*fc=NULL,*item=NULL,*foe=NULL;vec3_t stand,to;float leash=RunnerCvar("bot_runnerCampLeash",1000);
+    int work=(int)RunnerCvar("bot_runnerCampWork",0);
     if(!RunnerCvar("bot_runnerCamp",1) || !enemyFlag)return qfalse;
     VectorCopy(VectorLength(enemyFlag->s.origin)>0?enemyFlag->s.origin:enemyFlag->r.currentOrigin,stand);
     for(i=0;i<level.maxclients;i++) {
@@ -1033,13 +1102,16 @@ static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,use
         else if(o->client->sess.sessionTeam!=team && o->client->ps.powerups[ownPw] && Distance(o->client->ps.origin,stand)<leash &&
                 (RunnerCanSee(ent,o) || Distance(o->client->ps.origin,ps->origin)<RunnerCvar("bot_defenderHearRange",1500)))fc=o;
     }
-    if(fc) {
+    if(fc && !work) {
         int cell=Graph_Nearest(fc->client->ps.origin,128,128);goal=1;
         if(cell>=0) {const graphCell_t *c=Graph_Cell(cell);VectorSet(to,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);}
         else VectorCopy(fc->client->ps.origin,to);
     } else {
-        if(!runnerCamp[clientNum].have || (level.time-runnerCamp[clientNum].spotTime>=1000 && Distance(ps->origin,runnerCamp[clientNum].spot)>48)) {
+        // A search that found no spot (it holds the stand) waits a second before the next one.
+        if((!runnerCamp[clientNum].have && (level.time>=runnerCamp[clientNum].retry || runnerCamp[clientNum].retry-level.time>1000)) ||
+           (level.time-runnerCamp[clientNum].spotTime>=1000 && Distance(ps->origin,runnerCamp[clientNum].spot)>48)) {
             runnerCamp[clientNum].have=Bot2_CampSpot(stand,200,500,ps->origin,runnerCamp[clientNum].spot);runnerCamp[clientNum].spotTime=level.time;
+            runnerCamp[clientNum].retry=runnerCamp[clientNum].have?0:level.time+1000;
         }
         VectorCopy(runnerCamp[clientNum].have?runnerCamp[clientNum].spot:stand,to);
     }
@@ -1060,15 +1132,69 @@ static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,use
                 level.time,clientNum,mate->s.number,mate->health,mate->client->ps.fd.forcePower,ent->health,ps->fd.forcePower,Distance(ps->origin,stand));
         }
     }
-    bot2_states[clientNum].macroState=MACRO_CAMP_REGEN;bot2_states[clientNum].targetEntNum=-1;
+    if(work) {
+        float range=RunnerCvar("bot_runnerCampItemRange",1500);
+        if(ent->health<RunnerCvar("bot_runnerCampMedHealth",50) && (item=CampItem(stand,ps->origin,range,IT_HEALTH,-1))!=NULL)
+            CampWorkLog(clientNum,1,"medpack",ent,item->r.currentOrigin,item->s.number);
+        else if(!(ps->stats[STAT_WEAPONS]&(1<<WP_REPEATER)) && (item=CampItem(stand,ps->origin,range,IT_WEAPON,WP_REPEATER))!=NULL)
+            CampWorkLog(clientNum,2,"repeater",ent,item->r.currentOrigin,item->s.number);
+        if(item)VectorCopy(item->r.currentOrigin,to);
+        else if(fc) {foe=fc;CampWorkLog(clientNum,3,"fight_fc",ent,to,fc->s.number);}
+        else {
+            for(i=0;i<level.maxclients;i++) {
+                gentity_t *o=&g_entities[i];
+                if(!o->inuse || !o->client || o->client->pers.connected!=CON_CONNECTED || o->health<=0 || o->client->sess.sessionTeam==team ||
+                   o->client->sess.sessionTeam==TEAM_SPECTATOR || !Bot2_DefenderIs(i))continue;
+                if(Distance(o->client->ps.origin,stand)>RunnerCvar("bot_runnerCampFightRange",900) || !RunnerCanSee(ent,o))continue;
+                if(!foe || Distance(o->client->ps.origin,ps->origin)<Distance(foe->client->ps.origin,ps->origin))foe=o;
+            }
+            if(foe)CampWorkLog(clientNum,4,"fight_defender",ent,to,foe->s.number);
+            else CampWorkLog(clientNum,0,"camp",ent,to,-1);
+        }
+    }
+    bot2_states[clientNum].macroState=MACRO_CAMP_REGEN;bot2_states[clientNum].targetEntNum=item?item->s.number:-1;
     VectorCopy(to,bot2_states[clientNum].macroTargetOrigin);
-    if(goal || Distance(ps->origin,to)>48)Bot2_ExecuteMovement(clientNum,cmd,bot2_states[clientNum].macroTargetOrigin);
+    if(goal || item || Distance(ps->origin,to)>48)Bot2_ExecuteMovement(clientNum,cmd,bot2_states[clientNum].macroTargetOrigin);
     cmd->buttons&=~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCEPOWER);
     if(cmd->generic_cmd!=GENCMD_FORCE_SPEED)cmd->generic_cmd=0;
     RunnerAbsorbPolicy(clientNum,ent,cmd);
     RunnerProtectPolicy(clientNum,ent,cmd);
     CarrierMelee(clientNum,cmd);
+    if(foe && !item && Distance(ps->origin,to)<=48 && !(cmd->buttons&BUTTON_ATTACK))CampFire(clientNum,ent,foe,cmd);
+    else if(work)campWork[clientNum].target=-1;
     return qtrue;
+}
+
+// bot_carrierExitVary (default 0 off): a runner that has just taken the enemy flag first heads for a via cell chosen at
+// random among the ways out (Graph_ExitVia: 500-1,000 u from where it took the flag, a route at most
+// bot_carrierExitSlack (default 0.35) dearer than the direct one, one candidate per eighth of the compass), then home.
+// The planner's cheapest route is the same on every carry, so nearly every carry left the base by the same door.
+// The via is dropped when reached (within
+// 96 u), after bot_carrierExitMs (default 6,000), or when the bot no longer carries.
+static struct {int carrying,cell,until,since;vec3_t point;} carrierExit[MAX_CLIENTS];
+static const float *CarrierExitPoint(int clientNum,const playerState_t *ps,const gentity_t *home) {
+    if(!RunnerCvar("bot_carrierExitVary",0) || !home) {carrierExit[clientNum].carrying=0;carrierExit[clientNum].cell=-1;return NULL;}
+    if(!carrierExit[clientNum].carrying) {carrierExit[clientNum].carrying=1;carrierExit[clientNum].since=level.time;carrierExit[clientNum].cell=-2;}
+    // Tried each decision for the carry's first second: the home route table may still be building.
+    if(carrierExit[clientNum].cell==-2) {
+        int from=Graph_Nearest(ps->origin,96,96),to=Graph_Nearest(home->r.currentOrigin,96,96),bins=0,cell;
+        cell=from>=0 && to>=0?Graph_ExitVia(from,to,RunnerCvar("bot_carrierExitSlack",0.35f),500,1000,8,Q_irand(0,1023),&bins):-1;
+        if(cell>=0) {
+            const graphCell_t *c=Graph_Cell(cell);
+            VectorSet(carrierExit[clientNum].point,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);
+            carrierExit[clientNum].cell=cell;carrierExit[clientNum].until=level.time+(int)RunnerCvar("bot_carrierExitMs",6000);
+        } else if(cell==-1 && level.time-carrierExit[clientNum].since<1000)return NULL;   // the home table is still building
+        else carrierExit[clientNum].cell=-1;
+        trap->Print("[RUNNER] CARRIER_EXIT level=%d client=%d via=%d bins=%d x=%.0f y=%.0f z=%.0f\n",level.time,clientNum,cell,bins,
+            cell>=0?carrierExit[clientNum].point[0]:0,cell>=0?carrierExit[clientNum].point[1]:0,cell>=0?carrierExit[clientNum].point[2]:0);
+    }
+    if(carrierExit[clientNum].cell<0)return NULL;
+    if(level.time>=carrierExit[clientNum].until ||
+       ((ps->origin[0]-carrierExit[clientNum].point[0])*(ps->origin[0]-carrierExit[clientNum].point[0])+
+        (ps->origin[1]-carrierExit[clientNum].point[1])*(ps->origin[1]-carrierExit[clientNum].point[1])<96*96 && fabsf(ps->origin[2]-carrierExit[clientNum].point[2])<72)) {
+        carrierExit[clientNum].cell=-1;return NULL;
+    }
+    return carrierExit[clientNum].point;
 }
 
 void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
@@ -1089,6 +1215,7 @@ void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
     if(droppedEnemy && !Bot2_ReachableDrop(clientNum,droppedEnemy,team==TEAM_RED?TEAM_BLUE:TEAM_RED))
         droppedEnemy=enemy; // Stage at its stand; never alter the native return.
     bot2_states[clientNum].role=ROLE_OFFENSE;
+    if(!ps->powerups[team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG])carrierExit[clientNum].carrying=0;
     {
         const float *point=GoalChainPoint(clientNum,ps);
         if(point) {
@@ -1111,6 +1238,20 @@ void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
         }
         goal=droppedHome?droppedHome:home;
         bot2_states[clientNum].macroState=MACRO_RETURN_FLAG;
+        {
+            const float *via=droppedHome?NULL:CarrierExitPoint(clientNum,ps,home);
+            if(via) {
+                bot2_states[clientNum].targetEntNum=goal->s.number;
+                VectorCopy(via,bot2_states[clientNum].macroTargetOrigin);
+                Bot2_ExecuteMovement(clientNum,cmd,bot2_states[clientNum].macroTargetOrigin);
+                cmd->buttons&=~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCEPOWER);
+                if(cmd->generic_cmd!=GENCMD_FORCE_SPEED)cmd->generic_cmd=0;
+                RunnerAbsorbPolicy(clientNum,ent,cmd);
+                RunnerProtectPolicy(clientNum,ent,cmd);
+                CarrierMelee(clientNum,cmd);
+                return;
+            }
+        }
     } else if(droppedEnemy || Available(enemy)) {
         goal=droppedEnemy?droppedEnemy:enemy;
         bot2_states[clientNum].macroState=MACRO_FETCH_FLAG;

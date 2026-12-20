@@ -160,7 +160,10 @@ void G_InitSessionData( gclient_t *client, char *userinfo, qboolean isBot ) {
 
 	// initial team determination
 	if ( level.gametype >= GT_TEAM ) {
-		if ( g_teamAutoJoin.integer && !(g_entities[client-level.clients].r.svFlags & SVF_BOT) ) {
+		// bot_keepAddedTeam: a bot is known here by isBot (SVF_BOT is not yet set), so with g_teamAutoJoin on it was
+		// auto-joined like a human, alternating teams whatever addbot asked for (g_client.c ClientBegin has the rest).
+		if ( g_teamAutoJoin.integer && !(g_entities[client-level.clients].r.svFlags & SVF_BOT) &&
+			!(isBot && trap->Cvar_VariableIntegerValue("bot_keepAddedTeam")) ) {
 			sess->sessionTeam = PickTeam( -1 );
 			client->ps.fd.forceDoInit = 1; //every time we change teams make sure our force powers are set right
 		} else {

@@ -1377,6 +1377,167 @@ static float ClearancePenalty(int cell) {
 
 int Graph_CellClearance(int cell) {return cell>=0 && cell<graph.count?cellClear[cell]:0;}
 
+// Room (bot_movePlanRoom, default 0 off; read when the map's graph is prepared). A walk link costs the walk's time
+// times a pace below 1 where there is room to hop: hop flow follows room (width, floor run, straight run), not the
+// planner's cost (records/2026-10-30-hop-room-offline.md), and with no seed the planner only knows the walk. A cell's
+// run in a direction is the linked cells straight ahead, each with headroom for a tap's apex and at least
+// ROOM_WIDTH cells of clearance, up to ROOM_RUN_MAX; the pace falls linearly from 1 at ROOM_RUN_MIN cells to
+// 1-bot_movePlanRoom at ROOM_RUN_MAX. A discounted link still leaves with the walk's own exit speed, so speed
+// above the wish still decays as the guide's potential assumes, and the guide prices the same link with the same
+// pace: it stays a lower bound on the search's cost. Computed after Clearance, before the guide's arcs.
+#define ROOM_RUN_MIN 4
+#define ROOM_RUN_MAX 12
+#define ROOM_WIDTH 2
+static unsigned char cellRoom[GRAPH_MAX_CELLS][8];   // run along link d (0-3) and diagonal d,d+1 (4-7)
+static unsigned char cellHeadroom[GRAPH_MAX_CELLS];
+static float roomPace;                                // the discount at a full run; 0 off
+
+// The cell one step along direction k, or -1: a link, or a diagonal both of whose sides are linked.
+static int RoomStep(int cell,int k) {
+    int a,b,d;
+    if(k<4)return graph.cell[cell].link[k];
+    d=k-4;a=graph.cell[cell].link[d];b=graph.cell[cell].link[(d+1)&3];
+    if(a>=0 && b>=0 && graph.cell[a].link[(d+1)&3]>=0 && graph.cell[a].link[(d+1)&3]==graph.cell[b].link[d])
+        return graph.cell[a].link[(d+1)&3];
+    return -1;
+}
+
+static void Room(void) {
+    char value[16];int i,k,roomy=0,began=trap->Milliseconds();
+    float g=graph.gravity>0?(float)graph.gravity:800.0f,apex=JUMP_VELOCITY*JUMP_VELOCITY/(2*g);
+    trap->Cvar_VariableStringBuffer("bot_movePlanRoom",value,sizeof(value));
+    roomPace=value[0]?(float)atof(value):0;
+    if(roomPace<0 || roomPace!=roomPace)roomPace=0;
+    if(roomPace>.5f)roomPace=.5f;
+    memset(cellRoom,0,sizeof(cellRoom[0])*graph.count);
+    if(roomPace<=0)return;
+    for(i=0;i<graph.count;i++) {
+        trace_t tr;vec3_t p,up;
+        p[0]=graph.cell[i].ix*(float)GRAPH_GRID;p[1]=graph.cell[i].iy*(float)GRAPH_GRID;p[2]=graph.cell[i].z;
+        VectorCopy(p,up);up[2]+=apex+2;
+        trap->Trace(&tr,p,graphMins,graphMaxs,up,ENTITYNUM_NONE,MASK_PLAYERSOLID,qfalse,0,0);
+        cellHeadroom[i]=!tr.startsolid && !tr.allsolid && tr.fraction>=1 && !graph.cell[i].mover && cellClear[i]>=ROOM_WIDTH;
+    }
+    for(i=0;i<graph.count;i++) {
+        if(!cellHeadroom[i])continue;
+        for(k=0;k<8;k++) {
+            int n=i,run=0;
+            while(run<ROOM_RUN_MAX && (n=RoomStep(n,k))>=0 && cellHeadroom[n])run++;
+            cellRoom[i][k]=(unsigned char)run;
+            if(run>=ROOM_RUN_MAX)roomy++;
+        }
+    }
+    trap->Print("[GRAPH] room pace=%.2f apex=%.1f full_runs=%d cells=%d ms=%d\n",roomPace,apex,roomy,graph.count,
+        trap->Milliseconds()-began);
+}
+
+// The pace of a link from a cell along direction k: 1 without room, down to 1-roomPace.
+static float RoomPace(int cell,int k) {
+    int run;
+    if(roomPace<=0 || cell<0 || cell>=graph.count)return 1;
+    run=cellRoom[cell][k];
+    if(run<=ROOM_RUN_MIN)return 1;
+    return 1-roomPace*(float)(run-ROOM_RUN_MIN)/(ROOM_RUN_MAX-ROOM_RUN_MIN);
+}
+
+// Gap and drop crossings from the geometry (bot_moveGapEdges, default 0 off; read when the map's graph is prepared).
+// DropsAndJumps looks one column past a refused side and along the four axes only; on Kejim it finds no drop at all
+// (records/2026-12-11-kejim-master-check.md), so every way off a ledge came from learned or seeded hops. Here a tap
+// off each refused side, and off each outer corner along the diagonal, is flown unsteered at the run's speed and at
+// Force Speed's; where both come down on the same floor, on a cell inside it that no short walk reaches, the
+// crossing is a native edge: a drop when it lands more than a step lower, else a jump. The executor's drop and edge
+// searches still roll each one out from the bot's real state before it is flown. They are found again at every load
+// and never saved (graphEdge_t.gap), so a cache a learned hop rewrites does not carry them to a load with the cvar off.
+#define GAP_EDGE_MAX 4000
+#define GAP_LINKED 8                // walked within this many links: not a crossing
+static int GapArc(const vec3_t takeoff,const float *dir,float run,float g,vec3_t land,int *flightMs) {
+    vec3_t pos,next;float vz=JUMP_VELOCITY,dt=.025f;int ms;trace_t tr;
+    VectorCopy(takeoff,pos);
+    for(ms=25;ms<=3000;ms+=25) {
+        float vz1=vz-g*dt;
+        next[0]=pos[0]+dir[0]*run*dt;next[1]=pos[1]+dir[1]*run*dt;next[2]=pos[2]+(vz+vz1)*.5f*dt;
+        trap->Trace(&tr,pos,graphMins,graphMaxs,next,ENTITYNUM_NONE,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME,qfalse,0,0);
+        if(tr.startsolid || tr.allsolid)return 0;
+        if(tr.fraction<1) {
+            if(tr.contents&(CONTENTS_LAVA|CONTENTS_SLIME))return 0;
+            if(tr.plane.normal[2]>.7f && vz1<0) {VectorCopy(tr.endpos,land);*flightMs=ms;return 1;}
+            return 0;   // a wall or a ceiling: an unsteered tap does not get past it
+        }
+        VectorCopy(next,pos);vz=vz1;
+        if(takeoff[2]-pos[2]>GRAPH_DROP_REACH)return 0;
+    }
+    return 0;
+}
+
+// Where the hull, walked out from a cell centre along a heading, last stands on the floor (within two steps below):
+// the drop executor measures its run-up to the ledge from the takeoff (DropBuild), so a takeoff at the cell centre,
+// where the bot stands when it plans, left it no run-up, and no drop plan found a candidate.
+static int GapLedge(const vec3_t p,const float *dir,vec3_t ledge) {
+    int s;trace_t tr;vec3_t q,below;
+    VectorCopy(p,ledge);
+    for(s=4;s<=64;s+=4) {
+        VectorSet(q,p[0]+dir[0]*s,p[1]+dir[1]*s,p[2]);
+        VectorCopy(q,below);below[2]-=2*STEPSIZE;
+        trap->Trace(&tr,q,graphMins,graphMaxs,below,ENTITYNUM_NONE,MASK_PLAYERSOLID,qfalse,0,0);
+        if(tr.startsolid || tr.allsolid)return 0;
+        if(tr.fraction>=1)return s>4;
+        VectorCopy(q,ledge);
+    }
+    return 0;
+}
+
+// A lower floor cell at height z within 96 u past the ledge along the heading.
+#define GAP_JUMP_FALL 220.0f
+static int GapFloorNear(const vec3_t ledge,const float *dir,float z) {
+    float s;vec3_t q;
+    for(s=GRAPH_GRID*.5f;s<=3*GRAPH_GRID;s+=GRAPH_GRID*.5f) {
+        VectorSet(q,ledge[0]+dir[0]*s,ledge[1]+dir[1]*s,z);
+        if(Graph_Nearest(q,GRAPH_GRID*.75f,2*STEPSIZE)>=0)return 1;
+    }
+    return 0;
+}
+
+static void GapEdges(void) {
+    char value[16];int c,k,e,tried=0,landed=0,drops=0,jumps=0,began=trap->Milliseconds();
+    float g=graph.gravity>0?(float)graph.gravity:800.0f,run=graph.speed>0?(float)graph.speed:250.0f;
+    trap->Cvar_VariableStringBuffer("bot_moveGapEdges",value,sizeof(value));
+    if(atoi(value)<=0)return;
+    for(c=0;c<graph.count && drops+jumps<GAP_EDGE_MAX;c++) {
+        const graphCell_t *cell=&graph.cell[c];vec3_t p;
+        if(!cell->refused || cell->mover)continue;
+        p[0]=cell->ix*(float)GRAPH_GRID;p[1]=cell->iy*(float)GRAPH_GRID;p[2]=cell->z;
+        for(k=0;k<8;k++) {
+            float dir[2];vec3_t land,check,ledge;int ms,checkMs,u,d=k&3,type;
+            if(k<4) {
+                if(!(cell->refused&(1<<d)))continue;
+                dir[0]=(float)graphDir[d][0];dir[1]=(float)graphDir[d][1];
+            } else {
+                if(!(cell->refused&(1<<d)) || !(cell->refused&(1<<((d+1)&3))))continue;
+                dir[0]=(graphDir[d][0]+graphDir[(d+1)&3][0])*.7071f;dir[1]=(graphDir[d][1]+graphDir[(d+1)&3][1])*.7071f;
+            }
+            tried++;
+            if(!GapLedge(p,dir,ledge) || !GapArc(ledge,dir,run,g,land,&ms))continue;
+            u=Graph_Nearest(land,GRAPH_GRID,2*STEPSIZE);
+            if(u<0 || u==c || graph.cell[u].mover || cellClear[u]<1 || Graph_LinkedWithin(c,u,GAP_LINKED))continue;
+            if(!GapArc(ledge,dir,run*GRAPH_SPEED_FACTOR,g,check,&checkMs) || fabsf(check[2]-land[2])>2*STEPSIZE)continue;
+            landed++;
+            land[0]=graph.cell[u].ix*(float)GRAPH_GRID;land[1]=graph.cell[u].iy*(float)GRAPH_GRID;land[2]=graph.cell[u].z;
+            // The drop executor (DropBuild, DropFloor) plans only a lower floor that starts within 96 u past the
+            // ledge; a crossing over a void to a floor further out is flown as a jump (the edge search's rollouts),
+            // whose rollouts end a fall past MOVE_FALL_DROP (256), so a deeper one is left out (as drops over voids,
+            // no plan found a candidate).
+            type=p[2]-land[2]>STEPSIZE+.25f && GapFloorNear(ledge,dir,land[2])?GRAPH_EDGE_DROP:GRAPH_EDGE_JUMP;
+            if(type==GRAPH_EDGE_JUMP && ledge[2]-land[2]>GAP_JUMP_FALL)continue;
+            if((e=NativeEdge(type,c,u,ledge,land,dir,ms+(int)(Distance(p,ledge)/run*1000)))>=0) {
+                graph.edge[e].gap=1;
+                if(type==GRAPH_EDGE_DROP) {drops++;graph.nativeDrops++;} else {jumps++;graph.nativeJumps++;}
+            }
+        }
+    }
+    trap->Print("[GRAPH] gap_edges tried=%d landed=%d drops=%d jumps=%d capped=%d ms=%d\n",tried,landed,drops,jumps,
+        drops+jumps>=GAP_EDGE_MAX,trap->Milliseconds()-began);
+}
+
 // Which cells can still reach a goal cell: a reverse breadth-first search from
 // the goal over walk links (both ways by construction) and live edges (from
 // their landing back to their takeoff cell). Cached for one goal and one edge
@@ -2008,9 +2169,10 @@ static int StrafeNear(int cell,int *first) {
     return strafeNear.count[cell];
 }
 
-static void StateLink(int from,int next,float distance,const float *dir,int goal) {
+static void StateLink(int from,int next,float distance,const float *dir,int k,int goal) {
     const graphStateEntry_t *x=&stateSearch.entry[from];graphState_t s;float ms;
     ms=StateWalk(x->state.speed,distance,&x->state,&s.speed);
+    if(roomPace>0)ms*=RoomPace(x->cell,k);
     s.dir[0]=dir[0];s.dir[1]=dir[1];s.tap=0;s.speedMs=max(0,x->state.speedMs-(int)ms);
     StateRelax(from,next,&s,-1,ms,goal);
 }
@@ -2079,10 +2241,10 @@ static float *GuideTable(int slot,int t) {return guidePool+((size_t)slot*2+t)*gr
 // An arc's reduced cost in table t: a link (kind -1) or diagonal (-2) at the wish speed, an edge at its cost (a
 // strafe edge with the potential's change). Read from the edge when the arc is made; an edge made cheaper later is
 // logged and gets a new arc.
-static float GuideArcCost(int kind,int t) {
+static float GuideArcCost(int kind,int t,float pace) {
     float w=GuideWish(t);const graphEdge_t *e;
-    if(kind==-1)return (float)GRAPH_GRID/w*1000*GUIDE_SAFETY;
-    if(kind==-2)return GRAPH_GRID*1.41421f/w*1000*GUIDE_SAFETY;
+    if(kind==-1)return (float)GRAPH_GRID/w*1000*pace*GUIDE_SAFETY;
+    if(kind==-2)return GRAPH_GRID*1.41421f/w*1000*pace*GUIDE_SAFETY;
     e=&graph.edge[kind];
     if(e->type!=GRAPH_EDGE_STRAFE)return e->costMs*GUIDE_SAFETY;
     return (e->costMs+GuidePhi(e->entrySpeed-GRAPH_STATE_BAND,w))*GUIDE_SAFETY-GuidePhi(e->exitSpeed,w)/GUIDE_SAFETY;
@@ -2092,7 +2254,8 @@ static void GuideCompactArcs(void);
 static int guideArcsPacked;   // count holds only live arcs (GuideCompactArcs packed them)
 // The live arcs, as the logs have always printed them (count less merged while merged arcs stayed in the array).
 static int GuideLiveArcs(void) {return guideArcsPacked?guideArcs.count:guideArcs.count-guideArcs.merged;}
-static void GuideArc(int to,int from,int kind) {
+// pace: a link's room pace (RoomPace), 1 for an edge.
+static void GuideArc(int to,int from,int kind,float pace) {
     int i;
     // Full: merging and compacting gives the repeats back (Kejim's load holds 852,000 arcs of which
     // 549,000 merge away); full after that, guidance stops until GuideSync rebuilds (guide_overflow).
@@ -2102,7 +2265,7 @@ static void GuideArc(int to,int from,int kind) {
         guideArcs.overflow=1;return;
     }
     i=guideArcs.count++;
-    guideArcs.from[i]=from;guideArcs.cost[0][i]=GuideArcCost(kind,0);guideArcs.cost[1][i]=GuideArcCost(kind,1);
+    guideArcs.from[i]=from;guideArcs.cost[0][i]=GuideArcCost(kind,0,pace);guideArcs.cost[1][i]=GuideArcCost(kind,1,pace);
     guideArcs.next[i]=guideArcs.head[to];guideArcs.head[to]=i;
 }
 
@@ -2112,12 +2275,12 @@ static void GuideEdgeArcs(int index) {
     if(index<0 || index>=graph.edgeCount)return;
     e=&graph.edge[index];
     if(e->to<0 || e->to>=graph.count)return;
-    if(e->type!=GRAPH_EDGE_STRAFE) {if(e->from>=0 && e->from<graph.count)GuideArc(e->to,e->from,index);return;}
+    if(e->type!=GRAPH_EDGE_STRAFE) {if(e->from>=0 && e->from<graph.count)GuideArc(e->to,e->from,index,1);return;}
     cx=(int)floorf(e->takeoff[0]/GRAPH_GRID);cy=(int)floorf(e->takeoff[1]/GRAPH_GRID);
     for(ix=cx-2;ix<=cx+2;ix++)for(iy=cy-2;iy<=cy+2;iy++)
         for(i=graph.head[Bucket(ix,iy)];i>=0;i=graph.chain[i])
             if(graph.cell[i].ix==ix && graph.cell[i].iy==iy && CellReach(i,e->takeoff,GRAPH_STATE_REACH,2*STEPSIZE))
-                GuideArc(e->to,i,index);
+                GuideArc(e->to,i,index,1);
 }
 
 // One arc per (cell, predecessor) pair with each table's cheaper cost: the learned strafe edges between nearby
@@ -2306,11 +2469,11 @@ static void GuideSync(void) {
         for(i=0;i<graph.count;i++)guideArcs.head[i]=-1;
         for(i=0;i<graph.count;i++) {
             const graphCell_t *c=&graph.cell[i];
-            for(d=0;d<4;d++)if(c->link[d]>=0)GuideArc(c->link[d],i,-1);
+            for(d=0;d<4;d++)if(c->link[d]>=0)GuideArc(c->link[d],i,-1,RoomPace(i,d));
             for(d=0;d<4;d++) {
                 int a=c->link[d],b=c->link[(d+1)&3];
                 if(a>=0 && b>=0 && graph.cell[a].link[(d+1)&3]>=0 && graph.cell[a].link[(d+1)&3]==graph.cell[b].link[d])
-                    GuideArc(graph.cell[a].link[(d+1)&3],i,-2);
+                    GuideArc(graph.cell[a].link[(d+1)&3],i,-2,RoomPace(i,4+d));
             }
         }
         for(i=0;i<graph.edgeCount;i++)GuideEdgeArcs(i);
@@ -2554,13 +2717,13 @@ static int StateRun(int budget) {
         }
         for(d=0;d<4;d++)if(graph.cell[cell].link[d]>=0) {
             float dir[2]={(float)graphDir[d][0],(float)graphDir[d][1]};
-            StateLink(at,graph.cell[cell].link[d],(float)GRAPH_GRID,dir,to);
+            StateLink(at,graph.cell[cell].link[d],(float)GRAPH_GRID,dir,d,to);
         }   // StateWalk's memo makes the second to fourth links of a kind a lookup
         for(d=0;d<4;d++) {
             int a=graph.cell[cell].link[d],b=graph.cell[cell].link[(d+1)&3];
             if(a>=0 && b>=0 && graph.cell[a].link[(d+1)&3]>=0 && graph.cell[a].link[(d+1)&3]==graph.cell[b].link[d]) {
                 float dir[2]={(graphDir[d][0]+graphDir[(d+1)&3][0])*.7071f,(graphDir[d][1]+graphDir[(d+1)&3][1])*.7071f};
-                StateLink(at,graph.cell[a].link[(d+1)&3],GRAPH_GRID*1.41421f,dir,to);
+                StateLink(at,graph.cell[a].link[(d+1)&3],GRAPH_GRID*1.41421f,dir,4+d,to);
             }
         }
         // Edges of the cell itself: the retained kinds leave the walk's
@@ -3087,6 +3250,53 @@ static int PathFromTable(const float *dist,int from,int to,int *cells,int *edges
 
 static struct { int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH]; } pathCheck;
 
+// A way out of a base other than the cheapest one (bot_carrierExitVary, ai_bot2_objective.c): cells between rmin and
+// rmax units from `from` whose straight-line walk from `from` (at the run's speed) plus time on to `to` (the goal's
+// route table) is within `slack` of the direct time, binned by bearing from `from` into `sectors`; the cheapest cell of a bin picked at random (r, any
+// int). The straight line is only the estimate that bins the cells: a ledge above the carrier can be near and have a
+// route home while no route reaches it, so the picked cell is searched from `from` (Graph_Path) and kept only when that
+// route and the time on from it fit the slack, else the next bin's cell is tried. -1 when the goal's table is not
+// ready yet, -2 when it is and no bin holds a cell that passes. A carrier sent through the via leaves the enemy base
+// by a different door on different carries, at a bounded cost.
+int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,int r,int *bins) {
+    static int viaCells[GRAPH_MAX_PATH],viaEdges[GRAPH_MAX_PATH];
+    float *dist,direct,best[16],run=graph.speed>0?(float)graph.speed:250.0f;int pick[16],c,k,j,n=0,searched=0;vec3_t f;
+    if(bins)*bins=0;
+    if(from<0 || to<0 || from>=graph.count || to>=graph.count || sectors<1)return -2;
+    if(sectors>16)sectors=16;
+    // The table to the carrier's home is the one its every route reads, so it is ready; a table to where the flag was
+    // taken is rarely asked for (a first try read one: 13 of 15 picks found none ready).
+    if(!(dist=PathTableFor(to)))return -1;
+    if(dist[from]>=PATH_UNREACHED)return -2;
+    direct=dist[from];
+    f[0]=graph.cell[from].ix*(float)GRAPH_GRID;f[1]=graph.cell[from].iy*(float)GRAPH_GRID;
+    for(k=0;k<sectors;k++) {best[k]=PATH_UNREACHED;pick[k]=-1;}
+    for(c=0;c<graph.count;c++) {
+        float dx=graph.cell[c].ix*(float)GRAPH_GRID-f[0],dy=graph.cell[c].iy*(float)GRAPH_GRID-f[1],d=dx*dx+dy*dy,t;
+        if(d<rmin*rmin || d>rmax*rmax || dist[c]>=PATH_UNREACHED)continue;
+        t=sqrtf(d)/run*1000+dist[c];
+        if(t>direct*(1+slack))continue;
+        k=(int)((atan2f(dy,dx)+M_PI)/(2*M_PI)*sectors);if(k>=sectors)k=sectors-1;if(k<0)k=0;
+        if(t<best[k]) {best[k]=t;pick[k]=c;}
+    }
+    for(k=0;k<sectors;k++)if(pick[k]>=0)n++;
+    if(bins)*bins=n;
+    if(!n) {trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=0\n",from,to,direct);return -2;}
+    r=((r%n)+n)%n;
+    for(j=0;j<n;j++) {
+        int skip=(r+j)%n,cost=0;
+        for(k=0;k<sectors;k++)if(pick[k]>=0 && !skip--)break;
+        searched++;
+        if(Graph_Path(from,pick[k],viaCells,viaEdges,GRAPH_MAX_PATH,&cost)>0 && cost+dist[pick[k]]<=direct*(1+slack)) {
+            trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=%d searched=%d via=%d via_ms=%d\n",from,to,direct,n,searched,
+                pick[k],cost);
+            return pick[k];
+        }
+    }
+    trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=%d searched=%d via=-2\n",from,to,direct,n,searched);
+    return -2;
+}
+
 int Graph_PathTable(int from,int to,int *cells,int *edges,int max,int *costMs) {
     int mode=PathTablesMode(),count,searched,searchCost=0,cost=0;float *dist;double began;
     planBound.valid=0;
@@ -3326,11 +3536,12 @@ static void CellLine(char *line,int size,const graphCell_t *c) {
 }
 
 static qboolean WriteCache(const char *path,const graphEdge_t *edges,int edgeCount,int capped) {
-    char line[GRAPH_CACHE_LINE];fileHandle_t file=0;int i;
+    char line[GRAPH_CACHE_LINE];fileHandle_t file=0;int i,written=0;
+    for(i=0;i<edgeCount;i++)if(!edges[i].gap)written++;   // the load's gap crossings are not saved
     trap->FS_Open(path,&file,FS_WRITE);
     if(!file)return qfalse;
     Com_sprintf(line,sizeof(line),"graph %d map=%s checksum=%s grid=%d gravity=%d speed=%d step=%d cells=%d nodes=%d edges=%d seeds=%d seed_refused=%d samples=%d refusals=%d links=%d refined=%d boundary=%d capped=%d hints=%d hints_bound=%d\n",
-        GRAPH_VERSION,graph.map,graph.checksum,GRAPH_GRID,graph.gravity,graph.speed,STEPSIZE,graph.count,graph.nodeCount,edgeCount,
+        GRAPH_VERSION,graph.map,graph.checksum,GRAPH_GRID,graph.gravity,graph.speed,STEPSIZE,graph.count,graph.nodeCount,written,
         graph.seeds,graph.seedRefused,graph.samples,graph.refusals,graph.links,graph.refined,graph.boundary,capped,graph.hints,graph.hintsBound);
     WriteLine(file,line);
     for(i=0;i<GRAPH_REASONS;i++) {
@@ -3348,6 +3559,7 @@ static qboolean WriteCache(const char *path,const graphEdge_t *edges,int edgeCou
     }
     for(i=0;i<edgeCount;i++) {
         const graphEdge_t *e=&edges[i];
+        if(e->gap)continue;
         Com_sprintf(line,sizeof(line),"e %d %d %d %.3f %.3f %.3f %.3f %.3f %.3f %.6f %.6f %d %d %d %.1f %.6f %.6f %.1f %.6f %.6f\n",e->type,e->from,e->to,
             e->takeoff[0],e->takeoff[1],e->takeoff[2],e->landing[0],e->landing[1],e->landing[2],e->dir[0],e->dir[1],e->costMs,e->validated,
             e->tap,e->entrySpeed,e->entryDir[0],e->entryDir[1],e->exitSpeed,e->exitDir[0],e->exitDir[1]);
@@ -3608,7 +3820,8 @@ qboolean Move_PrepareMap(void) {
         graph.elapsedMs=trap->Milliseconds()-began;
     }
     graphFrameTime=level.time;   // the last map's frame time is not this one's
-    Identity();FreezeLoaded();Clearance();
+    Clearance();GapEdges();      // before FreezeLoaded, so a reset keeps them
+    Identity();FreezeLoaded();Clearance();Room();
     graphGeneration++;reachTopology++;StrafeNearChanged();guideTopo++;
     Report("map_load");
     GuidePreload();
@@ -3625,7 +3838,8 @@ void Svcmd_MoveGraph_f(void) {
     if(!Q_stricmp(arg,"rebuild")) {
         Build();
         if(!Graph_Save())trap->Print("[GRAPH] cache_write_failed\n");
-        Identity();FreezeLoaded();Clearance();
+        Clearance();GapEdges();
+        Identity();FreezeLoaded();Clearance();Room();
         Report("rebuild");
     } else if(!Q_stricmp(arg,"path")) {
         static int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH];

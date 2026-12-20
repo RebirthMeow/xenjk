@@ -79,6 +79,7 @@ typedef struct {
     float entryDir[2];      // strafe: unit horizontal velocity heading at the launch
     float exitSpeed;        // strafe: horizontal speed at the landing
     float exitDir[2];       // strafe: unit horizontal velocity heading at the landing
+    int gap;                // added by the load's gap crossings (bot_moveGapEdges): never written to the cache
 } graphEdge_t;
 
 // The state the planner searches over besides the cell: horizontal speed
@@ -192,6 +193,7 @@ int Graph_ForbidBlocks(int from,int to,int edge);
 // time to `to` under the cell search's costs, kept up to date as edges change. A route never dearer than the
 // search's, sometimes cheaper (its heuristic is beaten by fast edges); under bodies or a corridor, the search.
 int Graph_PathTable(int from,int to,int *cells,int *edges,int max,int *costMs);
+int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,int r,int *bins);
 // One frame's part of a route table being built (once a frame; Move_Command calls it).
 void Graph_PathTableStep(void);
 // A step's price in the reroute pass's walk model (2D length at 250 u/s, 250 ms when it is an edge).

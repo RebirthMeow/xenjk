@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bot2_route_record.h"
 #include "g_navmesh.h"
 #include "bot2_movebench.h"
+#include "ai_bot2.h"
 #include "bot2_movecost.h"
 #include "bot2_route_play.h"
 #include "bot2_probe.h"
@@ -3723,6 +3724,9 @@ void G_RunClient( gentity_t *ent ) {
 
 	if ( !(ent->r.svFlags & SVF_BOT) && !g_synchronousClients.integer ) {
 		return;
+	}
+	if ( ( ent->r.svFlags & SVF_BOT ) && Bot2_HeldFrame( ent->s.number ) ) {
+		return;	// between a Bot2 bot's decisions (bot_decideMs): its next command covers the whole step
 	}
 	ent->client->pers.cmd.serverTime = level.time;
 	ClientThink_real( ent );

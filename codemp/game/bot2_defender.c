@@ -467,6 +467,7 @@ typedef struct {
     int returnSkip;        // the dropped flag ReturnFlag last left as unreachable (bot_defenderDropReach), else 0
     int pistols;           // switches to the pistol fallback (PistolChoose)   // holding the enemy flag, running it home (bot_defenderCarryHome)
     int campHave, campTime;vec3_t campSpot;   // the camping spot it walks to (CampSpot)
+    int campRetry;          // a search that found no spot is not tried again before this level time (CampSearch)
     // The enemy-flag keep-out (FlagKeepOut): the stand-off cell a goal on the
     // enemy flag becomes, when it was chosen, and counts.
     int keepOutHave, keepOutTime, keepOutActive, keepOuts;vec3_t keepOutSpot, keepOutFlag;
@@ -786,12 +787,22 @@ static qboolean InFlagBox(const float *p,const float *flag,float margin) {
 // neither home nor dropped, and a chase D with bot_chaserGoal 1 walked onto the
 // empty stand; the flag returned under it and it was taken (the
 // 4v4's pickups, records/2026-10-02-b3-stalls.md).
+// bot_chaserReturnInBox (default 0): no keep-out for chase D while its own flag lies dropped inside the box of an
+// empty enemy stand (the enemy flag carried, so there is nothing there to take): a carrier killed on its own stand
+// drops the flag in the box, and the keep-out held chase D beside it until someone else took it.
+static gentity_t *DroppedFlag(gentity_t *self);
 static const float *KeepOutFlag(gentity_t *self) {
-    gentity_t *flag=NULL;
+    gentity_t *flag=NULL;const float *at;
     if(defender.role==DROLE_CAMPER || !CvarFloat("bot_defenderFlagKeepOut",1))return NULL;
     if((flag=EnemyFlag(self,qtrue))!=NULL)return flag->r.currentOrigin;
     flag=Bot2_BaseFlag(self->client->sess.sessionTeam==TEAM_RED?TEAM_BLUE:TEAM_RED);
-    return flag?(VectorLength(flag->s.origin)>0?flag->s.origin:flag->r.currentOrigin):NULL;
+    if(!flag)return NULL;
+    at=VectorLength(flag->s.origin)>0?flag->s.origin:flag->r.currentOrigin;
+    if(defender.role==DROLE_CHASE && CvarFloat("bot_chaserReturnInBox",0) && (flag->s.eFlags&EF_NODRAW)) {
+        gentity_t *own=DroppedFlag(self);
+        if(own && InFlagBox(own->r.currentOrigin,at,CvarFloat("bot_defenderFlagKeepOutMargin",40)+32))return NULL;
+    }
+    return at;
 }
 // 0 when a straight walk from the defender to `to` would cross the keep-out box.
 static qboolean StraightOk(gentity_t *self,const float *to) {
@@ -2744,10 +2755,135 @@ static void DefenderCommand(int clientNum,int time,usercmd_t *cmd);
 // bot_defenderViewLog 1 (default 0), a diagnostic: a VIEW line for every frame
 // whose view turns 8 degrees or more, with what wrote it (SetView calls, movement
 // commands), whether it moved or chased, and the frame's shot decision.
+// bot_defenderTeamPowers (default 0 off): a defender-layer bot that knows team heal or team energize uses it when the
+// frame's one generic_cmd is free (Speed, a throw or protect come first): a teammate it would reach (the native
+// radius, 256 u x 1 / 1.5 / 2 by level, and its target rule: ForcePowerUsableOn and BE_TeamPowerTargetOk) is under
+// bot_defenderTeamHealBelow health (default 75) for heal, or under bot_defenderTeamForceBelow Force (default 60) for
+// energize, and the bot keeps bot_defenderTeamReserve Force (default 25) above the power's cost after it. The native
+// debounce paces it. Before this no Bot2 bot used either power; it is the base defender's job.
+int ForcePowerUsableOn(gentity_t *attacker,gentity_t *other,forcePowers_t forcePower);
+qboolean WP_ForcePowerUsable(gentity_t *self,forcePowers_t forcePower);
+qboolean BE_TeamPowerTargetOk(gentity_t *self,gentity_t *ent,forcePowers_t forcePower);
+static struct {int used[2];} teamPowers[MAX_CLIENTS];
+static void TeamPowers(int clientNum,gentity_t *self,usercmd_t *cmd) {
+    static const forcePowers_t powers[2]={FP_TEAM_HEAL,FP_TEAM_FORCE};
+    playerState_t *ps=&self->client->ps;int k,i;
+    if(self->health<=0 || cmd->generic_cmd || !CvarFloat("bot_defenderTeamPowers",0))return;
+    for(k=0;k<2;k++) {
+        forcePowers_t p=powers[k];int lv=ps->fd.forcePowerLevel[p],need=0;float radius=256;
+        if(!(ps->fd.forcePowersKnown&(1<<p)) || lv<=0 || ps->fd.forcePowerDebounce[p]>=level.time)continue;
+        if(ps->fd.forcePower<forcePowerNeeded[lv][p]+(int)CvarFloat("bot_defenderTeamReserve",25))continue;
+        if(!WP_ForcePowerUsable(self,p))continue;
+        if(lv==FORCE_LEVEL_2)radius*=1.5f;else if(lv>=FORCE_LEVEL_3)radius*=2;
+        for(i=0;i<MAX_CLIENTS;i++) {
+            gentity_t *o=&g_entities[i];
+            if(o==self || !o->inuse || !o->client || o->health<=0 || !OnSameTeam(self,o))continue;
+            if(Distance(o->client->ps.origin,ps->origin)>radius)continue;
+            if(p==FP_TEAM_HEAL?o->client->ps.stats[STAT_HEALTH]>=CvarFloat("bot_defenderTeamHealBelow",75) ||
+                                o->client->ps.stats[STAT_HEALTH]>=o->client->ps.stats[STAT_MAX_HEALTH]:
+                               o->client->ps.fd.forcePower>=CvarFloat("bot_defenderTeamForceBelow",60))continue;
+            if(!ForcePowerUsableOn(self,o,p) || !BE_TeamPowerTargetOk(self,o,p))continue;
+            need=1;break;
+        }
+        if(!need)continue;
+        cmd->generic_cmd=p==FP_TEAM_HEAL?GENCMD_FORCE_HEALOTHER:GENCMD_FORCE_FORCEPOWEROTHER;
+        teamPowers[clientNum].used[k]++;
+        trap->Print("[DEFENDER] TEAM_POWER level=%d client=%d power=%s for=%d health=%d force=%d uses=%d\n",level.time,clientNum,
+            k?"energize":"heal",i,g_entities[i].client->ps.stats[STAT_HEALTH],g_entities[i].client->ps.fd.forcePower,teamPowers[clientNum].used[k]);
+        return;
+    }
+}
+
+// bot_defenderLightForce (a forcepowers string, default empty: off): the base defender carries a second, light-side
+// loadout: dark by default, light only while an allied carrier is low on health and high on Force, when a heal helps
+// it and energize does not. A Force config takes effect only at a spawn (WP_InitForcePowers through
+// forceDoInit), as for a player who changes it, so the switch is a self-kill: with an allied carrier alive under
+// bot_defenderLightFcHealth health (default 50) and at or over bot_defenderLightFcForce Force (default 75) - energize
+// would not help it, a heal would - a dark base defender takes the light loadout and kills itself, respawning in its
+// base with team heal. Once no ally carries the flag the dark loadout is set back, for its next spawn (no self-kill).
+// At most one switch every bot_defenderLightMs (default 20,000).
+static struct {int light,switched;char dark[MAX_FORCE_INFO_SIZE];} defenderSide[MAX_CLIENTS];
+static void LightSwitch(int clientNum,gentity_t *self) {
+    char light[MAX_FORCE_INFO_SIZE];int slot=DefenderSlot(clientNum),i;gentity_t *fc=NULL;bot_state_t *bs=botstates[clientNum];
+    trap->Cvar_VariableStringBuffer("bot_defenderLightForce",light,sizeof(light));
+    if(!light[0] || !bs || slot<0 || defenders[slot].role!=DROLE_BASE)return;
+    for(i=0;i<MAX_CLIENTS;i++) {
+        gentity_t *o=&g_entities[i];
+        if(o==self || !o->inuse || !o->client || o->health<=0 || !OnSameTeam(self,o))continue;
+        if(o->client->ps.powerups[self->client->sess.sessionTeam==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG]) {fc=o;break;}
+    }
+    if(defenderSide[clientNum].light) {
+        if(!fc) {   // back to dark at the next spawn
+            Q_strncpyz(bs->forceinfo,defenderSide[clientNum].dark,sizeof(bs->forceinfo));
+            self->client->ps.fd.forceDoInit=1;defenderSide[clientNum].light=0;
+            trap->Print("[DEFENDER] FORCE_SIDE level=%d client=%d side=dark at=spawn\n",level.time,clientNum);
+        }
+        return;
+    }
+    if(!fc || self->health<=0 || level.time-defenderSide[clientNum].switched<(int)CvarFloat("bot_defenderLightMs",20000))return;
+    if(fc->health>=CvarFloat("bot_defenderLightFcHealth",50) || fc->client->ps.fd.forcePower<CvarFloat("bot_defenderLightFcForce",75))return;
+    if(self->client->ps.fd.forceSide==FORCE_LIGHTSIDE)return;
+    Q_strncpyz(defenderSide[clientNum].dark,bs->forceinfo,sizeof(defenderSide[clientNum].dark));
+    Q_strncpyz(bs->forceinfo,light,sizeof(bs->forceinfo));
+    defenderSide[clientNum].light=1;defenderSide[clientNum].switched=level.time;
+    self->client->ps.fd.forceDoInit=1;
+    trap->Print("[DEFENDER] FORCE_SIDE level=%d client=%d side=light fc=%d fc_health=%d fc_force=%d\n",level.time,clientNum,
+        fc->s.number,fc->health,fc->client->ps.fd.forcePower);
+    G_Kill(self);
+}
+
+// bot_defenderIdleStrafe (default 0 off): a defender-layer bot that has stood still on the ground for 1.5 s with no
+// movement input of its own (holding a post, an ambush or a camp) strafes side to side, 500 ms each way, while it
+// keeps its aim; a side whose floor is not there 40 u out (a ledge, a hurt or liquid volume) is skipped. Pacing reads
+// better than standing still through long holds; what a hold should do instead is to be profiled from logged games.
+static struct {int stillSince,phase;} idleStrafe[MAX_CLIENTS];
+// bot_defenderIdleStrafeFix (default 0): the side is checked out to 128 u in 32 u steps (a 500 ms strafe at run
+// speed covers 150 u or more, and the 40 u check let a camper pace off the ledge in front of a base), both sides must
+// pass or it does not pace, and it paces at walk input (64).
+static qboolean IdleSideOk(gentity_t *self,const vec3_t side) {
+    trace_t tr;vec3_t from,to,down;const vec3_t mins={-15,-15,-24},maxs={15,15,40};
+    int k,steps=CvarFloat("bot_defenderIdleStrafeFix",0)?4:1;
+    VectorCopy(self->client->ps.origin,from);
+    for(k=1;k<=steps;k++) {
+        VectorMA(self->client->ps.origin,steps>1?32.0f*k:40.0f,side,to);
+        trap->Trace(&tr,from,mins,maxs,to,self->s.number,MASK_PLAYERSOLID,qfalse,0,0);
+        if(tr.startsolid || tr.fraction<1)return qfalse;
+        VectorCopy(to,down);down[2]-=STEPSIZE+8;
+        trap->Trace(&tr,to,mins,maxs,down,self->s.number,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_TRIGGER,qfalse,0,0);
+        if(tr.startsolid || tr.fraction>=1 || tr.plane.normal[2]<=.7f || (tr.contents&(CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_TRIGGER)))
+            return qfalse;
+        VectorCopy(tr.endpos,from);from[2]+=.125f;
+    }
+    return qtrue;
+}
+static void IdleStrafe(int clientNum,gentity_t *self,usercmd_t *cmd) {
+    playerState_t *ps=&self->client->ps;vec3_t fwd,right;int dir;
+    if(!CvarFloat("bot_defenderIdleStrafe",0) || self->health<=0)return;
+    if(cmd->forwardmove || cmd->rightmove || cmd->upmove || ps->groundEntityNum==ENTITYNUM_NONE ||
+       (VectorLength(ps->velocity)>15 && !idleStrafe[clientNum].stillSince)) {idleStrafe[clientNum].stillSince=0;return;}
+    if(!idleStrafe[clientNum].stillSince) {idleStrafe[clientNum].stillSince=level.time;return;}
+    if(level.time-idleStrafe[clientNum].stillSince<1500)return;
+    dir=((level.time-idleStrafe[clientNum].stillSince)/500)&1?-1:1;
+    AngleVectors(ps->viewangles,fwd,right,NULL);right[2]=0;VectorNormalize(right);
+    if(dir<0)VectorScale(right,-1,right);
+    if(!IdleSideOk(self,right))return;
+    if(CvarFloat("bot_defenderIdleStrafeFix",0)) {
+        vec3_t left;
+        VectorScale(right,-1,left);
+        if(!IdleSideOk(self,left))return;   // a spot beside a drop: stand still
+        cmd->rightmove=(signed char)(dir>0?64:-64);
+        return;
+    }
+    cmd->rightmove=(signed char)(dir>0?127:-127);
+}
+
 void Bot2_DefenderCommand(int clientNum,int time,usercmd_t *cmd) {
     int slot=DefenderSlot(clientNum);gentity_t *self=&g_entities[clientNum];
     if(slot>=0) {defenders[slot].viewSets=defenders[slot].viewMoves=0;}
     DefenderCommand(clientNum,time,cmd);
+    TeamPowers(clientNum,self,cmd);
+    LightSwitch(clientNum,self);
+    IdleStrafe(clientNum,self,cmd);
     if(slot>=0 && defenders[slot].armed && self->health>0 && trap->Cvar_VariableIntegerValue("bot_defenderViewLog")) {
         const defenderState_t *d=&defenders[slot];
         float turn=AngleNormalize180(SHORT2ANGLE(cmd->angles[YAW]+self->client->ps.delta_angles[YAW])-self->client->ps.viewangles[YAW]);
@@ -2984,18 +3120,38 @@ static gentity_t *EnemyFlag(gentity_t *self,qboolean dropped) {
 // The interior cell on the stand's level, between lo and hi from the stand,
 // nearest `near`, or with `away` the one farthest from it (less a little for
 // the walk there). 0 when there is none.
+// bot_camperSpotClearance (default 0 off): also at least this many cells (32 u each) from the graph's edge
+// (Graph_CellClearance). A camper standing still at a spot by a ledge in front of a base can be knocked into the pit
+// by splash. When no cell in the ring is that clear, the ring's clearest cells are taken instead (the best score among
+// them), so the clearance never leaves a camper with no spot where the ring has one.
 static int CampSpot(const vec3_t stand,float lo,float hi,const vec3_t near,const float *away,vec3_t out) {
-    int i,n=Graph_CellCount(),have=0;float best=0;
+    int i,n=Graph_CellCount(),have=0,fallClear=-1,clear=(int)CvarFloat("bot_camperSpotClearance",0);float best=0,fallBest=0;
+    vec3_t fall;
     for(i=0;i<n;i++) {
-        const graphCell_t *c=Graph_Cell(i);vec3_t p;float d,score;
+        const graphCell_t *c=Graph_Cell(i);vec3_t p;float d,score;int cl;
         if(c->flags || c->mover || c->link[0]<0 || c->link[1]<0 || c->link[2]<0 || c->link[3]<0)continue;
         if(fabsf(c->z-stand[2])>CAMP_LEVEL_Z)continue;
         VectorSet(p,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);
         d=Distance(p,stand);
         if(d<lo || d>hi)continue;
         score=away?Distance(p,near)*.5f-Distance(p,away):Distance(p,near);
+        if(clear>0 && (cl=Graph_CellClearance(i))<clear) {
+            if(!have && (cl>fallClear || (cl==fallClear && score<fallBest))) {fallClear=cl;fallBest=score;VectorCopy(p,fall);}
+            continue;
+        }
         if(!have || score<best) {best=score;VectorCopy(p,out);have=1;}
     }
+    if(!have && fallClear>=0) {VectorCopy(fall,out);have=1;}
+    return have;
+}
+
+// CampSpot for the camper's own goals: a search that finds nothing (no cell in the ring at all) waits CAMP_SPOT_MS
+// before the next, instead of scanning the graph on every decision. A goal change clears the wait.
+static int CampSearch(const vec3_t stand,float lo,float hi,const vec3_t near,const float *away,vec3_t out) {
+    int have;
+    if(level.time<defender.campRetry && defender.campRetry-level.time<=CAMP_SPOT_MS)return 0;   // (a later one is a past map's)
+    have=CampSpot(stand,lo,hi,near,away,out);
+    defender.campRetry=have?0:level.time+CAMP_SPOT_MS;
     return have;
 }
 
@@ -3047,13 +3203,13 @@ static int CamperMove(int clientNum,gentity_t *self,gentity_t *target,const defe
             level.time,camperGoalNames[goal],defender.camperGoal>=0?camperGoalNames[defender.camperGoal]:"none",
             level.time-defender.camperGoalSince,ps->origin[0],ps->origin[1],ps->origin[2],to[0],to[1],to[2],Distance(ps->origin,to),
             Distance(ps->origin,defender.enemyStand),self->health,Armed(self),mate && mate->health>0,defender.takes,defender.retakes);
-        defender.camperGoal=goal;defender.camperGoalSince=level.time;defender.campHave=0;
+        defender.camperGoal=goal;defender.camperGoalSince=level.time;defender.campHave=0;defender.campRetry=0;
     }
     switch(goal) {
     case CAMP_POST:
         if(trap->Cvar_VariableIntegerValue("bot_defenderRearm") && RearmDispatch(clientNum,self,cmd,NULL)) {defender.campHave=0;return 1;}
         if(!defender.campHave || (level.time-defender.campTime>=CAMP_SPOT_MS && Distance(ps->origin,defender.campSpot)>DEFENDER_POST_REACHED)) {
-            defender.campHave=CampSpot(defender.enemyStand,CAMP_RING_MIN,CAMP_RING_MAX,ps->origin,NULL,defender.campSpot);defender.campTime=level.time;
+            defender.campHave=CampSearch(defender.enemyStand,CAMP_RING_MIN,CAMP_RING_MAX,ps->origin,NULL,defender.campSpot);defender.campTime=level.time;
         }
         return defender.campHave?CampMoveTo(clientNum,self,cmd,defender.campSpot):0;
     case CAMP_FC:
@@ -3062,20 +3218,20 @@ static int CamperMove(int clientNum,gentity_t *self,gentity_t *target,const defe
             int cell=Distance(known,defender.enemyStand)<leash?Graph_Nearest(known,128,128):-1;
             defender.campTime=level.time;
             if(cell>=0) {const graphCell_t *c=Graph_Cell(cell);VectorSet(defender.campSpot,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);defender.campHave=1;}
-            else defender.campHave=CampSpot(defender.enemyStand,CAMP_RING_MIN,leash,known,NULL,defender.campSpot);
+            else defender.campHave=CampSearch(defender.enemyStand,CAMP_RING_MIN,leash,known,NULL,defender.campSpot);
         }
         return defender.campHave?CampMoveTo(clientNum,self,cmd,defender.campSpot):0;
     case CAMP_FIGHT:
         // Stand and fight; only drifted past the leash does it walk back in.
         if(Distance(ps->origin,defender.enemyStand)<=leash)return 0;
-        if(!defender.campHave)defender.campHave=CampSpot(defender.enemyStand,CAMP_RING_MIN,leash,ps->origin,NULL,defender.campSpot);
+        if(!defender.campHave)defender.campHave=CampSearch(defender.enemyStand,CAMP_RING_MIN,leash,ps->origin,NULL,defender.campSpot);
         return defender.campHave?CampMoveTo(clientNum,self,cmd,defender.campSpot):0;
     case CAMP_REARM:
         if(trap->Cvar_VariableIntegerValue("bot_defenderRearm") && RearmDispatch(clientNum,self,cmd,NULL))return 1;
         // fall through: no weapon to fetch, so it moves away
     case CAMP_RETREAT:
         if(!defender.campHave || level.time-defender.campTime>=CAMP_SPOT_MS) {
-            defender.campHave=CampSpot(defender.enemyStand,CAMP_RING_MIN,leash,ps->origin,known,defender.campSpot);defender.campTime=level.time;
+            defender.campHave=CampSearch(defender.enemyStand,CAMP_RING_MIN,leash,ps->origin,known,defender.campSpot);defender.campTime=level.time;
         }
         return defender.campHave?CampMoveTo(clientNum,self,cmd,defender.campSpot):0;
     }
@@ -3239,8 +3395,18 @@ static void DefenderCommand(int clientNum,int time,usercmd_t *cmd) {
         // the HUD's flag status leaves "home" and the console names the carrier,
         // who at that moment stands on the own stand. That is a sighting of where,
         // not of the carrier: positioning and the chase use it, the aim does not.
-        int home=FlagHome(self);
-        if(defender.theftWasHome && !home && runner->client->ps.powerups[self->client->sess.sessionTeam==TEAM_RED?PW_REDFLAG:PW_BLUEFLAG] &&
+        // bot_chaserTheftAnyCarrier (default 0): the theft is known whoever the target is that frame. The check read
+        // only the current target, and a theft by another enemy was missed when the target switched to the thief a
+        // frame later: lastSeen stayed where the previous target was, the intercept had no route from there, and
+        // the chaser waited at the enemy stand, while the thief ran the flag home.
+        int home=FlagHome(self),ownPw=self->client->sess.sessionTeam==TEAM_RED?PW_REDFLAG:PW_BLUEFLAG,anyCarrier=0;
+        if(CvarFloat("bot_chaserTheftAnyCarrier",0) && defender.theftWasHome && !home) {
+            int k;
+            for(k=0;k<level.maxclients;k++)
+                if(g_entities[k].inuse && g_entities[k].client && g_entities[k].health>0 && g_entities[k].client->ps.powerups[ownPw] &&
+                   !OnSameTeam(self,&g_entities[k]))anyCarrier=1;
+        }
+        if(defender.theftWasHome && !home && (runner->client->ps.powerups[ownPw] || anyCarrier) &&
            CvarFloat("bot_defenderTheftKnown",1)) {
             VectorCopy(defender.stand,defender.lastSeen);defender.knownTime=level.time;defender.intercepting=0;defender.interceptNext=0;
             if(!defender.chaseSeenTime)defender.chaseSeenTime=level.time;
