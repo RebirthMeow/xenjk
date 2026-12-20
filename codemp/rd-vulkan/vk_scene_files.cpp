@@ -430,7 +430,8 @@ void Scene_DrawPDecals( VkCommandBuffer cb, const int f, const int v, const floa
 // its index in the scene's materials, then (f32, 0 the default) its visibility (m of path through it at which the bed
 // fades to 1/e), shore (m of path over which it fades in from the bed), the ripples' tile (m) and speed (m/s), their
 // heading (degrees from +x), roughness, normal strength, foam band (m of path), foam intensity (0: 1), then its foam
-// image (64 B path, empty: none). A water material without one keeps the defaults (Scene_Load)
+// image (64 B path, empty: none). A foam band of -1 selects a flow field in the same slot,
+// with the foam pattern in ORM and explicit roughness. A missing image disables either mode.
 typedef struct { char ident[4]; uint32_t version, count, pad; } xwatHeader_t;
 
 void Scene_LoadWater( const char *scnName, std::vector<float> &params )
@@ -470,7 +471,7 @@ void Scene_LoadWater( const char *scnName, std::vector<float> &params )
 				d[1] = f[5] > 0.0f ? Com_Clamp( 0.02f, 1.0f, f[5] ) : 0.0f;
 				if ( f[6] > 0.0f )
 					d[2] = f[6];
-				d[3] = MAX( f[7], 0.0f );
+				d[3] = ( f[7] == -1.0f && d[1] > 0.0f ) ? -1.0f : MAX( f[7], 0.0f );
 				if ( f[8] > 0.0f )
 					m->tint[3] = MIN( f[8], 1.0f );	// the foam's intensity (scene.frag reads tint.a as it)
 				char path[65];

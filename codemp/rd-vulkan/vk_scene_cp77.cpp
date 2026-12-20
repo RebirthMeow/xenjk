@@ -414,13 +414,70 @@ void Scene_RotateFrame( VkCommandBuffer cb, int f )
 // along a closed wander (two sines an axis at unrelated rates: it never leaves its pool), on the game's clock, so the
 // raster's instance buffer (Scene_DriftFrame), the trace's TLAS (vk_rt.cpp, a dynamic instance) and the lights on it
 // (tr_scene.cpp r_rtTestCandles) all see the same place. Its bounds take the wander (Scene_DriftReach)
-typedef struct { uint32_t inst, mesh; float m[12], wander, period, bob, spin, phase; } sceneDrift_t;
+// Optional "swim x y z rx signedRy period phase part jx jy jz" lines use the same
+// instance stream. Each part is placed at its joint in a +X rest pose. Signed
+// Ry selects circulation, joint is relative to the route centre in world units.
+enum { DRIFT_FLOAT, SWIM_BODY, SWIM_TAIL, SWIM_LEFT, SWIM_RIGHT, DRIFT_PAD, DRIFT_LEAF };
+// Optional courses are periodic, uniformly sampled in seconds. One course
+// drives every joint of a fish. Each following ride binds a placement.
+// A key holds offset xyz, yaw, then roll and pitch (bank and effort for koi).
+struct driftKey_t { float a[6]; };
+struct driftCourse_t {
+	float period, reach;
+	std::vector<driftKey_t> keys;
+};
+static std::vector<driftCourse_t> driftCourses;
+static float driftGrid[4];
+
+static bool Scene_ReadCourse( const char *s )
+{
+	char *end;
+	driftCourse_t c = {};
+	c.period = strtof( s, &end );
+	if ( !( c.period >= 1 && c.period <= 600 ) )
+		return false;
+	const long count = strtol( end, &end, 10 );
+	if ( count < 4 || count > 4096 )
+		return false;
+	for ( long i = 0; i < count; ++i ) {
+		driftKey_t k;
+		for ( int j = 0; j < 6; ++j ) {
+			while ( *end == ' ' || *end == '\t' )
+				++end;
+			s = end;
+			if ( !*s || *s == '\n' || *s == '\r' )
+				return false;
+			k.a[j] = strtof( s, &end );
+			if ( s == end || !( fabsf( k.a[j] ) <= ( j < 3 ? 512.f : 16.f ) ) )
+				return false;
+		}
+		const float r = VectorLength( k.a );
+		c.reach = MAX( c.reach, r );
+		c.keys.push_back( k );
+	}
+	while ( *end == ' ' || *end == '\t' )
+		++end;
+	if ( *end )
+		return false;
+	driftCourses.push_back( std::move( c ) );
+	return true;
+}
+
+typedef struct {
+	uint32_t inst, mesh;
+	float m[12], wander, period, bob, spin, phase;
+	int part;
+	float ry, joint[3];
+	int course;	// one-based, zero retains the original analytic motion
+} sceneDrift_t;
 static std::vector<sceneDrift_t> sceneDrifts;
 static std::vector<float> sceneDriftReach;	// per instance (empty: none drift)
 
 void Scene_DriftFree( void )
 {
 	sceneDrifts.clear();
+	driftCourses.clear();
+	Com_Memset( driftGrid, 0, sizeof( driftGrid ) );
 	sceneDriftReach.clear();
 }
 
@@ -440,8 +497,10 @@ qboolean Scene_LoadDrifts( const char *scnName, const xscnInstance_t *inst, uint
 	}
 	std::string text( buf, (size_t)len );
 	ri.FS_FreeFile( buf );
-	// one record a line, each line parsed alone: the header exactly "xdrf 1", then eight finite numbers and nothing else
-	// (blank lines and # comments skipped); a malformed line or a second record for an instance is ignored and counted
+	// one record a line, each line parsed alone: the header exactly "xdrf 1", then records (blank lines and # comments
+	// skipped). A float is eight finite numbers; "pond x y width z" places the wake grid; "course period count keys..."
+	// starts a course its following "ride" lines follow; "swim" places a fish part on an analytic loop. A malformed line,
+	// or a second record for an instance, is ignored and counted
 	const char *s = text.c_str();
 	const char *eol = strchr( s, '\n' );
 	size_t n = eol ? (size_t)( eol - s ) : strlen( s );
@@ -454,63 +513,98 @@ qboolean Scene_LoadDrifts( const char *scnName, const xscnInstance_t *inst, uint
 	s = eol;
 	uint32_t lines = 0, bad = 0, repeats = 0;
 	std::vector<char> taken( numInst, 0 );
+	std::string line;
+	int course = 0;	// one-based index of the course the following rides follow (0: none, or it was malformed)
 	while ( s && *s ) {
 		s++;
 		eol = strchr( s, '\n' );
-		const size_t len = eol ? (size_t)( eol - s ) : strlen( s );
-		char line[512];
-		if ( len >= sizeof( line ) ) {
-			bad++;
-			s = eol;
-			continue;
-		}
-		Com_Memcpy( line, s, len );
-		line[len] = 0;
+		line.assign( s, eol ? (size_t)( eol - s ) : strlen( s ) );
 		s = eol;
-		const char *c = line;
-		while ( *c == ' ' || *c == '\t' || *c == '\r' )
+		while ( !line.empty() && ( line.back() == '\r' || line.back() == ' ' || line.back() == '\t' ) )
+			line.pop_back();
+		const char *c = line.c_str();
+		while ( *c == ' ' || *c == '\t' )
 			c++;
 		if ( !*c || *c == '#' )
 			continue;
 		float v[8];
 		int used = 0;
-		if ( sscanf( line, "%f %f %f %f %f %f %f %f%n", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &used ) != 8 ) {
+		sceneDrift_t d = {};
+		if ( !strncmp( c, "pond ", 5 ) ) {
+			float x, y, width, z;
+			if ( sscanf( c + 5, "%f %f %f %f%n", &x, &y, &width, &z, &used ) == 4 && !c[5 + used] && width >= 1 && width <= 8192 &&
+				fabsf( x ) < 1e6f && fabsf( y ) < 1e6f && fabsf( z ) < 1e6f ) {
+				driftGrid[0] = x; driftGrid[1] = y; driftGrid[2] = 1 / width; driftGrid[3] = z;
+			} else
+				bad++;
+			continue;
+		}
+		if ( !strncmp( c, "course ", 7 ) ) {
+			course = Scene_ReadCourse( c + 7 ) ? (int)driftCourses.size() : 0;
+			if ( !course )
+				bad++;
+			continue;
+		}
+		const bool ride = !strncmp( c, "ride ", 5 ), swim = !strncmp( c, "swim ", 5 );
+		if ( ride ) {
+			if ( !course || sscanf( c + 5, "%f %f %f %d %f %f %f %f%n", &v[0], &v[1], &v[2], &d.part,
+					&d.joint[0], &d.joint[1], &d.joint[2], &d.phase, &used ) != 8 || c[5 + used] || d.part < DRIFT_FLOAT || d.part > DRIFT_LEAF ||
+					!( DotProduct( d.joint, d.joint ) <= 4096 && fabsf( d.phase ) <= 100 ) ) {
+				bad++;
+				continue;
+			}
+			d.course = course;
+			const driftCourse_t &dc = driftCourses[course - 1];
+			d.period = dc.period;
+			d.wander = dc.reach;
+		} else if ( swim ) {
+			if ( sscanf( c + 5, "%f %f %f %f %f %f %f %d %f %f %f%n", &v[0], &v[1], &v[2], &d.wander, &d.ry,
+					&d.period, &d.phase, &d.part, &d.joint[0], &d.joint[1], &d.joint[2], &used ) != 11 || c[5 + used] ||
+					d.part < SWIM_BODY || d.part > SWIM_RIGHT || !( d.period >= 1 && d.period <= 600 ) ||
+					!( d.wander >= 1 && d.wander <= 512 && fabsf( d.ry ) >= 1 && fabsf( d.ry ) <= 512 ) ||
+					!( DotProduct( d.joint, d.joint ) <= 4096 && fabsf( d.phase ) <= 100 ) ) {
+				bad++;
+				continue;
+			}
+		} else {
+			if ( sscanf( c, "%f %f %f %f %f %f %f %f%n", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &used ) != 8 || c[used] ) {
+				bad++;
+				continue;
+			}
+			qboolean finite = qtrue;
+			for ( int k = 3; k < 8; k++ )
+				if ( !isfinite( v[k] ) )
+					finite = qfalse;
+			if ( !finite ) {
+				bad++;
+				continue;
+			}
+			d.wander = Com_Clamp( 0.0f, 512.0f, v[3] );
+			d.period = MAX( v[4], 1.0f );
+			d.bob = Com_Clamp( 0.0f, 8.0f, v[5] );
+			d.spin = v[6];
+			d.phase = v[7];
+		}
+		if ( !isfinite( v[0] ) || !isfinite( v[1] ) || !isfinite( v[2] ) ) {
 			bad++;
 			continue;
 		}
-		const char *rest = line + used;
-		while ( *rest == ' ' || *rest == '\t' || *rest == '\r' )
-			rest++;
-		qboolean finite = qtrue;
-		for ( int k = 0; k < 8; k++ )
-			if ( !isfinite( v[k] ) )
-				finite = qfalse;
-		if ( *rest || !finite ) {
-			bad++;
-			continue;
-		}
-		{
-			lines++;
-			for ( uint32_t i = 0; i < numInst; i++ ) {
-				const float *m = inst[i].m;
-				if ( fabsf( m[3] - v[0] ) < 2.0f && fabsf( m[7] - v[1] ) < 2.0f && fabsf( m[11] - v[2] ) < 2.0f ) {
-					if ( taken[i] ) {	// (one drift an instance: a repeat would move it twice a frame)
-						repeats++;
-						break;
-					}
-					taken[i] = 1;
-					sceneDrift_t d;
-					d.inst = i;
-					d.mesh = inst[i].mesh;
-					Com_Memcpy( d.m, m, sizeof( d.m ) );
-					d.wander = Com_Clamp( 0.0f, 512.0f, v[3] );
-					d.period = MAX( v[4], 1.0f );
-					d.bob = Com_Clamp( 0.0f, 8.0f, v[5] );
-					d.spin = v[6];
-					d.phase = v[7];
-					sceneDrifts.push_back( d );
+		lines++;
+		// a swimming or riding part sits exactly on its instance (fish parts are close together); a float within 2 units
+		const float tolerance = ( ride || swim ) ? 0.04f : 2.0f;
+		for ( uint32_t i = 0; i < numInst; i++ ) {
+			const float *m = inst[i].m;
+			if ( fabsf( m[3] - v[0] ) < tolerance && fabsf( m[7] - v[1] ) < tolerance && fabsf( m[11] - v[2] ) < tolerance ) {
+				if ( taken[i] ) {	// (one drift an instance: a repeat would move it twice a frame)
+					repeats++;
 					break;
 				}
+				taken[i] = 1;
+				d.inst = i;
+				d.mesh = inst[i].mesh;
+				Com_Memcpy( d.m, m, sizeof( d.m ) );
+				sceneDrifts.push_back( d );
+				break;
 			}
 		}
 	}
@@ -519,7 +613,8 @@ qboolean Scene_LoadDrifts( const char *scnName, const xscnInstance_t *inst, uint
 	if ( !sceneDrifts.empty() ) {
 		sceneDriftReach.assign( numInst, 0.0f );
 		for ( const sceneDrift_t &d : sceneDrifts )
-			sceneDriftReach[d.inst] = d.wander * 1.42f + d.bob + 2.0f;
+			sceneDriftReach[d.inst] = d.course || d.part ? MAX( d.wander, fabsf( d.ry ) ) + 2 * VectorLength( d.joint ) + 24 :
+				d.wander * 1.42f + d.bob + 2.0f;
 	}
 	ri.Printf( PRINT_ALL, "scene drifts %s: %u of %u records matched an instance\n", name, (uint32_t)sceneDrifts.size(), lines );
 	return sceneDrifts.empty() ? qfalse : qtrue;
@@ -540,18 +635,83 @@ int R_SceneDriftCount( void )
 	return (int)sceneDrifts.size();
 }
 
+// Linear interpolation keeps positions within the baked bounds, including
+// across the seam. Choose the short arc when yaw wraps at +/- pi.
+static driftKey_t Scene_CourseKey( const sceneDrift_t &d, double t )
+{
+	const auto &keys = driftCourses[d.course-1].keys;
+	const double u = ( t / d.period - floor( t / d.period ) ) * keys.size();
+	const size_t i = (size_t)u;
+	const float f = (float)( u - i );
+	const float *a = keys[i % keys.size()].a, *b = keys[(i+1) % keys.size()].a;
+	driftKey_t k;
+	for ( int j = 0; j < 6; ++j ) {
+		float delta = b[j] - a[j];
+		if ( j == 3 && fabsf( delta ) > M_PI )
+			delta += (float)( delta > 0 ? -2*M_PI : 2*M_PI );
+		k.a[j] = a[j] + f*delta;
+	}
+	return k;
+}
+
+// Evaluate in absolute game time so the primary view, mirror and TLAS agree.
+// A speed pulse changes the rate of progress but never reverses the tangent.
+static void Scene_SwimMotion( const sceneDrift_t &d, double t, float R[9], vec3_t off )
+{
+	const double u = 2.0 * M_PI * t / d.period + d.phase;
+	const double a = u + 0.12 * sin( 2*u + d.phase ) + 0.06 * sin( 3*u );
+	const float ca = (float)cos( a ), sa = (float)sin( a );
+	const float beat = (float)fmod( ( 5.6 + 0.85 * cos( d.phase ) ) * t + 0.43*sin( 4*u ) + d.phase, 2*M_PI );
+	const driftKey_t k = d.course ? Scene_CourseKey( d, t ) : driftKey_t{};
+	const float effort = d.course ? k.a[5] : 0.63f + 0.37f * (float)cos( 2*u + d.phase );
+	const float yaw = ( d.course ? k.a[3] : atan2f( d.ry * ca, -d.wander * sa ) ) + 0.062f * effort * sinf( beat );
+	const float bank = ( d.course ? k.a[4] : 0.f ) + 0.065f * sinf( beat - 0.6f );
+	const float cy = cosf( yaw ), sy = sinf( yaw ), cb = cosf( bank ), sb = sinf( bank );
+	const float body[9] = { cy, -sy*cb, sy*sb, sy, cy*cb, -cy*sb, 0, sb, cb };
+	off[0] = d.course ? k.a[0] : d.wander * ca;
+	off[1] = d.course ? k.a[1] : d.ry * sa;
+	off[2] = d.course ? k.a[2] : 1.25f * (float)sin( 2*a + d.phase );
+	// Carry each joint with the torso, then hinge the fin about that joint.
+	float turn = 0, flap = 0;
+	if ( d.part == SWIM_TAIL )
+		turn = 0.56f * effort * sinf( beat - 1.2f ) - 0.09f * ( d.ry < 0 ? -1 : 1 );
+	else if ( d.part == SWIM_LEFT || d.part == SWIM_RIGHT ) {
+		const float side = d.part == SWIM_LEFT ? 1.0f : -1.0f;
+		flap = side * 0.33f * sinf( beat + side*0.32f );
+		turn = side * 0.15f * cosf( beat );
+	}
+	const float c = cosf( turn ), s = sinf( turn ), cf = cosf( flap ), sf = sinf( flap );
+	for ( int r = 0; r < 3; r++ ) {
+		const float *b = body + r*3;
+		off[r] += DotProduct( b, d.joint ) - d.joint[r];
+		const float lateral = -s*b[0] + c*b[1];
+		R[3*r] = c*b[0] + s*b[1];
+		R[3*r+1] = cf*lateral + sf*b[2];
+		R[3*r+2] = -sf*lateral + cf*b[2];
+	}
+}
+
 // drift k's matrix at the game's time (ms): its placement turned by R about its origin and moved by its wander
 static void Scene_DriftMotion( const sceneDrift_t &d, int timeMs, float R[9], vec3_t off )
 {
 	const double t = (double)(uint32_t)timeMs * 0.001;
+	if ( d.part >= SWIM_BODY && d.part <= SWIM_RIGHT ) {
+		Scene_SwimMotion( d, t, R, off );
+		return;
+	}
 	const double w = 2.0 * M_PI / d.period, p = d.phase;
 	// a closed wander: two sines an axis at rates 1 and 2.3 (x), 0.8 and 1.9 (y) of the loop's
 	off[0] = d.wander * (float)( 0.72 * sin( w * t + p ) + 0.28 * sin( 2.3 * w * t + 1.7 * p + 0.4 ) );
 	off[1] = d.wander * (float)( 0.72 * sin( 0.8 * w * t + 2.1 * p + 1.3 ) + 0.28 * sin( 1.9 * w * t + 0.6 * p ) );
 	off[2] = d.bob * (float)sin( 2.0 * M_PI * t / 2.7 + 3.0 * p );
-	const float yaw = (float)fmod( d.spin * t + 0.35 * sin( 0.5 * w * t + p ), 2.0 * M_PI );
+	float yaw = (float)fmod( d.spin * t + 0.35 * sin( 0.5 * w * t + p ), 2.0 * M_PI );
 	// a little rock on the ripples (about 2 degrees), its own rates
-	const float rx = 0.035f * (float)sin( 2.0 * M_PI * t / 3.1 + p ), ry = 0.03f * (float)sin( 2.0 * M_PI * t / 3.7 + 2.0 * p );
+	float rx = 0.035f * (float)sin( 2.0 * M_PI * t / 3.1 + p ), ry = 0.03f * (float)sin( 2.0 * M_PI * t / 3.7 + 2.0 * p );
+	if ( d.course ) {
+		const driftKey_t k = Scene_CourseKey( d, t );
+		VectorCopy( k.a, off );
+		yaw = k.a[3]; rx = k.a[4]; ry = k.a[5];
+	}
 	const float cy = cosf( yaw ), sy = sinf( yaw ), cx = cosf( rx ), sx = sinf( rx ), cr = cosf( ry ), sr = sinf( ry );
 	// R = Rz(yaw) Ry(ry) Rx(rx)
 	R[0] = cy * cr;	R[1] = cy * sr * sx - sy * cx;	R[2] = cy * sr * cx + sy * sx;
@@ -586,6 +746,8 @@ qboolean R_SceneDriftPoint( const vec3_t p, float nearDist, int timeMs, vec3_t o
 	int best = -1;
 	float bestD = nearDist * nearDist;
 	for ( int k = 0; k < (int)sceneDrifts.size(); k++ ) {
+		if ( sceneDrifts[k].part )
+			continue;	// only lanterns carry floating lights
 		const float *m = sceneDrifts[k].m;
 		const float dx = p[0] - m[3], dy = p[1] - m[7], d2 = dx * dx + dy * dy;
 		if ( d2 < bestD ) {
@@ -605,6 +767,48 @@ qboolean R_SceneDriftPoint( const vec3_t p, float nearDist, int timeMs, vec3_t o
 	for ( int r = 0; r < 3; r++ )
 		out[r] = R[r * 3] * q[0] + R[r * 3 + 1] * q[1] + R[r * 3 + 2] * q[2] + o[r] + off[r];
 	return qtrue;
+}
+
+// Restrict each wave packet to the tiles it touches. Use the actual sampled
+// trajectory for velocity, including on replay seeks and across loop seams.
+void Scene_WakeFrame( sceneFrame_t *fr, int timeMs )
+{
+	if ( !driftGrid[2] )
+		return;
+	Com_Memcpy( fr->wakeGrid, driftGrid, sizeof( driftGrid ) );
+	const double t = (double)(uint32_t)timeMs * .001;
+	int id = 0;
+	for ( const sceneDrift_t &d : sceneDrifts ) {
+		if ( !d.course || ( d.part != DRIFT_FLOAT && d.part != DRIFT_LEAF && d.part != SWIM_BODY ) )
+			continue;
+		if ( id >= 128 )
+			break;
+		const driftKey_t k = Scene_CourseKey( d, t ), prev = Scene_CourseKey( d, t - .12 );
+		const bool fish = d.part == SWIM_BODY, leaf = d.part == DRIFT_LEAF;
+		float *p = fr->wakeSource[id][0], *shape = fr->wakeSource[id][1];
+		p[0] = d.m[3] + k.a[0]; p[1] = d.m[7] + k.a[1];
+		p[2] = ( k.a[0] - prev.a[0] ) / .12f; p[3] = ( k.a[1] - prev.a[1] ) / .12f;
+		const float speed = sqrtf( p[2]*p[2] + p[3]*p[3] );
+		const float depth = driftGrid[3] - d.m[11] - k.a[2];
+		const float radius = fish ? 32.f : leaf ? 12.f : 35.f;
+		shape[0] = radius;
+		shape[1] = fish ? .066f * Com_Clamp( 0, 1, ( 17.f-depth ) / 9.f ) :
+			leaf ? .015f * MIN( 1.f, speed / 6.f ) : .050f + .027f * MIN( 1.f, speed / 12.f );
+		shape[2] = d.phase;
+		shape[3] = fish ? 3.f : leaf ? 2.f : 8.f;
+		if ( shape[1] < .001f )
+			continue;
+		int lo[2], hi[2];
+		for ( int j = 0; j < 2; ++j ) {
+			const float u = ( p[j] - driftGrid[j] ) * driftGrid[2], r = radius * driftGrid[2];
+			lo[j] = (int)Com_Clamp( 0.f, 12.f, u - r );
+			hi[j] = (int)Com_Clamp( -1.f, 11.f, floorf( u + r ) );
+		}
+		for ( int y = lo[1]; y <= hi[1]; ++y )
+			for ( int x = lo[0]; x <= hi[0]; ++x )
+				fr->wakeMask[y*12+x][id/32] |= 1u << ( id%32 );
+		++id;
+	}
 }
 
 // the drifting instances' matrices now, written into the instance buffer before the culls (outside a render pass)

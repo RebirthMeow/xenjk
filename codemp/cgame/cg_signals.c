@@ -18,7 +18,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// cg_signals.c -- the sounds of a level port's pedestrian crossing signals (levelport Kabuki).
+// cg_signals.c -- positional sounds on the scene clock.
 //
 // maps/<map>.signals (tools/levelport/cp2gltf.py SceneSignals; the renderer lights the lamps from the same file and
 // clock) lists each signal's cycle: its group's program (G|Y|R, seconds) from its intersection's t = 0 plus that
@@ -50,6 +50,14 @@ typedef struct {
 
 typedef struct { float delay, period; int count; int sound; } sigSeries_t;	// count 0: until the state ends
 
+// One-shot sounds tied to periodic scene animation, independent of traffic
+// state and r_sceneSignalShift. Both times are in game milliseconds.
+typedef struct {
+	vec3_t origin;
+	int period, at;
+	sfxHandle_t sound;
+} sceneCue_t;
+
 enum { SND_WALK_BASE, SND_WALK_LAYER, SND_DONTWALK_BASE, SND_DONTWALK_LAYER, SND_COUNT };
 static const char *sigSoundRoles[SND_COUNT] = { "walk_base", "walk_layer", "dontwalk_base", "dontwalk_layer" };
 static const sigSeries_t walkSeries[2] = { { 0.0f, 3.0f, 0, SND_WALK_BASE }, { 1.5f, 3.5f, 10, SND_WALK_LAYER } };
@@ -59,6 +67,8 @@ static struct {
 	char			map[MAX_QPATH];		// the map the table was read for
 	int				numSignals;
 	cgSignal_t		signals[SIG_MAX];
+	int				numCues;
+	sceneCue_t		cues[SIG_MAX];
 	char			soundNames[SND_COUNT][MAX_QPATH];	// the file's sound lines ("" = none)
 	sfxHandle_t		sounds[SND_COUNT];					// 0 = silent
 	int				lastTime;
@@ -73,6 +83,8 @@ static void CG_Signals_Load( void )
 
 	Q_strncpyz( sig.map, cgs.mapname, sizeof( sig.map ) );
 	sig.numSignals = 0;
+	sig.numCues = 0;
+	sig.lastTime = cg.time;
 	memset( sig.soundNames, 0, sizeof( sig.soundNames ) );
 	memset( sig.sounds, 0, sizeof( sig.sounds ) );
 	COM_StripExtension( cgs.mapname, name, sizeof( name ) );
@@ -97,6 +109,21 @@ static void CG_Signals_Load( void )
 		const char *seg;
 		char role[32], path[MAX_QPATH];
 
+		if ( !Q_strncmp( line + 1, "cue ", 4 ) )
+		{	// cue <period> <at> <x y z> <path>
+			sceneCue_t cue;
+			if ( sig.numCues < SIG_MAX &&
+				sscanf( line + 5, "%d %d %f %f %f %63s", &cue.period, &cue.at,
+					&cue.origin[0], &cue.origin[1], &cue.origin[2], path ) == 6 &&
+				cue.period >= 1000 && cue.period <= 600000 && cue.at >= 0 && cue.at < cue.period &&
+				!Q_strncmp( path, "sound/", 6 ) && !strstr( path, ".." ) )
+			{
+				cue.sound = trap->S_RegisterSound( path );
+				if ( cue.sound )
+					sig.cues[sig.numCues++] = cue;
+			}
+			continue;
+		}
 		if ( !Q_strncmp( line + 1, "sound ", 6 ) )
 		{	// sound <role> <path>
 			if ( sscanf( line + 7, "%31s %63s", role, path ) == 2 )
@@ -133,7 +160,10 @@ static void CG_Signals_Load( void )
 	}
 	if ( !named )
 		sig.numSignals = 0;	// no sounds named: nothing to play
-	trap->Print( "signals: %d crossings, %d of %d sounds (%s)\n", sig.numSignals, named, SND_COUNT, name );
+	if ( sig.numCues )
+		trap->Print( "scene cues: %d (%s)\n", sig.numCues, name );
+	if ( sig.numSignals || !sig.numCues )
+		trap->Print( "signals: %d crossings, %d of %d sounds (%s)\n", sig.numSignals, named, SND_COUNT, name );
 }
 
 // the walk and don't-walk stretches of one cycle, from their first segment: walk from green's start to red's, don't
@@ -205,12 +235,29 @@ void CG_Signals_Frame( void )
 
 	if ( Q_stricmp( sig.map, cgs.mapname ) )
 		CG_Signals_Load();
-	if ( !sig.numSignals || !cg.snap )
+	if ( ( !sig.numSignals && !sig.numCues ) || !cg.snap )
+		return;
+	// Only issue contacts crossed since the previous rendered frame. The
+	// modular age includes phase zero and skips replays after seeks or stalls.
+	if ( sig.numCues && cg.time > sig.lastTime && cg.time - sig.lastTime < 500 )
+	{
+		for ( i = 0; i < sig.numCues; i++ )
+		{
+			const sceneCue_t *cue = &sig.cues[i];
+			int age = cg.time % cue->period - cue->at;
+			if ( age < 0 )
+				age += cue->period;
+			if ( age < cg.time - sig.lastTime &&
+				DistanceSquared( cue->origin, cg.refdef.vieworg ) <= SIG_RANGE * SIG_RANGE )
+				trap->S_StartSound( cue->origin, ENTITYNUM_WORLD, CHAN_AUTO, cue->sound );
+		}
+	}
+	step = ( cg.time - sig.lastTime ) * 0.001f;
+	sig.lastTime = cg.time;
+	if ( !sig.numSignals )
 		return;
 	trap->Cvar_VariableStringBuffer( "r_sceneSignalShift", shift, sizeof( shift ) );
 	now = cg.time * 0.001 + atof( shift );	// vk_scene.cpp Scene_SignalStates keeps the same clock
-	step = ( cg.time - sig.lastTime ) * 0.001f;
-	sig.lastTime = cg.time;
 	for ( i = 0; i < sig.numSignals; i++ )
 	{
 		cgSignal_t *s = &sig.signals[i];

@@ -2859,7 +2859,6 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	CG_Bench_Frame(); // renderer bench frame times, idle unless benchview runs (cg_bench.c)
 	CG_Screenpos_Frame(); // screenpos issue reports: fps and the delayed screenshot (cg_screenpos.c)
-	CG_Signals_Frame(); // a level port's crossing signal sounds, idle without maps/<map>.signals (cg_signals.c)
 
 	if (cgQueueLoad)
 	{ //do this before you start messing around with adding ghoul2 refents and crap
@@ -3129,6 +3128,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	cg.refdef.time = cg.time;
 	memcpy( cg.refdef.areamask, cg.snap->areamask, sizeof( cg.refdef.areamask ) );
+	CG_Signals_Frame(); // use this frame's animation clock and listener position
 
 	// warning sounds when powerup is wearing off
 	CG_PowerupTimerSounds();

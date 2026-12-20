@@ -9432,6 +9432,7 @@ void R_SceneVkBeginFrame( void )
 	fr->water[0] = (float)( ( (uint32_t)sc.signalTime % 86400000u ) * 0.001 );
 	if ( r_sceneSkyTime->value >= 0.0f )	// (r_sceneSkyTime: the clouds' and water's clock pinned, frame-identical comparisons)
 		fr->water[0] = r_sceneSkyTime->value;	// the game's clock (a replayed frame repeats), a day round (an hour made every effect jump at once; 8 ms steps at its end)
+	Scene_WakeFrame( fr, sc.signalTime );
 	fr->water[1] = sc.waterLo;
 	fr->water[2] = sc.waterHi;
 	fr->water[3] = MAX( r_sceneWaterRipple->value, 0.0f );

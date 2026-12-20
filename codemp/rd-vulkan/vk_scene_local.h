@@ -357,7 +357,12 @@ typedef struct {
 	float		sunPrevMvp[3][16];	// r_sunShadowStep: the previous step's cascades (layers 4..6)
 	float		sunPrev[4];		// x the current set's share, y 1 when the previous set is read; z 1: r_rtSun's traced
 								// visibility in the occlusion image's b (scene.frag rtSunAt)
+	// Per-tile source mask. Each bit indexes a position/velocity and profile pair.
+	uint32_t	wakeMask[12 * 12][4];
+	float		wakeSource[128][2][4];
+	float		wakeGrid[4];	// lower xy, inverse tile width, water height
 } sceneFrame_t;
+static_assert( sizeof( sceneFrame_t ) <= 16384, "Frame exceeds the minimum Vulkan uniform buffer range" );
 
 // a traffic signal's cycle (maps/<map>.signals, cp2gltf SceneSignals): its group's program from its intersection's
 // t = 0 (colour 0 green, 1 yellow, 2 red; seconds), that intersection's offset; a crossing shows its hand for red,
@@ -937,6 +942,7 @@ qboolean		Scene_LoadDrifts( const char *scnName, const xscnInstance_t *inst, uin
 void			Scene_DriftFree( void );
 float			Scene_DriftReach( uint32_t inst );
 void			Scene_DriftFrame( VkCommandBuffer cb );
+void			Scene_WakeFrame( sceneFrame_t *fr, int timeMs );
 void			Scene_LoadScreens( const char *scnName, std::vector<float> &params );
 
 // vk_scene_files.cpp

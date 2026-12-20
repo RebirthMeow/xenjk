@@ -715,7 +715,7 @@ void R_RegisterSceneTestLights( void )
 	r_rtTestCandles = ri.Cvar_Get( "r_rtTestCandles", "", CVAR_TEMP, "Render scene: \"x y z x y z ...\" up to 16 small flickering flame lights (r_rtTestCandleLight) in every world view; empty: none. A look value (.xenv: the waterfall garden's floating lanterns)" );
 	r_rtTestCandleLight = ri.Cvar_Get( "r_rtTestCandleLight", "64 1 0.5 0.16", CVAR_TEMP, "r_rtTestCandles: each light's \"radius r g b\". A look value (.xenv)" );
 	r_rtTestCandleFlicker = ri.Cvar_Get( "r_rtTestCandleFlicker", "0.1", CVAR_TEMP, "r_rtTestCandles: how far the radius flickers (share; keep under 0.15, RT_SameLight's tolerance)" );
-	r_rtTestFireflies = ri.Cvar_Get( "r_rtTestFireflies", "", CVAR_TEMP, "Render scene: \"x y z sx sy sz count\", up to 12 fireflies wandering that box (centre, half sizes) in every world view; empty: none. A look value (.xenv)" );
+	r_rtTestFireflies = ri.Cvar_Get( "r_rtTestFireflies", "", CVAR_TEMP, "Render scene: \"x y z sx sy sz count [lights]\". Centre, half sizes, up to 12 fireflies. Supplying a light budget enables swarms of up to 96, with at most 12 dynamic lights. A look value (.xenv)" );
 	r_rtTestFireflyLight = ri.Cvar_Get( "r_rtTestFireflyLight", "30 0.6 1 0.25", CVAR_TEMP, "r_rtTestFireflies: each one's light, \"radius r g b\" at full glow. A look value (.xenv)" );
 	r_rtTestFireflyShader = ri.Cvar_Get( "r_rtTestFireflyShader", "wf6/firefly", CVAR_TEMP, "r_rtTestFireflies: the glow sprite's shader (an additive one; empty: no sprite). A look value (.xenv)" );
 	r_rtTestFireflySize = ri.Cvar_Get( "r_rtTestFireflySize", "1.6", CVAR_TEMP, "r_rtTestFireflies: the glow sprite's radius (units)" );
@@ -746,11 +746,9 @@ static void R_AddTestCandles( int timeMs )
 	}
 }
 
-// r_rtTestFireflies "x y z sx sy sz count": up to 12 fireflies wandering a box (centre, half sizes) in every world view:
-// a small green-yellow light (r_rtTestFireflyLight "radius r g b") and a glow sprite (r_rtTestFireflyShader) each,
-// pulsing slowly on and off, on smooth paths of the view's game time (a capture under fixedtime repeats). They move, so
-// the trace re-arms its light-change tracking round each (11.8)
-static void R_AddTestFireflies( int timeMs )
+// A light budget opts into small groups with independent flash periods. Keep
+// the same insects lit across frames so RT light history can track them.
+static void R_AddTestFireflies( int timeMs, const vec3_t eye )
 {
 	static qhandle_t sprite;
 	static char spriteName[MAX_QPATH] = { -1, 0 };
@@ -762,35 +760,55 @@ static void R_AddTestFireflies( int timeMs )
 		sprite = shader[0] ? RE_RegisterShader( shader ) : 0;
 	}
 	float b[6], l[4];
-	int count;
-	if ( sscanf( Scene_Env( r_rtTestFireflies )->string, "%f %f %f %f %f %f %d", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &count ) != 7 ||
+	int count, lights = 12;
+	const int fields = sscanf( Scene_Env( r_rtTestFireflies )->string, "%f %f %f %f %f %f %d %d", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &count, &lights );
+	if ( fields < 7 ||
 		 sscanf( Scene_Env( r_rtTestFireflyLight )->string, "%f %f %f %f", &l[0], &l[1], &l[2], &l[3] ) != 4 )
 		return;
-	count = Com_Clamp( 0, 12, count );
-	const float t = (float)( timeMs / 20 ) * 0.02f;	// (seconds, in fiftieths)
+	const bool swarm = fields == 8;
+	count = Com_Clamp( 0, swarm ? 96 : 12, count );
+	lights = Com_Clamp( 0, 12, lights );
+	const float t = swarm ? timeMs * 0.001f : (float)( timeMs / 20 ) * 0.02f;
 	for ( int i = 0; i < count; i++ ) {
 		const float p = 2.39996f * (float)( i + 1 );
 		// a smooth wander: two sines a axis at unrelated rates
-		const vec3_t org = {
+		vec3_t org = {
 			b[0] + b[3] * ( 0.65f * sinf( 0.23f * t + p ) + 0.35f * sinf( 0.61f * t + 1.7f * p ) ),
 			b[1] + b[4] * ( 0.65f * sinf( 0.19f * t + 2.3f * p ) + 0.35f * sinf( 0.53f * t + 0.6f * p ) ),
 			b[2] + b[5] * ( 0.6f * sinf( 0.31f * t + 0.9f * p ) + 0.4f * sinf( 0.83f * t + 2.9f * p ) ) };
 		// a slow pulse: dark for part of each cycle, its own period
 		const float cyc = 2.2f + 0.37f * (float)( i % 5 );
 		const float ph = fmodf( t / cyc + 0.13f * p, 1.0f );
-		const float glow = ph < 0.55f ? sinf( ph / 0.55f * (float)M_PI ) : 0.0f;
+		float glow = ph < 0.55f ? sinf( ph / 0.55f * (float)M_PI ) : 0.0f;
+		float size = r_rtTestFireflySize->value, tint = 1.0f;
+		if ( swarm ) {
+			const float group = 2.39996f * (float)( i % 23 + 1 );
+			const float wing = t * ( 0.86f + 0.24f * cosf( p ) ) + p;
+			org[0] = b[0] + b[3] * ( 0.78f*sinf( group ) + 0.16f*sinf( 0.21f*t + p ) + 0.06f*cosf( wing ) );
+			org[1] = b[1] + b[4] * ( 0.78f*cosf( 2.31f*group ) + 0.16f*cosf( 0.32f*t + p ) + 0.06f*sinf( wing ) );
+			org[2] = b[2] + b[5] * ( 0.48f*sinf( 1.7f*group ) + 0.34f*sinf( 0.63f*t + p ) + 0.18f*sinf( 1.67f*wing ) );
+			glow = ph < 0.64f ? sinf( ph * (float)M_PI / 0.64f ) : 0;
+			if ( i % 3 == 1 && ph > 0.69f && ph < 0.91f )
+				glow = 0.6f * sinf( ( ph - 0.69f ) * (float)M_PI / 0.22f );
+			tint = 0.99f + 0.15f*cosf( 2.2f*p );
+			// Keep the core legible at the far bank. Fade before it can fill the view.
+			const float distance = Distance( org, eye );
+			size *= ( 2.3f + 0.006f*MIN( distance, 900.0f ) ) * ( 0.83f + 0.17f*glow + 0.16f*sinf( p ) );
+			glow *= Com_Clamp( 0, 1, ( distance - 12 ) / 26 );
+		}
 		if ( glow < 0.03f )
 			continue;
-		RE_AddDynamicLightToScene( org, l[0] * ( 0.55f + 0.45f * glow ), l[1] * glow, l[2] * glow, l[3] * glow, qfalse );
+		if ( i < lights )
+			RE_AddDynamicLightToScene( org, l[0] * ( 0.55f + 0.45f * glow ), l[1] * glow, l[2] * glow * tint, l[3] * glow, qfalse );
 		if ( sprite ) {
 			refEntity_t e;
 			Com_Memset( &e, 0, sizeof( e ) );
 			e.reType = RT_SPRITE;
 			VectorCopy( org, e.origin );
-			e.radius = r_rtTestFireflySize->value;
+			e.radius = size;
 			e.customShader = sprite;
 			e.shaderRGBA[0] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[1] ) );
-			e.shaderRGBA[1] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[2] ) );
+			e.shaderRGBA[1] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[2] * tint ) );
 			e.shaderRGBA[2] = (byte)( 255.0f * glow * Com_Clamp( 0.0f, 1.0f, l[3] ) );
 			e.shaderRGBA[3] = 0xff;
 			RE_AddRefEntityToScene( &e );
@@ -835,7 +853,7 @@ void RE_RenderScene( const refdef_t *fd ) {
 		R_AddTestLight();	// r_rtTestLight: the showcase's moving light
 		R_AddTestSaber();	// r_rtTestSaber: its saber
 		R_AddTestCandles( fd->time );	// r_rtTestCandles: the waterfall garden's floating lanterns
-		R_AddTestFireflies( fd->time );	// r_rtTestFireflies
+		R_AddTestFireflies( fd->time, fd->vieworg );	// r_rtTestFireflies
 	}
 
 	RE_BeginScene( fd );

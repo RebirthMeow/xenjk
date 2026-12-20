@@ -166,6 +166,9 @@ layout(std140, set = 0, binding = 5) uniform Frame {
 	mat4 sunPrevMvp[3];	// r_sunShadowStep: the previous step's cascades (layers 4..6), as they were drawn
 	vec4 sunPrev;		// x the current step's share (the sun's turn past it over the step), y 1 when the previous set is read;
 						// z r_rtSun's traced sun; w r_rtGI's traced diffuse light in the bounce image (1 the ambient's stand-in, 2 lights alone)
+	uvec4 wakeMask[144];
+	vec4 wakeSource[256];
+	vec4 wakeGrid;
 } fr;
 // the depth extract (vk_depth_extract_ex): g the alpha-tested characters' linear depth (hair, lashes; 1e9 none), which the
 // depth prepass and so waterBed() leave out: a bed for the water, so hair under it shows through as the body does
@@ -2030,6 +2033,82 @@ float waterBedAt( const vec2 frag )
 // 0.7 the speed, the two slopes added (whiteout); flat without a normal image. r_sceneWaterBreakup: a third under them, 2.7
 // tiles turned 250 degrees at half the speed and half the slope (one image at two tiles repeated plainly past the near
 // water)
+// XWAT band -1. An artist-baked velocity field in mesh UV space lets a sheet
+// of water feed several outflows without looping over sources per pixel.
+// Blue = travel distance in six metres, alpha = local aeration. The ORM slot
+// has a seamless pattern of bubbles, turbulence and broken cell boundaries.
+// Local pressure ripples and a widening stern wave. Perturb the same surface
+// normal used for refraction and reflections so the wave takes the scene light.
+vec2 waterWakes( float pixel )
+{
+	const vec2 tile = ( vPos.xy - fr.wakeGrid.xy ) * fr.wakeGrid.z;
+	if ( fr.wakeGrid.z <= 0.0 || abs( vPos.z - fr.wakeGrid.w ) > 0.5 ||
+		any( lessThan( tile, vec2( 0.0 ) ) ) || any( greaterThanEqual( tile, vec2( 12.0 ) ) ) )
+		return vec2( 0.0 );
+	const uvec4 mask = fr.wakeMask[int( tile.y ) * 12 + int( tile.x )];
+	vec2 slope = vec2( 0.0 );
+	for ( int i = 0; i < 4; ++i ) {
+		uint bits = mask[i];
+		while ( bits != 0u ) {
+			const int j = 2 * ( i * 32 + findLSB( bits ) );
+			bits &= bits - 1u;
+			const vec4 src = fr.wakeSource[j], shape = fr.wakeSource[j+1];
+			const vec2 delta = vPos.xy - src.xy;
+			const float rr = dot( delta, delta );
+			if ( rr >= shape.x * shape.x )
+				continue;
+			const float r = sqrt( rr + 0.01 ), speed = length( src.zw );
+			const vec2 dir = src.zw / max( 0.01, speed ), normal = delta / r;
+			const vec2 side = vec2( -dir.y, dir.x );
+			const float along = -dot( dir, delta ), across = dot( side, delta );
+			const float fan = abs( across ) - 0.38 * along - 0.68 * shape.w;
+			const float phase = fr.water.x * 4.8 + shape.z;
+			const float rim = sin( ( r - shape.w ) * 0.89 - phase ) *
+				smoothstep( 0.4 * shape.w, shape.w, r );
+			const float trail = smoothstep( 0.0, 6.0, along ) * smoothstep( 0.4, 11.0, speed ) *
+				cos( 1.3 * fan + 0.42 * sin( phase ) ) * exp2( -0.072 * fan * fan );
+			const float falloff = 1.0 - smoothstep( shape.w, shape.x, r );
+			slope += shape.y * falloff * ( 0.64 * normal * rim + ( sign( across ) * side + 0.38 * dir ) * trail );
+		}
+	}
+	return slope * ( 1.0 - smoothstep( 0.025, 0.10, pixel ) );
+}
+
+float waterImpact( inout vec3 n, inout float roughness )
+{
+	const vec4 field = texture( DETAIL_TEX, vUV );
+	const vec2 flow = field.rg * 2.0 - 1.0;
+	const float energy = clamp( length( flow ), 0.0, 1.0 );
+	const vec2 p = vPos.xy / UNITS_PER_METRE;
+	const vec2 dx = dFdx( p ), dy = dFdy( p );
+	const float travel = 6.0 * field.b;
+	const float pixel = max( length( dx ), length( dy ) );
+	n = normalize( n + vec3( waterWakes( pixel ), 0.0 ) );
+	if ( energy < 0.025 && field.a < 0.02 )
+		return 0.0;
+
+	// Two half-staggered traces hide the reset of each packet of bubbles.
+	// Use derivatives of the original plane across eddies and phase wraps.
+	const float t = fr.water.x;
+	const vec2 phase = fract( vec2( t * 0.83 - travel * 0.13 ) + vec2( 0.0, 0.5 ) );
+	const vec2 uv = p * 0.56;
+	const vec3 a = textureGrad( ORM_TEX, uv - flow * ( phase.x - 0.5 ) * 0.73, dx*0.56, dy*0.56 ).rgb;
+	const vec3 b = textureGrad( ORM_TEX, uv - flow * ( phase.y - 0.5 ) * 0.73 + vec2( 0.43, 0.37 ), dx*0.56, dy*0.56 ).rgb;
+	const vec3 froth = mix( a, b, abs( 2.0 * phase.x - 1.0 ) );
+	const float crest = sin( travel * 11.7 - 12.2 * t + 3.4 * froth.g )
+		+ 0.47 * sin( travel * 21.0 - 16.7 * t + 2.8 * froth.r );
+	const float strength = smoothstep( 0.025, 0.95, energy );
+	const float detail = 1.0 - smoothstep( 0.045, 0.29, pixel );
+	const vec2 chop = vec2( froth.g, froth.r ) - 0.5;
+	const vec2 wave = flow * ( 0.074 * crest ) + 0.37 * strength * chop;
+	n = normalize( n + vec3( wave * detail, 0.0 ) );
+	roughness = max( roughness, strength * mix( 0.35, 0.19, detail ) );
+	const float aeration = field.a + ( froth.g - 0.5 ) * 0.85 + 0.052 * crest;
+	const float foam = smoothstep( 0.36, 0.84, aeration ) * ( 0.43 + 0.57 * froth.r )
+		+ smoothstep( 0.07, 0.48, aeration ) * ( 0.15 * froth.r + 0.68 * froth.b );
+	return min( 1.0, foam * smoothstep( 0.02, 0.25, field.a ) );
+}
+
 float waterLostVar = 0.0;	// r_sceneWaterWaves: the slope variance the faded cascades gave up (into the roughness)
 vec3 waterNormal( const vec3 Ng, const vec4 md )
 {
@@ -3277,6 +3356,8 @@ void main()
 	float waterPath = 0.0, waterSeen = 1.0, foam = 0.0;
 	if ( water ) {
 		N = waterNormal( Ng, md );
+		if ( md.w == -1.0 )
+			foam = waterImpact( N, rough );
 		if ( waterLostVar > 0.0 )	// (alpha^2 + 2 x the slope variance the faded cascades gave up; alpha = rough^2)
 			rough = sqrt( sqrt( rough * rough * rough * rough + 2.0 * waterLostVar ) );
 		waterFlatLight = fr.water2.w > 0.5;
@@ -3794,6 +3875,10 @@ void main()
 	// colours, or a masked glow (info.w 4) where the albedo's alpha says, or an ad's glow (info.w 16, material flag 0x400:
 	// CP2077's billboard proxies) in its own colours where the normal image's alpha says (none: no glow)
 	if ( water ) {
+		// A little scattered light survives in the bubble layer even on the
+		// shadowed side of a boulder. Keep the actual mirror and bed paths.
+		if ( md.w == -1.0 )
+			col += vec3( 0.065, 0.135, 0.165 ) * foam;
 		// over the bed (blended as the blends are): what the water reflects, its own light and the foam, the bed through
 		// the rest; fading in from the shore
 		// (r_sceneWaterFresnel: the game adds its reflection over the refraction, which it never dims by the Fresnel)
