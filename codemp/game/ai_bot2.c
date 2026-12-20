@@ -13,6 +13,7 @@
 #include "bot2_threat.h"
 #include "bot2_move.h"
 #include "bot2_defender.h"
+#include "ai_bot2_ffa.h"
 #include "bot2_movecost.h"
 
 extern void G_Kill(gentity_t* ent);
@@ -214,7 +215,7 @@ void Bot2_ClearState(int clientNum) {
 }
 
 // Scans all connected clients and assigns the Bot2_Think hook to any bot named
-// *_v2 (or any bot under bot_forcebot2) that is a runner or a fixture defender;
+// *_v2 (or any bot under bot_forcebot2) that is a runner, a fixture defender or an FFA hunter;
 // any other bot keeps the stock bot AI. Only a bot with no think of its own: a
 // fixture that idles one (route play's hold, the bench hold) keeps it until it
 // hands the think back.
@@ -233,7 +234,7 @@ void Bot2_UpdateManagedBots(void) {
 				
 				// Identify Bot2 via naming convention or cvar override
 				int forceBot2 = trap->Cvar_VariableIntegerValue("bot_forcebot2");
-				if ((forceBot2 > 0 || (name && strstr(name, "_v2"))) && (Bot2_IsMovementOnly(i) || Bot2_DefenderIs(i))) {
+				if ((forceBot2 > 0 || (name && strstr(name, "_v2"))) && (Bot2_IsMovementOnly(i) || Bot2_DefenderIs(i) || Bot2_FFAIs(i))) {
 					botstates[i]->customThink = Bot2_Think;
 					trap->Print("Bot2 AI initialized for %s (Slot %d)\n", name ? name : "Unknown", i);
 				}
@@ -307,6 +308,21 @@ void Bot2_Think(int clientNum, int time) {
 		Bot2_FrameMeterAdd(clientNum, meterBegan);
 		movementFrame[clientNum] = level.time;
 		Bot2_PlayLogSample(clientNum, &ucmd);
+		botstates[clientNum]->lastucmd = ucmd;
+		trap->BotUserCommand(clientNum, &ucmd);
+		return;
+	}
+	// An FFA hunter (ai_bot2_ffa.c): the same one command per game frame.
+	if (Bot2_FFAIs(clientNum)) {
+		while (trap->BotGetServerCommand(clientNum, serverCmd, sizeof(serverCmd))) {}
+		if (movementFrame[clientNum] == level.time) return;
+		PitKill(clientNum);
+		StrandedKill(clientNum);
+		meterBegan = Bot2_FrameMeterClock();
+		Bot2_FFACommand(clientNum, level.time, &ucmd);
+		Bot2_FrameMeterAdd(clientNum, meterBegan);
+		movementFrame[clientNum] = level.time;
+		Bot2_MomentumTrace(clientNum, &ucmd);
 		botstates[clientNum]->lastucmd = ucmd;
 		trap->BotUserCommand(clientNum, &ucmd);
 		return;

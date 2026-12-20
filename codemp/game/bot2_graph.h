@@ -264,6 +264,10 @@ void Graph_Autosave(int on);
 // file, so the choice changes no decision, and the file written is the one the
 // last autosave would have written. Returns qfalse only when a write failed.
 qboolean Graph_SaveFlush(void);
+// Strongly connected component of a cell (-1 none) and a component's cell count (bot2_graph.c).
+int Graph_Component(int cell);
+int Graph_ComponentSize(int component);
+void Graph_Shutdown(void);   // frees the per-map arrays; after Graph_SaveFlush at game shutdown
 // A* from one cell to another by time over links and enabled edges. Fills
 // cells[] with the path and edges[i] with the edge used to reach cells[i]
 // (-1 for a walk link); returns the count, 0 when no path.

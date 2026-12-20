@@ -366,6 +366,7 @@ G_MissileImpact
 */
 void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlock );
 void WP_flechette_alt_blow( gentity_t *ent );
+void Bot2_FFARocketBurst( gentity_t *missile, int other, const char *how );	// xenjk: ai_bot2_ffa.c
 void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 	gentity_t		*other;
 	qboolean		hitClient = qfalse;
@@ -819,6 +820,7 @@ killProj:
 	G_SetOrigin( ent, trace->endpos );
 
 	ent->takedamage = qfalse;
+	Bot2_FFARocketBurst( ent, other->s.number, "impact" );	// xenjk: FFA hunter log (ai_bot2_ffa.c)
 	// splash damage (doesn't apply to person directly hit)
 	if ( ent->splashDamage ) {
 		if( G_RadiusDamage( trace->endpos, ent->parent, ent->splashDamage, ent->splashRadius,

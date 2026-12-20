@@ -251,7 +251,7 @@ settings are the `PRODUCTION` table in `tools/play_vs_runner.py`.
 | Cvar | Default | Effect |
 |---|---|---|
 | `bot_forcebot2` | 0 | Nonzero makes a runner or defender of any name Bot2, not only `*_v2`. |
-| `bot_movementOnly` | 0 | 2 (set by `addrunner`): `Runner_v2`/`Runner2_v2` are runners and the defender names defenders; 1 makes every `_v2` bot a runner (older tools; the cost fixture's bots are stock bots it drives itself); 0 leaves every bot on the stock AI. |
+| `bot_movementOnly` | 0 | 2 (set by `addrunner`): `Runner_v2`/`Runner2_v2` are runners, the defender names defenders and, in Free For All (`addffa`), `Hunter1_v2`..`Hunter8_v2` FFA hunters; 1 makes every `_v2` bot a runner (older tools; the cost fixture's bots are stock bots it drives itself); 0 leaves every bot on the stock AI. |
 | `bot_telemetry` | 0 | 1 prints movement telemetry lines. |
 | `bot_moveEdges` | 0 | 1 enables the rewrite's gap and planned-edge hop searches (on in production). |
 | `bot_movePlanner` | on | 0 falls back to navmesh waypoint steering. |

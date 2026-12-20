@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_netpush.h"
 #include "g_netjournal.h"
 #include "bot2_route_record.h"
+#include "ai_bot2_ffa.h"
 #include "ghoul2/G2.h"
 #include "bg_saga.h"
 
@@ -3667,6 +3668,8 @@ void ClientSpawn(gentity_t *ent) {
 		client->ps.ammo[WP_BRYAR_PISTOL] = 100;
 	}
 */
+	Bot2_FFASpawnLoadout(ent);	// bot_ffaLoadout: rockets for everyone in FFA (ai_bot2_ffa.c)
+
 	client->ps.rocketLockIndex = ENTITYNUM_NONE;
 	client->ps.rocketLockTime = 0;
 

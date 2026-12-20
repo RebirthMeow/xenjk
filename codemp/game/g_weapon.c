@@ -1915,8 +1915,10 @@ void rocketThink( gentity_t *ent )
 }
 
 extern void G_ExplodeMissile( gentity_t *ent );
+void Bot2_FFARocketBurst( gentity_t *missile, int other, const char *how );	// xenjk: ai_bot2_ffa.c
 void RocketDie(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod)
 {
+	Bot2_FFARocketBurst( self, inflictor ? inflictor->s.number : -1, "shot" );	// xenjk: FFA hunter log (ai_bot2_ffa.c)
 	self->die = 0;
 	self->r.contents = 0;
 

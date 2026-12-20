@@ -39,6 +39,7 @@ set(MPGameGameFiles
 	"${MPDir}/game/ai_bot2_localnav.c"
 	"${MPDir}/game/ai_bot2_movement.c"
 	"${MPDir}/game/ai_bot2_objective.c"
+	"${MPDir}/game/ai_bot2_ffa.c"
 	"${MPDir}/game/bot2_aim.c"
 	"${MPDir}/game/bot2_aim.h"
 	"${MPDir}/game/bot2_commands.c"

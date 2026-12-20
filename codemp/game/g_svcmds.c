@@ -506,6 +506,7 @@ int svcmdcmp( const void *a, const void *b ) {
 svcmd_t svcmds[] = {
 	{ "addbot",						Svcmd_AddBot_f,						qfalse },
 	{ "adddefender",				Svcmd_AddDefender_f,				qfalse },
+	{ "addffa",						Svcmd_AddFFA_f,						qfalse },
 	{ "addip",						Svcmd_AddIP_f,						qfalse },
 	{ "addrunner",					Svcmd_AddRunner_f,					qfalse },
 	{ "bot_corner_start",			Svcmd_BotCornerStart_f,				qfalse },

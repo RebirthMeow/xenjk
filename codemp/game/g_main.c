@@ -598,6 +598,7 @@ void G_ShutdownGame( int restart ) {
 	}
 
 	B_CleanupAlloc(); //clean up all allocations made with B_Alloc
+	Graph_Shutdown();   // Bot2 graph arrays, after every bot is shut down
 }
 
 /*

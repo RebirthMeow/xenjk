@@ -1,0 +1,56 @@
+{
+name Hunter1_v2
+model kyle
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter2_v2
+model jan
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter3_v2
+model luke
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter4_v2
+model tavion
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter5_v2
+model alora
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter6_v2
+model reborn
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter7_v2
+model rosh_penin
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}
+{
+name Hunter8_v2
+model desann
+personality botfiles/kejim_runner.jkb
+forcepowers 7-1-033330000330000110
+saber1 single_1
+}

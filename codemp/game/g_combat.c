@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_saga.h"
 #include "g_damagefeedback.h"
 #include "g_netpush.h"
+#include "ai_bot2_ffa.h"
 
 extern int G_ShipSurfaceForSurfName( const char *surfaceName );
 extern qboolean G_FlyVehicleDestroySurface( gentity_t *veh, int surface );
@@ -596,6 +597,10 @@ void TossClientItems( gentity_t *self ) {
 
 	if (level.gametype == GT_SIEGE)
 	{ //just don't drop anything then
+		return;
+	}
+	if (Bot2_FFANoDrops())
+	{ //bot_ffaLoadout: no pickups (ai_bot2_ffa.c)
 		return;
 	}
 

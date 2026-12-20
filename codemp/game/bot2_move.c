@@ -16,6 +16,7 @@
 #include "bot2_mover.h"
 #include "bot2_threat.h"
 #include "bot2_defender.h"
+#include "ai_bot2_ffa.h"
 
 // Review batch-2 fixes: on by default; a cvar set to 0
 // turns its fix off (records/2026-11-10-review-batch2.md).
@@ -159,7 +160,8 @@ static int MoveSearchGates(int client);
 // fixture's plan directives stay the runner's. What the runner meets is the
 // guest's body, not its learning.
 static int MoveGuest(int client) {
-    return Bot2_DefenderIs(client) && trap->Cvar_VariableIntegerValue("bot_defenderStrafe");
+    // The FFA hunters (ai_bot2_ffa.c) are guests too.
+    return (Bot2_DefenderIs(client) && trap->Cvar_VariableIntegerValue("bot_defenderStrafe")) || Bot2_FFAIs(client);
 }
 
 // Rollouts this bot has issued on this frame while a pre-search chunk runs,
@@ -685,7 +687,7 @@ static void StepCvarsRead(void) {
 }
 static void StepCvars(void) {if(stepCvarTime!=level.time)StepCvarsRead();}
 // MoveGuest on the latched bot_defenderStrafe, for the step.
-static int StepGuest(int client) {StepCvars();return Bot2_DefenderIs(client) && stepGuestStrafe;}
+static int StepGuest(int client) {StepCvars();return (Bot2_DefenderIs(client) && stepGuestStrafe) || Bot2_FFAIs(client);}
 // bot_moveFixBM8 (default 0): the held-side strafe's slice (bot2_moveIntent_t.strafeSlice);
 // 0 with the fix off or a bot that does not step fixed, which keeps the command's dt.
 static float StrafeSlice(void) {if(!MOVE_FIX(BM8))return 0;StepCvars();return stepPmoveSlice;}
@@ -848,6 +850,18 @@ int Move_GuestReachAhead(int client,const vec3_t to) {
     if((!Bot2_GroundCorridor(ent,ps->origin,end,standing,&why,&at) && MomentumHazard(why)) ||
        ((why=EdgeProbe(ent,ps->origin,end))!=NULL && MomentumHazard(why)))return 1;
     return 0;
+}
+
+// Move_GuestEdgeAhead's test along yaw alone, for a guest layer choosing among headings (the FFA hunter's combat
+// mover, ai_bot2_ffa.c): 1 when the floor ends (a hazard refusal) within the stopping distance, or 64 u, along yaw,
+// else 0. The velocity's own test (Move_GuestEdgeAhead's 2) is the caller's. Grounded bots only.
+int Move_GuestHeadingHazard(int client,float yaw) {
+    gentity_t *ent=&g_entities[client];const playerState_t *ps=&ent->client->ps;
+    float len=max(GuestStopDistance(Speed2D(ps)),64);vec3_t carry,standing;const char *why="none";int at=0;
+    if(ps->groundEntityNum==ENTITYNUM_NONE)return 0;
+    VectorSet(carry,ps->origin[0]+cosf(DEG2RAD(yaw))*len,ps->origin[1]+sinf(DEG2RAD(yaw))*len,ps->origin[2]);
+    return (!Bot2_GroundCorridor(ent,ps->origin,carry,standing,&why,&at) && MomentumHazard(why)) ||
+           ((why=EdgeProbe(ent,ps->origin,carry))!=NULL && MomentumHazard(why));
 }
 
 static int WalkStep(const playerState_t *ps,const bot2_moveContext_t *ctx,bot2_moveExecutor_t *x,
@@ -2259,6 +2273,9 @@ static void RoutePendingPrint(int client) {
 static int PlanBodies(int client,vec3_t *at) {
     const float *o=g_entities[client].client->ps.origin;int i,n=0;
     if(!Graph_FailCause())return 0;
+    // An FFA hunter (ai_bot2_ffa.c) plans through bodies: the nearest are the opponents it chases, whose own body
+    // covers its goal, and on Beauclair a pass around them that found no way flooded all 781,957 cells (2.5 s).
+    if(Bot2_FFAIs(client))return 0;
     for(i=0;i<level.num_entities && n<GRAPH_MAX_BODIES;i++) {
         const gentity_t *other=&g_entities[i];const float *p=other->r.currentOrigin;
         if(i==client || !other->inuse || !other->r.linked || !other->client || other->health<=0)continue;
@@ -3029,7 +3046,8 @@ static void ReplayStage(int client,int stage) {
 // for no velocity at all. -1 when there is none.
 // bot_moveStuckBail (default on). A hold on a corridor refusal that is the
 // floor probe's own geometry - floor_startsolid or floor_allsolid, the probe
-// starting STEPSIZE above the bot inside an overhang - is not a hazard, but
+// starting STEPSIZE above the bot inside an overhang - or, with
+// bot_moveSteepBail, a steep floor (StuckBailReason) is not a fall, but
 // every replan finds the same route and the same refusal: the runner held a
 // carried flag on a Kejim chasm ledge for 135 s, 272 replans
 // (records/2026-10-01-knock-replays.md, "Runner stuck bail-out"). After
@@ -3095,6 +3113,105 @@ qboolean Move_Stranded(int client) {
     return ps->groundEntityNum!=ENTITYNUM_NONE && Move_RootCell(ps->origin)<0 && StepOffCell(client,ps->origin)<0;
 }
 
+// Corridor refusals the bail may walk through: the floor probe's own geometry (the probe starting inside an
+// overhang) and, with bot_moveSteepBail, a floor too steep to stand on.
+// bot_moveSteepBail (default 1; 0 turns it off): on Beauclair (w3_city, 2026-12-04) a sample between two linked cells met a steep
+// facet the cell-to-cell graph had linked across; the hold and the walk's brake both stood the runner there for the
+// rest of the world, 8 of 12 worlds (records/2026-12-04-large-maps-step0-step1.md). floor_steep is also a momentum
+// hazard (MomentumHazard), so the bail was off by default until Kejim showed it adds no fall: in eight 10-minute
+// Kejim games it never ran (records/2026-12-05-kejim-checks.md).
+static int SteepBailOn(void) {return FixOn("bot_moveSteepBail");}
+static int StuckBailReason(const char *reason) {
+    return reason && (!strcmp(reason,"floor_startsolid") || !strcmp(reason,"floor_allsolid") ||
+                      (!strcmp(reason,"floor_steep") && SteepBailOn()));
+}
+
+// bot_moveStuckBail: after MOVE_STUCK_MS within MOVE_STUCK_RADIUS on a bail reason, walk straight at the executor's
+// waypoint for MOVE_BAIL_MS when the hull reaches it level and unobstructed, and hop towards it from the third bail.
+// A bail runs its MOVE_BAIL_MS even once it has carried the bot out of the radius.
+// Returns 1 with cmd written. A stretch not asked for MOVE_STUCK_GAP_MS starts again: the walk's brake comes and goes
+// every few frames while it stands, the hold every frame.
+#define MOVE_STUCK_GAP_MS 500
+static int StuckBail(int client,const char *reason,usercmd_t *cmd) {
+    movement_t *m=&movement[client];bot2_moveExecutor_t *x=&m->executor;
+    const playerState_t *ps=&g_entities[client].client->ps;
+    bot2_moveIntent_t intent;float yaw,dx,dy,d;
+    if(!StuckBailOn() || ps->groundEntityNum==ENTITYNUM_NONE || !StuckBailReason(reason)) {m->declineHold.stuckSince=0;return 0;}
+    dx=x->waypoint[0]-ps->origin[0];dy=x->waypoint[1]-ps->origin[1];d=sqrtf(dx*dx+dy*dy);
+    if(!m->declineHold.stuckSince || level.time-m->declineHold.stuckAsked>MOVE_STUCK_GAP_MS ||
+       (level.time>=m->declineHold.bailUntil && Distance(ps->origin,m->declineHold.stuckOrigin)>MOVE_STUCK_RADIUS)) {
+        m->declineHold.stuckSince=level.time;m->declineHold.bailUntil=0;m->declineHold.bails=0;
+        VectorCopy(ps->origin,m->declineHold.stuckOrigin);
+    } else if(d>1 && (level.time<m->declineHold.bailUntil || level.time-m->declineHold.stuckSince>=MOVE_STUCK_MS)) {
+        static vec3_t mins={-15,-15,DEFAULT_MINS_2},maxs={15,15,DEFAULT_MAXS_2};
+        vec3_t end;trace_t tr;int hop;
+        m->declineHold.stuckAsked=level.time;
+        VectorSet(end,x->waypoint[0],x->waypoint[1],ps->origin[2]);
+        trap->Trace(&tr,ps->origin,mins,maxs,end,client,MASK_PLAYERSOLID,qfalse,0,0);
+        if(level.time>=m->declineHold.bailUntil) {
+            m->declineHold.bailUntil=level.time+MOVE_BAIL_MS;m->declineHold.bails++;
+            m->declineHold.stuckSince=level.time-MOVE_STUCK_MS+MOVE_BAIL_MS;   // the next bail follows this one
+            Event(client,MOVE_EVENT_RECOVER,"none","stuck_bail",va("why=%s bails=%d clear=%.2f target=%.1f,%.1f,%.1f distance=%.1f",
+                reason,m->declineHold.bails,tr.fraction,x->waypoint[0],x->waypoint[1],x->waypoint[2],d));
+        }
+        hop=m->declineHold.bails>=3;
+        // A hull touching a wall starts solid (the runner wedged 0.003 u into a corner); it can
+        // still move out, so only allsolid or a blocked path refuses the walk.
+        if(hop || (!tr.allsolid && tr.fraction>=1)) {
+            memset(cmd,0,sizeof(*cmd));cmd->serverTime=level.time;cmd->weapon=ps->weapon;
+            memset(&intent,0,sizeof(intent));intent.turnRate=360;intent.allowStop=qtrue;
+            intent.velocity[0]=dx/d*ps->basespeed;intent.velocity[1]=dy/d*ps->basespeed;
+            Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
+            if(hop)cmd->upmove=127;
+            return 1;
+        }
+    }
+    m->declineHold.stuckAsked=level.time;
+    return 0;
+}
+
+// bot_moveWalkStall (default 1; 0 turns it off): a walk that makes no progress. On Beauclair (w3_city, 8x graph caps, 2026-12-04)
+// the graph's cells and the ported mesh's collision disagree in places: the runner stood in a dip 11 u below the
+// path cell it steered at, the progress index flipping between two cells and the target under its feet, for the
+// rest of the world (3 of 4 worlds; records/2026-12-04-large-maps-step0-step1.md). After MOVE_WALK_STALL_MS on
+// the ground within MOVE_WALK_STALL_RADIUS of where it began, away from the objective, not braking and with no
+// edge takeoff among the next path cells, the bot hops towards the path cell two beyond its progress; from the
+// third hop each also asks for a replan from where the bot stands. On Kejim it ran 12 times in eight 10-minute games
+// with no fall of its own (records/2026-12-05-kejim-checks.md).
+#define MOVE_WALK_STALL_MS 2500
+#define MOVE_WALK_STALL_RADIUS 24.0f
+#define MOVE_WALK_STALL_GAP_MS 500
+static int WalkStallOn(void) {return FixOn("bot_moveWalkStall");}
+static int WalkStall(int client,usercmd_t *cmd) {
+    movement_t *m=&movement[client];bot2_moveExecutor_t *x=&m->executor;
+    const playerState_t *ps=&g_entities[client].client->ps;
+    bot2_moveIntent_t intent;vec3_t aim;float yaw,dx,dy,d,gx=m->objective[0]-ps->origin[0],gy=m->objective[1]-ps->origin[1];
+    int k,i=x->pathIndex,ok=i>=0 && i<m->path.count && !x->braked && gx*gx+gy*gy>64*64;
+    for(k=i+1;ok && k<=i+3 && k<m->path.count;k++)if(m->path.edges[k]>=0 && !PathStrafe(&m->path,k))ok=0;
+    if(!ok) {m->walkStall.since=0;return 0;}
+    if(!m->walkStall.since || level.time-m->walkStall.asked>MOVE_WALK_STALL_GAP_MS ||
+       Distance(ps->origin,m->walkStall.anchor)>MOVE_WALK_STALL_RADIUS) {
+        m->walkStall.since=m->walkStall.asked=level.time;m->walkStall.hops=0;VectorCopy(ps->origin,m->walkStall.anchor);
+        return 0;
+    }
+    m->walkStall.asked=level.time;
+    if(ps->groundEntityNum==ENTITYNUM_NONE || level.time-m->walkStall.since<MOVE_WALK_STALL_MS)return 0;
+    CellPoint(m->path.cells[min(i+2,m->path.count-1)],aim);
+    dx=aim[0]-ps->origin[0];dy=aim[1]-ps->origin[1];d=sqrtf(dx*dx+dy*dy);
+    if(d<=1)return 0;
+    m->walkStall.hops++;
+    m->walkStall.since=level.time-MOVE_WALK_STALL_MS+1000;   // the next hop a second after this one
+    if(m->walkStall.hops>=3)m->path.replan=1;
+    Event(client,MOVE_EVENT_RECOVER,"none","walk_stall",va("hops=%d index=%d cells=%d aim=%.1f,%.1f,%.1f distance=%.1f",
+        m->walkStall.hops,i,m->path.count,aim[0],aim[1],aim[2],d));
+    memset(cmd,0,sizeof(*cmd));cmd->serverTime=level.time;cmd->weapon=ps->weapon;
+    memset(&intent,0,sizeof(intent));intent.turnRate=360;intent.allowStop=qtrue;
+    intent.velocity[0]=dx/d*Wishspeed(ps);intent.velocity[1]=dy/d*Wishspeed(ps);
+    Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
+    cmd->upmove=127;
+    return 1;
+}
+
 static int DeclineHeld(int client,const char *reason,usercmd_t *cmd) {
     movement_t *m=&movement[client];bot2_moveExecutor_t *x=&m->executor;
     const playerState_t *ps=&g_entities[client].client->ps;
@@ -3157,34 +3274,8 @@ static int DeclineHeld(int client,const char *reason,usercmd_t *cmd) {
             return 1;
         }
     }
-    if(StuckBailOn() && x->decline==MOVE_DECLINE_CORRIDOR && ps->groundEntityNum!=ENTITYNUM_NONE && reason &&
-       (!strcmp(reason,"floor_startsolid") || !strcmp(reason,"floor_allsolid"))) {
-        float dx=x->waypoint[0]-ps->origin[0],dy=x->waypoint[1]-ps->origin[1],d=sqrtf(dx*dx+dy*dy);
-        if(!m->declineHold.stuckSince || Distance(ps->origin,m->declineHold.stuckOrigin)>MOVE_STUCK_RADIUS) {
-            m->declineHold.stuckSince=level.time;m->declineHold.bailUntil=0;m->declineHold.bails=0;
-            VectorCopy(ps->origin,m->declineHold.stuckOrigin);
-        } else if(d>1 && (level.time<m->declineHold.bailUntil || level.time-m->declineHold.stuckSince>=MOVE_STUCK_MS)) {
-            static vec3_t mins={-15,-15,DEFAULT_MINS_2},maxs={15,15,DEFAULT_MAXS_2};
-            vec3_t end;trace_t tr;int hop;
-            VectorSet(end,x->waypoint[0],x->waypoint[1],ps->origin[2]);
-            trap->Trace(&tr,ps->origin,mins,maxs,end,client,MASK_PLAYERSOLID,qfalse,0,0);
-            if(level.time>=m->declineHold.bailUntil) {
-                m->declineHold.bailUntil=level.time+MOVE_BAIL_MS;m->declineHold.bails++;
-                m->declineHold.stuckSince=level.time-MOVE_STUCK_MS+MOVE_BAIL_MS;   // the next bail follows this one
-                Event(client,MOVE_EVENT_RECOVER,"none","stuck_bail",va("why=%s bails=%d clear=%.2f target=%.1f,%.1f,%.1f distance=%.1f",
-                    reason,m->declineHold.bails,tr.fraction,x->waypoint[0],x->waypoint[1],x->waypoint[2],d));
-            }
-            hop=m->declineHold.bails>=3;
-            // A hull touching a wall starts solid (the runner wedged 0.003 u into a corner); it can
-            // still move out, so only allsolid or a blocked path refuses the walk.
-            if(hop || (!tr.allsolid && tr.fraction>=1)) {
-                intent.velocity[0]=dx/d*ps->basespeed;intent.velocity[1]=dy/d*ps->basespeed;
-                Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
-                if(hop)cmd->upmove=127;
-                return 1;
-            }
-        }
-    } else m->declineHold.stuckSince=0;
+    if(x->decline!=MOVE_DECLINE_CORRIDOR)m->declineHold.stuckSince=0;
+    else if(StuckBail(client,reason,cmd))return 1;
     // The walk's brake at the current view: no wish velocity, stop allowed.
     Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
     return 1;
@@ -3554,6 +3645,21 @@ qboolean Move_Command(int client,usercmd_t *cmd) {
         Event(client,MOVE_EVENT_RECOVER,"none",reason,detail);
     }
     PadObserve(client,walked);
+    if(walked && m->executor.braked && reason && !strcmp(reason,"floor_steep") && SteepBailOn() &&
+       m->executor.stage>=(m->plan.count?Onward(&m->plan):0) &&
+       StuckBail(client,reason,&step)) {
+        // The walk's brake on a steep floor, standing (bot_moveSteepBail): the same release as the hold's below.
+        cmd->forwardmove=step.forwardmove;cmd->rightmove=step.rightmove;cmd->upmove=step.upmove;
+        cmd->angles[YAW]=step.angles[YAW];cmd->angles[PITCH]=step.angles[PITCH];cmd->angles[ROLL]=step.angles[ROLL];
+        m->declineHold.active=m->declineHold.stepOff=0;
+        return qtrue;
+    }
+    if(walked && WalkStallOn() && m->executor.stage>=(m->plan.count?Onward(&m->plan):0) && WalkStall(client,&step)) {
+        cmd->forwardmove=step.forwardmove;cmd->rightmove=step.rightmove;cmd->upmove=step.upmove;
+        cmd->angles[YAW]=step.angles[YAW];cmd->angles[PITCH]=step.angles[PITCH];cmd->angles[ROLL]=step.angles[ROLL];
+        m->declineHold.active=m->declineHold.stepOff=0;
+        return qtrue;
+    }
     if(walked)m->declineHold.active=m->declineHold.stepOff=0;
     else if(DeclineHeld(client,reason,&step)) {
         cmd->forwardmove=step.forwardmove;cmd->rightmove=step.rightmove;cmd->upmove=step.upmove;
@@ -3642,7 +3748,7 @@ static bot2_forecastCommandStatus_t ParityCommand(const playerState_t *ps,bot2_m
 // are the other, and they no longer wait for it. Every safety gate is kept.
 static int MoveSearchGates(int client) {
     return dedicated.integer &&
-           (Bot2_IsMovementOnly(client) || (MoveGuest(client) && Bot2_DefenderHops(client)));
+           (Bot2_IsMovementOnly(client) || (MoveGuest(client) && (Bot2_FFAIs(client) || Bot2_DefenderHops(client))));
 }
 
 static int ParityHorizon(int client) {
@@ -3971,10 +4077,41 @@ static void SpikeMeasure(const bot2_forecastResult_t *result,const bot2_movePlan
     }
 }
 
+static float rolloutFallDrop=MOVE_FALL_DROP;
+// bot_moveRolloutFallStop (default 0): a candidate's rollout ends at the first frame RolloutFell would count as a
+// fall, instead of running on to its policy's end or the horizon. A fallen candidate is never admitted (SpikeJudge
+// rejects it, only "refused" and "off_graph" being judged first), and a rollout that never falls runs exactly as
+// before, so every admitted candidate is unchanged. A rejected one may be named "fell" where it was "off_graph" or
+// "horizon". On Beauclair a fifth of the rollout frames were candidates falling for 100-180 frames
+// (records/2026-12-04-ffa-milestone.md). addffa sets it.
+// With it, a discovery rollout (SpikeCommand) whose plan is done also ends once its progress toward the objective is
+// short of MOVE_PROGRESS_MIN by more than MOVE_PROGRESS_STOP_MARGIN (one frame's travel and more; SpikeMeasure takes
+// the progress a frame earlier), away from the objective (an arrival is judged later, from a refused rollout): such a
+// candidate is judged no_progress, or rejected earlier. Another sixth of the frames was that walk after a landing.
+#define MOVE_PROGRESS_STOP_MARGIN 64.0f
+#define MOVE_PROGRESS_STOP_FAR 512.0f
+static struct { int on;float high,rootGoal;vec3_t goal;unsigned int calls,falls,short_; } rolloutFall;
+static int RolloutFallStop(const playerState_t *ps) {
+    if(!rolloutFall.on)return 0;
+    if(ps->groundEntityNum!=ENTITYNUM_NONE && ps->origin[2]>rolloutFall.high)rolloutFall.high=ps->origin[2];
+    return rolloutFall.high-ps->origin[2]>rolloutFallDrop;
+}
+static int RolloutStop(const playerState_t *ps,const bot2_moveExecutor_t *x,const bot2_movePlan_t *plan) {
+    float d;
+    if(!rolloutFall.on)return 0;
+    rolloutFall.calls++;
+    if(RolloutFallStop(ps)) {rolloutFall.falls++;return 1;}
+    if(x->stage<Onward(plan))return 0;
+    d=GoalDistance(ps,rolloutFall.goal);
+    if(d>MOVE_PROGRESS_STOP_FAR && rolloutFall.rootGoal-d<MOVE_PROGRESS_MIN-MOVE_PROGRESS_STOP_MARGIN) {rolloutFall.short_++;return 1;}
+    return 0;
+}
+
 static bot2_forecastCommandStatus_t SpikeCommand(const playerState_t *ps,bot2_maneuverState_t *policy,
     void *extra,int serverTime,const void *context,usercmd_t *command) {
     // Discovery stops at DONE; the live executor keeps walking past it.
     if(((const bot2_moveExecutor_t*)extra)->stage>Onward(((const bot2_moveContext_t*)context)->plan))return BOT2_FORECAST_POLICY_COMPLETE;
+    if(RolloutStop(ps,(const bot2_moveExecutor_t*)extra,((const bot2_moveContext_t*)context)->plan))return BOT2_FORECAST_POLICY_COMPLETE;
     return ParityCommand(ps,policy,extra,serverTime,context,command);
 }
 
@@ -3990,6 +4127,7 @@ static bot2_forecastCommandStatus_t HopHoldCommand(const playerState_t *ps,bot2_
         if(!hopStopTime)hopStopTime=serverTime+MOVE_STRAIGHT_HOLD_MS;
         else if(serverTime>=hopStopTime)return BOT2_FORECAST_POLICY_COMPLETE;
     }
+    if(RolloutStop(ps,(const bot2_moveExecutor_t*)extra,ctx->plan))return BOT2_FORECAST_POLICY_COMPLETE;
     return ParityCommand(ps,policy,extra,serverTime,context,command);
 }
 
@@ -4004,7 +4142,6 @@ static bot2_forecastCommandStatus_t HopHoldCommand(const playerState_t *ps,bot2_
 // MOVE_FALL_DROP (ctf4's two base-to-floor drops are 384 units, and every
 // candidate that took one read as a fall, so the edge was disabled and the
 // lower floor was never reached).
-static float rolloutFallDrop=MOVE_FALL_DROP;
 static int RolloutFell(int frames,const playerState_t *root) {
     float high=root->origin[2];int i;
     for(i=0;i<frames;i++) {
@@ -4222,7 +4359,17 @@ static const char *RunCandidate(gentity_t *ent,pmove_t *move,const bot2_movePlan
     // Names this rollout for the trigger shadow diagnostic. PrintCandidate
     // prints the same counter, so a disagreement joins to this candidate.
     Bot2_ForecastShadowTag(candidate->id,parity.rollouts);
+    rolloutFall.on=trap->Cvar_VariableIntegerValue("bot_moveRolloutFallStop")!=0;rolloutFall.high=ent->client->ps.origin[2];
+    VectorCopy(m->objective,rolloutFall.goal);rolloutFall.rootGoal=GoalDistance(&ent->client->ps,m->objective);
     Bot2_ForecastRun(&request,&parity.result);
+    if(rolloutFall.on) {
+        static int nextReport;
+        if(level.time>=nextReport) {
+            nextReport=level.time+10000;
+            trap->Print("[ROLLSTOP] level=%d frames=%u falls=%u short=%u\n",level.time,rolloutFall.calls,rolloutFall.falls,rolloutFall.short_);
+        }
+    }
+    rolloutFall.on=0;
     *us+=parity.result.timing.totalUs;*traces+=parity.result.traceCount;
     parity.rolloutFrames+=parity.result.count;parity.rolloutUs+=parity.result.timing.totalUs;
     Bot2_MoveCostAdd(BOT2_MOVECOST_SECTION_ROLLOUT,parity.result.timing.totalUs);
@@ -5220,6 +5367,10 @@ static bot2_forecastCommandStatus_t StraightCommand(const playerState_t *ps,bot2
         if(!straightStopTime)straightStopTime=serverTime+MOVE_STRAIGHT_HOLD_MS;
         else if(serverTime>=straightStopTime)return BOT2_FORECAST_POLICY_COMPLETE;
     }
+    // bot_moveRolloutFallStop: a fall, or a done plan short of progress away from the objective, ends the rollout
+    // (RolloutStop). A straight candidate that falls before an off-path landing falls the same way in the reroute
+    // pass's continuation, so none is lost there either.
+    if(RolloutStop(ps,x,ctx->plan))return BOT2_FORECAST_POLICY_COMPLETE;
     return ParityCommand(ps,policy,extra,serverTime,context,command);
 }
 

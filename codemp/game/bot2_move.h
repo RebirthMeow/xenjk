@@ -262,11 +262,13 @@ typedef struct {
     // for a decline (so one route is charged once), whether the last frame was
     // held, and the counts of held frames and hold episodes.
     // stuckSince/stuckOrigin/bailUntil/bails: bot_moveStuckBail's state for a hold that does not move.
-    struct { int generation, edge, active, frames, episodes, stepOff, stuckSince, bailUntil, bails; vec3_t stuckOrigin; } declineHold;   // stepOff: cell + 1 being walked to, 0 none
+    struct { int generation, edge, active, frames, episodes, stepOff, stuckSince, stuckAsked, bailUntil, bails; vec3_t stuckOrigin; } declineHold;   // stepOff: cell + 1 being walked to, 0 none
     // With bot_movePlanRequire applying to every plan of the leg
     // (bot_movePlanGen 0): set once the bot has flown or passed the required
     // edge, after which no later plan of the leg requires it again.
     int requireSpent;
+    // bot_moveWalkStall's state: where a walk without progress began, when it was last asked, hops tried.
+    struct { int since, asked, hops; vec3_t anchor; } walkStall;
     // A hit (velocity changed between the last Pmove and this command) voids
     // a committed sequence and asks the boundary for a landing that can stop
     // on the graph; while one is committed the frame is its policy's. `after`
@@ -307,6 +309,7 @@ void     Move_PoolFrameEnd(void);
 // along yaw (or within 48 u), else 0 (bot2_move.c).
 int      Move_GuestEdgeAhead(int client,float yaw);
 int      Move_GuestReachAhead(int client,const vec3_t to);   // a guest's straight walk onto a point
+int      Move_GuestHeadingHazard(int client,float yaw);      // the floor ends along yaw alone (bot2_move.c)
 // The graph cell a position plans from: the cell it stands in, or the
 // nearest one within reach. One definition, because the planner's root cell
 // and the tape library's leg-start cell must be the same cell.

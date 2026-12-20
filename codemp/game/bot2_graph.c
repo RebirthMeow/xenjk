@@ -27,11 +27,17 @@
 static int FixOn(const char *name) {char v[16];trap->Cvar_VariableStringBuffer(name,v,sizeof(v));return !v[0] || atoi(v)!=0;}
 
 #define GRAPH_VERSION 4
-#define GRAPH_MAX_CELLS 32768
-#define GRAPH_MAX_NODES 16384
+// Cells and nodes are sized per map (GraphAlloc): a cache is loaded into arrays of its own counts, and a build runs
+// in arrays of this map's limit (bot_graphMaxCells, GRAPH_CELL_LIMIT unless set; nodes half of it) and is then
+// copied into arrays of the counts it reached. Kejim (14,249 cells) holds what it uses; Beauclair (w3_city), capped
+// at 32,768 cells in 11-14 pieces before, builds one piece of about 262,000 cells. Edges keep a fixed limit:
+// learning adds them during play, and no map has needed more (Kejim's seed holds 94,711).
+#define GRAPH_CELL_LIMIT 262144
 #define GRAPH_MAX_EDGES 131072
+static int graphCellCap,graphNodeCap;       // the arrays' current sizes
+static int graphCellLimit=GRAPH_CELL_LIMIT,graphNodeLimit=GRAPH_CELL_LIMIT/2;   // this map's build limit
 #define GRAPH_CACHE_LINE 320        // the writer's maximum bytes per record
-#define GRAPH_CACHE_MAX_BYTES ((GRAPH_MAX_CELLS+GRAPH_MAX_NODES+GRAPH_MAX_EDGES+GRAPH_REASONS+1)*GRAPH_CACHE_LINE)
+#define GRAPH_CACHE_MAX_BYTES (((size_t)graphCellLimit+graphNodeLimit+GRAPH_MAX_EDGES+GRAPH_REASONS+1)*GRAPH_CACHE_LINE)
 #define GRAPH_HASH 65536            // buckets; a power of two
 #define GRAPH_MAX_SEEDS 64
 #define GRAPH_SEED_RISE (2*STEPSIZE) // a seed's floor is sought from this far above its origin
@@ -92,9 +98,9 @@ static struct {
     char identity[24];              // Graph_Identity: the contents, frozen at load
     int gravity,speed;
     int head[GRAPH_HASH];
-    graphCell_t cell[GRAPH_MAX_CELLS];
-    int chain[GRAPH_MAX_CELLS];     // next cell in the same hash bucket
-    graphNode_t node[GRAPH_MAX_NODES];
+    graphCell_t *cell;              // graphCellCap (GraphAlloc)
+    int *chain;                     // next cell in the same hash bucket
+    graphNode_t *node;              // graphNodeCap
     graphEdge_t edge[GRAPH_MAX_EDGES];
 } graph;
 
@@ -102,13 +108,12 @@ static struct {
 // The heap holds a cell once per improvement of its g, so it is sized by the
 // pushes a search can make, not by the cells: one per successful relaxation,
 // and each cell is expanded once over its four links, four diagonals and edges.
-#define GRAPH_SEARCH_HEAP (GRAPH_MAX_CELLS*8+GRAPH_MAX_EDGES+1)
 static struct {
-    float g[GRAPH_MAX_CELLS];
-    int parent[GRAPH_MAX_CELLS],parentEdge[GRAPH_MAX_CELLS];
-    unsigned char state[GRAPH_MAX_CELLS]; // 0 untouched, 1 open, 2 closed
-    int heap[GRAPH_SEARCH_HEAP];float key[GRAPH_SEARCH_HEAP];int heapCount;
-    int stamp,cellStamp[GRAPH_MAX_CELLS];
+    float *g;
+    int *parent,*parentEdge;
+    unsigned char *state;           // 0 untouched, 1 open, 2 closed
+    int *heap;float *key;int heapCount;   // cells*8+edges+1
+    int stamp,*cellStamp;
 } search;
 
 // ---------------------------------------------------------------------------
@@ -123,9 +128,9 @@ static struct {
     int count,cells;
     float radius;
     vec3_t point[GRAPH_MAX_CORRIDOR];
-    unsigned char admits[GRAPH_MAX_CELLS];
     char name[MAX_QPATH];
 } corridor;
+static unsigned char *corridorAdmits;   // per cell; outside the struct, which Graph_CorridorClear zeroes
 
 // Distance from a point to one segment, in three dimensions: a route's
 // height separates the floors a column carries.
@@ -158,7 +163,7 @@ float Graph_CorridorRadius(void) {return corridor.radius;}
 int Graph_CorridorAdmits(int cell) {
     if(corridor.count<1)return 1;
     if(cell<0 || cell>=graph.count)return 0;
-    return corridor.admits[cell];
+    return corridorAdmits[cell];
 }
 
 static unsigned int graphGeneration;
@@ -223,10 +228,10 @@ static void CorridorMark(void) {
     int i;vec3_t point;
     graphGeneration++;
     corridor.cells=0;
-    memset(corridor.admits,0,sizeof(corridor.admits));
+    memset(corridorAdmits,0,graphCellCap);
     for(i=0;i<graph.count;i++) {
         point[0]=graph.cell[i].ix*(float)GRAPH_GRID;point[1]=graph.cell[i].iy*(float)GRAPH_GRID;point[2]=graph.cell[i].z;
-        if(Graph_CorridorDistance(point)<=corridor.radius) {corridor.admits[i]=1;corridor.cells++;}
+        if(Graph_CorridorDistance(point)<=corridor.radius) {corridorAdmits[i]=1;corridor.cells++;}
     }
 }
 
@@ -283,6 +288,7 @@ static unsigned int Bucket(int ix,int iy) {
 // The cell in a column whose height is within the tolerance, or -1.
 static int Lookup(int ix,int iy,float z,float tolerance) {
     int i;
+    if(!graph.count)return -1;   // no map prepared (bot_enable 0): the arrays are not allocated
     for(i=graph.head[Bucket(ix,iy)];i>=0;i=graph.chain[i])
         if(graph.cell[i].ix==ix && graph.cell[i].iy==iy && fabsf(graph.cell[i].z-z)<=tolerance)return i;
     return -1;
@@ -295,6 +301,7 @@ int Graph_CellAt(const vec3_t point,float tolerance) {
 int Graph_Nearest(const vec3_t point,float radius,float tolerance) {
     int cx=(int)floorf(point[0]/GRAPH_GRID+.5f),cy=(int)floorf(point[1]/GRAPH_GRID+.5f);
     int span=(int)ceilf(radius/GRAPH_GRID),ix,iy,i,best=-1;float bestD=radius*radius+1;
+    if(!graph.count)return -1;   // no map prepared (bot_enable 0): the arrays are not allocated
     for(ix=cx-span;ix<=cx+span;ix++)for(iy=cy-span;iy<=cy+span;iy++)
         for(i=graph.head[Bucket(ix,iy)];i>=0;i=graph.chain[i]) {
             const graphCell_t *c=&graph.cell[i];float dx,dy,d;
@@ -314,13 +321,14 @@ int Graph_Linked(int a,int b) {
 
 // Breadth first with each cell visited once. A walk-tree frontier capped at 64
 // entries was exact to four links and partial beyond.
+static unsigned int *linkedStamp;static int *linkedQueue;   // per cell (GraphAlloc)
 int Graph_LinkedWithin(int a,int b,int steps) {
-    static unsigned int stamp[GRAPH_MAX_CELLS],now;static int queue[GRAPH_MAX_CELLS];
+    static unsigned int now;unsigned int *stamp=linkedStamp;int *queue=linkedQueue;
     int head=0,tail=0,end,depth,d;
     if(a<0 || b<0)return 0;
     if(a==b)return 1;
     if(a>=graph.count || b>=graph.count)return 0;
-    if(++now==0) {memset(stamp,0,sizeof(stamp));now=1;}
+    if(++now==0) {memset(stamp,0,sizeof(*stamp)*graphCellCap);now=1;}
     stamp[a]=now;queue[tail++]=a;
     for(depth=0;depth<steps && head<tail;depth++)
         for(end=tail;head<end;head++)for(d=0;d<4;d++) {
@@ -334,7 +342,7 @@ int Graph_LinkedWithin(int a,int b,int steps) {
 
 static int AddCell(int ix,int iy,float z,int seed) {
     graphCell_t *c;unsigned int b;
-    if(graph.count>=GRAPH_MAX_CELLS) {graph.capped=1;return -1;}
+    if(graph.count>=graphCellCap) {graph.capped=1;return -1;}
     c=&graph.cell[graph.count];memset(c,0,sizeof(*c));
     c->ix=ix;c->iy=iy;c->z=z;c->seed=seed;c->link[0]=c->link[1]=c->link[2]=c->link[3]=-1;c->node[0]=c->node[1]=-1;c->firstEdge=-1;
     b=Bucket(ix,iy);graph.chain[graph.count]=graph.head[b];graph.head[b]=graph.count;
@@ -504,9 +512,18 @@ void Graph_ResetLearned(void) {
     if((dropped || restored) && autosave && !Autosave())trap->Print("[GRAPH] cache_write_failed\n");
 }
 
+static void PathTablesDrop(void);
 static void Reset(void) {
+    PathTablesDrop();   // every table, and the one building, holds cell indices of the graph being cleared
     graphGeneration++;reachTopology++;StrafeNearChanged();offNext=0;guideTopo++;SaveDirtyAll();
-    memset(&graph,0,sizeof(graph));
+    {
+        graphCell_t *cell=graph.cell;int *chain=graph.chain;graphNode_t *node=graph.node;
+        memset(&graph,0,sizeof(graph));
+        graph.cell=cell;graph.chain=chain;graph.node=node;
+        if(cell)memset(cell,0,sizeof(*cell)*graphCellCap);
+        if(chain)memset(chain,0,sizeof(*chain)*graphCellCap);
+        if(node)memset(node,0,sizeof(*node)*graphNodeCap);
+    }
     memset(graph.head,-1,sizeof(graph.head));
     // Cell indices are about to change, so the corridor's admission marks
     // are void. The caller loads it again against the cells it gets.
@@ -637,7 +654,7 @@ static void Runs(int axis) {
     for(i=0;i<graph.count;i++) {
         graphNode_t *n;int j;
         if(graph.cell[i].link[backward]>=0 || graph.cell[i].node[axis]>=0)continue;
-        if(graph.nodeCount>=GRAPH_MAX_NODES) {graph.capped=1;return;}
+        if(graph.nodeCount>=graphNodeCap) {graph.capped=1;return;}
         n=&graph.node[graph.nodeCount];memset(n,0,sizeof(*n));
         n->axis=axis;n->first=i;n->zMin=n->zMax=graph.cell[i].z;
         for(j=i;j>=0 && graph.cell[j].node[axis]<0;j=graph.cell[j].link[forward]) {
@@ -1338,8 +1355,8 @@ static int HeapPop(void) {
 // path runs down the middle of open floor instead of along a wall: on dash2
 // the path hugged the right wall of a 1,024-unit lane at 100 units, and the
 // strafe weave ran into it.
-static unsigned char cellClear[GRAPH_MAX_CELLS];
-static int clearQueue[GRAPH_MAX_CELLS];
+static unsigned char *cellClear;
+static int *clearQueue;
 static int clearanceCells;
 
 static void Clearance(void) {
@@ -1388,8 +1405,8 @@ int Graph_CellClearance(int cell) {return cell>=0 && cell<graph.count?cellClear[
 #define ROOM_RUN_MIN 4
 #define ROOM_RUN_MAX 12
 #define ROOM_WIDTH 2
-static unsigned char cellRoom[GRAPH_MAX_CELLS][8];   // run along link d (0-3) and diagonal d,d+1 (4-7)
-static unsigned char cellHeadroom[GRAPH_MAX_CELLS];
+static unsigned char (*cellRoom)[8];   // run along link d (0-3) and diagonal d,d+1 (4-7); per cell (GraphAlloc)
+static unsigned char *cellHeadroom;   // per cell (GraphAlloc)
 static float roomPace;                                // the discount at a full run; 0 off
 
 // The cell one step along direction k, or -1: a link, or a diagonal both of whose sides are linked.
@@ -1550,10 +1567,10 @@ static void GapEdges(void) {
 // cells) on nearly every search. A set is a function of the goal and the topology above, so a slot whose goal,
 // cell count, edge count and reachTopology match holds exactly what a rebuild would make.
 #define REACH_SLOTS 8
-static unsigned char reachSets[REACH_SLOTS][GRAPH_MAX_CELLS];
+static unsigned char *reachSets[REACH_SLOTS];
 static struct { int goal,cells,edges;unsigned int topology,used; } reachSlot[REACH_SLOTS];
 static unsigned int reachUse;
-static int reachQueue[GRAPH_MAX_CELLS],reachHead[GRAPH_MAX_CELLS],reachNext[GRAPH_MAX_EDGES];
+static int *reachQueue,*reachHead,reachNext[GRAPH_MAX_EDGES];
 // The reverse edge index depends on the topology alone, not the goal: built once per topology and
 // shared by every goal's flood. Same key as the sets: cell count, edge count and reachTopology.
 static struct { int cells,edges,valid;unsigned int topology; } reachIndex;
@@ -1613,10 +1630,10 @@ static float HeuristicOf(int cell,int goal) {
 // a pure function the search used to recompute, so every value, push and pop is the same; a search with them
 // returns the identical plan. The heuristic is memoised per goal; a new search (PathSearch, PlanStateSearch) or a new goal
 // starts it over.
-static struct { unsigned int stamp[GRAPH_MAX_CELLS],now;float value[GRAPH_MAX_CELLS];int goal; } heuristicMemo;
+static struct { unsigned int *stamp,now;float *value;int goal; } heuristicMemo;
 static float Heuristic(int cell,int goal) {
     if(goal!=heuristicMemo.goal || !heuristicMemo.now) {
-        if(++heuristicMemo.now==0) {memset(heuristicMemo.stamp,0,sizeof(heuristicMemo.stamp));heuristicMemo.now=1;}
+        if(++heuristicMemo.now==0) {memset(heuristicMemo.stamp,0,sizeof(*heuristicMemo.stamp)*graphCellCap);heuristicMemo.now=1;}
         heuristicMemo.goal=goal;
     }
     if(heuristicMemo.stamp[cell]!=heuristicMemo.now) {
@@ -1652,12 +1669,12 @@ static struct {
 #define GRAPH_BODY_HEIGHT 64.0f
 static struct { int count; vec3_t at[GRAPH_MAX_BODIES]; } bodies;
 // BodyBlocks' answer per cell for the current bodies: stamp == now holds it.
-static struct { unsigned int stamp[GRAPH_MAX_CELLS],now;unsigned char blocks[GRAPH_MAX_CELLS]; } bodyMemo;
+static struct { unsigned int *stamp,now;unsigned char *blocks; } bodyMemo;
 void Graph_BodiesSet(const vec3_t *at,int count) {
     int i;
     bodies.count=count<0?0:min(count,GRAPH_MAX_BODIES);planBound.valid=0;
     for(i=0;i<bodies.count;i++)VectorCopy(at[i],bodies.at[i]);
-    if(++bodyMemo.now==0) {memset(bodyMemo.stamp,0,sizeof(bodyMemo.stamp));bodyMemo.now=1;}
+    if(++bodyMemo.now==0) {memset(bodyMemo.stamp,0,sizeof(*bodyMemo.stamp)*graphCellCap);bodyMemo.now=1;}
 }
 static int BodyBlocksOf(int cell) {
     const graphCell_t *c;float x,y;int i;
@@ -1779,7 +1796,7 @@ static int PathSearch(int from,int to,int *cells,int *edges,int max,int *costMs)
     ClearanceRead();planBound.valid=0;
     if(from<0 || to<0 || from>=graph.count || to>=graph.count || max<1)return 0;
     search.stamp++;search.heapCount=0;
-    if(search.stamp==0) {memset(search.cellStamp,0,sizeof(search.cellStamp));search.stamp=1;}
+    if(search.stamp==0) {memset(search.cellStamp,0,sizeof(*search.cellStamp)*graphCellCap);search.stamp=1;}
     heuristicMemo.goal=-1;   // a new search: the heuristic memo starts over (the graph may have been reloaded)
     Touch(from);search.g[from]=0;search.state[from]=1;HeapPush(from,Heuristic(from,to));
     while(search.heapCount>0) {
@@ -1864,7 +1881,7 @@ static graphStateSearch_t *stateSearchAt=&stateSearchMain;
 // edge. With a slack it ends once its lowest key is within that many ms of the best total (proof traded for work).
 // Graph_PlanJoined names the cell the last search ended on (-1 when it reached the goal or nothing).
 static struct {
-    unsigned int stamp[GRAPH_MAX_CELLS],now;float rest[GRAPH_MAX_CELLS];
+    unsigned int *stamp,now;float *rest;
     int active,best,joined;float bestCost,slack;
 } stateJoin;
 // The g of each cell of the last route StateResult read.
@@ -1872,7 +1889,7 @@ static struct { float g[GRAPH_MAX_PATH];int count; } stateTimes;
 
 void Graph_PlanJoinSet(const int *cells,const float *rest,int count,float slack) {
     int i;
-    if(++stateJoin.now==0) {memset(stateJoin.stamp,0,sizeof(stateJoin.stamp));stateJoin.now=1;}
+    if(++stateJoin.now==0) {memset(stateJoin.stamp,0,sizeof(*stateJoin.stamp)*graphCellCap);stateJoin.now=1;}
     for(i=0;i<count;i++) {
         int c=cells[i];
         if(c<0 || c>=graph.count)continue;
@@ -2097,8 +2114,8 @@ static void StateStrafeEdges(int from,int at,int owner,const int *avoid,int avoi
 #define GRAPH_STRAFE_NEAR_MAX (1<<20)
 static struct {
     unsigned int built;                 // the generation the arena holds; 0 none
-    unsigned int stamp[GRAPH_MAX_CELLS];// the generation a cell's list was made in
-    int first[GRAPH_MAX_CELLS],count[GRAPH_MAX_CELLS];  // count -1: did not fit
+    unsigned int *stamp;                // the generation a cell's list was made in
+    int *first,*count;                  // count -1: did not fit
     int edge[GRAPH_STRAFE_NEAR_MAX];
     // Copies of each listed edge's tap, entry speed and entry direction, the fields the per-state filter tests:
     // the arena is dropped (StrafeNearChanged) whenever SetStrafeState or a new edge could change them, so the
@@ -2108,7 +2125,7 @@ static struct {
 } strafeNear;
 // Perf counters: cells that have had a list since the map loaded, so a rebuild after a whole-arena drop is told
 // from a first build.
-static unsigned char strafeNearEver[GRAPH_MAX_CELLS];
+static unsigned char *strafeNearEver;
 
 // Perf counters: links whose opposite does not point back (link[d] -> n but n's link[(d+2)&3] is not the cell),
 // and of those, links that n does not return in any direction. A local near-list invalidation needs both 0.
@@ -2143,7 +2160,7 @@ static int StrafeNearAppend(int at,int owner) {
 static int StrafeNear(int cell,int *first) {
     if(!strafeNearGeneration)strafeNearGeneration=1;
     if(strafeNear.built!=strafeNearGeneration) {
-        if(strafeNear.built>strafeNearGeneration)memset(strafeNear.stamp,0,sizeof(strafeNear.stamp)); // wrapped
+        if(strafeNear.built>strafeNearGeneration)memset(strafeNear.stamp,0,sizeof(*strafeNear.stamp)*graphCellCap); // wrapped
         strafeNear.built=strafeNearGeneration;strafeNear.used=0;
         BOT2_PERF_N(BOT2_PERF_NEAR_DROP);
     }
@@ -2204,30 +2221,40 @@ static void StateLink(int from,int next,float distance,const float *dir,int k,in
 // ---------------------------------------------------------------------------
 #define GUIDE_SLOTS 192
 #define GUIDE_POOL (1<<22)              // floats for every slot's two tables, 2*graph.count a slot
-#define GUIDE_ARCS (1<<20)
+#define GUIDE_ARCS (1<<20)              // the table's first size; it doubles when full, up to GUIDE_ARCS_LIMIT
+#define GUIDE_ARCS_LIMIT (1<<23)
 #define GUIDE_LOG 8192                  // edges added or made cheaper, in order; a slot folds those it has not seen
 #define GUIDE_SAFETY .999f
 static struct {
-    int from[GUIDE_ARCS],next[GUIDE_ARCS];float cost[2][GUIDE_ARCS];  // reverse arcs into a cell, both tables' costs
-    int head[GRAPH_MAX_CELLS];
+    int *from,*next;float *cost[2];  // reverse arcs into a cell, both tables' costs; guideArcCap of each
+    int *head;                      // per cell
     int count,overflow,built,cells,links,edgesKnown,merged;
     unsigned int topo;
 } guideArcs;
 static struct { int edge[GUIDE_LOG];unsigned int seq,arcsAt; } guideLog;
-static struct { int goal,valid[2],clearance,pinned,foldAt;unsigned int used,seen; } guideSlot[GUIDE_SLOTS];
+static struct { int goal,valid[2],clearance,pinned,foldAt;unsigned int used,seen;float bound[2]; } guideSlot[GUIDE_SLOTS];
 static float guidePool[GUIDE_POOL];
 static int guideSlots;                  // slots the pool holds for this graph
 static unsigned int guideUse;
-static struct { int cell[GRAPH_MAX_CELLS],pos[GRAPH_MAX_CELLS],count;float key[GRAPH_MAX_CELLS]; } guideHeap;
-static struct { int stamp[GRAPH_MAX_CELLS],arc[GRAPH_MAX_CELLS]; } guideMerge;
+static struct { int *cell,*pos,count;float *key; } guideHeap;
+static struct { int *stamp,*arc; } guideMerge;
 static const float *guideActive[2];     // the running search's tables; NULL: the straight line
 static int guideActiveFresh;            // they have folded every logged edge, so an unreached cell has no route
-static struct { int rebuilds,builds,folds,capped,preloaded,spread,waits; } guideStats;
+static float guideActiveBound[2];       // a bounded table's bound (0 whole): an unreached cell is at least this far
+// bot_movePlanGuideBound (default 0 = off; percent): a table stops growing once it has settled the asking search's
+// root cell (time T) and every cell up to T x this percent / 100 + bot_movePlanGuideBoundMs (default 2000), instead
+// of the whole graph. On Beauclair (782k cells) each new chase goal built a whole-map table, a third of a chasing
+// FFA hunter's cost (records/2026-12-04-ffa-milestone.md). Cells past the bound read as at least the bound; a
+// search from a cell the table did not reach builds it again from there. A preloaded or pinned goal stays whole. A
+// bounded table is built again, not folded, when edges are logged: free while only guests (FFA hunters) plan, a
+// build each bot_movePlanGuideFoldMs with a runner on the map. bot_movePlanGuideBoundLog 1 prints each build.
+static struct { int from;float bound;int settled; } guideLimit={-1,0,0};
+static struct { int rebuilds,builds,folds,capped,preloaded,spread,waits,boundMiss;unsigned int boundPast; } guideStats;
 // bot_movePlanGuideSpread (default 0): cells a frame a table settles while it builds; 0 builds a table whole when it is
 // asked for. Spread, one table builds at a time on the shared heap (GuideSpreadRun, each frame from
 // Graph_PathTableStep), a search asked while its table builds runs unguided, and folds wait for the build. Preloaded
 // goals are built whole at the load.
-static struct { int slot,t,pops,frameTime,frameSpent; } guidePend={-1};
+static struct { int slot,t,pops,frameTime,frameSpent,from;float bound;int settled; } guidePend={-1};
 
 static void GuideEdgeChanged(int edge,int moved) {
     (void)moved;   // a cheaper edge or a new takeoff: either way its arcs are added again with the edge's values now
@@ -2251,16 +2278,32 @@ static float GuideArcCost(int kind,int t,float pace) {
 }
 
 static void GuideCompactArcs(void);
+static int guideArcCap;
+// Doubles the arc table (from GUIDE_ARCS, up to GUIDE_ARCS_LIMIT); the arcs are indices, so copying keeps them.
+static void GuideArcsGrow(void) {
+    int cap=guideArcCap?min(guideArcCap*2,GUIDE_ARCS_LIMIT):GUIDE_ARCS,t;
+    int *from=(int *)realloc(guideArcs.from,sizeof(int)*cap),*next;
+    if(!from)return;
+    guideArcs.from=from;
+    next=(int *)realloc(guideArcs.next,sizeof(int)*cap);if(!next)return;
+    guideArcs.next=next;
+    for(t=0;t<2;t++) {float *c=(float *)realloc(guideArcs.cost[t],sizeof(float)*cap);if(!c)return;guideArcs.cost[t]=c;}
+    guideArcCap=cap;
+}
 static int guideArcsPacked;   // count holds only live arcs (GuideCompactArcs packed them)
 // The live arcs, as the logs have always printed them (count less merged while merged arcs stayed in the array).
 static int GuideLiveArcs(void) {return guideArcsPacked?guideArcs.count:guideArcs.count-guideArcs.merged;}
 // pace: a link's room pace (RoomPace), 1 for an edge.
 static void GuideArc(int to,int from,int kind,float pace) {
     int i;
+    if(guideArcs.overflow)return;   // full already: until GuideSync rebuilds, a compaction on every arc only stalls the frame
     // Full: merging and compacting gives the repeats back (Kejim's load holds 852,000 arcs of which
     // 549,000 merge away); full after that, guidance stops until GuideSync rebuilds (guide_overflow).
-    if(guideArcs.count>=GUIDE_ARCS)GuideCompactArcs();
-    if(guideArcs.count>=GUIDE_ARCS) {
+    // A compaction that gives back under a quarter of the table would only be followed by another as soon as it
+    // refills (each pass is cells plus arcs), so the table doubles instead.
+    if(guideArcs.count>=guideArcCap && guideArcCap)GuideCompactArcs();
+    if(guideArcCap<GUIDE_ARCS_LIMIT && (!guideArcCap || guideArcs.count>=guideArcCap-guideArcCap/4))GuideArcsGrow();
+    if(guideArcs.count>=guideArcCap) {
         if(!guideArcs.overflow)trap->Print("[GRAPH] guide_overflow arcs=%d cells=%d edges=%d\n",guideArcs.count,graph.count,graph.edgeCount);
         guideArcs.overflow=1;return;
     }
@@ -2362,6 +2405,26 @@ static int GuideHeapPop(void) {
     return top;
 }
 
+static int GuideBoundCvar(const char *name,int fallback) {
+    char value[16];trap->Cvar_VariableStringBuffer(name,value,sizeof(value));
+    return value[0]?max(0,atoi(value)):fallback;
+}
+// With guideLimit.from set: after the root settles, the bound; a popped cell past it ends the table (1).
+static int GuideLimitStop(int cell,float key) {
+    if(guideLimit.from<0)return 0;
+    if(guideLimit.bound<=0) {
+        if(cell==guideLimit.from)
+            guideLimit.bound=max(1.0f,key*GuideBoundCvar("bot_movePlanGuideBound",0)*.01f+GuideBoundCvar("bot_movePlanGuideBoundMs",2000));
+        return 0;
+    }
+    return key>guideLimit.bound;
+}
+// Ends a bounded table at its bound: the popped cell and the frontier left in the heap are unreached.
+static void GuideLimitEnd(float *time,int cell) {
+    time[cell]=GUIDE_UNREACHED;
+    while(guideHeap.count>0)time[GuideHeapPop()]=GUIDE_UNREACHED;
+}
+
 // Settles a table from the cells already in the heap; 0 when it ran past its cap (the table is then unusable).
 static int GuideSettle(float *time,int t) {
     int pops=0,cap=64*graph.count+1024;const float *cost=guideArcs.cost[t];
@@ -2373,6 +2436,8 @@ static int GuideSettle(float *time,int t) {
             guideStats.capped++;
             return 0;
         }
+        if(GuideLimitStop(cell,time[cell])) {GuideLimitEnd(time,cell);return 1;}
+        guideLimit.settled++;
         base=time[cell]+ClearancePenalty(cell)*GUIDE_SAFETY;   // entering a cell costs its clearance penalty
         for(a=guideArcs.head[cell];a>=0;a=guideArcs.next[a]) {
             int f=guideArcs.from[a];float d=base+cost[a];
@@ -2395,6 +2460,8 @@ static int GuideSettleStep(float *time,int t,int budget) {
             guideStats.capped++;
             return 0;
         }
+        if(GuideLimitStop(cell,time[cell])) {GuideLimitEnd(time,cell);return 1;}
+        guideLimit.settled++;
         base=time[cell]+ClearancePenalty(cell)*GUIDE_SAFETY;
         for(a=guideArcs.head[cell];a>=0;a=guideArcs.next[a]) {
             int f=guideArcs.from[a];float d=base+cost[a];
@@ -2408,6 +2475,13 @@ static int GuideSpread(void) {
     char value[16];
     trap->Cvar_VariableStringBuffer("bot_movePlanGuideSpread",value,sizeof(value));
     return value[0]?atoi(value):0;
+}
+
+static void GuideBoundReport(int slot,int t,int from,float bound,int settled) {
+    if(!trap->Cvar_VariableIntegerValue("bot_movePlanGuideBoundLog"))return;
+    trap->Print("[GRAPH] guide_bound level=%d slot=%d t=%d goal=%d from=%d bound_ms=%.0f settled=%d cells=%d builds=%d "
+        "root_misses=%d past=%u waits=%d\n",level.time,slot,t,guideSlot[slot].goal,from,bound,settled,graph.count,guideStats.builds,
+        guideStats.boundMiss,guideStats.boundPast,guideStats.waits);
 }
 
 // Drops the pending build (its table stays invalid).
@@ -2426,30 +2500,37 @@ static void GuideSpreadRun(void) {
     if(budget<=0)budget=1<<30;
     budget-=guidePend.frameSpent;
     if(budget<=0)return;
+    guideLimit.from=guidePend.from;guideLimit.bound=guidePend.bound;guideLimit.settled=guidePend.settled;
     r=GuideSettleStep(GuideTable(slot,t),t,budget);
+    guidePend.bound=guideLimit.bound;guidePend.settled=guideLimit.settled;guideLimit.from=-1;
     guidePend.frameSpent+=(int)(bot2_meterGuidePops-before);
     if(r==2)return;
-    guideSlot[slot].valid[t]=r;guidePend.slot=-1;
+    guideSlot[slot].valid[t]=r;guideSlot[slot].bound[t]=guidePend.from>=0?guidePend.bound:0;guidePend.slot=-1;
     guideStats.builds++;guideStats.spread++;
+    if(guidePend.from>=0)GuideBoundReport(slot,t,guidePend.from,guidePend.bound,guidePend.settled);
 }
 
 // Starts a spread build of one table and runs this frame's part: 1 when that finished it.
-static int GuideStart(int slot,int t) {
+static int GuideStart(int slot,int t,int from) {
     int i,goal=guideSlot[slot].goal;float *time=GuideTable(slot,t);
     for(i=0;i<graph.count;i++)time[i]=GUIDE_UNREACHED;
     time[goal]=0;GuideHeapSet(goal,0);
-    guideSlot[slot].valid[t]=0;
-    guidePend.slot=slot;guidePend.t=t;guidePend.pops=0;
+    guideSlot[slot].valid[t]=0;guideSlot[slot].bound[t]=0;
+    guidePend.slot=slot;guidePend.t=t;guidePend.pops=0;guidePend.from=from;guidePend.bound=0;guidePend.settled=0;
     GuideSpreadRun();
     return guidePend.slot<0 && guideSlot[slot].valid[t];
 }
 
 // One table of a slot: t 0 without Speed, 1 with it.
-static int GuideBuild(int slot,int t) {
+static int GuideBuild(int slot,int t,int from) {
     int i,goal=guideSlot[slot].goal;float *time=GuideTable(slot,t);
     for(i=0;i<graph.count;i++)time[i]=GUIDE_UNREACHED;
     time[goal]=0;GuideHeapSet(goal,0);
+    guideLimit.from=from;guideLimit.bound=0;guideLimit.settled=0;
     guideSlot[slot].valid[t]=GuideSettle(time,t);
+    guideSlot[slot].bound[t]=from>=0?guideLimit.bound:0;
+    if(from>=0)GuideBoundReport(slot,t,from,guideLimit.bound,guideLimit.settled);
+    guideLimit.from=-1;
     guideStats.builds++;
     return guideSlot[slot].valid[t];
 }
@@ -2508,7 +2589,9 @@ static int GuideFoldCap(void) {
 static void GuideFold(int slot) {
     int t;unsigned int k,before=bot2_meterGuidePops;
     if(guideSlot[slot].seen==guideLog.seq)return;
-    if(guideLog.seq-guideSlot[slot].seen>GUIDE_LOG) {guideSlot[slot].valid[0]=guideSlot[slot].valid[1]=0;return;}
+    if(guideLog.seq-guideSlot[slot].seen>GUIDE_LOG || guideSlot[slot].bound[0]>0 || guideSlot[slot].bound[1]>0) {
+        guideSlot[slot].valid[0]=guideSlot[slot].valid[1]=0;return;
+    }
     for(t=0;t<2;t++)if(guideSlot[slot].valid[t]) {
         float *time=GuideTable(slot,t);
         for(k=guideSlot[slot].seen;k!=guideLog.seq;k++) {
@@ -2536,7 +2619,7 @@ static int GuideFoldMs(void) {
 
 // The slot holding a goal's tables (the Speed table too when speed is set), built when absent; -1 when guidance
 // cannot serve it. The clearance penalty is in the tables, so a change of bot_movePlanClearance drops them.
-static int GuideFor(int goal,int speed) {
+static int GuideFor(int goal,int speed,int from) {
     int s,slot=-1,spread;
     if(goal<0 || goal>=graph.count)return -1;
     ClearanceRead();
@@ -2547,6 +2630,13 @@ static int GuideFor(int goal,int speed) {
     for(s=0;s<guideSlots;s++)if(guideSlot[s].goal==goal && guideSlot[s].clearance==clearanceCells &&
                                 (guideSlot[s].valid[0] || guideSlot[s].pinned || s==guidePend.slot)) {slot=s;break;}
     if(slot>=0 && slot==guidePend.slot && (guidePend.t==0 || speed)) {guideStats.waits++;return -1;}   // still building
+    if(!GuideBoundCvar("bot_movePlanGuideBound",0) || from<0 || from>=graph.count || (slot>=0 && guideSlot[slot].pinned))from=-1;
+    // A bounded table that did not reach this root: built again from it (only when no other build holds the heap).
+    if(slot>=0 && guidePend.slot<0 && from>=0) {
+        int t,miss=0;
+        for(t=0;t<2;t++)if(guideSlot[slot].valid[t] && guideSlot[slot].bound[t]>0 && GuideTable(slot,t)[from]>=GUIDE_UNREACHED)miss=1;
+        if(miss) {guideSlot[slot].valid[0]=guideSlot[slot].valid[1]=0;guideStats.boundMiss++;}
+    }
     if(slot>=0 && guideSlot[slot].valid[0] && guidePend.slot<0) {   // a fold uses the heap a spread build holds
         if(guideSlot[slot].seen!=guideLog.seq) {
             if(speed && !guideSlot[slot].valid[1])GuideFold(slot);
@@ -2570,12 +2660,12 @@ static int GuideFor(int goal,int speed) {
     if(!guideSlot[slot].valid[0]) {
         if(guidePend.slot>=0) {guideStats.waits++;return -1;}
         guideSlot[slot].valid[1]=0;guideSlot[slot].seen=guideLog.seq;guideSlot[slot].foldAt=Now();
-        if(spread>0?!GuideStart(slot,0):!GuideBuild(slot,0))return -1;
+        if(spread>0?!GuideStart(slot,0,from):!GuideBuild(slot,0,from))return -1;
     }
     guideSlot[slot].used=++guideUse;
     if(speed && !guideSlot[slot].valid[1]) {
         if(guidePend.slot>=0) {guideStats.waits++;return -1;}
-        if(spread>0?!GuideStart(slot,1):!GuideBuild(slot,1))return -1;
+        if(spread>0?!GuideStart(slot,1,from):!GuideBuild(slot,1,from))return -1;
     }
     return slot;
 }
@@ -2609,7 +2699,7 @@ static void GuidePreload(void) {
         if(slot<0)break;
         guideSlot[slot].goal=cell;guideSlot[slot].clearance=clearanceCells;guideSlot[slot].pinned=1;
         guideSlot[slot].seen=guideLog.seq;guideSlot[slot].foldAt=Now();guideSlot[slot].used=++guideUse;
-        if(GuideBuild(slot,0) && GuideBuild(slot,1))built++;
+        if(GuideBuild(slot,0,-1) && GuideBuild(slot,1,-1))built++;
     }
     free(bytes);
     guideStats.preloaded=built;
@@ -2623,12 +2713,12 @@ static void GuidePreload(void) {
 // makes its own (a camp, a post) recur dozens of times and differ between matches, and a table costs a few ms; a
 // moving goal's cells seldom recur. With bot_movePlanGuideMinMs (default 0) a goal must also be that far by the
 // straight line.
-static struct { unsigned char count[GRAPH_MAX_CELLS];int cells; } guideAsked;
+static struct { unsigned char *count;int cells; } guideAsked;
 static int GuideWanted(int from,int to) {
     char value[16];int k,asks,minMs;
     if(from<0 || to<0 || from>=graph.count || to>=graph.count)return 0;
     for(k=0;k<guideSlots;k++)if(guideSlot[k].pinned && guideSlot[k].goal==to)return 1;
-    if(guideAsked.cells!=graph.count) {memset(guideAsked.count,0,sizeof(guideAsked.count));guideAsked.cells=graph.count;}
+    if(guideAsked.cells!=graph.count) {memset(guideAsked.count,0,graphCellCap);guideAsked.cells=graph.count;}
     trap->Cvar_VariableStringBuffer("bot_movePlanGuideMinMs",value,sizeof(value));
     minMs=value[0]?atoi(value):0;
     if(minMs>0 && HeuristicOf(from,to)<minMs)return 0;
@@ -2657,6 +2747,13 @@ static float StateHeuristic(int cell,const graphState_t *s,int goal) {
     int t;float time,h;
     if(!guideActive[0])return Heuristic(cell,goal);
     t=s->speedMs>0;time=guideActive[t][cell];
+    if(time>=GUIDE_UNREACHED && guideActiveBound[t]>0) {
+        // Past a bounded table's edge: at least the bound away (less the kept speed's start), and the straight line.
+        float line=Heuristic(cell,goal);
+        guideStats.boundPast++;
+        h=guideActiveBound[t]-GuidePhi(s->speed,GuideWish(t))/GUIDE_SAFETY;
+        return max(max(h,line),0);
+    }
     if(time>=GUIDE_UNREACHED)return guideActiveFresh?GUIDE_UNREACHED:Heuristic(cell,goal);
     h=time-GuidePhi(s->speed,GuideWish(t))/GUIDE_SAFETY;
     if(guideMax) {float line=Heuristic(cell,goal);if(line>h)h=line;}
@@ -2819,10 +2916,11 @@ static int PlanStateStaged(int from,const graphState_t *start,int to,const int *
     if(!StateBegin(from,start,to,avoid,avoidCount,require))return 0;
     if(require>=0) {longN=0;boundN=0;}   // a directed search (fixtures) stays whole
     if(longN>0 && guideSpeed>=0 && !StateRun(longN)) {
-        slot=GuideFor(to,guideSpeed);
+        slot=GuideFor(to,guideSpeed,from);
         if(slot>=0) {
             discarded=stateSearch.expanded;
             guideActive[0]=GuideTable(slot,0);guideActive[1]=GuideTable(slot,1);guideActiveFresh=guideSlot[slot].seen==guideLog.seq;
+            guideActiveBound[0]=guideSlot[slot].bound[0];guideActiveBound[1]=guideSlot[slot].bound[1];
             if(!StateBegin(from,start,to,avoid,avoidCount,require)) {*expanded=discarded;return 0;}
         }
     }
@@ -2913,26 +3011,27 @@ int Graph_Path(int from,int to,int *cells,int *edges,int max,int *costMs) {
 #define PATH_UNREACHED 1e30f
 typedef struct { float key;int cell; } pathHeapEntry_t;
 typedef struct { pathHeapEntry_t *e;int count; } pathHeap_t;
-static pathHeapEntry_t pathHeapWorkStore[GRAPH_MAX_CELLS*8+GRAPH_MAX_EDGES],pathHeapBuildStore[GRAPH_MAX_CELLS*8+GRAPH_MAX_EDGES];
-static pathHeap_t pathWork={pathHeapWorkStore,0},pathBuild={pathHeapBuildStore,0};
+typedef struct { int from;short ms; } pathRevArc_t;
+static pathHeap_t pathWork,pathBuild;   // cells*8+edges entries each (GraphAlloc)
 static struct {
     int goal,used,ready;
     unsigned int topo,full,decreaseSeq;int clearance,cells,links,moverCells,moverStand;   // what it was built under
-    float dist[GRAPH_MAX_CELLS];
+    float *dist;
 } pathTable[PATH_TABLES];
 static int pathTableUse,pathBuilding=-1,pathStepTime=-1;
 // Why tables were built or repaired (diagnostic).
 static struct { int queries,fresh,topo,full,clearance,cells,mover,ring,incremental,current,printed,tight,repaired,searched,building; } pathStats;
 // Asks per goal cell since the last load or reset, for PATH_TABLE_ASKS.
-static struct { unsigned int topo;unsigned char count[GRAPH_MAX_CELLS]; } pathAsks;
+static struct { unsigned int topo;unsigned char *count; } pathAsks;
 // The reversed walk and diagonal arcs (static between loads) and, per cell, the edges landing on it.
 static struct {
     unsigned int topo;int cells,links,built;
-    int start[GRAPH_MAX_CELLS+1];
-    struct { int from;short ms; } arc[GRAPH_MAX_CELLS*8];
-    int edgeHead[GRAPH_MAX_CELLS],edgeNext[GRAPH_MAX_EDGES],edges;
+    int *start;                     // cells+1
+    pathRevArc_t *arc;              // cells*8
+    int *edgeHead,edgeNext[GRAPH_MAX_EDGES],edges;
 } pathRev;
-static struct { unsigned int stamp[GRAPH_MAX_CELLS],now;int list[GRAPH_MAX_CELLS]; } pathMark;
+static int *pathRevCount;           // PathRevBuild's per-cell scratch
+static struct { unsigned int *stamp,now;int *list; } pathMark;
 
 static void PathHeapPush(pathHeap_t *h,int cell,float key) {
     int i=h->count++;
@@ -2958,7 +3057,7 @@ static int PathHeapPop(pathHeap_t *h,float *key) {
 static void PathRevBuild(void) {
     int c,d,n=0,k;
     if(!(pathRev.built && pathRev.topo==guideTopo && pathRev.cells==graph.count && pathRev.links==graph.links)) {
-        static int count[GRAPH_MAX_CELLS];
+        int *count=pathRevCount;
         memset(count,0,sizeof(int)*graph.count);
         for(c=0;c<graph.count;c++)for(d=0;d<4;d++) {
             int a=graph.cell[c].link[d],b=graph.cell[c].link[(d+1)&3];
@@ -3054,7 +3153,7 @@ static void PathFold(float *dist,unsigned int since) {
         if(e<0 || e>=graph.edgeCount || pathOld.stamp[e]==pathOld.now)continue;
         pathOld.stamp[e]=pathOld.now;pathOld.cost[e]=pathDecrease[q%PATH_DECREASE_RING].cost;
     }
-    if(++pathMark.now==0) {memset(pathMark.stamp,0,sizeof(pathMark.stamp));pathMark.now=1;}
+    if(++pathMark.now==0) {memset(pathMark.stamp,0,sizeof(*pathMark.stamp)*graphCellCap);pathMark.now=1;}
     mark=pathMark.now;
     for(q=since;q!=pathDecreaseSeq;q++) {
         int e=pathDecrease[q%PATH_DECREASE_RING].edge,old;const graphEdge_t *x;
@@ -3102,7 +3201,7 @@ static void PathFold(float *dist,unsigned int since) {
 
 // the lift cells are listed once per graph (a cell's mover is set where it is added, at the fill
 // or the load, and both change graph.count or guideTopo), not found by a scan of every cell on each query.
-static struct { int cell[GRAPH_MAX_CELLS],count,cells,topo,built; } moverList;
+static struct { int *cell,count,cells,topo,built; } moverList;
 static int PathMoverStanding(int *cells) {
     int c,k,standing=0;
     if(!moverList.built || moverList.cells!=graph.count || moverList.topo!=guideTopo) {
@@ -3115,9 +3214,18 @@ static int PathMoverStanding(int *cells) {
     return standing;
 }
 
+// Forgets every route table and the one building, whose goals and distances index the old cells: called when the
+// graph is cleared or its arrays are resized (Reset, GraphAlloc), so no table outlives the graph it was built on.
+static void PathTablesDrop(void) {
+    int i;
+    for(i=0;i<PATH_TABLES;i++)pathTable[i].used=pathTable[i].ready=0;
+    pathBuilding=-1;pathBuild.count=0;pathWork.count=0;
+}
+
 // Starts building a table for a goal in a free or the least recently used slot (never the one building).
 static void PathBuildStart(int slot,int goal,int moverCells,int moverStand) {
     int i;float *dist=pathTable[slot].dist;
+    if(goal<0 || goal>=graph.count) {pathTable[slot].used=pathTable[slot].ready=0;if(pathBuilding==slot)pathBuilding=-1;return;}
     pathTable[slot].goal=goal;pathTable[slot].ready=0;pathTable[slot].used=++pathTableUse;
     pathTable[slot].topo=guideTopo;pathTable[slot].full=pathFull;pathTable[slot].clearance=clearanceCells;
     pathTable[slot].cells=graph.count;pathTable[slot].links=graph.links;
@@ -3153,9 +3261,10 @@ void Graph_PathTableStep(void) {
 // started once the goal has been asked enough and no other is building).
 static float *PathTableFor(int goal) {
     int i,slot=-1,oldest=-1,moverCells,moverStand;float *dist;
+    if(goal<0 || goal>=graph.count)return NULL;
     PathRevBuild();
     moverStand=PathMoverStanding(&moverCells);
-    if(pathAsks.topo!=guideTopo) {memset(pathAsks.count,0,sizeof(pathAsks.count));pathAsks.topo=guideTopo;}
+    if(pathAsks.topo!=guideTopo) {memset(pathAsks.count,0,graphCellCap);pathAsks.topo=guideTopo;}
     for(i=0;i<PATH_TABLES;i++) {
         if(pathTable[i].used && pathTable[i].goal==goal) {slot=i;break;}
         if(i!=pathBuilding && (oldest<0 || !pathTable[i].used || pathTable[i].used<pathTable[oldest].used))oldest=i;
@@ -3349,9 +3458,10 @@ int Graph_PlanState(int from,const graphState_t *start,int to,const int *avoid,i
     if(mode==1) {
         int wanted=GuideWanted(from,to),slot;
         if(!wanted && longN>0)wanted=GuideHeld(to);
-        slot=wanted?GuideFor(to,start->speedMs>0):-1;
+        slot=wanted?GuideFor(to,start->speedMs>0,from):-1;
         if(slot>=0) {
             guideActive[0]=GuideTable(slot,0);guideActive[1]=GuideTable(slot,1);guideActiveFresh=guideSlot[slot].seen==guideLog.seq;
+            guideActiveBound[0]=guideSlot[slot].bound[0];guideActiveBound[1]=guideSlot[slot].bound[1];
         }
         if(longN>0 || boundN>0)
             count=PlanStateStaged(from,start,to,avoid,avoidCount,require,cells,edges,speeds,max,costMs,expanded,overflow,
@@ -3364,12 +3474,13 @@ int Graph_PlanState(int from,const graphState_t *start,int to,const int *avoid,i
         count=PlanStateSearch(from,start,to,avoid,avoidCount,require,cells,edges,speeds,max,costMs,expanded,overflow);
         t1=Bot2_ClockUs();
         wanted=GuideWanted(from,to);
-        slot=wanted?GuideFor(to,start->speedMs>0):-1;
+        slot=wanted?GuideFor(to,start->speedMs>0,from):-1;
         t2=Bot2_ClockUs();
         if(slot>=0) {
             graphState_t s=*start;
             if(s.speed<0)s.speed=0;
             guideActive[0]=GuideTable(slot,0);guideActive[1]=GuideTable(slot,1);guideActiveFresh=guideSlot[slot].seen==guideLog.seq;
+            guideActiveBound[0]=guideSlot[slot].bound[0];guideActiveBound[1]=guideSlot[slot].bound[1];
             hRoot=StateHeuristic(from,&s,to);
             {
                 static float kept[GRAPH_MAX_PATH];int keptCount=stateTimes.count;
@@ -3665,6 +3776,149 @@ static qboolean EdgeRecordValid(int type,int costMs,int tap,const vec3_t takeoff
     return Finite(entrySpeed) && Finite(exitSpeed);
 }
 
+// ---------------------------------------------------------------------------
+// Per-map storage. Every array indexed by cell (or node) is listed here and sized together: GraphAlloc copies what
+// the old arrays held into new ones of the new size and frees the old, so a build at the limit followed by a fit
+// leaves only what the map uses. Called at map preparation and by a rebuild, never while a pointer into the arrays
+// is held.
+// ---------------------------------------------------------------------------
+typedef struct { void **p;size_t size;int perCell,add,nodes; } graphArray_t;
+static void GraphArrays(graphArray_t *a,int *n) {
+    int k=0,i;
+#define CELLS(ptr,mult,plus) do{a[k].p=(void**)&(ptr);a[k].size=sizeof(*(ptr));a[k].perCell=(mult);a[k].add=(plus);a[k].nodes=0;k++;}while(0)
+    CELLS(graph.cell,1,0);CELLS(graph.chain,1,0);
+    a[k].p=(void**)&graph.node;a[k].size=sizeof(*graph.node);a[k].perCell=0;a[k].add=0;a[k].nodes=1;k++;
+    CELLS(search.g,1,0);CELLS(search.parent,1,0);CELLS(search.parentEdge,1,0);CELLS(search.state,1,0);
+    CELLS(search.heap,8,GRAPH_MAX_EDGES+1);CELLS(search.key,8,GRAPH_MAX_EDGES+1);CELLS(search.cellStamp,1,0);
+    CELLS(corridorAdmits,1,0);CELLS(linkedStamp,1,0);CELLS(linkedQueue,1,0);
+    CELLS(cellClear,1,0);CELLS(clearQueue,1,0);CELLS(cellRoom,1,0);CELLS(cellHeadroom,1,0);
+    for(i=0;i<REACH_SLOTS;i++)CELLS(reachSets[i],1,0);
+    CELLS(reachQueue,1,0);CELLS(reachHead,1,0);
+    CELLS(heuristicMemo.stamp,1,0);CELLS(heuristicMemo.value,1,0);
+    CELLS(bodyMemo.stamp,1,0);CELLS(bodyMemo.blocks,1,0);
+    CELLS(stateJoin.stamp,1,0);CELLS(stateJoin.rest,1,0);
+    CELLS(strafeNear.stamp,1,0);CELLS(strafeNear.first,1,0);CELLS(strafeNear.count,1,0);CELLS(strafeNearEver,1,0);
+    CELLS(guideArcs.head,1,0);CELLS(guideHeap.cell,1,0);CELLS(guideHeap.pos,1,0);CELLS(guideHeap.key,1,0);
+    CELLS(guideMerge.stamp,1,0);CELLS(guideMerge.arc,1,0);CELLS(guideAsked.count,1,0);
+    CELLS(pathWork.e,8,GRAPH_MAX_EDGES);CELLS(pathBuild.e,8,GRAPH_MAX_EDGES);
+    for(i=0;i<PATH_TABLES;i++)CELLS(pathTable[i].dist,1,0);
+    CELLS(pathAsks.count,1,0);CELLS(pathRev.start,1,1);CELLS(pathRev.arc,8,0);CELLS(pathRev.edgeHead,1,0);
+    CELLS(pathRevCount,1,0);CELLS(pathMark.stamp,1,0);CELLS(pathMark.list,1,0);CELLS(moverList.cell,1,0);
+#undef CELLS
+    *n=k;
+}
+#define GRAPH_ARRAYS 96
+static void GraphAlloc(int cells,int nodes) {
+    graphArray_t a[GRAPH_ARRAYS];int n,i;size_t bytes=0;
+    cells=max(cells,1);nodes=max(nodes,1);
+    if(cells==graphCellCap && nodes==graphNodeCap)return;
+    // A table building across frames (bot_movePlanGuideSpread) holds cell indices of the old graph in its heap, and
+    // so do the route tables and the one building.
+    GuidePendCancel();PathTablesDrop();
+    GraphArrays(a,&n);
+    if(n>GRAPH_ARRAYS)trap->Error(ERR_DROP,"Bot2 graph: %d arrays, GRAPH_ARRAYS %d\n",n,GRAPH_ARRAYS);
+    for(i=0;i<n;i++) {
+        size_t had=a[i].nodes?(size_t)graphNodeCap:(size_t)graphCellCap*a[i].perCell+(graphCellCap?a[i].add:0);
+        size_t want=a[i].nodes?(size_t)nodes:(size_t)cells*a[i].perCell+a[i].add;
+        void *next=calloc(want,a[i].size);
+        if(!next)trap->Error(ERR_DROP,"Bot2 graph: out of memory for %d cells, %d nodes\n",cells,nodes);
+        if(*a[i].p && had)memcpy(next,*a[i].p,min(had,want)*a[i].size);
+        free(*a[i].p);*a[i].p=next;bytes+=want*a[i].size;
+    }
+    trap->Print("[GRAPH] alloc cells=%d nodes=%d arrays=%d mb=%.1f\n",cells,nodes,n,bytes/1048576.0);
+    graphCellCap=cells;graphNodeCap=nodes;
+    // Tables keyed on the cell count rebuild when it changes; the arrays above were copied, so nothing is stale.
+}
+
+// The game module unloads at every map change and restart, and the heap outlives it: free what GraphAlloc and
+// GuideArcsGrow hold (G_ShutdownGame).
+// Strongly connected components of the cell graph (walk links and edges not
+// disabled), built on demand and kept until the graph changes: two cells in
+// one component each reach the other. Iterative Tarjan; FFA hunters
+// (ai_bot2_ffa.c) target only opponents in their own component, since a search
+// for one outside it fails only after expanding all of it (250 ms on Beauclair).
+static struct {int *of,*size;int cells,edges;unsigned int generation;int count,largest;const graphCell_t *base;} comp={NULL,NULL,-1,-1,0};
+static int CompNext(int v,int *lk,int *ec) {
+    while(lk[v]<4) {int w=graph.cell[v].link[lk[v]++];if(w>=0 && w<graph.count)return w;}
+    while(ec[v]>=0) {
+        const graphEdge_t *e=&graph.edge[ec[v]];ec[v]=e->nextFrom;
+        if(!e->disabled && e->to>=0 && e->to<graph.count)return e->to;
+    }
+    return -1;
+}
+static void ComponentsBuild(void) {
+    int n=graph.count,i,idx=0,sp,top=0,c=0,t0=trap->Milliseconds();
+    int *index,*low,*stack,*call,*lk,*ec;
+    free(comp.of);free(comp.size);comp.of=comp.size=NULL;comp.count=comp.largest=0;
+    comp.cells=n;comp.edges=graph.edgeCount;comp.generation=graphGeneration;comp.base=graph.cell;
+    if(n<=0)return;
+    comp.of=(int *)malloc(n*sizeof(int));comp.size=(int *)calloc(n,sizeof(int));
+    index=(int *)malloc(n*sizeof(int));low=(int *)malloc(n*sizeof(int));stack=(int *)malloc(n*sizeof(int));
+    call=(int *)malloc(n*sizeof(int));lk=(int *)calloc(n,sizeof(int));ec=(int *)malloc(n*sizeof(int));
+    if(!comp.of || !comp.size || !index || !low || !stack || !call || !lk || !ec) {
+        free(comp.of);free(comp.size);comp.of=comp.size=NULL;
+        free(index);free(low);free(stack);free(call);free(lk);free(ec);return;
+    }
+    for(i=0;i<n;i++) {comp.of[i]=-1;index[i]=-1;ec[i]=graph.cell[i].firstEdge;}
+    for(i=0;i<n;i++) {
+        if(index[i]>=0)continue;
+        sp=0;index[i]=low[i]=idx++;stack[top++]=i;call[sp++]=i;
+        while(sp) {
+            int v=call[sp-1],w=CompNext(v,lk,ec);
+            if(w>=0) {
+                if(index[w]<0) {index[w]=low[w]=idx++;stack[top++]=w;call[sp++]=w;}
+                else if(comp.of[w]<0 && index[w]<low[v])low[v]=index[w];   // on the stack
+                continue;
+            }
+            sp--;
+            if(sp && low[v]<low[call[sp-1]])low[call[sp-1]]=low[v];
+            if(low[v]==index[v]) {
+                int x;
+                do {x=stack[--top];comp.of[x]=c;comp.size[c]++;} while(x!=v);
+                if(comp.size[c]>comp.largest)comp.largest=comp.size[c];
+                c++;
+            }
+        }
+    }
+    comp.count=c;
+    free(index);free(low);free(stack);free(call);free(lk);free(ec);
+    trap->Print("[GRAPH] components count=%d largest=%d cells=%d ms=%d\n",c,comp.largest,n,trap->Milliseconds()-t0);
+    for(i=0;i<n;i++)if(graph.cell[i].seed)
+        trap->Print("[GRAPH] seed_component cell=%d x=%.0f y=%.0f z=%.0f component=%d size=%d\n",i,graph.cell[i].ix*(float)GRAPH_GRID,
+            graph.cell[i].iy*(float)GRAPH_GRID,graph.cell[i].z,comp.of[i],comp.size[comp.of[i]]);
+}
+static void ComponentsFresh(void) {
+    if(comp.cells!=graph.count || comp.edges!=graph.edgeCount || comp.generation!=graphGeneration || comp.base!=graph.cell)
+        ComponentsBuild();
+}
+int Graph_Component(int cell) {
+    if(cell<0 || cell>=graph.count)return -1;
+    ComponentsFresh();
+    return comp.of?comp.of[cell]:-1;
+}
+int Graph_ComponentSize(int component) {
+    ComponentsFresh();
+    return comp.size && component>=0 && component<comp.count?comp.size[component]:0;
+}
+
+void Graph_Shutdown(void) {
+    graphArray_t a[GRAPH_ARRAYS];int n,i,t;
+    GuidePendCancel();
+    GraphArrays(a,&n);
+    for(i=0;i<n;i++) {free(*a[i].p);*a[i].p=NULL;}
+    graphCellCap=graphNodeCap=0;graph.count=graph.nodeCount=0;
+    free(guideArcs.from);free(guideArcs.next);guideArcs.from=guideArcs.next=NULL;
+    for(t=0;t<2;t++) {free(guideArcs.cost[t]);guideArcs.cost[t]=NULL;}
+    guideArcCap=0;guideArcs.count=0;guideArcs.built=0;
+    free(comp.of);free(comp.size);comp.of=comp.size=NULL;comp.cells=-1;comp.base=NULL;
+}
+
+// This map's build limit: bot_graphMaxCells (cells; GRAPH_CELL_LIMIT unless set, at least 32,768), nodes half.
+static void GraphLimits(void) {
+    int v=trap->Cvar_VariableIntegerValue("bot_graphMaxCells");
+    graphCellLimit=v>0?max(v,32768):GRAPH_CELL_LIMIT;graphNodeLimit=graphCellLimit/2;
+}
+
 // binding. Anything else, or any malformed line, is a rebuild. *why names the refusal: "absent" (no file, or an
 // empty one), else why a file that is there was not taken.
 static qboolean Load(const char *path,const char **why) {
@@ -3684,11 +3938,18 @@ static qboolean Load(const char *path,const char **why) {
               &version,map,checksum,&grid,&gravity,&speed,&step,&cells,&nodes,&edges,&graph.seeds,&graph.seedRefused,
               &graph.samples,&graph.refusals,&graph.links,&graph.refined,&graph.boundary,&graph.capped,&graph.hints,&graph.hintsBound)!=20 ||
        version!=GRAPH_VERSION || strcmp(map,graph.map) || strcmp(checksum,graph.checksum) || grid!=GRAPH_GRID ||
-       gravity!=graph.gravity || speed!=graph.speed || step!=STEPSIZE || cells<0 || cells>GRAPH_MAX_CELLS || nodes<0 || nodes>GRAPH_MAX_NODES ||
+       gravity!=graph.gravity || speed!=graph.speed || step!=STEPSIZE || cells<0 || cells>graphCellLimit || nodes<0 || nodes>graphNodeLimit ||
        edges<0 || edges>GRAPH_MAX_EDGES) {
         *why=version!=GRAPH_VERSION?"version":gravity!=graph.gravity || speed!=graph.speed?"physics":"header";
         free(bytes);return qfalse;
     }
+    // A graph capped below every limit of this build was cut short by a smaller build's caps: rebuild it here, so a
+    // raised limit reaches maps such as w3_city without a version change that would also discard uncapped caches and
+    // their learned edges (Kejim's prepared seed).
+    if(graph.capped && cells<graphCellLimit && nodes<graphNodeLimit && edges<GRAPH_MAX_EDGES) {
+        *why="capped_smaller";free(bytes);return qfalse;
+    }
+    GraphAlloc(cells,nodes);   // the cache's own counts
     for(line=next;line && ok;line=next) {
         next=strchr(line,'\n');if(next)*next++=0;
         if(line[0]=='r') {
@@ -3735,9 +3996,12 @@ static qboolean Load(const char *path,const char **why) {
 
 // Load the map's cache: the file, else its .tmp when the file is unreadable (an interrupted save), then the
 // same for the rebuilt slot; sets cacheTarget to the slot the graph's saves go to. `accept` refuses a graph that
-// loaded but must be rebuilt (a pre-lift cache on a lift map); that slot is then kept as unreadable.
+// loaded but must be rebuilt (a pre-lift cache on a lift map); that slot is then kept as unreadable. A slot whose
+// graph was cut short by smaller caps (capped_smaller) is whole and only superseded: with no other target the rebuild
+// is saved over it, the rebuilt slot first so the original keeps its file, and the larger graph is not rebuilt at
+// every load.
 static qboolean LoadCache(qboolean (*accept)(void)) {
-    int slot;cacheTarget[0]=0;
+    int slot;char undersized[MAX_QPATH];cacheTarget[0]=undersized[0]=0;
     for(slot=0;slot<2;slot++) {
         char path[MAX_QPATH],tmp[MAX_QPATH];const char *why,*whyTmp;
         CachePath(path,sizeof(path),slot);Com_sprintf(tmp,sizeof(tmp),"%s.tmp",path);
@@ -3746,9 +4010,15 @@ static qboolean LoadCache(qboolean (*accept)(void)) {
             why="pre_lift";Reset();Binding();
         }
         if(!strcmp(why,"absent")) {Q_strncpyz(cacheTarget,path,sizeof(cacheTarget));return qfalse;}
+        if(!strcmp(why,"capped_smaller")) {
+            Q_strncpyz(undersized,path,sizeof(undersized));   // slot 1 overrides slot 0
+            trap->Print("[GRAPH] cache_undersized file=%s\n",path);
+            continue;
+        }
         trap->Print("[GRAPH] cache_unreadable file=%s reason=%s kept=1\n",path,why);
     }
-    return qfalse;   // both slots there and unreadable: build, save nothing
+    if(undersized[0]) {Q_strncpyz(cacheTarget,undersized,sizeof(cacheTarget));trap->Print("[GRAPH] cache_target file=%s reason=undersized\n",undersized);}
+    return qfalse;   // both slots there and neither loaded: build; save over an undersized slot, else nothing
 }
 
 static void Report(const char *event) {
@@ -3801,10 +4071,13 @@ qboolean Move_PrepareMap(void) {
     Graph_SaveFlush();
     Bot2_MoverReset();
     began=trap->Milliseconds();
+    GraphLimits();
     Reset();Binding();pathTruncatedLogged=0;
     loaded=LoadCache(PostLift);
     if(!loaded) {
+        GraphAlloc(graphCellLimit,graphNodeLimit);
         Build();
+        GraphAlloc(graph.count,graph.nodeCount);
         if(!Graph_Save())trap->Print("[GRAPH] cache_write_failed\n");
     } else {
         // A cache written with climbs keeps them; bot_moveClimbs 0 leaves
@@ -3836,7 +4109,9 @@ void Svcmd_MoveGraph_f(void) {
     char arg[16];
     trap->Argv(1,arg,sizeof(arg));
     if(!Q_stricmp(arg,"rebuild")) {
+        GraphLimits();GraphAlloc(graphCellLimit,graphNodeLimit);
         Build();
+        GraphAlloc(graph.count,graph.nodeCount);
         if(!Graph_Save())trap->Print("[GRAPH] cache_write_failed\n");
         Clearance();GapEdges();
         Identity();FreezeLoaded();Clearance();Room();

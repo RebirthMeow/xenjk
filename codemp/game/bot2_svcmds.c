@@ -10,6 +10,7 @@
 #include "ai_bot2.h"
 #include "ai_bot2_internal.h"
 #include "bot2_svcmds.h"
+#include "ai_bot2_ffa.h"
 
 static fileHandle_t playLog;
 static struct {int next,health,flag,captures,objective,thinkTime,enterTime;} playLast[MAX_CLIENTS];
@@ -49,11 +50,11 @@ void Bot2_PlayRestoreArchived(int restart) {
 // route, branch, lane, index and group fields belonged to the pre-rewrite
 // route follower (since removed) and are always -1, as they were
 // whenever the rewrite ran.
-static void MomentumTrace(int clientNum,const usercmd_t *cmd) {
+void Bot2_MomentumTrace(int clientNum,const usercmd_t *cmd) {
     gentity_t *ent=&g_entities[clientNum];playerState_t *ps;
     if(!trap->Cvar_VariableIntegerValue("bot_momentumTrace") || !ent->inuse || !ent->client)return;
     ps=&ent->client->ps;
-    if(!Bot2_IsMovementOnly(clientNum))return;
+    if(!Bot2_IsMovementOnly(clientNum) && !Bot2_FFAIs(clientNum))return;
     Bot2_PrintTelemetry(1,"[MOMENTUM] level=%d client=%d speed=%.1f vz=%.1f ground=%d fwd=%d right=%d up=%d owner=%s force=%d speed_ms=%d route=%d branch=%d lane=%d index=%d group=%d yaw=%.2f\n",
         level.time,clientNum,sqrtf(ps->velocity[0]*ps->velocity[0]+ps->velocity[1]*ps->velocity[1]),
         ps->velocity[2],ps->groundEntityNum!=ENTITYNUM_NONE,cmd->forwardmove,cmd->rightmove,cmd->upmove,
@@ -73,7 +74,7 @@ void Bot2_PlayLogSample(int clientNum,const usercmd_t *cmd) {
     if(!playLog || clientNum<0 || clientNum>=MAX_CLIENTS)return;
     // Every command frame, ahead of the four-hertz gate below: a braking rule
     // that lasts one frame leaves no trace in the sampled rows.
-    MomentumTrace(clientNum,cmd);
+    Bot2_MomentumTrace(clientNum,cmd);
     ent=&g_entities[clientNum];ps=&ent->client->ps;bs=&bot2_states[clientNum];
     if(playLast[clientNum].enterTime!=ent->client->pers.enterTime) {
         // A new occupant of the slot: none of the last one's row state.
@@ -202,6 +203,51 @@ void Svcmd_AddRunner_f(void) {
     }
     trap->SendConsoleCommand(EXEC_APPEND,va("addbot %s 3 %s 0 %s\n",runnerName,team,runnerName));
     trap->Print("[BOT2 PLAY] Adding %s flag runner. Movement only; normal damage and respawns. Server demos enabled, automatic pruning disabled.\n",team);
+}
+
+// addffa [count] (Free For All only): adds count (default 1) Bot2 FFA hunters,
+// Hunter1_v2..Hunter8_v2 from scripts/bot2_ffa.bot, with addrunner's play
+// settings (no server demos), bot_ffaLoadout 1 (ai_bot2_ffa.c), and guidance tables spread over frames and bounded
+// round each chase (bot_movePlanGuideSpread, bot_movePlanGuideBound; bot2_graph.c), and candidate rollouts ended at
+// their fall (bot_moveRolloutFallStop; bot2_move.c).
+void Svcmd_AddFFA_f(void) {
+    char arg[16],names[8][32];int i,n=1,added=0,freeSlot=0,k;
+    const char *settings[][2]={
+        {"sv_fps","40"},{"timescale","1"},{"bot_pmoveFixed","1"},{"pmove_msec","8"},{"pmove_float","1"},
+        {"g_speed","250"},{"g_gravity","800"},{"g_stepSlideFix","1"},{"g_forceRegenTime","200"},
+        {"g_forcePowerDisable","0"},{"g_maxForceRank","7"},{"g_forceBasedTeams","0"},{"g_jediVmerc","0"},
+        {"bot_movementOnly","2"},{"bot_telemetry","1"},{"bot_moveCost","0"},{"bot_movebench_hold","0"},
+        {"bot_ffaLoadout","1"},{"bot_movePlanGuideSpread","20000"},{"bot_movePlanGuideBound","150"},
+        {"bot_moveRolloutFallStop","1"}
+    };
+    if(level.gametype!=GT_FFA) {trap->Print("addffa: Create Game -> Free For All first.\n");return;}
+    if(!trap->Cvar_VariableIntegerValue("bot_enable")) {trap->Print("addffa: set bot_enable 1, then recreate the local game.\n");return;}
+    if(trap->Argc()>2) {trap->Print("Usage: addffa [count]\n");return;}
+    if(trap->Argc()==2) {trap->Argv(1,arg,sizeof(arg));n=atoi(arg);}
+    if(n<1 || n>8) {trap->Print("addffa: count is 1..8\n");return;}
+    for(i=0;i<level.maxclients;i++)if(!g_entities[i].inuse)freeSlot++;
+    // The hunters first: the play settings change the server only when at least one is added.
+    for(k=1;k<=8 && added<n;k++) {
+        char name[32];int taken=0;
+        Com_sprintf(name,sizeof(name),"Hunter%d_v2",k);
+        for(i=0;i<level.maxclients;i++) {
+            char other[MAX_NETNAME];
+            if(!g_entities[i].inuse || !g_entities[i].client)continue;
+            Q_strncpyz(other,g_entities[i].client->pers.netname,sizeof(other));Q_CleanStr(other);
+            if(!Q_stricmp(other,name))taken=1;
+        }
+        if(taken)continue;
+        if(added>=freeSlot) {trap->Print("addffa: no free player slot for %s.\n",name);break;}
+        if(!G_GetBotInfoByName(name)) {trap->Print("addffa: %s missing from scripts/bot2_ffa.bot.\n",name);break;}
+        Q_strncpyz(names[added++],name,sizeof(names[0]));
+    }
+    if(!added) {trap->Print("addffa: no hunter added; server settings unchanged.\n");return;}
+    PlayArchivedKeep();
+    for(i=0;i<ARRAY_LEN(settings);i++)trap->Cvar_Set(settings[i][0],settings[i][1]);
+    trap->Cvar_Update(&g_forcePowerDisable);trap->Cvar_Update(&g_maxForceRank);
+    trap->Cvar_Update(&g_forceBasedTeams);trap->Cvar_Update(&g_jediVmerc);
+    for(k=0;k<added;k++)trap->SendConsoleCommand(EXEC_APPEND,va("addbot %s 3 free 0 %s\n",names[k],names[k]));
+    trap->Print("[FFA] Adding %d hunter(s). Rockets with 999 ammo for every player, no drops.\n",added);
 }
 
 void Svcmd_BotPlayRate_f(void) {
