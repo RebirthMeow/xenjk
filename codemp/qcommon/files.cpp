@@ -256,6 +256,7 @@ static cvar_t		*fs_storedFast;
 static cvar_t		*fs_deflateFast;
 static cvar_t		*fs_deflateParts;
 static cvar_t		*fs_looseIndex;
+static cvar_t		*fs_stockUi;
 static cvar_t		*fs_homepath;
 
 #ifdef MACOS_X
@@ -367,6 +368,30 @@ static void FS_AssertInitialised( void ) {
 	if ( !fs_searchpaths ) {
 		Com_Error( ERR_FATAL, "Filesystem call made without initialization\n" );
 	}
+}
+
+/*
+=================
+FS_StockUiHides
+
+xenjk: with fs_stockUi 1 (a mod's own launcher sets it), ui/ files (menus, menu lists, the HUD) come only from the
+stock assets0-3 packs and the mod's own folder. A menu mod in base (NewMod's assetsNewmod.pk3, JA+) replaces the
+stock menus with ones that expect its own UI module, and shows an error or disconnects under any other. Maps, models
+and everything outside ui/ still load from every base pack.
+=================
+*/
+static qboolean FS_StockUiHides( const char *gamedir, const char *pakBasename, const char *filename ) {
+	if ( !fs_stockUi || !fs_stockUi->integer || Q_stricmpn( filename, "ui", 2 ) || ( filename[2] != '/' && filename[2] != '\\' ) ) {
+		return qfalse;
+	}
+	if ( Q_stricmp( gamedir, BASEGAME ) ) {
+		return qfalse;	// the mod's own folder wins as usual
+	}
+	if ( pakBasename && ( !Q_stricmp( pakBasename, "assets0" ) || !Q_stricmp( pakBasename, "assets1" ) ||
+		!Q_stricmp( pakBasename, "assets2" ) || !Q_stricmp( pakBasename, "assets3" ) ) ) {
+		return qfalse;
+	}
+	return qtrue;	// any other base pack, or a loose file under base/ui
 }
 
 /*
@@ -1625,6 +1650,10 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 					continue;
 				}
 
+				if ( FS_StockUiHides( search->pack->pakGamename, search->pack->pakBasename, filename ) ) {
+					continue;
+				}
+
 				// look through all the pak file elements
 				pak = search->pack;
 				pakFile = pak->hashTable[hash];
@@ -1738,6 +1767,10 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 				} while(pakFile != NULL);
 			} else if ( search->dir ) {
 				// check a file in the directory tree
+
+				if ( FS_StockUiHides( search->dir->gamedir, NULL, filename ) ) {
+					continue;
+				}
 
 				// if we are running restricted, the only files we
 				// will allow to come from the directory are .cfg files
@@ -4883,6 +4916,7 @@ void FS_Startup( const char *gameName ) {
 	fs_debug = Cvar_Get( "fs_debug", "0", 0 );
 	fs_storedFast = Cvar_Get( "fs_storedFast", "1", 0, "FS_ReadFile reads a stored (uncompressed) pk3 entry with one read; 0 through the unzip stream" );
 	fs_deflateParts = Cvar_Get( "fs_deflateParts", "1", 0, "a deflated pk3 entry written in independent parts (tools/pk3_parts.py) is inflated on several threads; 0 in one stream" );
+	fs_stockUi = Cvar_Get( "fs_stockUi", "0", CVAR_INIT, "1: ui/ files (menus, the HUD) only from the stock assets0-3 packs and the mod folder, never from other base packs such as a menu mod's (a mod launcher sets it)" );
 	fs_looseIndex = Cvar_Get( "fs_looseIndex", "1", 0, "loose search folders are listed once and an image lookup skips the open of a name not in the list (the map's texture probes); 0 opens every folder" );
 	fs_deflateFast = Cvar_Get( "fs_deflateFast", "1", 0, "FS_ReadFile and the map load inflate a deflated pk3 entry straight from its pack (no CRC pass); 0 through the unzip stream" );
 	fs_copyfiles = Cvar_Get( "fs_copyfiles", "0", CVAR_INIT );
