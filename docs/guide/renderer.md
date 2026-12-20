@@ -199,6 +199,8 @@ Every keyword's exact syntax is in `ParseStage` in [`tr_shader.cpp`](../../codem
   `r_ssaoReuseExtract`, which reuses the character pass's depth extract.
   SSAO is multiplied over the lit image, so it also darkens sun and specular light; that is a known limit.
   `r_ssao_character` and the character AO pass belong to [characters-rendering.md](characters-rendering.md).
+  `r_ssao 3` is CORTAO (vendored under MIT in `shaders/glsl/rt/cortao/`; `r_cortaoRadius`, `r_cortaoSamples`,
+  `r_cortaoScreenRadius`), with GTAO standing in if it cannot start.
 - **Dynamic glow.** `r_DynamicGlow 1` (default; the name is shared with rd-vanilla, where it defaults to 0).
   - `r_DynamicGlowScale` sets the size of the first blur level, and `r_DynamicGlowAllStages` keeps the glow
     stages that vanilla skips.
@@ -216,6 +218,27 @@ Every keyword's exact syntax is in `ParseStage` in [`tr_shader.cpp`](../../codem
   - Perceptual roughness applies to dlights too.
   - `r_dlightScale` and `r_dlightIntensity` came with the import.
   Clustered lights belong to the render scene, not to this path.
+
+### Ray-traced lighting (`r_rt`)
+
+`r_rt 1` (latched, off by default; a GPU with ray queries) traces the lighting: acceleration structures for the
+world, brush models, render scenes and Ghoul2 characters, traced sun shadows, dynamic lights and sabers by ReSTIR,
+diffuse bounce light, reflections and thick-glass refraction. On a render scene `r_rtShade 1` traces every pixel's
+shading with its own denoiser or DLSS Ray Reconstruction (`r_rtDlssRR`, needs `r_renderScale 6`). With `r_rt 0`
+nothing is created or traced. On a device without ray queries the renderer warns and runs as raster. The design,
+the cvars, the timings (4K through DLSS Super Resolution Performance) and the known gaps are in
+[renderer-raytracing.md](../renderer-raytracing.md), sections 1 to 8; the map it is judged at is
+[rt-waterfall.md](rt-waterfall.md).
+
+### Baked probe GI (`r_scenePle`)
+
+A render scene whose pack holds `maps/<map>.xple` (FF7 Rebirth's PrecomputedLightEnvironment layout: the FF7R ports,
+or one `xple_bake.py` writes from the path tracer, as the waterfall's) lights its ambient from the probes in place of
+the flat sky and ground hemisphere. Each point takes its cell's eight corner probes, interpolated as six RGB faces;
+a corner hidden behind one of the cell's occluder triangles keeps only a floor weight, so a point whose corners are
+all hidden takes their plain blend, never the flat ambient. Blended materials sample the probes too. The screen AO
+takes the occluded directions' share of the probe light and `r_sceneBounce` adds the near occluders' back, without
+counting it twice. `r_scenePle 0` turns it off; it is a look value a map's `.xenv` can set.
 
 ### Smoke prototype
 

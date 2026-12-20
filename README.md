@@ -32,6 +32,12 @@ With those out of the way: here is what is in the box.
   - **4K without upscaling.** Beauclair's skyline aerial at 4K with MSAA 4 went from 57 fps to about 107: terrain
     LODs, the terrain's material as a virtual texture (`r_sceneTerrainVt`) and far terrain shaded once per 2 x 2
     block (`r_sceneTerrainVb`) ([how](docs/guide/beauclair.md#performance-at-4k)).
+  - **Ray-traced lighting, opt-in.** `r_rt 1` traces sun shadows, dynamic lights and sabers, bounce light,
+    reflections and refraction, denoised by its own filter or DLSS Ray Reconstruction; at 4K through DLSS Super
+    Resolution Performance it runs about as fast as the raster at 4K with MSAA 4 on the
+    [waterfall garden](docs/guide/rt-waterfall.md), a night scene built from this repository and eight CC0 scans in
+    one command. The raster chases its look with baked probe GI from the same path tracer
+    ([how](docs/renderer-raytracing.md)).
   - **Steady sun shadows through a day/night cycle.** `r_sunShadowStep 1` holds the cascades for a degree of sun
     and dissolves into the next set, so shadow edges no longer vibrate: flickering frames 216 of 540 to 0
     ([how](docs/guide/beauclair.md#performance-at-4k)).
@@ -43,7 +49,9 @@ With those out of the way: here is what is in the box.
   [city](docs/guide/night-city.md) and a [town](docs/guide/beauclair.md).
 - **Bot2.** A movement runner that builds a movement graph from a map's own collision, plans strafe-jump routes over
   it and checks every hop with the game's `Pmove` before leaving the ground, plus defenders that guard, chase and
-  camp. [Source map](codemp/game/ai_bot2_README.md), [movement records](docs/movement/README.md).
+  camp, and free-for-all hunters that chase with rockets across city-sized maps (`addffa`).
+  [Server guide](docs/guide/bot2-servers.md), [source map](codemp/game/ai_bot2_README.md),
+  [movement records](docs/movement/README.md).
 - **Netcode.** 125 tick with one 8 ms input clock at any frame rate; hitscan, melee and Force picks judged where
   the shooter saw the target, with the skeleton itself rewound; missile flight credited above a 33 ms round trip;
   your own rocket drawn at the click; your own splash scheduled so rocket jumps don't jerk at ping; a command
@@ -51,7 +59,7 @@ With those out of the way: here is what is in the box.
   impairment relay to measure it all. The server-side parts work with stock clients.
   [Guide](docs/guide/netcode.md), and [projectile lag credit](docs/guide/projectile-lag-credit.md) with pictures.
 - **Audio.** OpenAL Soft (opt-in, `s_UseOpenAL 1`) with the maps' own EAX room data played as EFX reverb on any
-  sound card, HRTF for headphones, and fixes to the software mixer's voice stealing, clock, Doppler and WAV loading.
+  sound card, HRTF for headphones (your own sounds left unfiltered), and fixes to the software mixer's voice stealing, clock, Doppler and WAV loading.
   [Guide](docs/guide/audio.md).
 - **Loading.** Images read and decoded on worker threads (`r_imageThreads`), faster pk3 reads, and BSPZ: a map's
   `.bsp` coded by prediction and zstd, decoded byte for byte at load: Beauclair's map pack went from 603 MB to
@@ -91,7 +99,8 @@ With those out of the way: here is what is in the box.
   - **Stock fixes, measured.** Key presses timed to about 1 ms (`in_keyTiming`), other players' drawn lag the same
     at every frame rate (`cg_smoothClientsFPS`), and a Ghoul2 hit given to the nearer body (`sv_g2HitOrder`), each
     off by default ([record](docs/gameplay/records/2026-12-07-stock-fixes.md)).
-  - **Upscaling.** DLSS Super Resolution and FSR 1, both opt-in ([docs](docs/guide/dlss-super-resolution.md)).
+  - **Upscaling.** DLSS Super Resolution (transformer preset K, DLAA, hair redrawn after the upscale) and FSR 1,
+    both opt-in ([docs](docs/guide/dlss-super-resolution.md)).
   - **Movie mode.** Slow-motion kill cams, per-player models and name cards for recorded demos, a recorder that turns demos into
     videos, and in-game capture through ffmpeg ([docs](tools/movie/README.md)).
   - **xenui.** An RmlUi interface beside the stock menus, starting with a player screen

@@ -11,6 +11,17 @@ vid_restart
 
 The display resolution is configured separately. Use `r_renderScale 0` followed by `vid_restart` to return to native resolution. DLSS uses a single-sample scene and preserves the saved MSAA setting for other modes. The console prints `NGX evaluated the main world view` after the first successful reconstruction. If the backend is unavailable, the console reports the fallback and the renderer scales the scene with bilinear filtering.
 
+**Model.** `r_dlssSrPreset` (latched, applied at `vid_restart`) picks NGX's render preset. It defaults to `K`, the
+first transformer model: at 4K it costs about half of `M` (NGX's default for Performance) with no visible difference
+in the waterfall scene. `E` is the last CNN model and lighter still; an empty value or `0` leaves NGX's default.
+
+**DLAA.** `r_renderScale 6` with the render size equal to the window runs DLSS at 1:1 (NGX's DLAA quality); before,
+it needed a larger output.
+
+**Hair after the upscale.** `r_hairAfterUpscale 1` (default) draws the characters' alpha-tested hair again after the
+upscale, at the output's size with its own 4x MSAA, only over the characters' screen boxes (about 115 MB of
+targets). `r_hairAfterUpscaleBias` and `r_hairAfterUpscaleMargin` tune it; 0 turns it off.
+
 The renderer supplies jittered world color, scene depth, and camera motion to DLSS. It composites HUD changes after reconstruction. A map change, a large camera cut, or a discontinuity in rendering resets the history. The existing volumetric smoke path requires MSAA.
 
 Every pixel gets camera motion by default, so DLSS treats independently moving objects as static. `r_dlssObjectMotion 1` adds per-object motion for Ghoul2 models such as characters, their bolt-ons and hair chains. It redraws them into the motion target with the previous frame's bone poses and placement. A pixel takes the model's motion when the model's depth matches the scene there, or when hair blended under `r_charHairCoverage` covers it. A model drawn for the first time, one not drawn in the previous frame, and one that moved more than 256 units keep camera motion, as do simulated cloth, gore marks, first-person models, MD3 models, particles, and animated water. With the setting off, or with DLSS inactive, nothing is allocated or drawn. Values 2 and 3 print diagnostics every 10 frames.

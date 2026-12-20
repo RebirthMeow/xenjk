@@ -11,6 +11,9 @@ replaced with a new backend.
   as before. Doppler is off.
 - **Headphones.** `s_alHRTF 1` turns on OpenAL Soft's HRTF. `-1` lets OpenAL Soft decide, and `s_alDevice` picks
   the output device.
+- **Your own sounds.** With HRTF on, `s_alHRTFSelf 0` (default) plays your own sounds, your saber's hum, the
+  announcer and global voices down the middle without the head filter, as the software mixer does; `1` filters them
+  too. "Your own" follows the player you view, so it holds when you spectate, follow or play a demo.
 - **Sample rate.** Buffers upload at 44.1 kHz. OpenAL Soft resamples the output and limits it.
 - **Recording.** A video recording (`cl_avi`) switches to the software mixer, which writes the video's sound, and
   switches back when the recording ends.
@@ -30,6 +33,9 @@ id for each 32-unit grid cell. At run time, `snd_al_rooms.cpp` does what the sto
   players hear through cover.
 - **Maps with no room data.** They can take a reverb preset from `s_alRoomsPreset` or from a cgame ambience zone
   (`reverb <set> <preset>`).
+
+The room data loads on any server and in demo playback, not only on a listen server. A `.rooms` file from a
+server's packs is size-, count- and range-checked before it is used.
 
 `s_alRooms 0` turns the reverb off, and `s_alRoomsDebug 1` prints the listener's room as it changes.
 
