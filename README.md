@@ -131,6 +131,11 @@ The [latest release](https://github.com/RebirthMeow/xenjk/releases/latest) has `
 xenjk built from the release's commit, without DLSS, and the Moonrise map ([how it is built](docs/guide/rt-waterfall.md)).
 It goes beside your own Jedi Academy and changes none of its files.
 
+[![Moonrise: the red bridge, the falls and the moon](docs/media/moonrise.jpg)](https://github.com/RebirthMeow/xenjk/releases/latest/download/Moonrise-Raster-720p.mp4)
+
+A 41-second flythrough with sound, raster lighting: [720p, 10 MB](https://github.com/RebirthMeow/xenjk/releases/latest/download/Moonrise-Raster-720p.mp4)
+or [1440p, 330 MB](https://github.com/RebirthMeow/xenjk/releases/latest/download/Moonrise-Raster-1440p.mp4).
+
 You need:
 
 - Jedi Academy (Steam, GOG or disc), updated to 1.01.
