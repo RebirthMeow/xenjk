@@ -248,7 +248,7 @@ def main():
     (args.out / 'session.json').write_text(json.dumps(info, indent=2))
     log = (session / 'server-console.log').open('xb')
     server = pvr.spawn_without_crash_dialogs(
-        [str(session / 'openjkded.x86.exe'), '+set', 'fs_basepath', str(pvr.ASSETS), '+set', 'fs_homepath', str(session / 'server'),
+        [str(session / pvr.server_exe(session)), '+set', 'fs_basepath', str(pvr.ASSETS), '+set', 'fs_homepath', str(session / 'server'),
          '+set', 'fs_game', 'base', '+set', 'dedicated', '1', '+set', 'net_ip', '127.0.0.1', '+set', 'net_port', str(args.port),
          '+set', 'com_affinity', '%X' % sum(1 << c for c in args.cpus or ()),
          '+safe', '+exec', 'play_start.cfg'], cwd=session, stdout=log, stderr=subprocess.STDOUT,

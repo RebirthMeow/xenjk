@@ -58,7 +58,17 @@ results go in `records/`, not here. Session history up to 2026-10-05:
   Records: [tail composition](records/2026-10-04-tail-composition.md),
   [deferral behaviour](records/2026-10-05-deferral-behaviour.md).
 
-## Next action (2026-11-10, review follow-up)
+## Next action (2026-12-03, local play)
+
+The plan is [FORWARD-PLAN-2026-12-03.md](FORWARD-PLAN-2026-12-03.md) (postmortem reviewed by Fable, Codex Astra and
+a third reviewer; Fable's final review broke the ties). Owner: bots for local play, a hidden local server is fine.
+Step 1 is built and smoked ([record](records/2026-12-03-local-launcher-smoke.md)): a 64-bit `openjkded` from master
+loading the installed game DLL, the Kejim 4v4 replaying on x86_64, and a staged `Play_Bots_Kejim.bat` (in
+`.codex-research/bot2-launcher-20261203/GameData/`) that the owner has not yet allowed into GameData. Next: install on
+the owner's yes, step 2 (0 against 7 bots, frame times), step 3 (the owner plays). The 2026-11-10 queue below is
+parked. The route inputs now live in `.codex-research/bot2-play-inputs-20261203/` (the original folders are gone).
+
+## Earlier next action (2026-11-10, review follow-up; parked 2026-12-03)
 
 Branch `claude/bot2-review-next` (not merged, pushed or installed): `renderer/pbr-materials` with
 `claude/bot2-replan-budget-be5722` and `claude/bot2-exec-deep-bab45d` merged in, then the 2026-11-09 review's next

@@ -756,6 +756,16 @@ if(BuildMPDed)
 		COMPONENT ${JKAMPServerComponent})
 
 	set_target_properties(${MPDed} PROPERTIES COMPILE_DEFINITIONS "${MPDedDefines}")
+	# xenjk: the same server binary under its own name, as the client (xenjk.<arch>); tools stage openjkded.<arch>.
+	if(WIN32 AND NOT MakeApplicationBundles)
+		add_custom_command(TARGET ${MPDed} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${MPDed}>"
+				"$<TARGET_FILE_DIR:${MPDed}>/${MPDedBrandName}${CMAKE_EXECUTABLE_SUFFIX}"
+			COMMENT "Writing ${MPDedBrandName}${CMAKE_EXECUTABLE_SUFFIX}")
+		install(FILES "$<TARGET_FILE_DIR:${MPDed}>/${MPDedBrandName}${CMAKE_EXECUTABLE_SUFFIX}"
+			DESTINATION ${JKAInstallDir}
+			COMPONENT ${JKAMPServerComponent})
+	endif()
 
 	# Hide symbols not explicitly marked public.
 	set_property(TARGET ${MPDed} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK_VISIBILITY_FLAGS})

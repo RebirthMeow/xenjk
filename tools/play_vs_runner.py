@@ -46,11 +46,15 @@ from strafe_fixture_runner import spawn_without_crash_dialogs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'game_directory/Jedi Academy/GameData'
-SEED = ROOT / '.codex-research/move-explore-20260916-b/seed.txt'
-LIBRARY = ROOT / '.codex-research/reexplore-chain-20261014-b/library/mp_ctf_kejim_-1301924053'  # re-explored with strafe skill 90
+# The original folders (move-explore-20260916-b, reexplore-chain-20261014-b, mapprep-20260927-a) are gone; the seed
+# (sha256 3e5b1a9d...), the 2026-10-14 library re-explored at strafe skill 90 and Dantooine's prepared seed were
+# copied from laps staging on 2026-12-03 (that folder's NOTES.md). The other maps' prepared seeds were not recovered.
+INPUTS = ROOT / '.codex-research/bot2-play-inputs-20261203'
+SEED = INPUTS / 'kejim/bot2-graph/mp_ctf_kejim_-1301924053.txt'
+LIBRARY = INPUTS / 'kejim/bot2-decisions/mp_ctf_kejim_-1301924053'
 # Prepared graph seeds for the other maps (tools/movement_graph_prepare.py; records/2026-09-27-eight-maps.md):
-# <map>/<map>_<checksum>.txt, the built graph without the candidates that failed and never succeeded.
-PREPARED = ROOT / '.codex-research/mapprep-20260927-a/seeds'
+# <map>/bot2-graph/<map>_<checksum>.txt, the built graph without the candidates that failed and never succeeded.
+PREPARED = INPUTS
 GUIDE_GOALS = ROOT / 'tools/fixtures/movement/guide'
 # The gates' production configuration (records/2026-09-26-gates-current-defaults.md).
 # These are also the game DLL's defaults; they stay explicit so older builds run the same way.
@@ -71,10 +75,17 @@ def digest(path):
 
 def prepared_seed(map_name):
     """The prepared graph seed whose header names this map, or None."""
-    for seed in sorted(PREPARED.glob('*/*.txt')):
+    for seed in sorted(PREPARED.glob('*/bot2-graph/*.txt')):
         if (' map=%s ' % map_name) in seed.read_text(encoding='utf-8', errors='replace').split('\n', 1)[0]:
             return seed
     return None
+
+
+def server_exe(session, provenance=None):
+    """The dedicated server's file name: from the build manifest, or (after staging) what the session holds."""
+    if provenance is not None:
+        return 'openjkded.x86_64.exe' if 'openjkded.x86_64.exe' in provenance['binaries'] else 'openjkded.x86.exe'
+    return 'openjkded.x86_64.exe' if (session / 'openjkded.x86_64.exe').is_file() else 'openjkded.x86.exe'
 
 
 def stage(session, build, kejim, map_name):
@@ -85,8 +96,14 @@ def stage(session, build, kejim, map_name):
     base = session / 'server/base'
     for sub in ('scripts', 'botfiles'):
         (base / sub).mkdir(parents=True, exist_ok=True)
-    for name, dest in (('openjkded.x86.exe', session), ('jampgamex86.dll', base)):
-        stage_binary(build / 'RelWithDebInfo' / name, dest / name)
+    # A 64-bit build is the dedicated server alone (Release/openjkded.x86_64.exe): it loads the installed
+    # base/jampgamex86_64.dll from fs_basepath, so play and these worlds run the game DLL the owner plays.
+    if server_exe(session, provenance) == 'openjkded.x86_64.exe':
+        binaries = (('openjkded.x86_64.exe', session),)
+    else:
+        binaries = (('openjkded.x86.exe', session), ('jampgamex86.dll', base))
+    for name, dest in binaries:
+        stage_binary(build / ('Release' if name.endswith('x86_64.exe') else 'RelWithDebInfo') / name, dest / name)
         if digest(dest / name) != provenance['binaries'][name]:
             raise SystemExit('staged binary does not match the build manifest: ' + name)
     shutil.copy2(manifest[-1], session / 'build.sources.json')
@@ -115,6 +132,12 @@ def stage(session, build, kejim, map_name):
         if guide.is_file():
             shutil.copy2(guide, graph.with_suffix('.guide'))
             staged.update(guide=str(guide), guide_sha256=digest(guide))
+    # The 64-bit game DLL is the installed one, outside the build manifest: record which one this session runs.
+    if server_exe(session, provenance) == 'openjkded.x86_64.exe':
+        dll = ASSETS / 'base/jampgamex86_64.dll'
+        if not dll.is_file():
+            raise SystemExit('the 64-bit server needs the installed game DLL: ' + str(dll))
+        staged.update(game_dll=str(dll), game_dll_sha256=digest(dll))
     return base, staged
 
 
@@ -158,7 +181,7 @@ def start(args):
     server_log = session / 'server-console.log'
     with (open(os.devnull, 'wb') if args.quiet_console else server_log.open('xb')) as log:
         server = spawn_without_crash_dialogs(
-            [str(session / 'openjkded.x86.exe'), '+set', 'fs_basepath', str(ASSETS),
+            [str(session / server_exe(session)), '+set', 'fs_basepath', str(ASSETS),
              '+set', 'fs_homepath', str(session / 'server'), '+set', 'fs_game', 'base',
              '+set', 'dedicated', '1', '+set', 'net_ip', '127.0.0.1', '+set', 'net_port', str(args.port),
              '+safe', '+exec', 'play_start.cfg'], cwd=session, stdout=log, stderr=subprocess.STDOUT,
