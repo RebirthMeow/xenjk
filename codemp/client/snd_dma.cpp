@@ -1196,9 +1196,11 @@ channel_t *S_OpenALPickChannel(int entnum, int entchannel)
 				if (ch->bLooping)
 				{
 					// Convert to Open AL co-ordinates
-					source_pos[0] = loopSounds[ch->entnum].origin[0];
-					source_pos[1] = loopSounds[ch->entnum].origin[2];
-					source_pos[2] = -loopSounds[ch->entnum].origin[1];
+					// xenjk: the channel's own world position; stock read loopSounds[entnum], past the
+					// array's 128 for most entities and ENTITYNUM_NONE (ambient loops)
+					source_pos[0] = ch->origin[0];
+					source_pos[1] = ch->origin[2];
+					source_pos[2] = -ch->origin[1];
 				}
 				else
 				{
@@ -1236,9 +1238,9 @@ channel_t *S_OpenALPickChannel(int entnum, int entchannel)
 					if (ch->bLooping)
 					{
 						// Convert to Open AL co-ordinates
-						source_pos[0] = loopSounds[ch->entnum].origin[0];
-						source_pos[1] = loopSounds[ch->entnum].origin[2];
-						source_pos[2] = -loopSounds[ch->entnum].origin[1];
+						source_pos[0] = ch->origin[0];	// xenjk: as above
+						source_pos[1] = ch->origin[2];
+						source_pos[2] = -ch->origin[1];
 					}
 					else
 					{
@@ -1968,6 +1970,7 @@ void S_AddAmbientLoopingSound( const vec3_t origin, unsigned char volume, sfxHan
 
 	//TODO: Calculate the distance falloff
 	loopSounds[numLoopSounds].volume = volume;
+	loopSounds[numLoopSounds].entnum = ENTITYNUM_NONE;	// xenjk: stock left the slot's last entity (or 0) here; no one's
 	numLoopSounds++;
 }
 
@@ -2512,6 +2515,15 @@ void S_Respatialize( int entityNum, const vec3_t head, matrix3_t axis, int inwat
 		VectorCopy(axis[1], listener_axis[1]);
 		VectorCopy(axis[2], listener_axis[2]);
 
+		// Own sounds skip HRTF (s_alHRTFSelf): whose sounds are own changes with the followed player
+		for (i = 1; i < s_numChannels; i++)
+		{
+			if (s_channels[i].bPlaying)
+			{
+				S_AL_Rooms_UpdateSpatialize(&s_channels[i]);
+			}
+		}
+
 		// The listener's room, its neighbours and the underwater effect (stock: EAX 4 through EaxMan.dll)
 		S_AL_Rooms_UpdateListener( head, axis, inwater );
 	}
@@ -2858,9 +2870,9 @@ void S_Update_(void) {
 						// Get position of Entity
 						if (ch->bLooping)
 						{
-							pos[0] = loopSounds[ ch->entnum ].origin[0];
-							pos[1] = loopSounds[ ch->entnum ].origin[2];
-							pos[2] = -loopSounds[ ch->entnum ].origin[1];
+							pos[0] = ch->origin[0];	// xenjk: not loopSounds[entnum] (128 entries)
+							pos[1] = ch->origin[2];
+							pos[2] = -ch->origin[1];
 						}
 						else
 						{
@@ -3273,7 +3285,8 @@ void UpdateLoopingSounds()
 						&& (loop->origin[2] == listener_pos[1]) )
 					{
 						// Assume that this sound is head relative
-						if (!loop->bRelative)
+						// xenjk: tested on the channel; loop->bRelative is left over from the slot's last sound
+						if (!ch->fixed_origin)
 						{
 							// Set position to 0,0,0 and turn on Head Relative Mode
 							float pos[3];
@@ -3283,8 +3296,12 @@ void UpdateLoopingSounds()
 
 							alSourcefv(s_channels[i].alSource, AL_POSITION, pos);
 							alSourcei(s_channels[i].alSource, AL_SOURCE_RELATIVE, AL_TRUE);
-							loop->bRelative = true;
+							ch->fixed_origin = qtrue;
+							VectorClear(ch->origin);	// as a new head-relative loop holds it
 						}
+						loop->bRelative = true;
+						ch->entnum = loop->entnum;	// xenjk: the same sound may now be another entity's
+						S_AL_Rooms_UpdateSpatialize(ch);
 
 						// Make sure Gain is set correctly
 						if (ch->master_vol != loop->volume)
@@ -3301,6 +3318,8 @@ void UpdateLoopingSounds()
 						// Match !
 						ch->bProcessed = true;
 						loop->bProcessed = true;
+						ch->entnum = loop->entnum;	// xenjk: the same sound at the same place may be another entity's
+						S_AL_Rooms_UpdateSpatialize(ch);
 
 						// Make sure Gain is set correctly
 						if (ch->master_vol != loop->volume)
@@ -3337,6 +3356,14 @@ void UpdateLoopingSounds()
 					pos[1] = loop->origin[2];
 					pos[2] = -loop->origin[1];
 					alSourcefv(s_channels[i].alSource, AL_POSITION, pos);
+					// xenjk: a world position, so not head relative, and the loop it now plays may be another entity's
+					if (ch->fixed_origin)
+					{
+						alSourcei(s_channels[i].alSource, AL_SOURCE_RELATIVE, AL_FALSE);
+						ch->fixed_origin = qfalse;
+					}
+					loop->bRelative = false;
+					ch->entnum = loop->entnum;
 
 					ch->master_vol = loop->volume;
 					alSourcef(s_channels[i].alSource, AL_GAIN, ((float)(ch->master_vol) * s_volume->value) / 255.f);

@@ -32,6 +32,7 @@ void S_AL_Rooms_Shutdown( void );	// before the context is destroyed
 void S_AL_Rooms_LoadMap( const char *mapname );
 void S_AL_Rooms_UpdateListener( const vec3_t head, matrix3_t axis, int inwater );
 void S_AL_Rooms_UpdateSource( struct channel_s *ch );
+void S_AL_Rooms_UpdateSpatialize( struct channel_s *ch );	// s_alHRTFSelf only; cheap, the source changes when it must
 void S_AL_Rooms_SetZonePreset( const char *preset );	// cgame .amb zones (empty: none)
 
 // A video recording runs the software mixer, which writes the capture's sound: cl_avi calls these around it.

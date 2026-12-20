@@ -40,6 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_al_rooms.h"
 #include "snd_al_presets.h"
 
+#include <map>
 #include <vector>
 #include <string>
 #include <math.h>
@@ -105,6 +106,7 @@ static struct {
 	qboolean		captureForcesSoftware;
 	qboolean		captureRestart;
 	qboolean		spatializeExt;		// AL_SOFT_source_spatialize
+	ALint			spatialize[MAX_CHANNELS];	// each source's AL_SOURCE_SPATIALIZE_SOFT as last set (-1 unknown)
 } al = { };
 
 static struct alZoneInit_s { alZoneInit_s() { al.zonePreset = -1; } } alZoneInit;
@@ -227,6 +229,9 @@ static void S_AL_FreeMap( void )
 void S_AL_Rooms_Init( void )
 {
 	al.spatializeExt = alIsExtensionPresent( "AL_SOFT_source_spatialize" ) ? qtrue : qfalse;
+	for ( int c = 0; c < MAX_CHANNELS; c++ ) {
+		al.spatialize[c] = -1;	// the sources are new
+	}
 	memset( al.slot, 0, sizeof( al.slot ) );
 	memset( al.effect, 0, sizeof( al.effect ) );
 	al.efx = qfalse;
@@ -314,6 +319,25 @@ static const char *NextLine( const char *p, char *line, int size )
 	return *p ? p + 1 : p;
 }
 
+// Limits on what a .rooms file may hold, well above what eal_extract writes for the stock maps (at most 128
+// rooms, a few hundred doorway edges, under a million cell runs): a damaged or hostile file is refused instead of
+// growing without bound while the map loads.
+#define ROOMS_MAX_FILE		( 32 << 20 )	// bytes
+#define ROOMS_MAX_RUNS		( 4 << 20 )		// count*room pairs in the cells block
+#define ROOMS_MAX_SIDES		8192			// aperture lines
+
+#define ROOMS_MAX_COORD		1.0e7f			// any position or cell size: far past any map, small enough to add and floor
+
+static qboolean S_AL_Sane( float f )
+{
+	return (qboolean)( isfinite( f ) && fabsf( f ) <= ROOMS_MAX_COORD );
+}
+
+static qboolean S_AL_Sane3( const vec3_t v )
+{
+	return (qboolean)( S_AL_Sane( v[0] ) && S_AL_Sane( v[1] ) && S_AL_Sane( v[2] ) );
+}
+
 static qboolean S_AL_ParseRooms( const char *text )
 {
 	char line[1024];
@@ -356,10 +380,10 @@ static qboolean S_AL_ParseRooms( const char *text )
 				if ( count == 0 || room < -1 || room >= (long)al.rooms.size() || room > 127 ) {
 					return qfalse;
 				}
-				cellCount += count;
-				if ( cellCount > total ) {
+				if ( count > total - cellCount || al.runEnd.size() >= ROOMS_MAX_RUNS ) {
 					return qfalse;
 				}
+				cellCount += count;
 				al.runEnd.push_back( (unsigned int)cellCount );
 				al.runRoom.push_back( (signed char)room );
 			}
@@ -371,7 +395,7 @@ static qboolean S_AL_ParseRooms( const char *text )
 			}
 		} else if ( !Q_stricmpn( l, "grid ", 5 ) ) {
 			if ( sscanf( l + 5, "%f %f %f %f %d %d %d", &al.cell, &al.gridMins[0], &al.gridMins[1], &al.gridMins[2], &al.nx, &al.ny, &al.nz ) != 7
-				|| al.cell < 8.0f || al.nx <= 0 || al.ny <= 0 || al.nz <= 0 || (double)al.nx * al.ny * al.nz > 4.0e9 ) {
+				|| !S_AL_Sane( al.cell ) || !S_AL_Sane3( al.gridMins ) || al.cell < 8.0f || al.nx <= 0 || al.ny <= 0 || al.nz <= 0 || (double)al.nx * al.ny * al.nz > 4.0e9 ) {
 				return qfalse;
 			}
 			total = (size_t)al.nx * al.ny * al.nz;
@@ -392,7 +416,7 @@ static qboolean S_AL_ParseRooms( const char *text )
 			for ( int k = 0; k < 28; k++ ) {
 				char *end;
 				e[k] = (float)strtod( t, &end );
-				if ( end == t ) {
+				if ( end == t || !isfinite( e[k] ) ) {
 					return qfalse;
 				}
 				t = end;
@@ -402,6 +426,9 @@ static qboolean S_AL_ParseRooms( const char *text )
 		} else if ( !Q_stricmpn( l, "aperture ", 9 ) ) {
 			side_t s;
 			if ( sscanf( l + 9, "%d %c %d %f %f %f", &s.index, &s.which, &s.room, &s.pos[0], &s.pos[1], &s.pos[2] ) == 6 ) {
+				if ( !S_AL_Sane3( s.pos ) || sides.size() >= ROOMS_MAX_SIDES ) {
+					return qfalse;
+				}
 				sides.push_back( s );
 			}
 		} else if ( !Q_stricmp( l, "cells" ) ) {
@@ -416,21 +443,26 @@ static qboolean S_AL_ParseRooms( const char *text )
 	}
 
 	// Doorways, as stock's LoadEALFile paired them: in each room, ApertureNa and ApertureNb are the two edges of
-	// one opening; its centre is their midpoint.
+	// one opening; its centre is their midpoint. The first b edge of each (room, index) pairs with every a edge.
+	std::map<std::pair<int, int>, size_t> firstB;
+	for ( size_t j = 0; j < sides.size(); j++ ) {
+		if ( sides[j].which == 'b' ) {
+			firstB.insert( std::make_pair( std::make_pair( sides[j].room, sides[j].index ), j ) );
+		}
+	}
 	for ( size_t i = 0; i < sides.size(); i++ ) {
 		if ( sides[i].which != 'a' || sides[i].room < 0 || sides[i].room >= (int)al.rooms.size() ) {
 			continue;
 		}
-		for ( size_t j = 0; j < sides.size(); j++ ) {
-			if ( sides[j].which == 'b' && sides[j].index == sides[i].index && sides[j].room == sides[i].room ) {
-				alAperture_t a;
-				VectorCopy( sides[i].pos, a.pos1 );
-				VectorCopy( sides[j].pos, a.pos2 );
-				VectorAdd( a.pos1, a.pos2, a.center );
-				VectorScale( a.center, 0.5f, a.center );
-				al.rooms[sides[i].room].apertures.push_back( a );
-				break;
-			}
+		const std::map<std::pair<int, int>, size_t>::const_iterator b = firstB.find( std::make_pair( sides[i].room, sides[i].index ) );
+		if ( b != firstB.end() ) {
+			const size_t j = b->second;
+			alAperture_t a;
+			VectorCopy( sides[i].pos, a.pos1 );
+			VectorCopy( sides[j].pos, a.pos2 );
+			VectorAdd( a.pos1, a.pos2, a.center );
+			VectorScale( a.center, 0.5f, a.center );
+			al.rooms[sides[i].room].apertures.push_back( a );
 		}
 	}
 	return qtrue;
@@ -459,6 +491,10 @@ void S_AL_Rooms_LoadMap( const char *mapname )
 	}
 	Com_sprintf( path, sizeof( path ), "sound/rooms/%s.rooms", name );
 
+	if ( FS_ReadFile( path, NULL ) > ROOMS_MAX_FILE ) {	// the length alone, before reading it in
+		Com_Printf( S_COLOR_YELLOW "OpenAL: %s is larger than %d MB; no room reverb\n", path, ROOMS_MAX_FILE >> 20 );
+		return;
+	}
 	char *text = NULL;
 	const int len = FS_ReadFile( path, (void **)&text );
 	if ( len <= 0 || !text ) {
@@ -706,15 +742,26 @@ void S_AL_Rooms_UpdateListener( const vec3_t head, matrix3_t axis, int inwater )
 
 // Your own sounds sit at or next to the listener, where the HRTF head filter only colours them (thin, hollow
 // centre). Non-spatialized, a mono source plays equally in both ears, unfiltered, as the software mixer plays
-// them; gain and distance still apply. Everything else keeps HRTF.
-static void S_AL_UpdateSpatialize( channel_t *ch )
+// them; gain and distance still apply. Everything else keeps HRTF. Ownership is the channel's entity against
+// the listener's (the followed player in spectator and demos), so this is rechecked every frame for every playing
+// channel (S_Respatialize) as well as when a channel starts or is reused: following someone else, or a loop
+// moving to another entity, changes it. Ambient loops belong to no entity (ENTITYNUM_NONE).
+void S_AL_Rooms_UpdateSpatialize( channel_t *ch )
 {
-	if ( !al.spatializeExt ) {
+	if ( !al.spatializeExt || !s_UseOpenAL || !ch || ch == s_channels ) {
 		return;
 	}
 	const qboolean own = (qboolean)( ch->entchannel == CHAN_ANNOUNCER || ch->entchannel == CHAN_VOICE_GLOBAL
 		|| ch->entnum == listener_number || ( ch->bLooping && ch->fixed_origin ) );
-	alSourcei( ch->alSource, AL_SOURCE_SPATIALIZE_SOFT, ( own && !s_alHRTFSelf->integer ) ? AL_FALSE : AL_AUTO_SOFT );
+	const ALint want = ( own && !s_alHRTFSelf->integer ) ? AL_FALSE : AL_AUTO_SOFT;
+	const int c = (int)( ch - s_channels );
+	if ( c < 0 || c >= MAX_CHANNELS ) {
+		return;
+	}
+	if ( al.spatialize[c] != want ) {
+		alSourcei( ch->alSource, AL_SOURCE_SPATIALIZE_SOFT, want );
+		al.spatialize[c] = want;
+	}
 }
 
 void S_AL_Rooms_UpdateSource( channel_t *ch )
@@ -722,7 +769,7 @@ void S_AL_Rooms_UpdateSource( channel_t *ch )
 	if ( !s_UseOpenAL || !ch || ch == s_channels ) {
 		return;
 	}
-	S_AL_UpdateSpatialize( ch );
+	S_AL_Rooms_UpdateSpatialize( ch );
 	if ( !al.efx ) {
 		return;
 	}
