@@ -195,7 +195,7 @@ order; `gltf2map --cook --cook-python` builds a chunk with no q3map2 process (`-
 | W3 castle area with terrain (`remaster-check-20261124/work`) | 271,370 | 3,604,348 | 3,536,486 | identical (79,263,048 B) |
 
 Checked independently: the two packs' members hash the same, and the Python build's log names no q3map2. Builds in
-`<levelport root>/levelport/build/colpy-castle` and `colpy-remaster`.
+`.codex-research/levelport/build/colpy-castle` and `colpy-remaster`.
 
 What it does and does not buy:
 - **No q3map2 in the collision build**, with byte-identical results: no gameplay risk, no engine change.

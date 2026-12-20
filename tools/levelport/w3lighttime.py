@@ -84,7 +84,9 @@ def main():
     ap.add_argument('--build-json', required=True, help="w3build.py's record (its box and origin)")
     ap.add_argument('--out', required=True)
     ap.add_argument('--map', default='w3_city')
-    ap.add_argument('--index-cache', default='<levelport root>/levelport/w3/bundle_index.pkl')
+    ap.add_argument('--index-cache', default=os.path.join(
+        os.environ.get('XENJK_RESEARCH') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), '.codex-research'),
+        'levelport', 'w3', 'bundle_index.pkl'), help='(default: $XENJK_RESEARCH/levelport/w3, as tools/levelport/paths.py)')
     a = ap.parse_args()
 
     build = json.load(open(a.build_json, encoding='utf-8'))

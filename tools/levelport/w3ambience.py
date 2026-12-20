@@ -715,7 +715,8 @@ def main():
     ap.add_argument('--map', default='w3_city')
     ap.add_argument('--max-speakers', type=int, default=120)
     ap.add_argument('--budget-mb', type=float, default=150.0)
-    ap.add_argument('--game', default=os.environ.get('W3_GAME', '<Steam library>/steamapps/common/The Witcher 3'))
+    ap.add_argument('--game', default=os.environ.get('W3_GAME'), required=not os.environ.get('W3_GAME'),
+                    help='the Witcher 3 install folder (default: $W3_GAME)')
     ap.add_argument('--keep-stage', action='store_true', help='keep <out>/stage after the pk3 is written')
     ap.add_argument('--zones', action='store_true', help="maps/<map>.amb for the client's ambience player, no speakers")
     ap.add_argument('--rules', help="wwise_rules.json: the containers' gaps, volumes, curves and hours (--zones)")
