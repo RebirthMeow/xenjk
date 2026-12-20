@@ -2021,6 +2021,10 @@ void ClientThink_real( gentity_t *ent ) {
 		G_HeldByMonster( ent, ucmd );
 	}
 
+	// xenjk: Blade Mode on foot: the move and attack commands steer the cut plane in cgame (cg_blademode.c), so here
+	// they neither move nor swing nor throw; pmove does the same for prediction (BG_BladeModeHoldCmd)
+	BG_BladeModeHoldCmd( &client->ps, ucmd );
+
 	// sanity check the command time to prevent speedup cheating
 	if ( ucmd->serverTime > level.time + 200 ) {
 		ucmd->serverTime = level.time + 200;

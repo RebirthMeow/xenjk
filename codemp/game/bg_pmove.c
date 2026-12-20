@@ -10386,6 +10386,19 @@ void Bot2_ForecastPmoveMark(int phase);
 #define PM_PROFILE_MARK(phase)
 #endif
 
+/*
+xenjk: while Blade Mode is held on foot, +moveleft/+moveright roll the cut plane, +attack cuts and +altattack steps the
+preset angle (cgame reads them from its own usercmd, cg_blademode.c). Clear them from the command the game acts on, so
+the player stands still and does not swing, throw or jump. A giant's pilot keeps its controls (g_eva.c).
+*/
+void BG_BladeModeHoldCmd( const playerState_t *ps, usercmd_t *cmd )
+{
+	if ( !( ps->eFlags & EF_BLADEMODE ) || ( ps->eFlags2 & EF2_GIANT_PILOT ) )
+		return;
+	cmd->forwardmove = cmd->rightmove = cmd->upmove = 0;
+	cmd->buttons &= ~( BUTTON_ATTACK | BUTTON_ALT_ATTACK );
+}
+
 void PmoveSingle (pmove_t *pmove) {
 	qboolean stiffenedUp = qfalse;
 	float gDist = 0;
@@ -10404,6 +10417,8 @@ void PmoveSingle (pmove_t *pmove) {
 		pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
 		pm->cmd.buttons &= ~BUTTON_USE_HOLDABLE;
 	}
+
+	BG_BladeModeHoldCmd( pm->ps, &pm->cmd );	// xenjk: Blade Mode on foot (g_active.c)
 
 	if (pm->ps->emplacedIndex)
 	{

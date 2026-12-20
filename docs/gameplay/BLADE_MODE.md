@@ -44,6 +44,9 @@ so any Ghoul2 character can be cut along any plane, and a piece can be cut again
 
 ## Commands and cvars
 
+- Controls while `+blademode` is held: the mouse aims the plane, `+moveleft` / `+moveright` roll it, `+attack` cuts,
+  `+altattack` steps through the presets (0, +35, 90, -35). On foot the player stands still and these commands do
+  nothing else (`BG_BladeModeHoldCmd`); a giant's pilot keeps its controls.
 - Commands: `+blademode` / `-blademode`, `blademode` (toggle), `blademode_angle <deg>`, `blademode_roll <delta>`,
   `blademode_cut [deg]` (server command needs cheats).
 - Server: `g_bladeMode` (1), `g_bladeModeScale` (0.15), `g_bladeModeRange` (160), `g_bladeModeDebug` (0).
