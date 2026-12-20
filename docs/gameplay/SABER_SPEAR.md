@@ -4,6 +4,11 @@
 steered and not held out. A kill with a wall close behind nails the body to the wall, as Painkiller's stake gun
 does. `g_saberSpear 0` (the default) is the stock throw, unchanged.
 
+![A thrown saber pins a stormtrooper to the wall](../media/saber-spear.gif)
+
+The clip was recorded with `g_saberSpearDamage 250` and `g_saberSpearPinMs 3000`, so the throw always kills and the
+pin holds long enough to see.
+
 | Part | Path |
 |---|---|
 | Server: flight, hits, carry, pin, release | `codemp/game/g_saberspear.c` |

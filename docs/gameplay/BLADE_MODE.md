@@ -4,6 +4,8 @@ Hold a button to slow the game down, aim a cut plane with the mouse, and slice w
 pieces that keep their pose, tumble and bleed. The cut is real geometry clipping in the renderer, not a swapped model,
 so any Ghoul2 character can be cut along any plane, and a piece can be cut again.
 
+![Blade Mode on duel1: six cuts through a stormtrooper](../media/blade-mode.gif)
+
 `g_bladeMode` (server, default 1) decides who has it: 0 nobody, 1 only a pilot in the [giant](GIANT_PILOT.md),
 2 also anyone on foot with a saber.
 

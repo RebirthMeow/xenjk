@@ -79,9 +79,15 @@ With those out of the way: here is what is in the box.
   - **Gore.** Client-side blood drops that splat on floors and run down walls, pools, body marks, dismemberment,
     gibs, blade drip and bloody footprints, with its art built by the repository's own tools; `cg_gore 0` turns it
     off ([docs](docs/gore.md)).
+
+    <img src="docs/media/gore.gif" width="480" alt="A rocket kill throws limbs and blood, then a saber kill cuts a trooper apart (cg_gore 2)">
+
   - **Blade Mode.** Hold a button to slow time, aim a cut plane with the mouse and slice any Ghoul2 character along
     it. The renderer clips the model on that plane, so the pieces keep their pose, can be cut again and fall
     ([docs](docs/gameplay/BLADE_MODE.md)).
+
+    <img src="docs/media/blade-mode.gif" width="480" alt="Blade Mode: six slow-motion cuts through a stormtrooper">
+
   - **A pilotable giant.** Board it with `+use` and drive it as your own body: heavy footsteps that shake the
     camera, a giant lightsaber, and Blade Mode mapped onto its own attack clips
     ([docs](docs/gameplay/GIANT_PILOT.md)).
@@ -90,6 +96,9 @@ With those out of the way: here is what is in the box.
     map without recompiling it ([docs](docs/gameplay/GIANTS.md)).
   - **Saber spear.** `g_saberSpear 1` turns the saber throw into a spear throw that pins a kill to the wall behind
     it ([docs](docs/gameplay/SABER_SPEAR.md)).
+
+    <img src="docs/media/saber-spear.gif" width="480" alt="Saber spear: the thrown saber pins a stormtrooper to the wall">
+
   - **Skydives.** Jump out of an airship circling the map, fall belly-down, then fly a parachute down into it
     ([docs](docs/gameplay/PARACHUTE.md)).
   - **Movement styles.** `g_moveStyle 1` is CPM; `2` is freestyle, CPM plus JKA's acrobatics with Force costing

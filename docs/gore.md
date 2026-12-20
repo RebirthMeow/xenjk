@@ -4,6 +4,8 @@ Client-side blood, gibs and dismemberment for xenjk. Owner direction (2026-11-26
 gib/dismember/blood mod, cvar-gated. Decals and dismemberment come first, the
 flowing blood pools (studied from a Cyberpunk 2077 mod, not copied) later.
 
+![A rocket kill and a saber kill on duel1 with cg_gore 2: limbs thrown, blood sprayed and pooling](media/gore.gif)
+
 ## Phase 1: blood (done; installed with the game modules since Install 141)
 
 Flesh hits throw ballistic drops (`cgame/cg_gore.c`). Each drop flies under gravity, passes
