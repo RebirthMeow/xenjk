@@ -21,13 +21,14 @@ organic, pond_d), its water at z -8; a cliff north of it (its face about y 460, 
 with the waterfall (x -95..95) falling from a notch at z 330 into the pond; the bridge across the pond east-west at y 120
 (span 880, rise 120: a circular arc); stepping stones from the south bank to Tifa's low flat stone at (-60, 20).
 Env (debug): WF_TIFA_TOP, WF_TIFA_R, WF_WATER_N, WF_WATER_TILE, WF_RIPPLE, WF_SKIP (comma list: trees, cover, rocks, koi),
-WF_TEXCACHE (a folder: generated textures kept between runs), WF_ASSETS.
+WF_TEXCACHE (a folder: generated textures kept between runs), WF_ASSETS, WF_UNDERSTORY (Poly Haven glTF root).
 """
 import argparse
 import json
 import math
 import os
 import pickle
+import io
 import struct
 import sys
 import zipfile
@@ -38,6 +39,16 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rt_showcase import Level, box_geom, quad_geom, q2g, q2g_n, PT, UPM as UPM_G  # noqa: E402
 import rt_waterfall_art as A  # noqa: E402
+import rt_waterfall_finishes as finishes
+import rt_waterfall_koi as koi
+import rt_waterfall_plunge as plunge
+import rt_waterfall_current as current
+import rt_waterfall_collision as collision
+import rt_waterfall_furin as furin
+from rt_waterfall_spray import pack_spray
+from rt_waterfall_lilies import build_lilies
+import rt_waterfall_valley as valley  # noqa: E402
+from rt_waterfall_maple import fallen  # noqa: E402
 from rt_waterfall_art import sstep, sweep, member, lathe, tube, card, rock, merge, mesh  # noqa: E402
 
 UPM = 37.5
@@ -51,6 +62,12 @@ BR_R = (BR_S ** 2 + BR_H ** 2) / (2 * BR_H)            # its arc's radius
 BR_ZC = BR_H - BR_R
 
 CAMERAS = {    # setviewpos x y z yaw (a spectator: the view where it is put, about level)
+    'arrival': '-124 -615 54 80',
+    'approach': '-160 -489 58 77',
+    'steps': '-165 -335 47 75',
+    'pool': '-60 14 18 86',
+    'reverse': '0 112 155 265',
+    'stone': '-60 20 40 270',
     'wide': '0 -720 150 90',
     'low': '-60 -520 40 90',
     'bridge': '-520 -420 120 60',
@@ -64,14 +81,13 @@ CLIFF_UV = float(os.environ.get('WF_CLIFF_UV', '384'))     # the cliff's texture
 # WF_NIGHT 1 (11.19, the dynamic-light showcase): a moonlit night (XENV_NIGHT), the stone lanterns dimmed (LAMP), toro
 # nagashi afloat on the pond (TORO: x, y, yaw); their flame lights are the renderer's r_rtTestCandles at TORO_LIGHT_Z
 NIGHT = os.environ.get('WF_NIGHT', '0') == '1'
-LAMP = float(os.environ.get('WF_LAMP', '0.35' if NIGHT else '1'))
+LAMP = float(os.environ.get('WF_LAMP', '2.8' if NIGHT else '1'))
 TORO = ((-205, 55, 0.3), (-128, 178, 1.1), (-262, 205, 0.7), (150, 62, 0.5), (232, 182, 1.3), (-20, 236, 0.2),
         (95, -78, 0.9), (-232, -66, 0.4), (60, 300, 0.8))
 TORO_LIGHT_Z = WZ + 13.0
 TORO_WANDER = (24, 16, 22, 26, 22, 20, 24, 22, 18)   # how far each drifts (units; clear of the piers and stones)
-# WF_RAILCLIP 0 (the night showcase's default): no collision for the railings, so the third-person camera tracking
-# her across the bridge from over the water is not pulled in through the rails (she walks straight down the deck)
-RAILCLIP = os.environ.get('WF_RAILCLIP', '0' if NIGHT else '1') == '1'
+# The rails stop players. Preserve the opt-out for legacy camera comparisons.
+RAILCLIP = os.environ.get('WF_RAILCLIP', '1') == '1'
 # WF_FALL 4 (11.20, the default): the curved, layered waterfall (build_fall4); 3: v3's strands and two flat sheets
 FALL4 = os.environ.get('WF_FALL', '4') == '4'
 FALL_LIGHT = float(os.environ.get('WF_FALL_LIGHT', '30'))    # (night) the fall's two uplights' power
@@ -125,7 +141,12 @@ def notch(x):
 
 
 def face_top(x):
-    return CLIFF_Z - 30 * notch(x)
+    base = CLIFF_Z - 30 * notch(x)
+    if not NIGHT:
+        return base
+    x = np.asarray(x, float)
+    ridge = 68*np.sin(x/132) + 45*np.sin(x/64) + 128*(A.fbm_pts(np.stack([x/108, x*0], -1), 821, 4)-.5)
+    return base + (1-notch(x))*ridge*(1-.72*sstep(420, 120, x)*sstep(0, 130, x))
 
 
 def face_y(x, z):
@@ -216,16 +237,75 @@ def load_override(name, ts):
 
 # ------------------------------------------------------------------ the garden
 
+# Skin, centre, depth, ellipse radii (signed Y sets handedness), period,
+# phase, scale. The two pairs share a route with a trailing smaller fish.
+SCHOOL = [
+    (0, -41, -158, 10, 46,  39, 18, 0.7, 1.25),
+    (2, -41, -158, 13, 46,  39, 18, 5.4, 0.91),
+    (1,  91, -160, 11, 54, -36, 20, 2.3, 1.18),
+    (0,  91, -160, 14, 54, -36, 20, 1.0, 0.88),
+    (2, 203, -105, 10, 36,  58, 22, 0.4, 1.11),
+    (1, 148,   -1, 11, 42, -24, 17, 1.7, 1.06),
+    (0,-202,  -20, 12, 24,  39, 17, 3.9, 1.17),
+    (2,-221,  109, 12, 29, -41, 18, 0.2, 0.96),
+    (1,   0,  138, 10, 72,  43, 26, 4.4, 1.22),
+    (0, 222,  124, 10, 34, -45, 21, 1.1, 1.09),
+    (2,-100,  222, 11, 48, -23, 19, 3.5, 1.23),
+    (1, 102,  234, 12, 48,  24, 19, 2.0, 0.98),
+]
+
+
+def pond_instance(L, name, origin, primitives):
+    """Pivot a floating object about its waterline in both renderers."""
+    mesh = L.w.mesh(name, [
+        dict(position=q2g(p-np.asarray(origin)).astype(np.float32),
+             normal=q2g_n(n).astype(np.float32), uv=np.asarray(uv,np.float32),
+             indices=np.asarray(tri,np.uint32), material=mat)
+        for mat, (p,n,uv,tri) in primitives])
+    matrix = np.eye(4)
+    matrix[:3,3] = PT @ np.asarray(origin) / UPM_G
+    L.w.node(name, mesh=mesh, matrix=matrix)
+
+
+def build_swimmers(L, M, pond):
+    # One instanced mesh per joint per skin. The renderer transforms the same
+    # instances for raster and RT, including the offset to the joint pivot.
+    parts, lines = {}, []
+    for skin, model in enumerate(koi.create_koi(M)):
+        for name, prims in model.items():
+            parts[skin, name] = L.w.mesh('koi_%d_%s' % (skin, name), [
+                dict(position=q2g(p - np.array(koi.JOINTS[name])).astype(np.float32),
+                     normal=q2g_n(n).astype(np.float32), uv=np.asarray(uv, np.float32),
+                     indices=np.asarray(tri, np.uint32), material=mat)
+                for mat, (p, n, uv, tri) in prims])
+    for k, (skin, x, y, depth, rx, ry, period, phase, scale) in enumerate(SCHOOL):
+        if pond:
+            pond.swimmer(SCHOOL[k])
+        for part, name in enumerate(('body', 'tail', 'left', 'right'), 1):
+            joint = np.asarray(koi.JOINTS[name]) * scale
+            origin = np.array([x, y, WZ-depth]) + joint
+            matrix = np.eye(4)
+            matrix[:3, :3] *= scale
+            matrix[:3, 3] = PT @ origin / UPM_G
+            L.w.node('koi_%02d_%s' % (k, name), mesh=parts[skin, name], matrix=matrix)
+            values = (*origin, rx, ry, period, phase, part, *joint)
+            if pond:
+                pond.lines.append(current.ride(origin, part, phase, joint))
+            else:
+                lines.append('swim ' + ' '.join('%.7g' % v for v in values))
+    return lines
+
+
 def build(out):
     L = Level()
     M = Mats(L, os.environ.get('WF_TEXCACHE'))
     pbr = M.pbr
-    lac = pbr('wf_lacquer', 'lacquer1024', lambda: A.lacquer(1024))
-    deck = pbr('wf_deck', 'planks512', lambda: A.planks(512))
+    lac = pbr('wf_lacquer', 'urushi2', finishes.lacquer)
+    deck = pbr('wf_deck', 'cedar2', finishes.planks)
     iron = pbr('wf_iron', 'iron256', lambda: A.black_iron(256))
-    brass = pbr('wf_brass', 'brass512', lambda: A.brass(512))
+    brass = pbr('wf_brass', 'bronze2', finishes.brass)
     granite = pbr('wf_granite', 'granite512', lambda: A.granite(512, 41, band=True, weather=0.35))
-    lstone = pbr('wf_lanternstone', 'lstone512', lambda: A.granite(512, 45, band=False, weather=0.7, tint=(138, 136, 128)))
+    lstone = pbr('wf_lanternstone', 'mikage2', finishes.lantern_stone)
     rockA = pbr('wf_rock', 'rockA1024', lambda: A.rock_zones(1024, 51))
     rockB = pbr('wf_rock_warm', 'rockB1024', lambda: A.rock_zones(1024, 57, tint=(116, 104, 90), lichen=0.35))
     step = pbr('wf_rock_step', 'step1024', lambda: A.step_zones(1024))
@@ -239,7 +319,6 @@ def build(out):
     cliff_wet = pbr('wf_cliff_wet', 'cliffw1024', lambda: A.cliff(1024, 95, wet=1.0), gloss=0.45 if FALL4 else None)
     bark_m = pbr('wf_bark', 'barkm512', lambda: A.bark(512, 101))
     bark_p = pbr('wf_bark_pine', 'barkp512', lambda: A.bark(512, 102, 'pine'))
-    koi = pbr('wf_koi', 'koi256', lambda: A.koi_tex(256))
     CUT = dict(alpha='MASK', double_sided=True)
     maple = pbr('wf_maple', 'maple512', lambda: A.maple_card(512, 111), **CUT)
     maple2 = pbr('wf_maple_gold', 'maple2_512', lambda: A.maple_card(512, 112, palette=((222, 120, 30), (236, 160, 44), (204, 82, 24),
@@ -248,16 +327,27 @@ def build(out):
     fern = pbr('wf_fern', 'fern512', lambda: A.fern_card(512), **CUT)
     tuft = pbr('wf_tuft', 'grass256', lambda: A.grass_card(256), **CUT)
     iris = pbr('wf_iris', 'iris256', lambda: A.grass_card(256, 222, flowers=True), **CUT)
-    lily = pbr('wf_lily', 'lily256', lambda: A.lily_card(256), **CUT)
-    flower = pbr('wf_lilyflower', 'flower256', lambda: A.flower_card(256), **CUT)
-    leaf = pbr('wf_leaf', 'leaf128', lambda: A.leaf_card(128), **CUT)
+    leaf = pbr('wf_leaf', 'fallen256', fallen, **CUT)
     paper = M.emissive('wf_lantern_glow', 'paper256', lambda: A.paper(256), (1.0, 0.72, 0.42), 1.5)
+    lip_y = float(face_y(0.0, FALL_TOP))
+    pool, ledges = plunge.footprints(fall_foot(lip_y), WZ, SHELVES if NIGHT else ())
+    impact = {}
+    pond = None
+    if FALL4:
+        bounds = (PX0-30, PX1+30, PY0-30, PY1+30)
+        field = plunge.flow_field(bounds, pool)
+        if NIGHT:
+            pond = current.Pond(field, bounds, WZ)
+        impact = {'impact': {
+            'field': L.w.texture(A.png(field), 'image/png', 'wf_current'),
+            'bubbles': L.w.texture(A.png(plunge.bubbles()), 'image/png', 'wf_bubbles')}}
     water = L.material('wf_water', extras={'lp_water': {
-        'color': [0.035, 0.085, 0.075], 'roughness': 0.03, 'opacity': 0.72,
+        **impact,
+        'color': [0.022, 0.13, 0.145], 'roughness': 0.03, 'opacity': 0.61,
         'normal': L.w.texture(ripple_normal(s=float(os.environ.get('WF_RIPPLE', '0.012'))), 'image/png', 'wf_water_n'),
         # a calm pond (gltf2scene's xwat: the default 0.8 strength over 4 m tiles is open water's swell)
         'xwat': {'normal': float(os.environ.get('WF_WATER_N', '0.06')), 'tile': float(os.environ.get('WF_WATER_TILE', '1.5')),
-                 'speed': 0.03, 'visibility': 0.8}}})
+                 'speed': 0.03, 'visibility': 1.32}}})
     # (the stream on the cliff top: a dark glossy surface, not a second water plane beside the pond's)
     stream = L.material('wf_stream', rgb=(0.02, 0.05, 0.05), rough=0.06)
     BL = dict(alpha='BLEND', double_sided=True)
@@ -287,13 +377,12 @@ def build(out):
     for k, mat in ((0, ground), (1, shore), (2, bed)):
         add(mat, A.split_by(P, UV, T, N, lab, k), 'terrain')
     L.render('pond_water', quad_geom([(PX0 - 30, PY0 - 30, WZ), (PX1 + 30, PY0 - 30, WZ), (PX1 + 30, PY1 + 30, WZ),
-                                      (PX0 - 30, PY1 + 30, WZ)], (0, 0, 1), [(0, 0), (8, 0), (8, 8), (0, 8)]), water)
-    L.collide('pond_volume', box_geom((PX0 + 8, PY0 + 8, PZ), (PX1 - 8, PY1 - 8, WZ)), contents=('water',))
-    L.collide('pond_bed', box_geom((PX0, PY0, PZ - 16), (PX1, PY1, PZ)))
+                                      (PX0 - 30, PY1 + 30, WZ)], (0, 0, 1), [(0, 0), (1, 0), (1, 1), (0, 1)]), water)
+    # The visible shoreline cuts into the water. A rectangular floor at
+    # the rim left dry land swimmable and a sheer step along each bank.
     G0, G1 = (-1100, -1200), (1100, CLIFF_Y + 40)
-    for k, ((x0, y0), (x1, y1)) in enumerate((((G0[0], G0[1]), (G1[0], PY0)), ((G0[0], PY1), (G1[0], G1[1])),
-                                              ((G0[0], PY0), (PX0, PY1)), ((PX1, PY0), (G1[0], PY1)))):
-        L.collide('ground%d' % k, box_geom((x0, y0, -48), (x1, y1, 0)))
+    collision.terrain(L, P, np.array(G0)-step_, (G1[0]+step_, CLIFF_Y-60+step_), PZ-32)
+    L.collide('pond_volume', box_geom((PX0-30, PY0-30, PZ-12), (PX1+30, PY1+30, WZ)), contents=('water',))
 
     # ---------------------------------------------------------- the cliff: a layered face, a lip, the top with its stream
     cx = np.arange(-1500, 1500 + 1, 16, dtype=float)
@@ -337,7 +426,6 @@ def build(out):
         T = T[:, ::-1]
         N = -N
     add(ground, A.split_by(P, UV, T, N, np.zeros(len(T), int), 0), 'cliff_top')
-    lip_y = float(face_y(0.0, FALL_TOP))
     L.render('stream', quad_geom([(-FALL_X - 30, lip_y + 2, FALL_TOP + 1), (FALL_X + 30, lip_y + 2, FALL_TOP + 1),
                                   (FALL_X + 30, lip_y + 520, FALL_TOP + 1), (-FALL_X - 30, lip_y + 520, FALL_TOP + 1)],
                                  (0, 0, 1), [(0, 0), (2, 0), (2, 6), (0, 6)]), stream)
@@ -345,7 +433,7 @@ def build(out):
 
     # ---------------------------------------------------------- the waterfall
     if FALL4:
-        fall_bottom_y = build_fall4(L, M, pbr, add, lip_y)
+        fall_bottom_y = build_fall4(L, M, pbr, add, lip_y, pool + ledges)
     else:
         # ---------------------------------------------------------- the waterfall: strands over the lip, scrolled sheets, foam, mist
         def fall_path(n=26):
@@ -445,8 +533,8 @@ def build(out):
         tng = np.array([math.cos(th), 0, -math.sin(th)])
         up = np.array([math.sin(th), 0, math.cos(th)])
         c = np.array([x, 0, z]) - up * (1.5 + rng.uniform(0, 0.25))
-        planks.append(sweep(np.array([c + (0, y0 - 1, 0), c + (0, y1 + 1, 0)]), -tng, pw - rng.uniform(0, 0.8), 3.0,
-                            chamfer=0.6, uscale=118.0, u0=rng.uniform(0, 1)))
+        planks.append(finishes.deck_uv(sweep(np.array([c + (0, y0 - 1, 0), c + (0, y1 + 1, 0)]), -tng, pw - rng.uniform(0, 0.8), 3.0,
+                            chamfer=0.6, uscale=118.0, u0=rng.uniform(0, 1)), k))
     add(deck, merge(*planks), 'br_deck')
     parts_l, parts_i, parts_g, parts_b = [], [], [], []
     path = arc_pts(72)
@@ -469,6 +557,8 @@ def build(out):
         ztop = float(arc_z(px)) - 25
         zb = float(ground_z(px, BR_Y)) + 12
         for py in (y0 + 4, y1 - 4):
+            L.collide('pier_%d_%d' % (px,py), box_geom((px-5.5, py-5.5, zb-14), (px+5.5, py+5.5, ztop)))
+            L.collide('footing_%d_%d' % (px,py), box_geom((px-11, py-11, zb-14), (px+11, py+11, zb)))
             parts_g.append(member((px, py, zb - 14), (px, py, zb), (1, 0, 0), 22, 22, chamfer=2.5, uscale=64.0))
             parts_l.append(member((px, py, zb), (px, py, ztop - 9), (1, 0, 0), 11, 11, chamfer=3.2, uscale=96.0, u0=py * 0.01))
             for z0_, z1_ in ((WZ - 2, WZ + 5), (ztop - 15, ztop - 9)):
@@ -509,10 +599,15 @@ def build(out):
     add(lac, merge(*parts_l), 'br_lacquer')
     add(iron, merge(*parts_i), 'br_iron')
     add(brass, merge(*parts_b), 'br_brass')
+    if NIGHT:
+        valley.bridge_lamps(add, M, arc_z, y0, y1)
+        for side, yy in ((-1, y0-8.2), (1, y1+8.2)):
+            add(brass, sweep(path + (0, yy, -3), (0, 1, 0), 1, 1.5), 'br_brass')
     # stone abutments: courses of cut granite facing the pond, coping slabs, a landing at each foot
     rng = np.random.default_rng(43)
     blocks = parts_g
     for sg in (-1, 1):
+        L.collide('abutment_%d' % sg, box_geom((sg*330-9, y0-44, -52), (sg*330+9, y1+44, 4.5)))
         for row, zb in enumerate(np.arange(-52, 0, 13)):
             yy = y0 - 44 + rng.uniform(0, 12)
             face = 326 + (row * 1.8)       # battered: each course a little further back
@@ -538,7 +633,12 @@ def build(out):
         seg = cp[k:k + 2]
         L.collide('bridge_deck%d' % k, sweep(seg + (0, BR_Y, 0), (0, 1, 0), BR_W + 16, 8, centre=(0, -4)))
         for yy in (y0 - 4, y1 + 4) if RAILCLIP else ():
-            L.collide('bridge_rail%d_%d' % (k, yy), sweep(seg + (0, yy, 0), (0, 1, 0), 6, 48, centre=(0, 22)))
+            # Vertical ends meet exactly along the arch. The open rails
+            # block movement without forming a solid wall for projectiles.
+            (xa, _, za), (xb, _, zb) = seg
+            rail = box_geom((xa, yy-3.5, -2), (xb, yy+3.5, 47))
+            rail[0][:, 2] += np.interp(rail[0][:, 0], [xa, xb], [za, zb])
+            L.collide('bridge_rail%d_%d' % (k, yy), rail, contents=('playerclip', 'detail'))
 
     # ---------------------------------------------------------- stepping stones (to Tifa's stone) and garden paths
     for k, (x, y) in enumerate(((-150, -235), (-135, -165), (-145, -95), (-125, -30), TIFA_STONE)):
@@ -553,17 +653,24 @@ def build(out):
         add(steptop, cap, 'steps')
         L.collide('stone%d_top' % k, box_geom((x - r * 0.7, y - r * 0.6, -20), (x + r * 0.7, y + r * 0.6, top)))
     rng = np.random.default_rng(45)
-    paths = [[(-165, -300), (-190, -350), (-230, -395), (-265, -440), (-300, -490), (-345, -530)],
+    paths = [[(-165, -300), (-190, -350), (-217, -395), (-222, -440), (-210, -490), (-193, -535),
+              (-160, -576), (-124, -615), (-109, -661), (-114, -709)],
              [(-470, 100), (-510, 128), (-550, 104), (-592, 130), (-635, 110)],
              [(470, 140), (512, 112), (552, 136), (596, 112)]]
     for pi_, pts in enumerate(paths):
         for k, (x, y) in enumerate(pts):
-            r = rng.uniform(15, 21)
+            r = rng.uniform(21, 28) if pi_ == 0 else rng.uniform(15, 21)
             gz = float(ground_z(x, y))
             body, cap = rock((x, y, gz - 3), (r, r * rng.uniform(0.75, 0.95), 6), 900 + 20 * pi_ + k, WZ, sub=3, cuts=3,
                              rough=0.1, flat=gz + 1.6, moss=0)
             add(step, body, 'path')
             add(steptop, cap, 'path')
+
+    if NIGHT and 'cover' not in SKIP:
+        valley.path_garden(add, M, ground_z, pond_d, paths[0], leaf)
+        if os.environ.get('WF_UNDERSTORY'):
+            from rt_waterfall_understory import understory
+            understory(os.environ['WF_UNDERSTORY'], add, M, ground_z)
 
     # ---------------------------------------------------------- rocks: groups on the shore, boulders on the banks, the cliff's foot
     shore_pts = []
@@ -583,7 +690,18 @@ def build(out):
     def place_rock(c, r, seed, mat, sub=None):
         sub = sub or (4 if max(r) > 24 else 3)
         body, cap = rock(c, r, seed, WZ, sub=sub, bottom=float(ground_z(c[0], c[1])) - 30)
-        add(mat, body, 'rocks')
+        # Include the moss cap in the walking surface. Leave the high
+        # decorative slabs embedded in the cliff out of the play volume.
+        if c[1]-r[1] < CLIFF_Y-60 and c[2]-r[2] < 72 and max(r) >= 12:
+            collision.boulder(L, 'rock_%d' % seed, body, cap)
+        if NIGHT and (c[2] > 50 or r[2] > 38):
+            # The waterline gradient of a shore boulder stretches over a
+            # cliff. Keep the unwrapped circumference but tile vertically.
+            p, n, uv, tri = body
+            uv[:,1] = -p[:,2]/126
+            add(cliff_wet if abs(c[0]) < 168 else cliff, (p,n,uv,tri), 'crags')
+        else:
+            add(mat, body, 'rocks')
         add(moss, cap, 'rocks')
     if 'rocks' not in SKIP:
         k = 0
@@ -620,7 +738,6 @@ def build(out):
             place_rock((x, y, gz + 6 * s), (60 * s, 48 * s, 42 * s), 500 + k, rmats[k % 2])
             place_rock((x + 70 * s, y - 25 * s, gz + 2), (26 * s, 22 * s, 20 * s), 520 + k, rmats[k % 2])
             place_rock((x - 55 * s, y + 30 * s, gz), (18 * s, 15 * s, 13 * s), 540 + k, rmats[(k + 1) % 2])
-            L.collide('bank_rock%d' % k, box_geom((x - 40 * s, y - 32 * s, gz), (x + 40 * s, y + 32 * s, gz + 30 * s)))
         for k, x in enumerate(np.arange(-1150, 1151, 150)):
             x = x + rng.uniform(-40, 40)
             if abs(x) < FALL_X + 70:
@@ -646,6 +763,25 @@ def build(out):
             place_rock((sx * (FALL_X + 110), fall_bottom_y + 4, WZ - 2), (30, 26, 22), 720 + k, rockB)
         place_rock((-28, fall_bottom_y - 50, WZ - 6), (16, 13, 10), 730, rockA)
         place_rock((46, fall_bottom_y - 36, WZ - 5), (12, 10, 9), 731, rockA)
+        if NIGHT:
+            for k, (x, y, z, w, h) in enumerate([
+                    (-194, 414, 139, 89, 180), (-296, 433, 146, 129, 147),
+                    (220, 450, 153, 91, 203), (292, 440, 90, 96, 148),
+                    (-126, 414, 35, 68, 68), (144, 395, 32, 55, 85),
+                    (-152, 407, 61, 80, 134), (158, 422, 36, 78, 64),
+                    (-94, 392, 15, 38, 33), (142, 395, 14, 38, 22),
+                    (65, 487, 329, 25, 13), (-71, 484, 326, 16, 17),
+                    (-117, 361, -3, 48, 34), (165, 325, 6, 44, 52)]):
+                place_rock((x, y, z), (w, w*.81, h), 890+k, rockA, sub=3)
+            for i, (x,y,z) in enumerate(SHELVES):
+                body, cap = rock((x,y,z-19), (65,54,46), 1866+i, WZ, sub=3, rough=.19,
+                                 flat=z, cuts=3, moss=0)
+                body[2][:,1] = -body[0][:,2]/120
+                add(cliff_wet, body, 'crags')
+                add(cliff_wet, cap, 'crags')
+                # Low split stones break the reflection at the two impacts.
+                for j, (dx, dy, r) in enumerate(((30,-100,17), (-24,-115,12), (8,-134,8))):
+                    place_rock((x+dx, y+dy, WZ-1), (r, r*.87, r*.58), 2001+i*3+j, rockA, sub=2)
 
     # ---------------------------------------------------------- stone lanterns: kasuga (hexagonal) and one yukimi on the shore
     lantern_parts = []
@@ -691,7 +827,8 @@ def build(out):
         lantern_parts.append(lathe(c, q([(0, 64), (3.5, 65), (5, 67.5), (4.4, 70), (2.4, 72.6), (0, 75)]), seg=16))
         L.collide(name, box_geom((x - 24 * s, y - 24 * s, z0), (x + 24 * s, y + 24 * s, z0 + 64 * s)))
         L.light(name + '_light', (x, y, z0 + 38 * s), (1.0, 0.66, 0.36), power * s * LAMP, rng_m, shadow=False)
-    for k, (x, y, s) in enumerate(((-430, -320, 1.0), (430, -300, 1.0), (-470, 330, 1.2), (470, 330, 1.2), (-160, -380, 0.8))):
+    for k, (x, y, s) in enumerate(((-381, -281, 1.0), (345, -248, 1.0), (-285, 294, .88), (274, 312, .73),
+                                   (-319, -402, 0.68), (47, -437, .72), (-365, -645, .96), (-96, -859, 1.1))):
         kasuga('lantern%d' % k, x, y, s, float(ground_z(x, y)) - 1)
     hx, hy, hs = HERO_LANTERN
     if 'hero' not in SKIP:
@@ -725,6 +862,8 @@ def build(out):
                               uv=np.asarray(U_, np.float32), indices=np.asarray(T_, np.uint32), material=m_))
         tmesh = L.w.mesh('toro', prims)
         for k, (tx, ty, ta) in enumerate(TORO):
+            if pond:
+                pond.floater((tx, ty, 0), 0, k*.72, TORO_WANDER[k], current.RAFTS.get(k))
             Rq = np.eye(4)
             Rq[:3, :3] = [[math.cos(ta), -math.sin(ta), 0], [math.sin(ta), math.cos(ta), 0], [0, 0, 1]]
             Rq[:3, 3] = (tx, ty, 0.0)
@@ -814,14 +953,21 @@ def build(out):
                 c = p + np.r_[rng.normal(size=2) * pr * 0.35, rng.uniform(0.0, 0.5) * pr * 0.3]
                 leaf_card(cards_p, c, pr * rng.uniform(0.55, 0.75), rng, tilt=1.1)
     if 'trees' not in SKIP:
+        if NIGHT:
+            valley.skyline(add, M, top_z, ground_z)
+            valley.maples(add, M, ground_z, top_z)
         for k, (x, y, kd, h, gold) in enumerate(((-600, -120, 'm', 230, False), (560, -60, 'm', 200, True), (-440, 360, 'm', 190, False),
                                                  (430, -200, 'm', 230, False), (400, 250, 'm', 200, False), (900, -520, 'm', 210, True),
                                                  (420, 420, 'p', 260, False), (-860, 300, 'p', 320, False), (820, 120, 'p', 300, False),
                                                  (700, -300, 'p', 280, False), (-760, -380, 'p', 260, False))):
+            if NIGHT and kd == 'm' and k != 5:
+                continue
             z = float(ground_z(x, y))
             (maple_tree if kd == 'm' else pine_tree)(x, y, z, h, 3000 + k, *(([gold]) if kd == 'm' else []))
         for k, (x, s_, kd, h) in enumerate(((-300, 240, 'p', 280), (-640, 300, 'm', 220), (260, 180, 'm', 210), (620, 360, 'p', 300),
                                             (-60, 440, 'p', 340), (180, 360, 'm', 210), (-1000, 200, 'p', 300), (1000, 260, 'p', 320))):
+            if NIGHT and k not in (3, 6, 7):
+                continue
             y = float(face_y(x, face_top(x))) + 14 + s_
             z = float(top_z(x, y))
             if kd == 'm':
@@ -850,7 +996,7 @@ def build(out):
 
     # ---------------------------------------------------------- ground cover: ferns, grass, irises, lilies, leaves, koi
     rng = np.random.default_rng(71)
-    ferns, tufts, irises, pads, flowers, leaves, fish = [], [], [], [], [], [], []
+    ferns, tufts, irises, leaves = [], [], [], []
 
     def fern_at(x, y, z, size):
         n = rng.integers(6, 9)
@@ -870,7 +1016,7 @@ def build(out):
     def cross(lst, c, h, w, yaw):
         for a in (yaw, yaw + math.pi / 2):
             u = np.array([math.cos(a), math.sin(a), 0.0]) * w
-            lst.append(card(np.asarray(c, float) + (0, 0, h / 2), u, (0, 0, -h / 2)))
+            lst.append(card(np.asarray(c, float) + (0, 0, h / 2), u, (0, 0, h / 2)))
     if 'cover' not in SKIP:
         for k in range(110):       # ferns: the cliff's foot, round the bank rocks, by the abutments
             m_ = rng.random()
@@ -910,61 +1056,64 @@ def build(out):
             dd = rng.uniform(-14, 6)
             cross(irises, (sx + math.cos(th) * dd, sy + math.sin(th) * dd, WZ - 2), rng.uniform(30, 48), rng.uniform(10, 15),
                   rng.uniform(0, math.pi))
-        for _ in range(140):
-            x, y = rng.uniform(PX0 + 20, PX1 - 20), rng.uniform(PY0 + 20, PY1 - 60)
-            if pond_d(x, y) > -30 or in_reflection_zone(x, y) or abs(y - BR_Y) < 60 or \
-                    (abs(x) < FALL_X + 90 and y > PY1 - 200):
-                continue
-            if len(pads) > 55:
-                break
-            r = rng.uniform(7, 13)
-            a = rng.uniform(0, 2 * math.pi)
-            u = np.array([math.cos(a), math.sin(a), 0.0]) * r
-            v = np.array([-math.sin(a), math.cos(a), 0.0]) * r
-            pads.append(card((x, y, WZ + 0.35), u, v))
-            if rng.random() < 0.28:
-                fr = rng.uniform(4.5, 6.5)
-                flowers.append(card((x + u[0] * 0.2, y + u[1] * 0.2, WZ + 1.6), u / r * fr, v / r * fr))
-                for q in range(2):
-                    b = a + q * math.pi / 2
-                    flowers.append(card((x + u[0] * 0.2, y + u[1] * 0.2, WZ + 1.0 + fr * 0.45),
-                                        np.array([math.cos(b), math.sin(b), 0]) * fr * 0.8, (0, 0, -fr * 0.45)))
+        def moor(origin, pieces, radius):
+            pond_instance(L, 'lily_%d' % len(pond.lines), origin, pieces)
+            pond.floater(origin, 5, pond.rng.uniform(0, math.tau), radius)
+
+        rafts = [(x, y, r+10) for (x, y, _), r in zip(TORO, TORO_WANDER)] if NIGHT else []
+        occupied = build_lilies(add, M, WZ, pond_d, in_reflection_zone, rafts, moor=moor if pond else None)
+
+        def maple(x, y, a, size, lane=None):
+            u = np.array([math.cos(a), math.sin(a), 0.0])*size
+            v = np.array([-math.sin(a), math.cos(a), 0.0])*size
+            geom = card((x, y, WZ + .40), u, v)
+            if pond:
+                origin = (x,y,WZ)
+                pond_instance(L, 'skimming_leaf_%d' % len(pond.lines), origin, [(leaf,geom)])
+                pond.floater(origin, 6, a, 10, lane)
+            else:
+                leaves.append(geom)
+
         for _ in range(60):
             x, y = rng.uniform(PX0 + 20, PX1 - 20), rng.uniform(PY0 + 20, PY1 - 40)
             if pond_d(x, y) > -10 or in_reflection_zone(x, y):
                 continue
             a = rng.uniform(0, 2 * math.pi)
-            u = np.array([math.cos(a), math.sin(a), 0.0]) * 6.0
-            v = np.array([-math.sin(a), math.cos(a), 0.0]) * 6.0
-            leaves.append(card((x, y, WZ + 0.4), u, v))
-    if 'koi' not in SKIP:
-        for k in range(12):
-            for _ in range(20):
-                x, y = rng.uniform(PX0 + 40, PX1 - 40), rng.uniform(PY0 + 40, PY1 - 120)
-                if pond_d(x, y) < -40 and not in_reflection_zone(x, y) and abs(y - BR_Y) > 30:
-                    break
-            yaw = rng.uniform(0, 2 * math.pi)
-            ln = rng.uniform(22, 32)
-            f = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-            up = np.array([0, 0, 1.0])
-            side = np.cross(f, up)
-            R = np.c_[up, side, f]
-            prof = [(0, 0)] + [(ln * 0.13 * math.sin(math.pi * min(t, 0.999) ** 0.7) * (1 - 0.55 * t), ln * t)
-                               for t in np.linspace(0.04, 1.0, 12)]
-            c = np.array([x, y, WZ - rng.uniform(5, 9)]) - f * ln / 2
-            fish.append(lathe(c, prof, seg=12, urep=1, v0=1.0, v1=0.0, axis=R, squash=(0.75, 1.0)))
-            fish.append(card(c + f * ln * 1.08, f * ln * 0.12, side * ln * 0.11, uv=((0, 0.9), (1, 0.9), (1, 1), (0, 1))))
-    for nm, lst, mat in (('ferns', ferns, fern), ('grass_tufts', tufts, tuft), ('irises', irises, iris), ('lily_pads', pads, lily),
-                         ('lily_flowers', flowers, flower), ('pond_leaves', leaves, leaf), ('koi', fish, koi)):
+            if pond:
+                if y > 172 or any(math.hypot(x-a0,y-b0) < r+13 for a0,b0,r in occupied+rafts):
+                    continue
+                maple(x, y, a, pond.rng.uniform(3.8,6.3))
+            elif not FALL4 or y < 260 or abs(x) > 199:
+                maple(x, y, a, 6.0)
+        if pond:
+            # Distinct inner and outer lanes on the far side of the bridge.
+            for i, radii in enumerate(((.31,.40), (.28,.39), (.63,.98), (.54,.96))):
+                for j, r in enumerate(radii):
+                    phase = 1.7*i+2.3*j+.7
+                    lane = (i,r,phase)
+                    cx,cy,rx,ry,_,_,shear = current.EDDIES[i]
+                    y = cy + r*ry*math.sin(phase)
+                    x = cx + r*rx*math.cos(phase) + shear*(y-cy)
+                    maple(x, y, phase, pond.rng.uniform(3.3,5.7), lane)
+    swim_lines = build_swimmers(L, M, pond) if 'koi' not in SKIP else []
+    for nm, lst, mat in (('ferns', ferns, fern), ('grass_tufts', tufts, tuft), ('irises', irises, iris),
+                         ('pond_leaves', leaves, leaf)):
         if lst:
             L.render(nm, merge(*lst), mat)
+
+    if NIGHT:
+        bell_tracks, cues = furin.build(L, add, pond_instance, float(ground_z(47, -437)), float(arc_z(-152)))
+        furin.speakers(L, pool)
 
     # the merged groups: one node per (group, material)
     for (key, mat), gs in groups.items():
         L.render('%s_%d' % (key or 'part', mat), merge(*gs), mat)
 
-    # the one spawn: on Tifa's stepping stone, facing the south bank; the playable boundary
-    L.spawn('spawn_stone', (TIFA_STONE[0], TIFA_STONE[1], 30), 270)
+    # The path frames the whole garden. Keep the old stone shot accessible for comparisons.
+    if NIGHT:
+        L.spawn('spawn_path', (-124, -615, 30), 80)
+    else:
+        L.spawn('spawn_stone', (TIFA_STONE[0], TIFA_STONE[1], 30), 270)
     for k, (lo, hi) in enumerate((((G0[0] - 32, G0[1] - 32, -64), (G1[0] + 32, G0[1], 1200)),
                                   ((G0[0] - 32, G0[1], -64), (G0[0], 1300, 1200)),
                                   ((G1[0], G0[1], -64), (G1[0] + 32, 1300, 1200)),
@@ -975,18 +1124,25 @@ def build(out):
     glb = out / (MAP + '.glb')
     L.w.save(str(glb), extras={'levelport': {'units_per_metre': UPM, 'source': 'xenjk rt_waterfall (generated)',
                                              'worldspawn': {'message': 'RT Waterfall'}}})
-    # (4K60 work) the mist and spray shade coarse (r_sceneBlendCoarse): their indices, glTF order = the scene's
-    # (add_flow checks them against materials.json)
+    # Remap the soft layers' glTF indices to scene order in add_flow.
     soft = [i for i, m in enumerate(L.w.doc['materials']) if m.get('name') in SOFT_CARDS]
     (out / (MAP + '.xenv')).write_text((XENV_NIGHT if NIGHT else XENV)
                                        + 'r_sceneBlendCoarseMaterials %s\n' % ' '.join(map(str, soft)), encoding='ascii')
+    if swim_lines and not NIGHT:
+        (out / (MAP + '.xdrf')).write_text('\n'.join(['xdrf 1'] + swim_lines) + '\n', encoding='ascii')
     if NIGHT:
         # the toro nagashi's drifts (the renderer's maps/<map>.xdrf: origin, wander, period s, bob, spin rad/s, phase)
-        rng = np.random.default_rng(29)
         lines = ['xdrf 1']
-        for k, (tx, ty, ta) in enumerate(TORO):
-            lines.append('%g %g 0 %.1f %.1f 0.35 %.3f %.3f' % (tx, ty, TORO_WANDER[k], rng.uniform(55, 85),
+        if pond:
+            lines.extend(pond.lines)
+        else:
+            rng = np.random.default_rng(29)
+            for k, (tx, ty, ta) in enumerate(TORO):
+                lines.append('%g %g 0 %.1f %.1f 0.35 %.3f %.3f' % (tx, ty, TORO_WANDER[k], rng.uniform(55, 85),
                                                                rng.uniform(0.015, 0.045) * (1 if k % 2 else -1), rng.uniform(0, 6.28)))
+        lines.extend(swim_lines)
+        lines.extend(bell_tracks)
+        (out / (MAP + '.signals')).write_text('\n'.join(cues) + '\n', encoding='ascii')
         (out / (MAP + '.xdrf')).write_text('\n'.join(lines) + '\n', encoding='ascii')
         candles = ' '.join('%g %g %g' % (x, y, TORO_LIGHT_Z) for x, y, _ in TORO)
         (out / 'candles.txt').write_text(candles + '\n', encoding='ascii')
@@ -995,13 +1151,21 @@ def build(out):
             f.write('r_rtTestCandles %s\n' % candles)
     (out / 'cameras.json').write_text(json.dumps(CAMERAS, indent=1), encoding='utf-8')
     if FALLCOL:
+        (out / 'impacts.json').write_text(json.dumps(pool + ledges), encoding='ascii')
         np.savez_compressed(out / 'fallcol.npz', pos=np.concatenate([p for p, _ in FALLCOL]),
                             col=np.clip(np.round(np.concatenate([c for _, c in FALLCOL])), 0, 255).astype(np.uint8))
     tris = sum(len(g[3]) for gs in groups.values() for g in gs)
     print('wrote', glb, '(%d merged triangles in %d groups)' % (tris, len(groups)))
 
 
-def build_fall4(L, M, pbr, add, lip_y):
+SHELVES = ((-128, 405, 181), (132, 409, 102))
+
+
+def fall_foot(lip_y):
+    return lip_y - 2.8 - 3.4 * math.sqrt(FALL_TOP-2.8-(WZ-2.0))
+
+
+def build_fall4(L, M, pbr, add, lip_y, impacts):
     """v4's waterfall (11.20): the water runs over a rounded lip and falls on a ballistic curve; an opaque body of a few
     broad, bulging ropes (the trace sees it: the pond mirrors it, it takes the traced light), two translucent layers in
     front at their own speeds, every layer flow-scrolled with a second layer of its own (scene.frag -8 md.w) and coloured
@@ -1012,10 +1176,8 @@ def build_fall4(L, M, pbr, add, lip_y):
     body = pbr('wf_fall_core', 'fall5b-body', lambda: A.fall_flow5(1024, 4096, 341))
     sheet1 = pbr('wf_fall', 'fall5b-s1', lambda: A.fall_flow5(1024, 4096, 343, sheet=True), **BL)
     sheet2 = pbr('wf_fall2', 'fall5b-s2', lambda: A.fall_flow5(1024, 4096, 347, sheet=True, density=0.75), **BL)
-    foam = pbr('wf_foam', 'foam5b', lambda: A.foam5(1024), **BL)
-    splash = pbr('wf_splash', 'splash5b', lambda: A.foam5(1024, 357, cover=0.58), **BL)
-    mistm = pbr('wf_mist', 'mist5', lambda: A.mist5(256), **BL)
-    spraym = pbr('wf_spray', 'spray5', lambda: A.mist5(256, 261, spray=True), **BL)
+    splash = pbr('wf_splash', 'plume512_2', plunge.whitewater, **BL)
+    L.w.doc['materials'][splash]['emissiveFactor'] = [.20, .33, .39]
     T0, Z1 = FALL_TOP, WZ - 2.0
     # the path down the middle (y, z): the stream's surface, the rounded lip, then a parabola (y = lip - 4 - k sqrt(drop))
     pts = [(lip_y + 44, T0 + 1.5), (lip_y + 22, T0 + 1.5), (lip_y + 9, T0 + 1.4), (lip_y + 3, T0 + 0.9),
@@ -1076,6 +1238,43 @@ def build_fall4(L, M, pbr, add, lip_y):
         ropes.append((x, min(x + w, FALL_X)))
         x += w + rng.uniform(1.0, 4.0)
     parts = [layer(x0, x1, 0.0, 300.0, 9, 3.5, 100 + k, False, sway=2.5) for k, (x0, x1) in enumerate(ropes)]
+
+    # The outer braids hit shelves of rock and fan out on a second arc.
+    # Follow distance along that arc for the texture so foam travels across
+    # the shelf before spilling down its face.
+    def spill(x, y, z, width, drop, drift, reach, seed, veil, shelf):
+        rand = np.random.default_rng(seed)
+        t, u = np.meshgrid(np.linspace(0, 1, 22), np.linspace(-1, 1, 7), indexing='ij')
+        f = u*.5*width
+        phase = rand.uniform(0, 6.28)
+        fold = np.sin(5*u+phase+t)*1.6 + np.sin(12*u+phase-4*t)
+        # Feed the shelf from behind the upper stream's impact and spill
+        # over its front lip. A short run across the rock joins both drops.
+        s = np.maximum(0, (t-.35)/.65) if shelf else t
+        run = np.minimum(t/.35, 1)*48 if shelf else 0
+        X = x + drift*s + f*(1+.51*s*s) + fold*.72
+        Y = y - run - reach*s + fold - 3.2*veil - 3*(1-u*u)
+        Z = z - drop*s*s + 1.2*veil - .05*run
+        length = np.r_[0, np.cumsum(np.hypot(np.diff(Y[:,3]), np.diff(Z[:,3])))]
+        P, UV, T = A.grid_mesh(X, Y, Z, f/49 + seed*.048, np.broadcast_to(length[:,None]/160, u.shape))
+        T = T[:,::-1]
+        alpha = 1-u**6 if veil else np.ones_like(t)
+        aeration = np.clip(.62 + .36*t + .08*fold, 0, 1)
+        FALLCOL.append((P, np.c_[aeration.ravel(), t.ravel()*0, t.ravel()*0, alpha.ravel()]*255))
+        return P, A.smooth_normals(P,T), UV, T
+
+    spill_sheets = []
+    if NIGHT:
+        for i, (x,y,z) in enumerate(SHELVES):
+            sign = -1 if i == 0 else 1
+            upper = (sign*82, 487, T0+1, 18, T0-z+5, sign*32, 487-y+26)
+            lower = (x-sign*11, y-12, z+4, 23, z+16, sign*8, 39)
+            for j, args in enumerate([upper, lower]):
+                parts.append(spill(*args, 911+i*2+j, 0, j))
+                spill_sheets.append(spill(*args, 911+i*2+j, 1, j))
+            for j, dx in enumerate([-15, -12, 13]):
+                spill_sheets.append(spill(lower[0]+dx, y-12, z+4, 7, z+16,
+                                          dx*.6, 35+j*4, 922+i*4+j, 1, True))
     L.render('fall_body', merge(*parts), body)
     # the two translucent layers: the near one the whole width, the far-out one a little narrower and faster
     L.render('fall_sheet', layer(-FALL_X * 1.06, FALL_X * 1.06, 4.0, 260.0, 40, 1.5, 201, True, 0.1, sway=2.0, ripple=1.6), sheet1)
@@ -1086,107 +1285,22 @@ def build_fall4(L, M, pbr, add, lip_y):
     for side in (-1, 1):
         for k in range(5):
             xc = side * FALL_X * srng.uniform(0.9, 1.14)
-            w = srng.uniform(3.0, 9.0)
+            w = srng.uniform(3.0, 7.0)
             st.append(layer(xc - w, xc + w, srng.uniform(5.0, 11.0), srng.uniform(170.0, 240.0), 4, 1.2, 300 + 10 * k + side, True,
                             0.3, sway=srng.uniform(3.0, 7.0), u0=srng.uniform(0, 1), edge_pow=1.5))
-    L.render('fall_strands', merge(*st), sheet2)
+    L.render('fall_strands', merge(*st, *spill_sheets), sheet2)
     fby = float(fp[-1, 0])
-    # the landing (v5, 11.22): two whitewater skirts rising round the foot (v up: foam5 dense at the water, thinning
-    # upward), the inner one tight against the sheets and taller (the impact's boil), their tops torn by a vertex alpha;
-    # foam spreading on the water in three rings, each in six rows whose vertex alpha tears it into patches (the rings'
-    # texture read once round, a second layer at its own scale and speed over it: -8 md.w), all coloured per vertex
-    # (FALLCOL: aerated, white)
-    def ragged(x, y, seed, lo=0.35):
-        return lo + (1 - lo) * A.sstep(0.3, 0.7, A.fbm_pts(np.array([[x / 26.0, y / 26.0]]), seed, 3)[0])
-    P, N, U, T, CO = [], [], [], [], []
-    m = 64
-    for sk, (rad, fwd, hgt, rows, urep, sd) in enumerate(((FALL_X * 1.02, 18.0, 34.0, 5, 3.0, 61), (FALL_X * 1.15, 34.0, 24.0, 5, 2.2, 67))):
-        base = len(P)
-        for i in range(m + 1):
-            a = math.pi * i / m
-            cx, cy = math.cos(a) * rad, fby + 6 - math.sin(a) * fwd
-            for r_ in range(rows):
-                f = r_ / (rows - 1)
-                h, r = hgt * f, 10.0 * f
-                p = (cx * (1 + r / 200.0), cy - r * math.sin(a), WZ - 1 + h)
-                P.append(p)
-                N.append((math.cos(a) * 0.3, -math.sin(a), 0.4))
-                U.append((i / m * urep + 0.29 * sk, f))
-                # full at the water, torn above, none at its top edge and its two ends (no ruled edges at a low view)
-                al = 1.0 if f < 0.3 else (0.0 if f > 0.95 else ragged(p[0], p[2] * 3, sd) * (1.4 - 1.2 * f))
-                al *= A.sstep(0.0, 0.12, i / m) * A.sstep(1.0, 0.88, i / m)
-                CO.append((255, 0, 0, 255 * min(al, 1.0)))
-        for i in range(m):
-            for r_ in range(rows - 1):
-                a_ = base + i * rows + r_
-                T += [(a_, a_ + rows, a_ + 1), (a_ + 1, a_ + rows, a_ + rows + 1)]
-    g = A.mesh(P, N, U, T)
-    FALLCOL.append((np.asarray(g[0], float), np.asarray(CO, float)))
-    L.render('fall_splash', g, splash)
-    P, N, U, T, CO = [], [], [], [], []
-    rows = 6
-    for ring, (r0, r1, zo) in enumerate(((0, 70, 0.4), (20, 115, 0.7), (55, 165, 1.0))):
-        base = len(P)
-        for i in range(73):
-            a = math.pi * i / 72
-            for s_ in range(rows):
-                f = s_ / (rows - 1)
-                r = r0 + (r1 - r0) * f
-                p = (math.cos(a) * (FALL_X * 0.9 + r * 0.9), fby + 8 - math.sin(a) * r * 0.85, WZ + zo)
-                P.append(p)
-                N.append((0, 0, 1))
-                U.append((i / 72 * 1.6 + ring * 0.37, f))
-                al = ragged(p[0], p[1], 71 + ring, 0.15) if 0 < s_ < rows - 1 else (1.0 if s_ == 0 and ring == 0 else 0.0)
-                al *= A.sstep(0.0, 0.1, i / 72) * A.sstep(1.0, 0.9, i / 72)
-                CO.append((255, 0, 0, 255 * al))
-        for i in range(72):
-            for s_ in range(rows - 1):
-                a_ = base + i * rows + s_
-                T += [(a_, a_ + rows, a_ + 1), (a_ + 1, a_ + rows, a_ + rows + 1)]
-    g = A.mesh(P, N, U, T)
-    FALLCOL.append((np.asarray(g[0], float), np.asarray(CO, float)))
-    L.render('fall_foam', g, foam)
-    # spray in front of the lower fall and mist rolling off the plunge (v5: each card a 7 x 7 grid whose vertex alpha is
-    # its soft round window, fixed to the card while the texture scrolls through it; FALLCOL, aerated)
-    def soft_card(c, a, b, n=7):
-        c, a, b = (np.asarray(x, float) for x in (c, a, b))
-        nv = np.cross(a, b)
-        nv /= np.linalg.norm(nv)
-        P, N, U, T, CO = [], [], [], [], []
-        for j in range(n):
-            for i in range(n):
-                u, v = i / (n - 1), j / (n - 1)
-                P.append(c + a * (2 * u - 1) - b * (2 * v - 1))
-                N.append(nv)
-                U.append((u, v))
-                CO.append((255, 0, 0, 255 * A.sstep(1.0, 0.4, math.hypot(2 * u - 1, 2 * v - 1))))
-        for j in range(n - 1):
-            for i in range(n - 1):
-                q = j * n + i
-                T += [(q, q + 1, q + n + 1), (q, q + n + 1, q + n)]
-        g = A.mesh(P, N, U, T)
-        FALLCOL.append((np.asarray(g[0], float), np.asarray(CO, float)))
-        return g
-    sp, mi = [], []
-    for k in range(10):
-        sx = rng.uniform(-FALL_X * 1.05, FALL_X * 1.05)
-        h = rng.uniform(25, 50)
-        zc = WZ + rng.uniform(15, 70)
-        yaw = rng.uniform(-0.3, 0.3)
-        sp.append(soft_card((sx, fby - rng.uniform(3, 12), zc), np.array([math.cos(yaw), math.sin(yaw), 0]) * h, (0, 0, -h)))
-    for k in range(10):
-        mx = rng.uniform(-FALL_X * 1.3, FALL_X * 1.3)
-        my = fby + rng.uniform(-40, 10)
-        w, h = rng.uniform(60, 120), rng.uniform(40, 90)
-        yaw = rng.uniform(-0.5, 0.5)
-        mi.append(soft_card((mx, my, WZ + h * 0.7), np.array([math.cos(yaw), math.sin(yaw), 0]) * w, (0, 0, -h)))
-    L.render('fall_spray', merge(*sp), spraym)
-    L.render('fall_mist', merge(*mi), mistm)
+    # Airborne droplets and mist are emitted from these same footprints in add_flow.
+    # The water itself carries the travelling foam and waves.
+    plunge.crests(L, splash, FALLCOL, impacts)
     # (night) the fall lit from below, as a garden lights one: two lamps hidden behind the plunge's stones, aimed by
     # their place at the falling water (point lights; scene lights, traced and rastered alike)
     if NIGHT:
         for k, (lx, ly) in enumerate(((-30, fby - 42), (44, fby - 28))):
-            L.light('fall_uplight%d' % k, (lx, ly, WZ + 5), (0.92, 0.9, 0.82), FALL_LIGHT, 9.0, shadow=True)
+            L.light('fall_uplight%d' % k, (lx, ly, WZ + 5), (0.35, 0.84, 1), FALL_LIGHT*.8, 7.0, shadow=True)
+        L.light('fall_rim', (-38, fby-28, 242), (.38, .78, 1), 58, 7, shadow=False)
+        L.light('west_shelf', (-111,278,138), (.46, .76, 1), 29, 4, shadow=False)
+        L.light('east_shelf', (126,266,79), (.32, .83, 1), 21, 4.5, shadow=False)
     return fby
 
 
@@ -1243,15 +1357,28 @@ r_sceneWaterReflect 2.5
 XENV_NIGHT = """xenv 1
 # rt_waterfall (tools/levelport/rt_waterfall.py, WF_NIGHT 1): night, a cool moon high in the north-east
 time day
-sun 0.62 0.74 1 80 50 38
-r_sceneSun 0.55
-r_sceneAmbient 0.03 0.04 0.075
+sun 0.54 0.79 1 80 68 36
+r_sceneSun 0.72
+r_sceneAmbient 0.032 0.066 0.119
+r_sceneLightScale 0.072
 r_sceneSky 1
-r_sceneSkyZenith 0.006 0.010 0.032
-r_sceneSkyHorizon 0.030 0.045 0.090
+r_sceneSkyZenith 0.002 0.005 0.028
+r_sceneSkyHorizon 0.044 0.104 0.189
+r_sceneSkyCurve 3.7
+r_sceneSkySun 0
+r_sceneSkyGlow 0.014 0.048 0.088 18
+r_sceneClouds 0.34
+r_sceneCloudLight 0.14
+r_sceneCloudScale 1.45
 r_sceneSkyGround 0.010 0.010 0.012
-r_sceneFog 34 44 72
-r_sceneFogDensity 0.0006
+r_sceneFog 41 94 145
+r_sceneFogDensity 0.010
+r_sceneFogStart 7
+r_sceneFogHeight 10
+r_sceneFogFarDensity 27 2.5
+r_sceneFogMax 0.88
+r_sceneFogFar 75
+r_sceneFogLight 1.42
 r_sceneExposure 1.8
 r_sceneCharSun 1
 r_sceneWet 0
@@ -1265,16 +1392,16 @@ r_sceneWaterReflect 2.5
 r_rtShadeSparse 1
 r_sceneSaberLight 0.3 0.25
 # (2026-12-19, the look every comparison since 11.20 was shot with) the game's dynamic lights dim beside the moonlit
-# scene; the fireflies over the pond's west and east banks (their glow sprite in the scene's pack, scripts/rt_waterfall.shader)
+# scene; the fireflies over the pond's west and east banks (their glow sprite in the scene's pack, shaders/rt_waterfall.shader)
 r_sceneDlights 4
 r_rtTestCandleLight 44 0.9 0.45 0.15
-r_rtTestFireflies -170 40 14 190 70 18 10
-r_rtTestFireflyLight 18 0.7 0.85 0.2
+r_rtTestFireflies -36 -95 44 355 313 40 78 9
+r_rtTestFireflyLight 29 1 0.87 0.25
 r_rtTestFireflyShader rt_waterfall/firefly
 """
 
 # soft cards shaded once per 2 x 2 pixels (r_sceneBlendCoarse, the .xenv's r_sceneBlendCoarseMaterials)
-SOFT_CARDS = ('wf_mist', 'wf_spray')
+SOFT_CARDS = ('wf_mist', 'wf_spray', 'wf_fall2', 'wf_fall')
 
 # the waterfall's flow (scene.frag -8, Scene_LoadW3Blend record kind 3): scroll (tiles a second, u v), tiling (u v),
 # the sheet's opacity
@@ -1285,17 +1412,29 @@ FLOW = {'wf_fall': (0.0, -0.9, 1.0, 1.0, 0.9), 'wf_fall2': (0.02, -1.35, 1.0, 1.
 FLOW4 = {'wf_fall_core': (0.0, -1.15, 1.0, 1.0, 1.0, (1.7, 0.6, 1.4, 0.4)),
          'wf_fall': (0.0, -1.55, 1.0, 1.0, 0.85, (1.4, 0.75, 1.3, 0.5)),
          'wf_fall2': (0.012, -2.05, 1.0, 1.0, 0.6, (1.8, 0.55, 1.2, 0.45)),
-         'wf_foam': (0.03, -0.16, 1.0, 1.0, 0.85, (1.37, 0.71, 1.6, 0.5)), 'wf_splash': (0.0, -0.55, 1.0, 1.0, 0.75, (1.6, 0.8, 1.5, 0.5)),
-         'wf_mist': (0.008, 0.045, 1.0, 1.0, 0.4, (1.3, 0.8, 1.4, 0.35)), 'wf_spray': (0.0, 0.11, 1.0, 1.0, 0.35, (1.5, 0.7, 1.3, 0.35))}
+         'wf_foam': (0.03, -0.16, 1.0, 1.0, 0.85, (1.37, 0.71, 1.6, 0.5)), 'wf_splash': (0.06, -1.08, 1.0, 1.0, 0.94, (1.6, 0.8, 1.5, 0.5)),
+         'wf_mist': (0.008, 0.045, 1.0, 1.0, 0.65, (1.3, 0.8, 1.4, 0.35)), 'wf_spray': (0.0, 0.11, 1.0, 1.0, 0.51, (1.5, 0.7, 1.3, 0.35))}
 
 
-# the fireflies' glow sprite (the .xenv's r_rtTestFireflyShader): a stock flare, added
+def hotaru_sprite():
+    """A hot centre inside a softer citron penumbra. Additive RGB on black."""
+    from PIL import Image
+    y, x = np.mgrid[-63:64:2, -63:64:2] / 64.
+    r2 = x*x + y*y
+    g = (1.6*np.exp(-r2*150) + .47*np.exp(-r2*24) + .15*np.exp(-r2*4)) * np.maximum(0, 1-r2)
+    rgb = np.stack([g, g, g*.68], axis=-1)
+    data = io.BytesIO()
+    Image.fromarray(np.uint8(255*np.clip(rgb, 0, 1))).save(data, 'TGA')
+    return data.getvalue()
+
+
+
 FIREFLY_SHADER = """rt_waterfall/firefly
 {
 	nopicmip
 	nomipmaps
 	{
-		map gfx/effects/whiteflare
+		map rt_waterfall/hotaru.tga
 		blendFunc GL_ONE GL_ONE
 		rgbGen entity
 	}
@@ -1366,11 +1505,17 @@ def add_flow(scene_dir, src=None):
         names = z.namelist()
         if 'maps/%s.xw3b' % info['map'] not in names:
             z.writestr('maps/%s.xw3b' % info['map'], blob)
+        impacts = Path(src) / 'impacts.json' if src else None
+        if impacts and impacts.exists() and 'maps/%s.xfx' % info['map'] not in names:
+            pack_spray(z, info['map'], json.loads(impacts.read_text(encoding='ascii')))
         xd = Path(src) / (info['map'] + '.xdrf') if src else None
         if xd and xd.exists() and 'maps/%s.xdrf' % info['map'] not in names:
             z.writestr('maps/%s.xdrf' % info['map'], xd.read_bytes())
-        if 'scripts/rt_waterfall.shader' not in names:  # the fireflies' glow (the .xenv's r_rtTestFireflyShader)
-            z.writestr('scripts/rt_waterfall.shader', FIREFLY_SHADER)
+        if src:
+            furin.pack(z, Path(src), info['map'])
+        if 'shaders/rt_waterfall.shader' not in names:  # the fireflies' glow (the .xenv's r_rtTestFireflyShader)
+            z.writestr('shaders/rt_waterfall.shader', FIREFLY_SHADER)
+            z.writestr('rt_waterfall/hotaru.tga', hotaru_sprite())
     soft = sorted(m['index'] for m in mats if m['name'] in SOFT_CARDS)
     with zipfile.ZipFile(pk3) as z:
         env = z.read('maps/%s.xenv' % info['map']).decode('ascii') if 'maps/%s.xenv' % info['map'] in z.namelist() else ''
@@ -1378,7 +1523,7 @@ def add_flow(scene_dir, src=None):
     if line and sorted(map(int, line[0])) != soft:
         # the generator wrote glTF material indices; the scene's own order (materials.json) is the one the renderer
         # reads: the line rewritten in the pack (a zip member cannot be replaced in place: the pack is copied)
-        print('the .xenv\'s r_sceneBlendCoarseMaterials %s -> the scene\'s mist and spray %s' % (' '.join(line[0]), soft))
+        print('r_sceneBlendCoarseMaterials %s -> soft layer indices %s' % (' '.join(line[0]), soft))
         env = ''.join(('r_sceneBlendCoarseMaterials %s\n' % ' '.join(map(str, soft))) if l.startswith('r_sceneBlendCoarseMaterials')
                       else l + '\n' for l in env.splitlines())
         tmp = Path(str(pk3) + '.tmp')

@@ -67,9 +67,9 @@ BAKE_FRAMES = 600
 GRID_FAR = '-1152 -1280 -96 64 37 42 13'
 BAKE_FRAMES_FAR = 400
 # the generator's settings for this map (the night garden, the scans' tiling)
-# the BSP's q3gl2_sun and light grid (the characters' light on a BSP; the render scene takes the .xenv's sun): as every
-# build since the night garden (11.19)
-BSP_SUN = '0.62 0.74 1 60 50 38'
+# the BSP's q3gl2_sun and light grid (the characters' light on a BSP; the render scene takes the .xenv's sun): the
+# garden's moon key (rt_waterfall.py XENV_NIGHT)
+BSP_SUN = '0.54 0.79 1 60 68 36'
 GEN_ENV = {'WF_NIGHT': '1', 'WF_CLIFF_UV': '192', 'WF_ROCK_TILE': '120'}
 # the file that marks a work folder as this tool's (written when the tool makes the folder or finds it empty); --clean
 # acts only where it is, so a --work naming some other project's folder never loses its src, bsp or scene

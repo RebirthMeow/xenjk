@@ -85,6 +85,21 @@ class Materials:
             self._img[tex_idx] = np.asarray(im)
         return self._img[tex_idx]
 
+    def impact_field(self, tex_idx):
+        """Filter four independent channels before the generic DDS writer.
+
+        The fourth channel stores aeration, not opacity. Premultiplying it
+        into velocity during a resize destroys currents in clear water.
+        """
+        im = Image.open(io.BytesIO(self.doc.texture_bytes(tex_idx)))
+        if im.mode != 'RGBA':
+            raise ValueError('Impact water requires an RGBA velocity, distance and foam field')
+        scale = min(1., self.max_size / max(im.size))
+        size = tuple(1 << max(0, round(dim * scale).bit_length()-1) for dim in im.size)
+        if im.size == size:
+            return np.asarray(im)
+        return np.stack([np.asarray(c.resize(size, Image.LANCZOS)) for c in im.split()], axis=-1)
+
     def get(self, mi):
         """the scene material of glTF material mi (None: a plain grey)"""
         if mi in self.index:
@@ -103,7 +118,11 @@ class Materials:
             if water.get('normal') is not None:
                 paths[1] = self.images.add(np.ascontiguousarray(self.image(water['normal'])[..., :3]), 'n')
             r = float(water.get('roughness', 0.05))
-            paths[2] = self.images.add(np.full((4, 4, 3), (255, round(255 * r), 0), np.uint8), 'o')
+            if 'impact' in water:
+                # XWAT -1: the two maps replace ordinary shore foam and the constant ORM.
+                paths[2] = self.images.add(self.image(water['impact']['bubbles']), 'o', alpha=True)
+            else:
+                paths[2] = self.images.add(np.full((4, 4, 3), (255, round(255 * r), 0), np.uint8), 'o')
             tint = [float(c) for c in water.get('color', (0.1, 0.2, 0.2))] + [float(water.get('opacity', 1.0))]
         else:
             mode = m.get('alphaMode', 'OPAQUE')
@@ -158,7 +177,14 @@ class Materials:
             xw = list(WATER_XWAT)
             for k, v in (water.get('xwat') or {}).items():
                 xw[WATER_XWAT_NAMES.index(k)] = float(v)
-            self.water.append((i, tuple(xw)))
+            detail = b''
+            if 'impact' in water:
+                field = self.impact_field(water['impact']['field'])
+                detail = self.images.add(field, 'o', alpha=True).encode('ascii')
+                if len(detail) >= 64:
+                    raise ValueError('Water field path exceeds XWAT capacity')
+                xw[5], xw[7] = max(r, 0.02), -1.0
+            self.water.append((i, tuple(xw), detail))
         self.index[mi] = i
         return i
 
@@ -304,8 +330,8 @@ def main():
         z.writestr('maps/%s.xscn' % a.map, blob, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
         if mats.water:
             xw = struct.pack('<4sIII', b'XWAT', 1, len(mats.water), 0)
-            for wi, fields in mats.water:
-                xw += struct.pack('<I9f', wi, *fields) + bytes(64)
+            for wi, fields, detail in mats.water:
+                xw += struct.pack('<I9f64s', wi, *fields, detail)
             z.writestr('maps/%s.xwat' % a.map, xw)
         if a.env:
             z.writestr('maps/%s.xenv' % a.map, Path(a.env).read_bytes())
