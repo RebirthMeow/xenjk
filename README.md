@@ -14,10 +14,13 @@ record (dated, dense, full of measurements and dead ends), there is no installer
 It is easiest to work with alongside a coding agent of your own: point it at the repository and let it do the
 digging.
 
-**No binaries.** There are no releases, prebuilt executables or packs. You build from source, with your own copy of
-Jedi Academy.
+**One download, the rest from source.** The one prebuilt package is XenJK + Moonrise on the
+[Releases](https://github.com/RebirthMeow/xenjk/releases/latest) page: the engine, the Vulkan renderer and the game
+code built from the tagged commit, with Moonrise, a night waterfall garden built by this repository from CC0 scans
+([Download and play](#download-and-play)). Everything else you build from source, with your own copy of Jedi Academy.
 
-**No game content.** Nothing here ships models, textures, levels or audio, and nothing will. The import pipelines
+**No game content.** Nothing here ships Jedi Academy's models, textures, levels or audio, or any other game's, and
+nothing will: you need your own copy of the game. The import pipelines
 are tools: they run on files you supply, on your own machine. They take real time and space: the largest level
 recipe is **4+ hours of processing** and tens of gigabytes of disk, and the others are smaller but still more than
 one click.
@@ -121,6 +124,29 @@ its pipeline on your own files, and what is still open. [`AGENTS.md`](AGENTS.md)
 follow here; hand it to yours along with the chapter you care about.
 
 All testing runs on localhost; nothing here connects to a live server. Bots run on the server and show as bots.
+
+## Download and play
+
+The [latest release](https://github.com/RebirthMeow/xenjk/releases/latest) has `XenJK-Moonrise.zip` (about 80 MB):
+xenjk built from the release's commit, without DLSS, and the Moonrise map ([how it is built](docs/guide/rt-waterfall.md)).
+It goes beside your own Jedi Academy and changes none of its files.
+
+You need:
+
+- Jedi Academy (Steam, GOG or disc), updated to 1.01.
+- 64-bit Windows 10 or 11 and a graphics card with a current Vulkan driver.
+- The Microsoft Visual C++ 2015-2022 Redistributable (x64). Most PCs have it already; if the game says
+  `MSVCP140.dll` or `VCRUNTIME140.dll` is missing, install it from Microsoft.
+
+Then:
+
+1. Unzip it into the folder that holds `GameData` (on Steam usually
+   `C:\Program Files (x86)\Steam\steamapps\common\Jedi Academy`), so that `Moonrise.cmd` ends up in `GameData`.
+   It adds `GameData\xenjk-bin` (the engine), `GameData\xenjk` (game code, packs, your settings) and two launchers.
+2. Run `GameData\Moonrise.cmd` to start in the garden, or `GameData\XenJK.cmd` for the main menu.
+
+Lighting is raster by default; `r_rt 1` turns on ray tracing on GPUs with ray queries. The zip's own
+`README-XenJK-Moonrise.txt` lists the settings. To remove it, delete the two folders and the two launchers.
 
 ## Building
 
