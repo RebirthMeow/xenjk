@@ -20,11 +20,12 @@ digging.
 
 **One download, the rest from source.** The one prebuilt package is XenJK + Moonrise on the
 [Releases](https://github.com/RebirthMeow/xenjk/releases/latest) page: the engine, the Vulkan renderer and the game
-code built from the tagged commit, with Moonrise, a night waterfall garden built by this repository from CC0 scans
-([Download and play](#download-and-play)). Everything else you build from source, with your own copy of Jedi Academy.
+code built from the tagged commit, with Moonrise, a night waterfall garden built by this repository from CC0 scans,
+a Bot2 capture-the-flag launcher and a few extras ([Download and play](#download-and-play)). Everything else you
+build from source, with your own copy of Jedi Academy.
 
-**No game content.** Nothing here ships Jedi Academy's models, textures, levels or audio, or any other game's, and
-nothing will: you need your own copy of the game. The import pipelines
+**Bring your own game.** You need your own copy of Jedi Academy: the download goes beside it and changes none of
+its files. The import pipelines
 are tools: they run on files you supply, on your own machine. They take real time and space: the largest level
 recipe is **4+ hours of processing** and tens of gigabytes of disk, and the others are smaller but still more than
 one click.
@@ -131,8 +132,9 @@ All testing runs on localhost; nothing here connects to a live server. Bots run 
 
 ## Download and play
 
-The [latest release](https://github.com/RebirthMeow/xenjk/releases/latest) has `XenJK-Moonrise.zip` (about 80 MB):
-xenjk built from the release's commit, without DLSS, and the Moonrise map ([how it is built](docs/guide/rt-waterfall.md)).
+The [latest release](https://github.com/RebirthMeow/xenjk/releases/latest) has `XenJK-Moonrise.zip` (about 250 MB):
+xenjk built from the release's commit, without DLSS, the Moonrise map ([how it is built](docs/guide/rt-waterfall.md)),
+a Bot2 capture-the-flag launcher and a few extras.
 It goes beside your own Jedi Academy and changes none of its files.
 
 [![Moonrise: the red bridge, the falls and the moon](docs/media/moonrise.jpg)](https://github.com/RebirthMeow/xenjk/releases/latest/download/Moonrise-Raster-720p.mp4)
@@ -151,11 +153,13 @@ Then:
 
 1. Unzip it into the folder that holds `GameData` (on Steam usually
    `C:\Program Files (x86)\Steam\steamapps\common\Jedi Academy`), so that `Moonrise.cmd` ends up in `GameData`.
-   It adds `GameData\xenjk-bin` (the engine), `GameData\xenjk` (game code, packs, your settings) and two launchers.
+   It adds `GameData\xenjk-bin` (the engine), `GameData\xenjk` (game code, packs, your settings) and three launchers.
 2. Run `GameData\Moonrise.cmd` to start in the garden, or `GameData\XenJK.cmd` for the main menu.
+   `GameData\Bot2-Kejim.cmd` starts a 4v4 CTF match against Bot2 on Kejim; it needs the community map `mp/ctf_kejim`
+   in your `base` folder.
 
-Lighting is raster by default; `r_rt 1` turns on ray tracing on GPUs with ray queries. The zip's own
-`README-XenJK-Moonrise.txt` lists the settings. To remove it, delete the two folders and the two launchers.
+Lighting is raster by default. The zip's own
+`README-XenJK-Moonrise.txt` lists the settings. To remove it, delete the two folders and the three launchers.
 
 ## Building
 
