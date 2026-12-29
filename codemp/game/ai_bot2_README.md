@@ -90,6 +90,10 @@ All are opt-in and intended for localhost test worlds.
 | `bot2_movecost.c` / `.h` | Multi-client movement cost fixture: per-frame, per-client timing of movement dispatch and preparation. `codemp/server/bot2_servercost.cpp` adds whole-server-frame timing. Also the frame meter (`bot_moveFrameMeter`): per-bot movement time per frame in ordinary bench worlds, as `[FRAMECOST]` lines. |
 | `bot2_corner.c` / `.h` | `bot_corner_start`: one-shot exact pose, velocity and resource setup for a benchmark case, including game-timed starts (`bot_cornerDefer`) and an optional body blocker. Dedicated server and cheats only. |
 | `bot2_defender.c` / `.h` | `Defender_v2`, a scripted enemy that holds a post and uses native push/pull when a throw would be lethal; optionally chases the carrier, walking or (`bot_defenderStrafe`) with the runner's own searches as a guest (`MoveGuest` in `bot2_move.c`: no graph writes, no harness). See its [fixture notes](../../tools/fixtures/movement/defender/README.md). |
+| `bot2_spots.c` / `.h` | Mine, guard and ambush spots worked out from the flags and the route map, for maps without hand-picked ones (`bot_autoSpots`). |
+| `bot2_view.c` / `.h` | The view a bot shows, moved like a mouse and apart from the view its movement and aim work with (`bot_viewHuman`). |
+| `bot2_present.c` / `.h` | Where a bot is drawn between its commands, so it moves smoothly on screen (`bot_smoothShow`). |
+| `bot2_ticklog.c` / `.h` | One CSV row per bot command: what it knew, what it decided and why (`bot_tickLog`); read with `tools/bot_lookup.py`. |
 | `bot2_kick.c` / `.h` | Declared knockback without damage (`bot_moveKick`) to measure recovery. |
 | `bot2_wallprobe.c` / `.h` | Rolls out scripted wall-move inputs from a declared pose (`bot_moveWallProbe`); never commands the live bot. |
 | `bot2_probe.c` / `.h` | Play-test probes: missile trace counts, Force command arrival (`bot_probeGenCmd`) and `probe_rocket`. |

@@ -31,6 +31,9 @@ int Bot2_MoveControl(const playerState_t *ps, const bot2_moveIntent_t *intent,
 // Optional legal analog throttle for a prepared ground-speed limit. Prediction
 // and emitted input use the same quantized magnitude. Legacy callers stay full
 // throttle; no player state, native speed, force or physics is changed.
+// bot_moveGroundSteady (default 0): see SteadyGround in the .c. Set by the movement step with its other latched
+// cvars, so a frame's rollouts and its live command agree.
+void Bot2_MoveControlSteady(int on);
 int Bot2_MoveControlLimited(const playerState_t *ps, const bot2_moveIntent_t *intent,
     float yaw, float dt, qboolean fast, float wishLimit, usercmd_t *cmd, float *outYaw);
 #endif

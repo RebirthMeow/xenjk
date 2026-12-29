@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "g_local.h"
+#include "bot2_present.h"
 #include "g_nethistory.h"
 #include "g_netping.h"
 #include "g_nettable.h"
@@ -3484,6 +3485,7 @@ void G_RunFrame( int levelTime ) {
 			ClientEndFrame( ent );
 		}
 	}
+	Bot2_PresentUpdate();	// bot_smoothShow, before the history records what is shown
 	G_NetHistoryFrame();	// the frame as its snapshot will show it
 	G_NetRewindFrame();
 	G_NetMissileFrame();
@@ -3711,6 +3713,18 @@ static void G_EngineClientThink( int clientNum, usercmd_t *ucmd ) {
 	}
 }
 
+// Bot2's shown poses (bot_smoothShow, bot2_present.c) lie in the client states only between game calls.
+static void Present_ShutdownGame( int restart ) { Bot2_PresentEnd(); G_ShutdownGame( restart ); }
+static char *Present_ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) { Bot2_PresentEnd(); return ClientConnect( clientNum, firstTime, isBot ); }
+static void Present_ClientBegin( int clientNum, qboolean allowTeamReset ) { Bot2_PresentEnd(); ClientBegin( clientNum, allowTeamReset ); }
+static qboolean Present_ClientUserinfoChanged( int clientNum ) { Bot2_PresentEnd(); return ClientUserinfoChanged( clientNum ); }
+static void Present_ClientDisconnect( int clientNum ) { Bot2_PresentEnd(); ClientDisconnect( clientNum ); }
+static void Present_ClientCommand( int clientNum ) { Bot2_PresentEnd(); ClientCommand( clientNum ); }
+static void Present_ClientThink( int clientNum, usercmd_t *ucmd ) { Bot2_PresentEnd(); G_EngineClientThink( clientNum, ucmd ); }
+static void Present_RunFrame( int levelTime ) { Bot2_PresentEnd(); G_RunFrame( levelTime ); Bot2_PresentBegin(); }
+static qboolean Present_ConsoleCommand( void ) { Bot2_PresentEnd(); return ConsoleCommand(); }
+static int Present_BotAIStartFrame( int time ) { Bot2_PresentEnd(); return BotAIStartFrame( time ); }
+
 Q_EXPORT gameExport_t* QDECL GetModuleAPI( int apiVersion, gameImport_t *import )
 {
 	static gameExport_t ge = {0};
@@ -3728,16 +3742,16 @@ Q_EXPORT gameExport_t* QDECL GetModuleAPI( int apiVersion, gameImport_t *import 
 	}
 
 	ge.InitGame							= G_InitGame;
-	ge.ShutdownGame						= G_ShutdownGame;
-	ge.ClientConnect					= ClientConnect;
-	ge.ClientBegin						= ClientBegin;
-	ge.ClientUserinfoChanged			= ClientUserinfoChanged;
-	ge.ClientDisconnect					= ClientDisconnect;
-	ge.ClientCommand					= ClientCommand;
-	ge.ClientThink						= G_EngineClientThink;	// through the command budget (g_netbudget.c)
-	ge.RunFrame							= G_RunFrame;
-	ge.ConsoleCommand					= ConsoleCommand;
-	ge.BotAIStartFrame					= BotAIStartFrame;
+	ge.ShutdownGame						= Present_ShutdownGame;
+	ge.ClientConnect					= Present_ClientConnect;
+	ge.ClientBegin						= Present_ClientBegin;
+	ge.ClientUserinfoChanged			= Present_ClientUserinfoChanged;
+	ge.ClientDisconnect					= Present_ClientDisconnect;
+	ge.ClientCommand					= Present_ClientCommand;
+	ge.ClientThink						= Present_ClientThink;	// through the command budget (g_netbudget.c)
+	ge.RunFrame							= Present_RunFrame;
+	ge.ConsoleCommand					= Present_ConsoleCommand;
+	ge.BotAIStartFrame					= Present_BotAIStartFrame;
 	ge.ROFF_NotetrackCallback			= _G_ROFF_NotetrackCallback;
 	ge.SpawnRMGEntity					= G_SpawnRMGEntity;
 	ge.ICARUS_PlaySound					= G_ICARUS_PlaySound;
@@ -3782,6 +3796,7 @@ This must be the very first function compiled into the .q3vm file
 Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4,
 	intptr_t arg5, intptr_t arg6, intptr_t arg7, intptr_t arg8, intptr_t arg9, intptr_t arg10, intptr_t arg11 )
 {
+	Bot2_PresentEnd();
 	switch ( command ) {
 	case GAME_INIT:
 		G_InitGame( arg0, arg1, arg2 );
@@ -3816,6 +3831,7 @@ Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t ar
 
 	case GAME_RUN_FRAME:
 		G_RunFrame( arg0 );
+		Bot2_PresentBegin();
 		return 0;
 
 	case GAME_CONSOLE_COMMAND:

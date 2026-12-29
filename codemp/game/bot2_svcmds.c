@@ -10,12 +10,14 @@
 #include "ai_bot2.h"
 #include "ai_bot2_internal.h"
 #include "bot2_svcmds.h"
+#include "bot2_ticklog.h"
 #include "ai_bot2_ffa.h"
 
 static fileHandle_t playLog;
 static struct {int next,health,flag,captures,objective,thinkTime,enterTime;} playLast[MAX_CLIENTS];
 
 void Bot2_PlayLogStop(void) {
+    Bot2_TickLogStop();
     if(playLog)trap->FS_Close(playLog);
     playLog=0;memset(playLast,0,sizeof(playLast));
 }
@@ -71,6 +73,7 @@ void Bot2_MomentumTrace(int clientNum,const usercmd_t *cmd) {
 void Bot2_PlayLogSample(int clientNum,const usercmd_t *cmd) {
     gentity_t *ent;playerState_t *ps;bot2_state_t *bs;
     int flag,thinkStep;const char *movementOwner;char row[1024],rate[32],flagStatus[16];
+    Bot2_TickLog(clientNum,cmd);
     if(!playLog || clientNum<0 || clientNum>=MAX_CLIENTS)return;
     // Every command frame, ahead of the four-hertz gate below: a braking rule
     // that lasts one frame leaves no trace in the sampled rows.

@@ -132,6 +132,7 @@ XCVAR_DEFD( g_tickItems,					"1",			NULL,						CVAR_NONE,										qtrue, "tick 
 XCVAR_DEFD( g_tickSiege,					"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): siege healing, supply and turrets the same at any sv_fps; 0 = the stock frame-tied code" )
 XCVAR_DEFD( g_tickMaps,					"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): movers, triggers, map entities and ICARUS the same at any sv_fps; 0 = the stock frame-tied code" )
 XCVAR_DEFD( g_tickNPCs,					"1",			NULL,						CVAR_NONE,										qtrue, "tick independence (g_tick.c): NPC thinks the same at any sv_fps; 0 = the stock frame-tied code" )
+XCVAR_DEFD( g_presetInitialSpawns,			"0",			NULL,						CVAR_NONE,										qtrue, "base_enhanced: at a match's start each position has its own spawn by the flag stand (base nearest the mines, chase nearest the rocket launcher and golan, offense the other two); 0 = random" )
 XCVAR_DEF( g_droppedFlagSpawnProtectionRadius,			"1024",			NULL,						CVAR_NONE,										qtrue )
 XCVAR_DEF( g_droppedFlagSpawnProtectionDuration,			"10000",			NULL,						CVAR_NONE,										qtrue )
 // The command budget (g_netbudget.c, netcode design Layer H): on by default.

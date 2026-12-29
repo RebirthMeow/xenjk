@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_beSaberOneshotsExplosives 0.
 
 #include "g_local.h"
+#include "bot2_defender.h"
 
 /*
 ================================================================================
@@ -296,6 +297,88 @@ static qboolean BE_TooCloseToDroppedFlag( gentity_t *spawnPoint )
 			return qtrue;
 	}
 	return qfalse;
+}
+
+/*
+Preset initial spawns (g_presetInitialSpawns): upstream's SetInitialSpawns. The four opening spawns nearest the flag stand
+(equally near: nearer the mines) go to the positions: base the nearest to the team's trip mines, chase the nearest to
+the point between its golan and that golan's rocket launcher, offense the other two. Upstream needs 4v4 and the players' reminded
+positions; here the position is known for Bot2 bots only, and anyone else gets a spot that is not taken by one.
+*/
+int be_spawningClient = -1;
+
+static gentity_t *BE_NearestWeapon( const vec3_t from, int weapon )
+{
+	gentity_t *best = NULL;
+	int i;
+
+	for ( i = MAX_CLIENTS; i < level.num_entities; i++ )
+	{
+		gentity_t *e = &g_entities[i];
+
+		if ( !e->inuse || !e->item || e->item->giType != IT_WEAPON || e->item->giTag != weapon || ( e->flags & FL_DROPPED_ITEM ) )
+			continue;
+		if ( !best || Distance( e->r.currentOrigin, from ) < Distance( best->r.currentOrigin, from ) )
+			best = e;
+	}
+	return best;
+}
+
+// Moves the spot nearest to `to` to the front of the list; spots within 20 units of each other go by `then`.
+static void BE_NearestFirst( gentity_t **list, int count, const vec3_t to, const vec3_t then )
+{
+	int i, best = 0;
+	gentity_t *spot;
+
+	for ( i = 1; i < count; i++ )
+	{
+		float d = Distance( list[i]->s.origin, to ) - Distance( list[best]->s.origin, to );
+
+		if ( then && fabs( d ) < 20 )
+			d = Distance( list[i]->s.origin, then ) - Distance( list[best]->s.origin, then );
+		if ( d < 0 )
+			best = i;
+	}
+	spot = list[best];
+	for ( i = best; i > 0; i-- )
+		list[i] = list[i-1];
+	list[0] = spot;
+}
+
+gentity_t *BE_PresetInitialSpawn( team_t team, gentity_t **spots, int count )
+{
+	const char	*classname = team == TEAM_RED ? "team_CTF_redplayer" : "team_CTF_blueplayer";
+	gentity_t	*all[32], *spot = NULL, *stand, *mines, *golan, *rocket;
+	vec3_t		guns;
+	int			i, j, n = 0, position;
+
+	if ( !g_presetInitialSpawns.integer || be_spawningClient < 0 )
+		return NULL;
+	stand = G_Find( NULL, FOFS( classname ), team == TEAM_RED ? "team_CTF_redflag" : "team_CTF_blueflag" );
+	while ( n < (int)ARRAY_LEN( all ) && ( spot = G_Find( spot, FOFS( classname ), classname ) ) != NULL )
+		all[n++] = spot;
+	if ( !stand || n < 4 || !( mines = BE_NearestWeapon( stand->s.origin, WP_TRIP_MINE ) ) ||
+		!( golan = BE_NearestWeapon( stand->s.origin, WP_FLECHETTE ) ) )
+		return NULL;
+	VectorCopy( golan->r.currentOrigin, guns );
+	if ( ( rocket = BE_NearestWeapon( golan->r.currentOrigin, WP_ROCKET_LAUNCHER ) ) != NULL )
+	{
+		VectorAverage( golan->r.currentOrigin, rocket->r.currentOrigin, guns );
+		guns[2] = Q_max( golan->r.currentOrigin[2], rocket->r.currentOrigin[2] );
+	}
+
+	for ( i = 0; i < 4; i++ )
+		BE_NearestFirst( all + i, n - i, stand->s.origin, mines->r.currentOrigin );
+	BE_NearestFirst( all, 4, mines->r.currentOrigin, NULL );
+	BE_NearestFirst( all + 1, 3, guns, NULL );
+	// all: base, chase, offense, offense, and the ones nobody is meant for
+
+	position = Bot2_CtfPosition( be_spawningClient );
+	for ( i = position == 1 ? 0 : position == 2 ? 1 : position == 3 ? 2 : 4; i < ( position == 1 ? 1 : position == 2 ? 2 : position == 3 ? 4 : n ); i++ )
+		for ( j = 0; j < count; j++ )
+			if ( spots[j] == all[i] )
+				return all[i];	// free
+	return NULL;
 }
 
 int BE_FilterSpawnsNearDroppedFlag( gentity_t **spots, int count )

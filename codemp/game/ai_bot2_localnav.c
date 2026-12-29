@@ -20,6 +20,11 @@ static int corridorProfile;
 static void CorridorTrace(trace_t *tr,const vec3_t start,const vec3_t mins,const vec3_t maxs,const vec3_t end,int pass,int mask) {
     double began=corridorProfile?Bot2_MoveCostClock():0;
     trap->Trace(tr,start,mins,maxs,end,pass,mask,qfalse,0,0);
+    if(tr->fraction<1 && tr->entityNum<ENTITYNUM_WORLD && Bot2_AutoDoor(tr->entityNum)) {   // it opens before the bot is there
+        Bot2_DoorsOpen(1);
+        trap->Trace(tr,start,mins,maxs,end,pass,mask,qfalse,0,0);
+        Bot2_DoorsOpen(0);
+    }
     if(corridorProfile){Bot2_MoveCostSection(BOT2_MOVECOST_SECTION_CORRIDOR_TRACE,began);Bot2_MoveCostCount(BOT2_MOVECOST_COUNT_CORRIDOR_TRACES);}
 }
 
@@ -67,18 +72,29 @@ int Bot2_GroundSampleFloor(void) {return groundSampleFloor;}
 // may store. Only written here and read there.
 static int groundSampleMoverFloor;
 
+// bot_moveUnstick: a laid mine is stepped over, as a player steps over it. It is solid and lies on the floor of the
+// flag stands: a bot beside one was refused every way out ("floor_nonworld") and stood there, 7 s once and 4 s with the flag at its
+// own stand (records/2026-12-25-twenty-minutes.md).
+static int MineFloor(int entity) {
+    const gentity_t *e;
+    if(entity<MAX_CLIENTS || entity>=ENTITYNUM_WORLD || trap->Cvar_VariableIntegerValue("bot_moveUnstick")<=0)return 0;
+    e=&g_entities[entity];
+    return e->inuse && e->classname && !strcmp(e->classname,"laserTrap");
+}
+
 const char *Bot2_GroundSample(int passEntity,const vec3_t mins,const vec3_t maxs,const vec3_t previous,
                               vec3_t point,int sample,int *hit) {
-    vec3_t top,bottom,raisedStart,raisedEnd;trace_t floor,sweep;qboolean raised=qfalse;
+    vec3_t top,bottom,raisedStart,raisedEnd;trace_t floor,sweep;qboolean raised=qfalse;int stands;
     VectorCopy(point,top);top[2]=previous[2]+STEPSIZE;
     VectorCopy(top,bottom);bottom[2]-=2*STEPSIZE;
     CorridorTrace(&floor,top,mins,maxs,bottom,passEntity,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME);
+    stands=Bot2_StandableEntity(floor.entityNum) || MineFloor(floor.entityNum);
     if(floor.startsolid || floor.allsolid || floor.fraction==1 ||
-       (floor.contents&(CONTENTS_LAVA|CONTENTS_SLIME)) || !Bot2_StandableEntity(floor.entityNum) ||
+       (floor.contents&(CONTENTS_LAVA|CONTENTS_SLIME)) || !stands ||
        floor.plane.normal[2]<.7f) {
         const char *value=floor.startsolid?"floor_startsolid":floor.allsolid?"floor_allsolid":
             floor.fraction==1?"floor_missing":(floor.contents&(CONTENTS_LAVA|CONTENTS_SLIME))?"floor_liquid":
-            !Bot2_StandableEntity(floor.entityNum)?"floor_nonworld":"floor_steep";
+            !stands?"floor_nonworld":"floor_steep";
         if(passEntity<MAX_CLIENTS && trap->Cvar_VariableIntegerValue("bot_supportedTrace"))
             Bot2_PrintTelemetry(1,"[GROUNDTRACE] floor_refused client=%d level=%d reason=%s sample=%d start=%.3f,%.3f,%.3f end=%.3f,%.3f,%.3f hit=%d contents=%d startsolid=%d allsolid=%d fraction=%.6f normal_z=%.3f\n",
                 passEntity,level.time,value,sample,top[0],top[1],top[2],bottom[0],bottom[1],bottom[2],
@@ -87,7 +103,7 @@ const char *Bot2_GroundSample(int passEntity,const vec3_t mins,const vec3_t maxs
         return value;
     }
     VectorCopy(floor.endpos,point);point[2]+=.125f;
-    *hit=ENTITYNUM_WORLD;groundSampleFloor=floor.entityNum;
+    *hit=ENTITYNUM_WORLD;groundSampleFloor=Bot2_StandableEntity(floor.entityNum)?floor.entityNum:ENTITYNUM_WORLD;
     if(floor.entityNum!=ENTITYNUM_WORLD)groundSampleMoverFloor=1;   // bot_moveFixBM10
     if(point[2]-previous[2]>STEPSIZE+.25f)return "ascent";
     if(previous[2]-point[2]>STEPSIZE+.25f)return "drop";
@@ -104,7 +120,18 @@ const char *Bot2_GroundSample(int passEntity,const vec3_t mins,const vec3_t maxs
             CorridorTrace(&sweep,previous,mins,maxs,raisedEnd,passEntity,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME);
             if(sweep.startsolid || sweep.allsolid || sweep.fraction<1 ||
                (sweep.contents&(CONTENTS_LAVA|CONTENTS_SLIME))) {
-                *hit=sweep.entityNum;return "descent_cross_blocked";
+                // A bot walking is held to what its movement does: a low lip of the world is stepped over too. A base defender stood
+                // 7 s behind one at its flag stand, refused every way. Not for the map's preparation, which has no player.
+                int mine=MineFloor(sweep.entityNum) || (passEntity>=0 && passEntity<MAX_CLIENTS && !(sweep.contents&(CONTENTS_LAVA|CONTENTS_SLIME)) &&
+                    trap->Cvar_VariableIntegerValue("bot_moveUnstick")>0);
+                *hit=sweep.entityNum;
+                if(!mine)return "descent_cross_blocked";
+                // Over it as over a step: up, across and down on the far side.
+                raised=qtrue;VectorCopy(previous,raisedStart);raisedStart[2]+=STEPSIZE;raisedEnd[2]=raisedStart[2];
+                CorridorTrace(&sweep,previous,mins,maxs,raisedStart,passEntity,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME);
+                if(sweep.startsolid || sweep.allsolid || sweep.fraction<1)return "descent_cross_blocked";
+                CorridorTrace(&sweep,raisedStart,mins,maxs,raisedEnd,passEntity,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME);
+                if(sweep.startsolid || sweep.allsolid || sweep.fraction<1)return "descent_cross_blocked";
             }
             CorridorTrace(&sweep,raisedEnd,mins,maxs,point,passEntity,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME);
             if(sweep.startsolid || sweep.allsolid || sweep.fraction<1 ||
@@ -142,6 +169,8 @@ static qboolean GroundCorridor(gentity_t *ent,const vec3_t start,const vec3_t en
     corridorHit=ENTITYNUM_NONE;
     VectorCopy(previous,result);return qtrue;
 }
+
+int Bot2_GroundCorridorHit(void) {return corridorHit;}
 
 // The corridor memo. Open addressing with stamps, like the forecast's trace
 // cache: the key is the entity, its hull and both endpoints bit for bit; the

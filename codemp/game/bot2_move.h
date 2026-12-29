@@ -196,6 +196,8 @@ typedef struct {
     float yaw;          // controller view yaw, for the brake
     int coast;          // 1: no air input at all
     int landed;         // consecutive grounded commands
+    int jump;           // the leap: commands from here with jump held, 0 none
+    int leapt;          // commands since the leap began
 } bot2_moveKnockPolicy_t;
 
 // One struct per client, one reset. Plan, recovery and budget are the
@@ -294,6 +296,7 @@ void     Move_DeclareKnock(int client);
 // The movement's own command for a guest this frame, before its caller turns
 // or replaces it (bot_moveGuestTrace diagnostic).
 void     Move_GuestRawCommand(int client,const usercmd_t *cmd);
+void     Move_ClimbCommand(int client,usercmd_t *cmd);   // the saber out for a wall climb, over whatever chose a gun
 // Whether this command's Pmove runs on the ground for any substep: standing,
 // or touching down within the command frame.
 int      Move_GroundedThisFrame(int client);
@@ -302,6 +305,10 @@ int      Move_GroundedThisFrame(int client);
 // A guest (bot2_defender.c) uses this to decide whether its own layer may
 // safely rewrite the movement's command this frame (bot_defenderKeepSequence).
 qboolean Move_SequenceActive(int client);
+qboolean Move_Leaping(int client);   // committed to a leap and not yet stood
+// This frame commits no new hop for the client: its view is taken for a shot, or it is to walk.
+void Move_HoldSearch(int client);
+int Move_EdgeWaits(int client,float reach);   // the walk is within reach of a jump or drop of its route that is still to be searched
 // The deferred searches' pool chunks owed at the frame's end (bot_moveWalkPoolFrameEnd); G_RunFrame calls it last.
 void     Move_PoolFrameEnd(void);
 // The guest momentum brake's floor test for a guest layer's own command: 2 when
@@ -314,6 +321,8 @@ int      Move_GuestHeadingHazard(int client,float yaw);      // the floor ends a
 // nearest one within reach. One definition, because the planner's root cell
 // and the tape library's leg-start cell must be the same cell.
 int      Move_RootCell(const vec3_t origin);
+// How near a point is to the enemies a flag carrier steers round (bot_carrierAvoid): 0 to 1.
+float    Move_DangerAt(int client,const vec3_t p);
 // Grounded, on no graph cell and with no cell below within the step-off reach:
 // no route can start and the step-off walk has nowhere to go (Bot2 StrandedKill).
 qboolean Move_Stranded(int client);

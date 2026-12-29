@@ -101,6 +101,50 @@ void Bot2_TransientHideBegin(int self) {
     }
 }
 
+// bot_forecastRunners (default 1; 0 the old behaviour): a rollout holds every player where it stands now. A carrier with a teammate
+// 500 u ahead of it in the same lane, running faster than itself, had every hop refused for 3 s as ending in the teammate, and
+// walked. A player on the move, far enough away to have left its place before the bot is there, is out of the world while the
+// rollouts of one search run (Bot2_ForecastGuardBegin to End). Teammates' predicted paths are still checked (TeammateBlocks).
+#define RUNNERS_NEAR 256.0f     // nearer than this it is still in the way
+#define RUNNERS_SPEED 150.0f
+#define RUNNERS_CLEAR 64.0f     // two boxes across the lane
+static struct { int hidden[MAX_CLIENTS], count, active, read, on; } runners;
+
+void Bot2_RunnersHideBegin(int self) {
+    int i;
+    if (runners.active) return;
+    if (runners.read != level.time) {
+        char value[16];
+        runners.read = level.time;
+        trap->Cvar_VariableStringBuffer("bot_forecastRunners", value, sizeof(value));
+        runners.on = !value[0] || atoi(value) != 0;
+    }
+    if (!runners.on || self < 0 || self >= MAX_CLIENTS || !g_entities[self].client) return;
+    runners.active = 1; runners.count = 0;
+    for (i = 0; i < level.maxclients && i < MAX_CLIENTS; i++) {
+        gentity_t *ent = &g_entities[i];
+        const float *me = g_entities[self].client->ps.origin, *mv = g_entities[self].client->ps.velocity, *v;
+        float away, speed, mine;
+        if (i == self || !ent->inuse || !ent->client || !ent->r.linked || ent->health <= 0) continue;
+        v = ent->client->ps.velocity;
+        speed = sqrtf(v[0] * v[0] + v[1] * v[1]); away = Distance(me, ent->client->ps.origin);
+        mine = max(400.0f, sqrtf(mv[0] * mv[0] + mv[1] * mv[1]));   // a hop from a walk reaches 400
+        if (speed < RUNNERS_SPEED || away < RUNNERS_NEAR || speed * away / mine < RUNNERS_CLEAR) continue;
+        trap->UnlinkEntity((sharedEntity_t *)ent);
+        runners.hidden[runners.count++] = i;
+    }
+}
+
+void Bot2_RunnersHideEnd(void) {
+    int i;
+    if (!runners.active) return;
+    for (i = 0; i < runners.count; i++) {
+        gentity_t *ent = &g_entities[runners.hidden[i]];
+        if (ent->inuse) trap->LinkEntity((sharedEntity_t *)ent);
+    }
+    runners.count = 0; runners.active = 0;
+}
+
 void Bot2_TransientHideEnd(void) {
     int i;
     if (!transient.active) return;

@@ -34,6 +34,7 @@ int Bot2_MoverCalls(void);  // lift calls on this map
 // The least delay of the lift calls that start this mover and that a player
 // standing at the origin touches, or -1 when none reaches it.
 int Bot2_MoverBoardDelay(int mover, const vec3_t origin);
+int Bot2_MoverCallYaw(int mover, const vec3_t origin, float *yaw);   // the way to look for that call to fire
 
 // Inline model number of a mover ("*12" is 12), or 0; and the entity that
 // carries an inline model now, or -1. A graph cache names movers by model,
@@ -43,6 +44,12 @@ int Bot2_MoverModel(int entityNum);
 // Lift calls are recorded against it.
 int Bot2_MoverMaster(int entityNum);
 int Bot2_MoverEntity(int model);
+
+// bot_moveMapWays 1 (default 0; 1 in play): a door that opens by itself for whoever walks up to it is not a wall, neither to the route graph,
+// which is built with every door shut, nor to the walk's look-ahead (docs/movement/records/2026-12-26-other-maps.md).
+int Bot2_AutoDoor(int entityNum);
+int Bot2_AutoDoors(void);        // how many on this map, 0 with the setting off
+void Bot2_DoorsOpen(int open);   // for traces: 1 no trace meets them, 0 as they were; nothing moves
 
 // Drop every per-map answer; Move_PrepareMap calls it at each map load.
 void Bot2_MoverReset(void);

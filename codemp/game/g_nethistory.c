@@ -59,6 +59,7 @@ ClientDisconnect) and the engine's G2API_BoneState (ghoul2/G2_bonestate.cpp, ann
 */
 
 #include "g_local.h"
+#include "bot2_present.h"
 #include "g_nethistory.h"
 #include "g_nettable.h"
 
@@ -269,9 +270,12 @@ static void Record( gentity_t *ent, qboolean check ) {
 	}
 	VectorCopy( ent->r.currentOrigin, e->origin );
 	e->pos = ent->s.pos;
+	e->yaw = ent->s.apos.trBase[YAW];
+	if ( Bot2_PresentAt( c, e->origin, &e->yaw ) && e->pos.trType == TR_INTERPOLATE ) {	// bot_smoothShow: where the snapshot shows it
+		VectorCopy( e->origin, e->pos.trBase );
+	}
 	VectorCopy( ent->r.mins, e->mins );
 	VectorCopy( ent->r.maxs, e->maxs );
-	e->yaw = ent->s.apos.trBase[YAW];
 	VectorCopy( ent->modelScale, e->scale );
 	e->contents = ent->r.contents;
 

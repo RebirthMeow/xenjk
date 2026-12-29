@@ -53,3 +53,5 @@ qboolean	BE_FreshWeaponFullAmmo( void );
 
 // g_team.c / g_client.c spawn selection
 int			BE_FilterSpawnsNearDroppedFlag( gentity_t **spots, int count );
+extern int	be_spawningClient;										// ClientSpawn sets it around SelectCTFSpawnPoint, -1 none
+gentity_t	*BE_PresetInitialSpawn( team_t team, gentity_t **spots, int count );	// NULL: the random choice

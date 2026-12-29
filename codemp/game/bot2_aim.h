@@ -7,7 +7,7 @@
 #define BOT2_AIM_H
 
 // A target as perceived: where and how fast, whether on the ground, its hull.
-typedef struct {
+typedef struct bot2_aimTarget_s {
     vec3_t origin, velocity, mins, maxs;
     qboolean grounded;
     int skip;                   // the target's entity number, ignored by traces
@@ -25,7 +25,7 @@ typedef struct {
 #define BOT2_AIM_HITSCAN 16
 #define BOT2_AIM_SYNC 32        // the target is on the floor when the shot arrives (grounded now, or lands first)
 
-typedef struct {
+typedef struct bot2_aimSolution_s {
     int flags;
     vec3_t point;               // what the shot is meant to reach
     vec3_t angles;              // view angles that send it there
@@ -70,6 +70,13 @@ float Bot2_AimHitChance(int weapon, int mode, float reachRatio);
 // Damage a hit does (direct, g_weapon.c), for choosing between weapons.
 float Bot2_AimDamage(int weapon, int mode);
 
+// bot_aimLow U (default 0): call before Bot2_AimHumanStep. For a burst aimed at the floor under the target, the aim error may
+// carry it at most U units past or short of it. Bot2_AimInBand: whether a shown pitch keeps to that (1 with no band).
+// Where a shot fired with the view at `angles` leaves the gun; the eye without bot_aimMuzzle.
+void Bot2_AimMuzzle(const vec3_t eye, int weapon, const vec3_t angles, vec3_t out);
+void Bot2_AimLow(int client, const vec3_t eye, int weapon, int mode, const bot2_aimSolution_t *sol);
+int Bot2_AimInBand(int client, float pitch, float slack);
+
 // A humanized view (per client): it matches the desired angles' own motion
 // (smooth pursuit: a tracked target does not fall behind by rate x lag) and
 // closes the remaining gap with a first-order lag, all under a turn-rate cap,
@@ -82,11 +89,18 @@ typedef struct {
     float errorMs;              // correlation time of the error
 } bot2_aimHuman_t;
 
+// bot_aimMisjudge X (default 0): what this client takes a target's run to be, for a rocket or repeater alt. Writes a copy of `target`
+// with the velocity it would guess into `out` and returns 1; returns 0, with `out` a plain copy, for other guns, close in and with
+// the cvar off. Solve with the true target first: the choice of shot and the hold until it is likely are not part of the guess.
+int Bot2_AimMisjudge(int client, const vec3_t eye, int weapon, int mode, const bot2_aimTarget_t *target, bot2_aimTarget_t *out);
+
 // Resets a client's view state to its current angles (a spawn, a release).
 void Bot2_AimHumanReset(int client, const vec3_t viewAngles);
 // Steps the client's view toward desired at this level time and writes the
 // view to hold this frame; returns the angle (deg) left between the view
 // (without its error) and desired, for fire gating.
 float Bot2_AimHumanStep(int client, const vec3_t desired, const bot2_aimHuman_t *h, vec3_t outAngles);
+// The view this level time stepped to, apart from its error; 0 when it did not step.
+int Bot2_AimHumanCenter(int client, vec3_t center, vec3_t error);
 
 #endif

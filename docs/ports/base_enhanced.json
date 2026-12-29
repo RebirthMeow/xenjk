@@ -780,6 +780,28 @@
    "status": "ported"
   },
   {
+   "name": "preset_initial_spawns",
+   "summary": "each CTF position starts a match at its own spawn by the flag stand: base nearest the mines, chase nearest the rocket launcher and golan, offense the other two. Here the position is known for Bot2 bots only, 4v4 is not required, and the preset first respawns are not ported",
+   "cvars": [
+    {
+     "name": "g_presetInitialSpawns",
+     "default": "0",
+     "stock": "0",
+     "upstream_cvar": true
+    }
+   ],
+   "upstream_commits": [
+    "223a45a"
+   ],
+   "upstream_functions": [
+    {
+     "file": "game/g_team.c",
+     "function": "SetInitialSpawns"
+    }
+   ],
+   "status": "ported"
+  },
+  {
    "name": "dropped_flag_spawn_protection",
    "summary": "no respawn within 1024 u (and PVS) of a flag dropped in the last 10 s; the last spawn is kept. Upstream's allied-FC and just-killed spawn filters default off there and are not ported",
    "cvars": [

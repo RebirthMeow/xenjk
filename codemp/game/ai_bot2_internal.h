@@ -29,6 +29,7 @@ const char *Bot2_GroundSample(int passEntity,const vec3_t mins,const vec3_t maxs
 // The floor the last admitted sample stands on: ENTITYNUM_WORLD, or a resting
 // mover (bot2_mover.h).
 int Bot2_GroundSampleFloor(void);
+int Bot2_GroundCorridorHit(void);   // the entity that refused the last corridor, ENTITYNUM_NONE when none did
 
 // --- Geometry & floor probing (ai_bot2_movement.c) ---
 qboolean CheckForTriggerHurt(gentity_t* ent, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs);

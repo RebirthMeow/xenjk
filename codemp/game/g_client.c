@@ -3218,10 +3218,12 @@ void ClientSpawn(gentity_t *ent) {
 						spawn_origin, spawn_angles);
 	} else if (level.gametype == GT_CTF || level.gametype == GT_CTY) {
 		// all base oriented team games use the CTF spawn points
+		be_spawningClient = index;
 		spawnPoint = SelectCTFSpawnPoint (
 						client->sess.sessionTeam,
 						client->pers.teamState.state,
 						spawn_origin, spawn_angles, !!(ent->r.svFlags & SVF_BOT));
+		be_spawningClient = -1;
 	}
 	else if (level.gametype == GT_SIEGE)
 	{

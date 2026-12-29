@@ -34,6 +34,7 @@ static int FixOn(const char *name) {char v[16];trap->Cvar_VariableStringBuffer(n
 // learning adds them during play, and no map has needed more (Kejim's seed holds 94,711).
 #define GRAPH_CELL_LIMIT 262144
 #define GRAPH_MAX_EDGES 131072
+#define GRAPH_DROP_REACH 400.0f
 static int graphCellCap,graphNodeCap;       // the arrays' current sizes
 static int graphCellLimit=GRAPH_CELL_LIMIT,graphNodeLimit=GRAPH_CELL_LIMIT/2;   // this map's build limit
 #define GRAPH_CACHE_LINE 320        // the writer's maximum bytes per record
@@ -644,7 +645,51 @@ static void Fill(void) {
             c->link[d]=other;graph.cell[other].link[(d+2)&3]=i;graph.links++;
         }
     }
+    graph.boundary=0;
     for(i=0;i<graph.count;i++)if(graph.cell[i].refused)graph.boundary++;
+}
+
+// bot_moveMapWays: the floor of a jump pad that no seed's fill came to (Korriban's lie in rooms one only drops into) is a seed too; its pad is
+// the way out, and a pad without a cell is no edge. Each fills before the next is looked at.
+static void PadSeeds(void) {
+    gentity_t *ent=NULL;
+    if(trap->Cvar_VariableIntegerValue("bot_moveMapWays")<=0)return;
+    while((ent=G_Find(ent,FOFS(classname),"trigger_push"))!=NULL && graph.seeds<GRAPH_MAX_SEEDS) {
+        vec3_t at;const char *reason;int c,cell;
+        for(c=0;c<graph.count;c++) {
+            const graphCell_t *q=&graph.cell[c];float x=q->ix*(float)GRAPH_GRID,y=q->iy*(float)GRAPH_GRID;
+            if(x+graphMaxs[0]>=ent->r.absmin[0] && x+graphMins[0]<=ent->r.absmax[0] && y+graphMaxs[1]>=ent->r.absmin[1] && y+graphMins[1]<=ent->r.absmax[1] &&
+               q->z+graphMaxs[2]>=ent->r.absmin[2] && q->z+graphMins[2]<=ent->r.absmax[2])break;
+        }
+        if(c<graph.count)continue;
+        VectorAdd(ent->r.absmin,ent->r.absmax,at);VectorScale(at,.5f,at);at[2]=ent->r.absmax[2]-graphMins[2];
+        graph.seeds++;c=graph.count;
+        cell=Seed(at,&reason);
+        if(cell<0)graph.seedRefused++;
+        else if(!reason)Fill();
+        trap->Print("[GRAPH] seed class=trigger_push x=%.1f y=%.1f z=%.1f status=%s cell=%d cells=%d\n",at[0],at[1],at[2],reason?reason:"admitted",cell,graph.count-c);
+    }
+}
+
+// The same for the weapons: ctf4's rocket launchers lie on platforms halfway down a shaft, which one drops onto.
+static void WeaponSeeds(void) {
+    int i;
+    if(trap->Cvar_VariableIntegerValue("bot_moveMapWays")<=0)return;
+    for(i=MAX_CLIENTS;i<level.num_entities && graph.seeds<GRAPH_MAX_SEEDS;i++) {
+        const gentity_t *ent=&g_entities[i];const char *reason;int c,cell;
+        if(!ent->inuse || !ent->classname || strncmp(ent->classname,"weapon_",7))continue;
+        for(c=0;c<graph.count;c++) {
+            const graphCell_t *q=&graph.cell[c];
+            if(fabsf(q->ix*(float)GRAPH_GRID-ent->s.origin[0])<=64 && fabsf(q->iy*(float)GRAPH_GRID-ent->s.origin[1])<=64 && fabsf(q->z-ent->s.origin[2])<=96)break;
+        }
+        if(c<graph.count)continue;
+        graph.seeds++;c=graph.count;
+        cell=Seed(ent->s.origin,&reason);
+        if(cell<0)graph.seedRefused++;
+        else if(!reason)Fill();
+        trap->Print("[GRAPH] seed class=%s x=%.1f y=%.1f z=%.1f status=%s cell=%d cells=%d\n",ent->classname,ent->s.origin[0],ent->s.origin[1],ent->s.origin[2],
+            reason?reason:"admitted",cell,graph.count-c);
+    }
 }
 
 // Runs along one axis. A run starts at a cell with no linked predecessor and
@@ -807,7 +852,8 @@ void Graph_EdgeFail(int edge,int cause) {
     TouchEdge(edge);graphGeneration++;
     if(cause==GRAPH_CAUSE_MOVER)offMs=GRAPH_MOVER_OFF_MS;
     else if(++e->failures>=GRAPH_EDGE_FAILURES) {
-        if(e->validated && Graph_FailCause()) {offMs=GRAPH_PROVEN_OFF_MS;e->failures=0;}
+        // A deep drop (bot_graphDropReach) too: the failed run-ups were too fast for a narrow floor, not the drop itself.
+        if((e->validated || (e->type==GRAPH_EDGE_DROP && e->takeoff[2]-e->landing[2]>GRAPH_DROP_REACH)) && Graph_FailCause()) {offMs=GRAPH_PROVEN_OFF_MS;e->failures=0;}
         else {e->disabled=1;PathChange(edge,e->costMs,1);reachTopology++;}
     }
     if(offMs) {
@@ -1054,7 +1100,6 @@ static int CandidateCostMs(int type,float length) {
 #define GRAPH_PAD_OWN_FLOOR 8       // a landing walked to from the pad within this many links is the pad's floor
 #define GRAPH_PAD_MARGIN 2          // cells of floor a pad landing keeps on every side
 #define GRAPH_PAD_COAST 8.0f        // u/s: a velocity this near the arriving one coasts
-#define GRAPH_DROP_REACH 400.0f
 #define GRAPH_JUMP_NEAR 64
 #define GRAPH_JUMP_FAR 192
 #define GRAPH_JUMP_RISE 40.0f       // a tap jump peaks 31.6 above its takeoff; a step's grace on top
@@ -1732,6 +1777,51 @@ int Graph_ForbidBlocks(int from,int to,int edge) {
     return ForbidSegment(a,b,forbid.mins);
 }
 
+// Dangers (bot2_graph.h). dangerMemo: the field per cell for the set the search runs under.
+static graphDanger_t danger;
+static struct { unsigned int *stamp,now;float *value; } dangerMemo;
+float Graph_DangerAt(const graphDanger_t *set,const vec3_t p) {
+    float worst=0;int i;
+    for(i=0;i<set->count;i++) {
+        const float *a=set->a[i],*b=set->b[i];float dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy,t,x,y,d;
+        if(fabsf(p[2]-a[2])>GRAPH_DANGER_LEVEL)continue;
+        t=len>1?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len:0;t=Com_Clamp(0,1,t);
+        x=p[0]-a[0]-dx*t;y=p[1]-a[1]-dy*t;d=x*x+y*y;
+        if(d>=GRAPH_DANGER_FAR*GRAPH_DANGER_FAR)continue;
+        d=sqrtf(d);d=d<=GRAPH_DANGER_NEAR?1:(GRAPH_DANGER_FAR-d)/(GRAPH_DANGER_FAR-GRAPH_DANGER_NEAR);
+        if(d>worst)worst=d;
+    }
+    return worst;
+}
+static float DangerEdge(const graphDanger_t *set,int edge) {
+    const graphEdge_t *e=&graph.edge[edge];float sum=0;int i;
+    for(i=0;i<5;i++) {
+        vec3_t p;int k;
+        for(k=0;k<3;k++)p[k]=e->takeoff[k]+(e->landing[k]-e->takeoff[k])*(i*.25f);
+        sum+=Graph_DangerAt(set,p);
+    }
+    return sum*.2f;
+}
+static void DangerCell(int cell,vec3_t p) {
+    const graphCell_t *c=&graph.cell[cell];VectorSet(p,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);
+}
+float Graph_DangerMs(const graphDanger_t *set,int from,int to,int edge,float ms) {
+    vec3_t p;
+    if(set->count<1 || from<0 || to<0 || from>=graph.count || to>=graph.count)return 0;
+    if(edge>=0 && edge<graph.edgeCount)return ms*set->weight*DangerEdge(set,edge);
+    DangerCell(to,p);return ms*set->weight*Graph_DangerAt(set,p);
+}
+void Graph_DangerSet(const graphDanger_t *set) {
+    planBound.valid=0;
+    if(set && set->count>0 && set->weight>0)danger=*set;else danger.count=0;
+    if(danger.count && ++dangerMemo.now==0) {memset(dangerMemo.stamp,0,sizeof(*dangerMemo.stamp)*graphCellCap);dangerMemo.now=1;}
+}
+static float DangerStep(int to,int edge,float ms) {
+    if(edge>=0)return ms*danger.weight*DangerEdge(&danger,edge);
+    if(dangerMemo.stamp[to]!=dangerMemo.now) {vec3_t p;DangerCell(to,p);dangerMemo.stamp[to]=dangerMemo.now;dangerMemo.value[to]=Graph_DangerAt(&danger,p);}
+    return ms*danger.weight*dangerMemo.value[to];
+}
+
 // The current bodies leave both searches no way into the goal (option 2c,
 // records/2026-10-06-frame-cost.md): a defender's goal on the carrier it chases
 // is ringed by the carrier's own body, and the search explored everything
@@ -1774,6 +1864,7 @@ static void Relax(int cell,int next,int edge,float cost,int goal) {
     if(next!=goal && (!Graph_CorridorAdmits(next) || BodyBlocks(next)))return;
     if(!Graph_CellStands(next))return;
     if(forbid.on && Graph_ForbidBlocks(cell,next,edge))return;   // the plan's forbidden volume
+    if(danger.count)g+=DangerStep(next,edge,cost);
     Touch(next);
     if(search.state[next]==2 || g>=search.g[next])return;
     search.g[next]=g;search.parent[next]=cell;search.parentEdge[next]=edge;search.state[next]=1;
@@ -2025,6 +2116,7 @@ static void StateRelax(int from,int cell,const graphState_t *s,int edge,float co
     if(cell!=goal && (!Graph_CorridorAdmits(cell) || BodyBlocks(cell)))return;
     if(!Graph_CellStands(cell))return;
     if(forbid.on && Graph_ForbidBlocks(stateSearch.entry[from].cell,cell,edge))return;
+    if(danger.count)g+=DangerStep(cell,edge,cost);
     i=StateEntry(StateKey(cell,s,taken),cell,s,taken,&created);
     if(i<0)return;
     e=&stateSearch.entry[i];
@@ -3367,9 +3459,26 @@ static struct { int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH]; } pathCheck;
 // route and the time on from it fit the slack, else the next bin's cell is tried. -1 when the goal's table is not
 // ready yet, -2 when it is and no bin holds a cell that passes. A carrier sent through the via leaves the enemy base
 // by a different door on different carries, at a bounded cost.
-int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,int r,int *bins) {
-    static int viaCells[GRAPH_MAX_PATH],viaEdges[GRAPH_MAX_PATH];
-    float *dist,direct,best[16],run=graph.speed>0?(float)graph.speed:250.0f;int pick[16],c,k,j,n=0,searched=0;vec3_t f;
+#define EXIT_PLANS 3
+#define EXIT_FOE_MS 2000.0f
+#define EXIT_PACE 330.0f         // u/s a carrier makes good on the way to its way out
+static struct {int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH];float speeds[GRAPH_MAX_PATH];} exitPath;
+// Whether the route in exitPath comes back `clean` units nearer to `f` than its first cell is.
+static int ExitComesBack(const vec3_t f,int count,int clean) {
+    float limit=0;int i;
+    for(i=0;i<count;i++) {
+        float dx=graph.cell[exitPath.cells[i]].ix*(float)GRAPH_GRID-f[0],dy=graph.cell[exitPath.cells[i]].iy*(float)GRAPH_GRID-f[1],d=sqrtf(dx*dx+dy*dy);
+        if(!i)limit=d-clean;
+        else if(d<limit)return 1;
+    }
+    return 0;
+}
+static int ExitReached(int from,int cell,float budget) {
+    int cost=0;
+    return Graph_Path(from,cell,exitPath.cells,exitPath.edges,GRAPH_MAX_PATH,&cost)>0 && cost<=budget;
+}
+int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,int clean,int speedMs,int r,int *bins,const graphDanger_t *foes) {
+    float *dist,direct,best[16],run=graph.speed>0?(float)graph.speed:250.0f;int pick[16],c,k,n=0,dead=0,foed=0;vec3_t f;
     if(bins)*bins=0;
     if(from<0 || to<0 || from>=graph.count || to>=graph.count || sectors<1)return -2;
     if(sectors>16)sectors=16;
@@ -3388,28 +3497,63 @@ int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,
         k=(int)((atan2f(dy,dx)+M_PI)/(2*M_PI)*sectors);if(k>=sectors)k=sectors-1;if(k<0)k=0;
         if(t<best[k]) {best[k]=t;pick[k]=c;}
     }
+    // clean U: not a way out whose route home comes back U nearer to where it started than the way out is: a ledge or a
+    // corner the carrier leaves the way it came, back through the base.
+    if(clean>0)for(k=0;k<sectors;k++)if(pick[k]>=0) {
+        int cost=0,count=PathFromTable(dist,pick[k],to,exitPath.cells,exitPath.edges,GRAPH_MAX_PATH,&cost);
+        if(ExitComesBack(f,count,clean)) {pick[k]=-1;dead++;}
+    }
+    // foes: the enemies ahead it knows of. Out of the base is where the other way home costs least, so only the ways whose
+    // time and danger home (Graph_DangerMs) are within EXIT_FOE_MS of the best one's are left to chance.
+    if(foes && foes->count>0) {
+        float price[16],least=PATH_UNREACHED;int j;
+        for(k=0;k<sectors;k++)if(pick[k]>=0) {
+            int cost=0,count=PathFromTable(dist,pick[k],to,exitPath.cells,exitPath.edges,GRAPH_MAX_PATH,&cost);
+            price[k]=best[k];
+            for(j=1;j<count;j++)
+                price[k]+=Graph_DangerMs(foes,exitPath.cells[j-1],exitPath.cells[j],exitPath.edges[j],(float)Graph_PriceMs(exitPath.cells[j-1],exitPath.cells[j],exitPath.edges[j]));
+            if(price[k]<least)least=price[k];
+        }
+        for(k=0;k<sectors;k++)if(pick[k]>=0 && price[k]>least+EXIT_FOE_MS) {pick[k]=-1;foed++;}
+    }
     for(k=0;k<sectors;k++)if(pick[k]>=0)n++;
     if(bins)*bins=n;
-    if(!n) {trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=0\n",from,to,direct);return -2;}
+    trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=%d dead=%d foed=%d\n",from,to,direct,n,dead,foed);
+    if(!n)return -2;
     r=((r%n)+n)%n;
-    for(j=0;j<n;j++) {
-        int skip=(r+j)%n,cost=0;
-        for(k=0;k<sectors;k++)if(pick[k]>=0 && !skip--)break;
-        searched++;
-        if(Graph_Path(from,pick[k],viaCells,viaEdges,GRAPH_MAX_PATH,&cost)>0 && cost+dist[pick[k]]<=direct*(1+slack)) {
-            trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=%d searched=%d via=%d via_ms=%d\n",from,to,direct,n,searched,
-                pick[k],cost);
-            return pick[k];
+    for(k=0;k<sectors;k++)if(pick[k]>=0 && !r--)break;
+    if(k>=sectors)return -2;
+    // The table knows no speed: the jump on from Kejim's ledge north of a stand needs Speed, and a carrier that got there
+    // with less than 2 s of it left turned round. The picked one is planned as the carrier would get there, with speedMs of
+    // Speed left now; one that fails gives way to the next, up to EXIT_PLANS searches (2-5 ms each, once a carry).
+    {
+        int tries=0,left;double t0=Bot2_ClockUs();
+        for(left=n;left>0;left--) {
+            int ok=ExitReached(from,pick[k],direct*(1+slack)-dist[pick[k]]);
+            if(!ok)trap->Print("[GRAPH] exit_via cell=%d unreached us=%.0f\n",pick[k],Bot2_ClockUs()-t0);
+            else if(clean>0) {
+                graphState_t s;int count,cost=0,expanded=0,overflow=0;
+                float dx=graph.cell[pick[k]].ix*(float)GRAPH_GRID-f[0],dy=graph.cell[pick[k]].iy*(float)GRAPH_GRID-f[1],d=sqrtf(dx*dx+dy*dy);
+                if(tries++>=EXIT_PLANS)return -2;
+                memset(&s,0,sizeof(s));s.dir[0]=d>0?dx/d:1;s.dir[1]=d>0?dy/d:0;
+                s.speedMs=max(0,speedMs-(int)(d/EXIT_PACE*1000));s.speed=s.speedMs?EXIT_PACE:run;
+                count=Graph_PlanState(pick[k],&s,to,NULL,0,0,exitPath.cells,exitPath.edges,exitPath.speeds,GRAPH_MAX_PATH,&cost,&expanded,&overflow);
+                c=count && ExitComesBack(f,count,clean);
+                trap->Print("[GRAPH] exit_via cell=%d back=%d speed_ms=%d cost_ms=%d cells=%d us=%.0f\n",pick[k],c,s.speedMs,cost,count,Bot2_ClockUs()-t0);
+                ok=!c;
+            }
+            if(ok)return pick[k];
+            pick[k]=-1;
+            for(c=0;c<sectors && pick[k]<0;c++)k=(k+1)%sectors;
         }
     }
-    trap->Print("[GRAPH] exit_via from=%d to=%d direct_ms=%.0f bins=%d searched=%d via=-2\n",from,to,direct,n,searched);
     return -2;
 }
 
 int Graph_PathTable(int from,int to,int *cells,int *edges,int max,int *costMs) {
     int mode=PathTablesMode(),count,searched,searchCost=0,cost=0;float *dist;double began;
     planBound.valid=0;
-    if(!mode || bodies.count || forbid.on || corridor.count>0 || from<0 || to<0 || from>=graph.count || to>=graph.count || max<1 || from==to)
+    if(!mode || bodies.count || forbid.on || danger.count || corridor.count>0 || from<0 || to<0 || from>=graph.count || to>=graph.count || max<1 || from==to)
         return Graph_Path(from,to,cells,edges,max,costMs);
     began=Bot2_MoveCostClock();
     OffExpire();ClearanceRead();
@@ -3525,6 +3669,7 @@ static struct {
     unsigned int topo;          // guideTopo at the start: a rebuild, reload or learned-edge reset ends the search
     int count;vec3_t at[GRAPH_MAX_BODIES];
     int forbidOn;vec3_t forbidMins,forbidMaxs;   // the forbidden volume it began with
+    graphDanger_t danger;       // and the dangers
 } planSplit[GRAPH_PLAN_SPLITS];
 static int planSplitSeq;
 
@@ -3541,10 +3686,11 @@ void Graph_PlanSplitCancel(int id) {
 // Runs one part in the split's table under its bodies; the caller's bodies are put back.
 static int SplitRun(int i,int budget) {
     graphStateSearch_t *saved=stateSearchAt;int savedCount=bodies.count,done,savedForbid=forbid.on;vec3_t savedAt[GRAPH_MAX_BODIES],savedMins,savedMaxs;
-    double began=Bot2_MoveCostClock();
+    double began=Bot2_MoveCostClock();graphDanger_t savedDanger=danger;
     memcpy(savedAt,bodies.at,sizeof(savedAt));VectorCopy(forbid.mins,savedMins);VectorCopy(forbid.maxs,savedMaxs);
     Graph_BodiesSet((const vec3_t *)planSplit[i].at,planSplit[i].count);
     Graph_ForbidSet(planSplit[i].forbidOn?planSplit[i].forbidMins:NULL,planSplit[i].forbidMaxs);
+    Graph_DangerSet(&planSplit[i].danger);
     stateSearchAt=&stateSearchSplit[i];planBound.valid=0;
     OffExpire();ClearanceRead();
     if(!stateSearch.done) {StateAvoidMark(stateSearch.avoid,stateSearch.avoidCount);heuristicMemo.goal=-1;}
@@ -3552,6 +3698,7 @@ static int SplitRun(int i,int budget) {
     stateSearchAt=saved;
     Graph_BodiesSet((const vec3_t *)savedAt,savedCount);
     Graph_ForbidSet(savedForbid?savedMins:NULL,savedMaxs);
+    Graph_DangerSet(&savedDanger);
     Bot2_MoveCostSection(BOT2_MOVECOST_SECTION_PLANSTATE,began);
     return done;
 }
@@ -3566,6 +3713,7 @@ int Graph_PlanSplitStart(int from,const graphState_t *start,int to,const int *av
     planSplit[i].id=planSplitSeq*GRAPH_PLAN_SPLITS+i+1;
     planSplit[i].topo=guideTopo;planSplit[i].count=bodies.count;
     memcpy(planSplit[i].at,bodies.at,sizeof(planSplit[i].at));
+    planSplit[i].danger=danger;
     planSplit[i].forbidOn=forbid.on;VectorCopy(forbid.mins,planSplit[i].forbidMins);VectorCopy(forbid.maxs,planSplit[i].forbidMaxs);
     stateSearchAt=&stateSearchSplit[i];
     ClearanceRead();
@@ -3628,6 +3776,7 @@ static char cacheTarget[MAX_QPATH];
 static void CachePath(char *path,int size,int slot) {
     CacheBase(path,size);
     if(graph.gravity!=800 || graph.speed!=250)Q_strcat(path,size,va("_g%d_s%d",graph.gravity,graph.speed));
+    if(Bot2_AutoDoors())Q_strcat(path,size,"_doors");   // another graph than with them as walls
     Q_strcat(path,size,slot?".rebuilt.txt":".txt");
 }
 
@@ -3795,6 +3944,7 @@ static void GraphArrays(graphArray_t *a,int *n) {
     for(i=0;i<REACH_SLOTS;i++)CELLS(reachSets[i],1,0);
     CELLS(reachQueue,1,0);CELLS(reachHead,1,0);
     CELLS(heuristicMemo.stamp,1,0);CELLS(heuristicMemo.value,1,0);
+    CELLS(dangerMemo.stamp,1,0);CELLS(dangerMemo.value,1,0);
     CELLS(bodyMemo.stamp,1,0);CELLS(bodyMemo.blocks,1,0);
     CELLS(stateJoin.stamp,1,0);CELLS(stateJoin.rest,1,0);
     CELLS(strafeNear.stamp,1,0);CELLS(strafeNear.first,1,0);CELLS(strafeNear.count,1,0);CELLS(strafeNearEver,1,0);
@@ -4021,6 +4171,41 @@ static qboolean LoadCache(qboolean (*accept)(void)) {
     return qfalse;   // both slots there and neither loaded: build; save over an undersized slot, else nothing
 }
 
+// bot_graphDropReach R (default 0: off): drops of GRAPH_DROP_REACH to R units, added to the graph at map load, from a cache
+// too. Kejim's top route is 440 u above the lower one, past GRAPH_DROP_REACH, so it had no way straight down and a chaser
+// went 12 s round (records/2026-12-22-chaser-drop-down.md). One in GRAPH_DEEP_SPACING cells along a ledge; the cost carries
+// GRAPH_DEEP_COST_MS for the fall's damage (about 10 at 440 u).
+#define GRAPH_DEEP_SPACING 3
+#define GRAPH_DEEP_COST_MS 1500
+static void DeepDrops(void) {
+    static const int dx[4]={1,0,-1,0},dy[4]={0,1,0,-1};
+    float reach=(float)trap->Cvar_VariableIntegerValue("bot_graphDropReach"),g=graph.gravity>0?(float)graph.gravity:800.0f;int c,d,u,added=0;
+    if(reach<=GRAPH_DROP_REACH)return;
+    for(c=0;c<graph.count;c++) {
+        const graphCell_t *cell=&graph.cell[c];vec3_t p;
+        if(!cell->refused || cell->mover)continue;
+        VectorSet(p,cell->ix*(float)GRAPH_GRID,cell->iy*(float)GRAPH_GRID,cell->z);
+        for(d=0;d<4;d++) {
+            trace_t tr;vec3_t out,below,land,ledge;float dir[2],fall;
+            if(!(cell->refused&(1<<d)) || (dx[d]?cell->iy:cell->ix)%GRAPH_DEEP_SPACING)continue;
+            dir[0]=dx[d];dir[1]=dy[d];
+            if(!GapLedge(p,dir,ledge))continue;   // the takeoff: at the cell centre a bot standing on it has no run-up left
+            VectorSet(out,p[0]+dx[d]*GRAPH_GRID,p[1]+dy[d]*GRAPH_GRID,p[2]);
+            trap->Trace(&tr,p,graphMins,graphMaxs,out,ENTITYNUM_NONE,MASK_PLAYERSOLID,qfalse,0,0);
+            if(tr.startsolid || tr.allsolid || tr.fraction<1)continue;
+            VectorCopy(out,below);below[2]-=reach;
+            trap->Trace(&tr,out,graphMins,graphMaxs,below,ENTITYNUM_NONE,MASK_PLAYERSOLID|CONTENTS_LAVA|CONTENTS_SLIME,qfalse,0,0);
+            fall=p[2]-tr.endpos[2];
+            if(tr.startsolid || tr.allsolid || tr.fraction>=1 || tr.plane.normal[2]<=.7f || (tr.contents&(CONTENTS_LAVA|CONTENTS_SLIME)) ||
+               fall<=GRAPH_DROP_REACH || (u=Graph_Nearest(tr.endpos,GRAPH_GRID,2*STEPSIZE))<0 || u==c || graph.cell[u].mover ||
+               (graph.cell[u].flags&(GRAPH_HAZARD_HURT|GRAPH_HAZARD_LIQUID)))continue;
+            VectorSet(land,graph.cell[u].ix*(float)GRAPH_GRID,graph.cell[u].iy*(float)GRAPH_GRID,graph.cell[u].z);
+            if(NativeEdge(GRAPH_EDGE_DROP,c,u,ledge,land,dir,(int)(GRAPH_GRID/250.0f*1000+sqrtf(2*fall/g)*1000)+GRAPH_DEEP_COST_MS)>=0)added++;
+        }
+    }
+    trap->Print("[GRAPH] deep_drops reach=%.0f added=%d edges=%d\n",reach,added,graph.edgeCount);
+}
+
 static void Report(const char *event) {
     char reasons[512];int i,edgesByType[GRAPH_EDGE_TYPES]={0,0,0,0,0,0,0,0},moverCells=0;
     for(i=0;i<graph.count;i++)if(graph.cell[i].mover)moverCells++;
@@ -4040,14 +4225,17 @@ static void Report(const char *event) {
 static void Build(void) {
     int began=trap->Milliseconds();
     Reset();Binding();
-    Seeds();Fill();Nodes();
+    Bot2_DoorsOpen(1);
+    Seeds();Fill();PadSeeds();WeaponSeeds();Nodes();
     if(!Graph_NativeEdges())Hints();
     else {
         Pads();DropsAndJumps();
         trap->Print("[GRAPH] native pads=%d drops=%d jumps=%d\n",graph.nativePads,graph.nativeDrops,graph.nativeJumps);
     }
     if(ClimbsMode()>0)Climbs();
+    DeepDrops();
     Lifts();
+    Bot2_DoorsOpen(0);
     graph.elapsedMs=trap->Milliseconds()-began;
 }
 
@@ -4087,6 +4275,7 @@ qboolean Move_PrepareMap(void) {
         int i,have=0,off=ClimbsMode()<=0;
         for(i=0;i<graph.edgeCount;i++)if(graph.edge[i].type==GRAPH_EDGE_CLIMB) {have=1;if(off)graph.edge[i].disabled=1;}
         if(ClimbsMode()>=2 && !have)Climbs();
+        DeepDrops();
         // A cache from before rides has lift cells and no lift edges.
         for(i=0,have=0;i<graph.edgeCount;i++)if(graph.edge[i].type==GRAPH_EDGE_LIFT)have=1;
         for(i=0;i<graph.count && !have;i++)if(graph.cell[i].mover) {Lifts();break;}

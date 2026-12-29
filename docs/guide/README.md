@@ -120,7 +120,7 @@ The following pieces are outside these chapters. Each has its own document:
 |---|---|---|
 | Movement styles: `g_moveStyle` 1 = CPM, 2 = freestyle (CPM plus JKA acrobatics, Force costs nothing), human players only | `bg_pmove.c`, `bg_saber.c`, `g_active.c` (`STAT_MOVEMENTSTYLE`) | [xenjk-cvars.md](../xenjk-cvars.md) |
 | Tick independence: game results the same at any `sv_fps`, one `g_tick*` switch per area | `codemp/game/g_tick.c`, `g_tick.h` | [TICK_INDEPENDENCE.md](../gameplay/TICK_INDEPENDENCE.md), [SABER_LAB.md](../gameplay/SABER_LAB.md) |
-| Bot2: CTF runner and defender bots | `codemp/game/ai_bot2*`, `bot2_*` | [Bot2 map](../../codemp/game/ai_bot2_README.md), [movement](../movement/HANDOFF.md) |
+| Bot2: CTF runner and defender bots | `codemp/game/ai_bot2*`, `bot2_*` | [How the bots think](bots-how-they-think.md), [server guide](bot2-servers.md), [Bot2 map](../../codemp/game/ai_bot2_README.md), [movement](../movement/HANDOFF.md) |
 | xenui: RmlUi beside the stock menus; the player screen | `codemp/ui/ui_xenui*`, `lib/rmlui` | [xenui-agents.md](../xenui-agents.md) |
 | Gore: blood drops and decals, pools, dismemberment, gibs, blade drip, footprints (`cg_gore`, `g_gore`) | `codemp/cgame/cg_gore*.c`, `codemp/game/g_combat.c` | [gore.md](../gore.md) |
 | Blade Mode: slow-motion plane cuts that slice characters into pieces, clipped in the renderer | `bg_blademode.h`, `g_blademode.c`, `cg_blademode.c`, `RF_SLICE_PLANE` in rd-vulkan | [BLADE_MODE.md](../gameplay/BLADE_MODE.md) |

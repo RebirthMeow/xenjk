@@ -29,6 +29,7 @@ gentity_t *Bot2_NextFlag(int team,gentity_t *after);
 // A dropped flag a bot can go for: no hazard on it and a graph route from the bot's root cell (ai_bot2_objective.c;
 // the runner's test, shared with chase D and the camper under bot_defenderDropReach). Cached half a second a client.
 qboolean Bot2_ReachableDrop(int clientNum,gentity_t *flag,int team);
+int Bot2_CarrierDanger(int clientNum,vec3_t *a,vec3_t *b,int max,float *weight,int *who);   // the enemies ahead of a flag carrier it knows of
 int Bot2_DropReach(int clientNum,gentity_t *flag,int team);           // 1, 0, or -1 not answered yet
 qboolean Bot2_DropOutOfReach(int clientNum,gentity_t *flag,int team); // at rest and answered no
 // The bots' physics step: fixed (pmove_msec) when the server or bot_pmoveFixed says so.

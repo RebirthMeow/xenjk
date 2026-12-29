@@ -524,6 +524,7 @@ svcmd_t svcmds[] = {
 	{ "forceteam",					Svcmd_ForceTeam_f,					qfalse },
 	{ "game_memory",				Svcmd_GameMem_f,					qfalse },
 	{ "listip",						Svcmd_ListIP_f,						qfalse },
+	{ "matchstart",					Svcmd_MatchStart_f,					qfalse },
 	{ "move_graph",					Svcmd_MoveGraph_f,					qfalse },
 	{ "probe_rocket",				Svcmd_ProbeRocket_f,				qfalse },
 	{ "removeip",					Svcmd_RemoveIP_f,					qfalse },

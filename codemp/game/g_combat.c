@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_saga.h"
 #include "g_damagefeedback.h"
 #include "g_netpush.h"
+#include "bot2_ticklog.h"
 #include "ai_bot2_ffa.h"
 
 extern int G_ShipSurfaceForSurfName( const char *surfaceName );
@@ -5543,6 +5544,8 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	}
 
 	BE_StatsDamage( targ, attacker, mod, take, asave ); // base_enhanced: stats (be_stats.c)
+	if ( !take )
+		Bot2_TickHurt( targ, attacker, mod, damage, 0, asave ); // all of it on the shield; the rest below
 
 	// do the damage
 	if (take)
@@ -5574,6 +5577,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		targ->health = targ->health - take;
 
 		G_DamageFeedback( targ, attacker, take, mod ); // damage numbers for the attacker (g_damagefeedback.c)
+		Bot2_TickHurt( targ, attacker, mod, damage, take, asave ); // bot_tickLog (bot2_ticklog.c)
 
 		if ( (targ->flags&FL_UNDYING) )
 		{//take damage down to 1, but never die

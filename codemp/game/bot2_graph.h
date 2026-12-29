@@ -189,11 +189,24 @@ int Graph_ForbidActive(void);
 // 1 when the step from cell `from` to cell `to` by `edge` (-1 a walk link or diagonal) enters the forbidden
 // box set now; 0 with none set.
 int Graph_ForbidBlocks(int from,int to,int edge);
+// Places that cost time without being forbidden (bot_carrierAvoid): enemies a flag carrier knows of. Each is a line on
+// the ground (where the enemy is to where it will be) felt within GRAPH_DANGER_FAR of it and GRAPH_DANGER_LEVEL above or
+// below, full within GRAPH_DANGER_NEAR. A step inside costs its own time times weight more, by how much of its length is
+// inside, so a hop through one pays as a walk does. Set around one plan and cleared (NULL) after, as the forbidden volume.
+#define GRAPH_MAX_DANGER 4
+#define GRAPH_DANGER_NEAR 300.0f
+#define GRAPH_DANGER_FAR 700.0f
+#define GRAPH_DANGER_LEVEL 200.0f
+typedef struct {int count;float weight;vec3_t a[GRAPH_MAX_DANGER],b[GRAPH_MAX_DANGER];} graphDanger_t;
+void Graph_DangerSet(const graphDanger_t *set);
+float Graph_DangerAt(const graphDanger_t *set,const vec3_t p);   // 0 to 1
+// What the step costs more under `set`, ms of the ms it takes.
+float Graph_DangerMs(const graphDanger_t *set,int from,int to,int edge,float ms);
 // Graph_Path answered from a route table for the goal (bot_movePathTables, default 1): every cell's cheapest
 // time to `to` under the cell search's costs, kept up to date as edges change. A route never dearer than the
 // search's, sometimes cheaper (its heuristic is beaten by fast edges); under bodies or a corridor, the search.
 int Graph_PathTable(int from,int to,int *cells,int *edges,int max,int *costMs);
-int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,int r,int *bins);
+int Graph_ExitVia(int from,int to,float slack,float rmin,float rmax,int sectors,int clean,int speedMs,int r,int *bins,const graphDanger_t *foes);
 // One frame's part of a route table being built (once a frame; Move_Command calls it).
 void Graph_PathTableStep(void);
 // A step's price in the reroute pass's walk model (2D length at 250 u/s, 250 ms when it is an edge).

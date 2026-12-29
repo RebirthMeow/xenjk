@@ -57,8 +57,10 @@ With those out of the way: here is what is in the box.
   [city](docs/guide/night-city.md) and a [town](docs/guide/beauclair.md).
 - **Bot2.** A movement runner that builds a movement graph from a map's own collision, plans strafe-jump routes over
   it and checks every hop with the game's `Pmove` before leaving the ground, plus defenders that guard, chase and
-  camp, and free-for-all hunters that chase with rockets across city-sized maps (`addffa`).
-  [Server guide](docs/guide/bot2-servers.md), [source map](codemp/game/ai_bot2_README.md),
+  camp, and free-for-all hunters that chase with rockets across city-sized maps (`addffa`). In a CTF match the bots
+  remember enemies they lost sight of, lay and avoid trip mines, hold fire when a teammate is in the way, cut the
+  flag carrier off, and aim and turn with a person's errors and speed.
+  [How they think](docs/guide/bots-how-they-think.md), [server guide](docs/guide/bot2-servers.md), [source map](codemp/game/ai_bot2_README.md),
   [movement records](docs/movement/README.md).
 - **Netcode.** 125 tick with one 8 ms input clock at any frame rate; hitscan, melee and Force picks judged where
   the shooter saw the target, with the skeleton itself rewound; missile flight credited above a 33 ms round trip;

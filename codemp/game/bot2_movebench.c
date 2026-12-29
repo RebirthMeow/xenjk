@@ -9,6 +9,7 @@
 #include "ai_main.h"
 #include "bot2_movebench.h"
 #include "bot2_movecost.h"
+#include "bot2_view.h"
 #include "bot2_move.h"
 #include "bot2_finecmd.h"
 
@@ -66,4 +67,5 @@ void Bot2_MoveBenchPmove(gentity_t *ent, pmove_t *move) {
     if(ent->r.svFlags&SVF_BOT)Bot2_ProbeEnd();
     RouteRecord_AfterPmove(ent,move);
     Bot2_MoveParityAfterPmove(ent,move);
+    Bot2_ViewAfterPmove(ent,&move->cmd);
 }

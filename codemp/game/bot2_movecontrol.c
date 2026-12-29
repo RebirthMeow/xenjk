@@ -45,10 +45,49 @@ void Bot2_MoveWaypointIntent(const playerState_t *ps, const vec3_t target, float
     intent->velocity[0]=d[0]*scale;intent->velocity[1]=d[1]*scale;
 }
 
+// bot_moveGroundSteady 1 (default 0): the walk's keys and view chosen as a person holds them. The scan below
+// starts afresh every step: on a straight walk W and W+D reach the target speed equally well at views 45 degrees
+// apart, and the 5-degree grid never lands on the view it needs, so the keys and the view alternate (10-16 view
+// reversals a second in play, records/2026-12-21). Here the held forward key stays (ps->movementDir, so a rollout
+// reads its own) and the view goes a share of the way to where that key pushes along the target, leaning against
+// the sideways speed. It is taken only when the velocity it leaves is within MOVE_STEADY_TOLERANCE of what
+// the scan's best leaves; a sharp corner, a brake or a slow approach stays the scan's.
+#define MOVE_STEADY_TOLERANCE 40.0f   // units a second
+#define MOVE_STEADY_SHARE .4f         // of the turn left, a 24 ms step
+#define MOVE_STEADY_LEAN .5f          // degrees of push per degree the travel is off the target
+#define MOVE_STEADY_LEAN_MAX 40.0f
+static int steadyGround;
+void Bot2_MoveControlSteady(int on) {steadyGround=on;}
+static int SteadyGround(const playerState_t *ps,const bot2_moveIntent_t *intent,float yaw,float dt,
+    float groundX,float groundY,float wishspeed,float bestError,usercmd_t *cmd,float *outYaw) {
+    // movementDir: 0 forward, 1 forward and left, 7 forward and right (PM_SetMovementDir).
+    int order[4],n=0,i,held=ps->movementDir==0?0:ps->movementDir==7?1:ps->movementDir==1?2:-1;
+    float target,want,lean=0,share=1-powf(1-MOVE_STEADY_SHARE,dt/.024f),limit=intent->turnRate*dt,reach;
+    if(intent->velocity[0]*intent->velocity[0]+intent->velocity[1]*intent->velocity[1]<.25f*wishspeed*wishspeed)return 0;
+    target=atan2f(intent->velocity[1],intent->velocity[0])*180/M_PI;
+    if(ps->velocity[0]*ps->velocity[0]+ps->velocity[1]*ps->velocity[1]>80*80)
+        lean=Wrap(target-atan2f(ps->velocity[1],ps->velocity[0])*180/M_PI);
+    want=target+max(-MOVE_STEADY_LEAN_MAX,min(MOVE_STEADY_LEAN_MAX,MOVE_STEADY_LEAN*lean));
+    reach=sqrtf(max(0,bestError))+MOVE_STEADY_TOLERANCE;
+    if(held>=0)order[n++]=held;
+    for(i=0;i<3;i++)if(i!=held)order[n++]=i;
+    for(i=0;i<n;i++) {
+        int key=order[i];float offset=KeyOffsets()[key],view,wishYaw,wx,wy,add,accel,ex,ey;
+        view=yaw+max(-limit,min(limit,Wrap(want-offset-yaw)*share));
+        wishYaw=(view+offset)*M_PI/180;wx=cosf(wishYaw);wy=sinf(wishYaw);
+        add=wishspeed-(groundX*wx+groundY*wy);accel=max(0,min(add,10*wishspeed*dt));
+        ex=groundX+accel*wx-intent->velocity[0];ey=groundY+accel*wy-intent->velocity[1];
+        if(ex*ex+ey*ey>reach*reach)continue;
+        *outYaw=view;cmd->forwardmove=moveKeys[key][0];cmd->rightmove=moveKeys[key][1];
+        return 1;
+    }
+    return 0;
+}
+
 static int MoveControl(const playerState_t *ps, const bot2_moveIntent_t *intent,
                     float yaw, float dt, qboolean fast, float wishLimit, usercmd_t *cmd, float *outYaw) {
     float baseWishspeed=ps->basespeed*((ps->fd.forcePowersActive&(1<<FP_SPEED))?1.7f:1.0f);
-    float best=1e30f;const float *offsets=KeyOffsets();
+    float best=1e30f,bestVel=0;const float *offsets=KeyOffsets();
     int angle,key,index,evaluations,magnitude=127,ground=ps->groundEntityNum!=ENTITYNUM_NONE;
     // Fast mode admits, per key, only the grid angles within turn+5 degrees of
     // yaw+offset. That set is one contiguous arc, so it is found once by
@@ -168,9 +207,11 @@ static int MoveControl(const playerState_t *ps, const bot2_moveIntent_t *intent,
             float nx=groundX,ny=groundY,add,accel,error,wishspeed=wishspeeds[key];
             add=wishspeed-(nx*wx+ny*wy);accel=key==8?0:max(0,min(add,(ground?10:1)*wishspeed*dt));nx+=accel*wx;ny+=accel*wy;
             error=(nx-intent->velocity[0])*(nx-intent->velocity[0])+(ny-intent->velocity[1])*(ny-intent->velocity[1])+.0001f*delta*delta+.001f*key;
-            if(error<best){best=error;*outYaw=view;cmd->forwardmove=moveKeys[key][0]*magnitude/127;cmd->rightmove=moveKeys[key][1]*magnitude/127;}
+            if(error<best){best=error;bestVel=(nx-intent->velocity[0])*(nx-intent->velocity[0])+(ny-intent->velocity[1])*(ny-intent->velocity[1]);*outYaw=view;cmd->forwardmove=moveKeys[key][0]*magnitude/127;cmd->rightmove=moveKeys[key][1]*magnitude/127;}
         }
     }
+    if(steadyGround && ground && !jumping && magnitude==127 && best<1e30f)
+        SteadyGround(ps,intent,yaw,dt,groundX,groundY,baseWishspeed,bestVel,cmd,outYaw);
     cmd->angles[YAW]=ANGLE2SHORT(*outYaw)-ps->delta_angles[YAW];
     cmd->angles[PITCH]=-ps->delta_angles[PITCH];cmd->angles[ROLL]=-ps->delta_angles[ROLL];
     return evaluations;

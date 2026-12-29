@@ -15,6 +15,7 @@
 #include "bot2_defender.h"
 #include "ai_bot2_ffa.h"
 #include "bot2_movecost.h"
+#include "bot2_view.h"
 
 extern void G_Kill(gentity_t* ent);
 
@@ -170,6 +171,7 @@ void Bot2_RunPlayFrame(void) {
 	int i;
 	if(trap->Cvar_VariableIntegerValue("bot_movementOnly")!=2)return;
 	Bot2_UpdateManagedBots();
+	Bot2_OffenseFrame();
 	Bot2_ThreatHideBegin();
 	Bot2_ProbeBegin("think",-1);
 	playDispatch=qtrue;
@@ -190,6 +192,8 @@ qboolean Bot2_IsMovementOnly(int clientNum) {
 		// A function of the name alone, kept per client by the raw netname (perf-lossless record).
 		static char seen[MAX_CLIENTS][MAX_NETNAME];static qboolean runner[MAX_CLIENTS];
 		const char *raw=g_entities[clientNum].client->pers.netname;
+		int role=Bot2_OffenseRole(clientNum);
+		if(role)return role==1;   // bot_offenseTwoRunners: handed out, not by name
 		if(seen[clientNum][0] && !strcmp(seen[clientNum],raw))return runner[clientNum];
 		Q_strncpyz(name,raw,sizeof(name));Q_CleanStr(name);
 		// Runner2_v2: the second runner of a two-sided game (milestone B2).
@@ -276,6 +280,16 @@ void Bot2_Think(int clientNum, int time) {
 	if (level.intermissiontime || level.time == 0) return;
 	if (ent->client->pers.connected != CON_CONNECTED) return;
 
+	// bot_startHold 1: everyone stands at its spawn until the matchstart command.
+	if (trap->Cvar_VariableIntegerValue("bot_startHold") && (Bot2_IsMovementOnly(clientNum) || Bot2_DefenderIs(clientNum))) {
+		int a;
+		while (trap->BotGetServerCommand(clientNum, serverCmd, sizeof(serverCmd))) {}
+		ucmd.serverTime = level.time; ucmd.weapon = ent->client->ps.weapon;
+		for (a = 0; a < 3; a++) ucmd.angles[a] = ANGLE2SHORT(ent->client->ps.viewangles[a]) - ent->client->ps.delta_angles[a];
+		botstates[clientNum]->lastucmd = ucmd;
+		trap->BotUserCommand(clientNum, &ucmd);
+		return;
+	}
 	if (Bot2_IsMovementOnly(clientNum)) {
 		while (trap->BotGetServerCommand(clientNum, serverCmd, sizeof(serverCmd))) {}
 		// Listen servers call bot AI at render cadence, including repeated
@@ -287,7 +301,10 @@ void Bot2_Think(int clientNum, int time) {
 		PitKill(clientNum);
 		StrandedKill(clientNum);
 		meterBegan = Bot2_FrameMeterClock();
+		Bot2_ViewBegin(clientNum);
 		Bot2_MovementOnlyCommand(clientNum, level.time, &ucmd);
+		Move_ClimbCommand(clientNum, &ucmd);
+		Bot2_ViewEnd(clientNum, &ucmd);
 		Bot2_FrameMeterAdd(clientNum, meterBegan);
 		movementFrame[clientNum] = level.time;
 		Bot2_PlayLogSample(clientNum, &ucmd);
@@ -304,7 +321,10 @@ void Bot2_Think(int clientNum, int time) {
 		PitKill(clientNum);
 		StrandedKill(clientNum);
 		meterBegan = Bot2_FrameMeterClock();
+		Bot2_ViewBegin(clientNum);
 		Bot2_DefenderCommand(clientNum, level.time, &ucmd);
+		Move_ClimbCommand(clientNum, &ucmd);
+		Bot2_ViewEnd(clientNum, &ucmd);
 		Bot2_FrameMeterAdd(clientNum, meterBegan);
 		movementFrame[clientNum] = level.time;
 		Bot2_PlayLogSample(clientNum, &ucmd);

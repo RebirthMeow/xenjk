@@ -867,6 +867,10 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 	else if ( skill >= 3 && skill < 4 )		Info_SetValueForKey( userinfo, "handicap", "90" );
 	else									Info_SetValueForKey( userinfo, "handicap", "100" );
 
+	// Bot2 bots (Runner_v2, Defender_v2 and the rest) are equal to players: full damage and health at any skill.
+	if ( strlen( name ) > 3 && !Q_stricmp( name + strlen( name ) - 3, "_v2" ) )
+		Info_SetValueForKey( userinfo, "handicap", "100" );
+
 	key = "model";
 	model = Info_ValueForKey( botinfo, key );
 	if ( !*model )	model = DEFAULT_MODEL"/default";

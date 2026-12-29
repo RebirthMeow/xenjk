@@ -12,6 +12,8 @@
 #include "bot2_wallprobe.h"
 #include "bot2_graph.h"
 #include "bot2_move.h"
+#include "bot2_view.h"
+#include "bot2_ticklog.h"
 #include "bot2_movecost.h"
 #include "bot2_mover.h"
 #include "bot2_threat.h"
@@ -78,6 +80,8 @@ static int FixOn(const char *name) {char v[16];trap->Cvar_VariableStringBuffer(n
 // A rollout the forecast refused at a trigger it touched arrives when the
 // game's own touch test says the objective's entity is reached within this
 // much more of its flight (ArrivesAt; 4 frames at 25 ms), one sample a frame.
+#define MOVE_OTHER_FLOOR 64.0f        // the objective this far above or below is on another floor
+static int Unstick(void);
 #define MOVE_ARRIVE_MS 100
 #define MOVE_ARRIVE_MARGIN 8.0f
 #define MOVE_STRAIGHT_GAIN 16.0f
@@ -670,6 +674,7 @@ static float strafeSkill=.9f;
 // of the frame, so every rollout of the frame and the live step see one value.
 static int stepCvarTime=-1,stepGuestStrafe,stepGuestBrake=1,stepLandingJump=1;
 static float stepEdgeHull=4;
+static int stepLedgeIn;
 // bot_moveFixBM8 (default 0): the Pmove slice of a bot that steps fixed (Bot2_PmoveFixed,
 // pmove_msec seconds), else 0; latched with the step's cvars. Used only with the fix on (StrafeSlice).
 static float stepPmoveSlice;
@@ -680,8 +685,10 @@ static void StepCvarsRead(void) {
     stepGuestBrake=!value[0] || atoi(value)!=0;
     trap->Cvar_VariableStringBuffer("bot_moveEdgeHull",value,sizeof(value));
     stepEdgeHull=value[0]?(float)atof(value):4;
+    stepLedgeIn=trap->Cvar_VariableIntegerValue("bot_moveLedgeIn")>0;
     trap->Cvar_VariableStringBuffer("bot_moveLandingJump",value,sizeof(value));
     stepLandingJump=!value[0] || atoi(value)!=0;   // on unless set to 0
+    Bot2_MoveControlSteady(trap->Cvar_VariableIntegerValue("bot_moveGroundSteady")>0);
     stepPmoveSlice=Bot2_PmoveFixed() && pmove_msec.integer>0?pmove_msec.integer*.001f:0;   // bot_moveFixBM8
     stepCvarTime=level.time;
 }
@@ -805,6 +812,38 @@ static const char *EdgeProbe(const gentity_t *ent,const vec3_t start,const vec3_
     return NULL;
 }
 
+// bot_moveLedgeIn (default 0; 1 on). The walk's heading is checked with the whole hull and the momentum brake with a
+// narrow one (EdgeProbe), so along a lip, or cutting a corner beside one, the two disagree: the walk took a step, the
+// brake stopped it, and the bot stood there pulsing (Reze on Kejim's walkway, 0.5 s at 40 u/s, up to 1 s for other bots;
+// records/2026-12-22-ledge-in.md). A bot whose centre was already past the lip failed the probe on almost every heading.
+// With it on, a slow bot braked like that takes, for MOVE_LEDGE_MS, the heading nearest its target of sixteen whose floor
+// holds its centre: along the lip, or back in from past it.
+#define MOVE_LEDGE_SLOW 150.0f
+#define MOVE_LEDGE_CRAWL 60.0f   // this slow, a jump just ahead is no run-up being cut short (pi-4: 0.5 s of pulsing beside one)
+#define MOVE_LEDGE_IN 24.0f
+#define MOVE_LEDGE_MS 150
+static int LedgeIn(gentity_t *ent,const vec3_t origin,const vec3_t want,float *dir) {
+    float h,best=-1e9f;vec3_t mins,maxs,previous,point,standing;int i,hit,at,found=0,past;const char *why;
+    StepCvars();h=stepEdgeHull;
+    if(!stepLedgeIn || h<=0)return 0;
+    VectorSet(mins,-h,-h,ent->r.mins[2]);VectorSet(maxs,h,h,ent->r.maxs[2]);
+    VectorCopy(origin,previous);previous[2]+=.125f;
+    VectorCopy(previous,point);
+    past=(why=Bot2_GroundSample(ent->s.number,mins,maxs,previous,point,0,&hit))!=NULL && MomentumHazard(why);
+    for(i=0;i<16;i++) {
+        float dx=cosf(i*M_PI/8),dy=sinf(i*M_PI/8),dot=dx*want[0]+dy*want[1],reach=past?MOVE_LEDGE_IN:MOVE_MOMENTUM_REACH;
+        if(found && dot<=best)continue;
+        VectorSet(point,origin[0]+dx*reach,origin[1]+dy*reach,origin[2]);
+        if(!Bot2_GroundCorridor(ent,origin,point,standing,&why,&at))continue;
+        if(past) {
+            point[2]=previous[2];
+            if(Bot2_GroundSample(ent->s.number,mins,maxs,previous,point,0,&hit))continue;
+        } else if(EdgeProbe(ent,origin,point))continue;
+        best=dot;dir[0]=dx;dir[1]=dy;found=1;
+    }
+    return found;
+}
+
 // The guest momentum brake's test, for a guest layer that writes its own command
 // instead of the walk's: the defender's saber walk (Melee, bot2_defender.c), which
 // replaced the walk's command and with it the brake. It walked at a carrier with a
@@ -868,7 +907,7 @@ static int WalkStep(const playerState_t *ps,const bot2_moveContext_t *ctx,bot2_m
                     int serverTime,usercmd_t *cmd,const char **reason) {
     gentity_t *ent=&g_entities[ctx->client];
     NavMeshWaypoint_t wp;vec3_t target,delta,end,standing;bot2_moveIntent_t intent;
-    float dist,goalDist,along,speed,nextYaw,dt,stop=-1;int decline=MOVE_DECLINE_NONE,sample=0,onPath=0,keep;
+    float dist,goalDist,along,speed,nextYaw,dt,stop=-1,ledge[2];int decline=MOVE_DECLINE_NONE,sample=0,onPath=0,keep;
     const char *corridor="none";
     memset(cmd,0,sizeof(*cmd));cmd->serverTime=serverTime;cmd->weapon=ps->weapon;
     *reason="none";x->offmeshType=0;x->corridorSample=0;x->permitted=0;x->held=0;
@@ -962,6 +1001,9 @@ static int WalkStep(const playerState_t *ps,const bot2_moveContext_t *ctx,bot2_m
     // objective, so an intermediate corner is passed, not arrived at.
     goalDist=sqrtf((ctx->goal[0]-ps->origin[0])*(ctx->goal[0]-ps->origin[0])+
                    (ctx->goal[1]-ps->origin[1])*(ctx->goal[1]-ps->origin[1]));
+    // bot_moveUnstick: right under or over the objective, a floor apart, is not near it. Talay's runners stood up to 113 s in the
+    // room below the flag, asked for 27 u/s with 17 cells of route to go (records/2026-12-26-other-maps.md).
+    if(ps->groundEntityNum!=ENTITYNUM_NONE && fabsf(ctx->goal[2]-ps->origin[2])>MOVE_OTHER_FLOOR && Unstick())goalDist=max(goalDist,1000.0f);
     // bot_moveWalkKeep (default on): the walk asks for the speed it has
     // instead of its wishspeed; 0 brakes toward the wishspeed as it always
     // did. The walk is the one movement no rollout validates: kept at 850 u/s
@@ -1008,7 +1050,11 @@ static int WalkStep(const playerState_t *ps,const bot2_moveContext_t *ctx,bot2_m
             }
             if(hazard) {
                 speed=0;*reason=why;x->braked=1;
-                if(StepGuest(ctx->client) && GuestBrakeOn()) {
+                if(stepLedgeIn)x->retreatUntil=0;
+                if(stepLedgeIn && v<=MOVE_LEDGE_SLOW+10 && onPath && (v<=MOVE_LEDGE_CRAWL || !CrossingAhead(ctx,x)) && LedgeIn(ent,ps->origin,delta,ledge)) {
+                    x->braked=0;x->retreatUntil=serverTime+MOVE_LEDGE_MS;x->retreatDir[0]=ledge[0];x->retreatDir[1]=ledge[1];
+                }
+                else if(StepGuest(ctx->client) && GuestBrakeOn()) {
                     x->retreatUntil=serverTime+MOVE_GUEST_RETREAT_MS;
                     x->retreatDir[0]=-ps->velocity[0]/v;x->retreatDir[1]=-ps->velocity[1]/v;
                 }
@@ -1018,7 +1064,7 @@ static int WalkStep(const playerState_t *ps,const bot2_moveContext_t *ctx,bot2_m
     } else x->braked=0;
     memset(&intent,0,sizeof(intent));intent.turnRate=360;intent.allowStop=qtrue;
     if(dist>1) {intent.velocity[0]=delta[0]/dist*speed;intent.velocity[1]=delta[1]/dist*speed;}
-    if(StepGuest(ctx->client) && GuestBrakeOn() && serverTime<x->retreatUntil && ps->groundEntityNum!=ENTITYNUM_NONE) {
+    if(((StepGuest(ctx->client) && GuestBrakeOn()) || stepLedgeIn) && serverTime<x->retreatUntil && ps->groundEntityNum!=ENTITYNUM_NONE) {
         intent.velocity[0]=x->retreatDir[0]*MOVE_GUEST_RETREAT_SPEED;intent.velocity[1]=x->retreatDir[1]*MOVE_GUEST_RETREAT_SPEED;
     }
     if(flightMode<0)FlightModeRead();
@@ -1283,6 +1329,13 @@ static int ContactKnock(void) {
 #define MOVE_KNOCK_LIFT_MS 150  // how long a hit on the ground waits to lift the bot
 static int KnockCommand(const playerState_t *ps,bot2_moveKnockPolicy_t *p,int serverTime,int stepMsec,usercmd_t *cmd) {
     memset(cmd,0,sizeof(*cmd));cmd->serverTime=serverTime;cmd->weapon=ps->weapon;
+    if(p->jump>p->leapt && (ps->groundEntityNum==ENTITYNUM_NONE || !p->leapt)) {
+        // The leap: the jump, and how long it is held (Force jump); steered as any flight below.
+        p->leapt++;p->landed=0;p->yaw=p->heading;
+        cmd->angles[PITCH]=-ps->delta_angles[PITCH];cmd->angles[YAW]=ANGLE2SHORT(p->heading)-ps->delta_angles[YAW];
+        cmd->forwardmove=p->coast?0:127;cmd->upmove=127;
+        return 1;
+    }
     if(ps->groundEntityNum==ENTITYNUM_NONE) {
         p->landed=0;
         cmd->angles[PITCH]=-ps->delta_angles[PITCH];
@@ -1962,6 +2015,9 @@ const movement_t *Move_State(int client) {
     return client>=0 && client<MAX_CLIENTS?&movement[client]:NULL;
 }
 
+static int holdSearch[MAX_CLIENTS];
+void Move_HoldSearch(int client) {if(client>=0 && client<MAX_CLIENTS)holdSearch[client]=level.time;}
+
 qboolean Move_SequenceActive(int client) {
     const movement_t *m=Move_State(client);
     return m && m->plan.count && m->executor.stage<Onward(&m->plan);
@@ -2324,13 +2380,106 @@ static int PathEntersBox(const bot2_movePath_t *path,int from,const vec3_t mins,
     }
     return -1;
 }
+// Friendly fire: a teammate's mines are such a volume too, for every role (Bot2_TeamMineBox), near them and when the enemy flag's is not the
+// nearer one; the enemy's for a chaser (Bot2_FoeMineBox). Off while the objective lies in it (a carrier coming in to capture), and for MINES_OFF_MS when it leaves no route.
+#define MINES_NEAR 1400.0f
+#define MINES_NO_ROUTE_MS 500
+#define MINES_OFF_MS 3000
+static int ForbidMines(int client,const movement_t *m,int haveBox,vec3_t mins,vec3_t maxs) {
+    static struct {int fail,off,log;} none[MAX_CLIENTS];
+    const gentity_t *ent=&g_entities[client];vec3_t lo,hi,mid,other;
+    if(!ent->client || ent->health<=0 || !Bot2_MineBox(client,lo,hi)) {none[client].fail=0;return 0;}
+    if(none[client].off>level.time+MINES_OFF_MS)none[client].off=0;
+    if(ForbidInBox(ent->client->ps.origin,lo,hi) && (level.time-none[client].log>=250 || level.time<none[client].log)) {
+        none[client].log=level.time;
+        Bot2_PrintTelemetry(1,"[MINEBOX] in client=%d level=%d on=%d off_ms=%d objective_in=%d flag_box=%d path=%d at=%.0f,%.0f,%.0f goal=%.0f,%.0f,%.0f\n",client,level.time,
+            moveForbid[client].on,max(0,none[client].off-level.time),m->objectiveSet && ForbidInBox(m->objective,lo,hi),haveBox,m->path.count,
+            ent->client->ps.origin[0],ent->client->ps.origin[1],ent->client->ps.origin[2],m->objective[0],m->objective[1],m->objective[2]);
+    }
+    if(level.time<none[client].off)return 0;
+    VectorAdd(lo,hi,mid);VectorScale(mid,.5f,mid);
+    if(Distance(mid,ent->client->ps.origin)>MINES_NEAR || (m->objectiveSet && ForbidInBox(m->objective,lo,hi))) {none[client].fail=0;return 0;}
+    if(haveBox) {
+        VectorAdd(mins,maxs,other);VectorScale(other,.5f,other);
+        if(Distance(other,ent->client->ps.origin)<Distance(mid,ent->client->ps.origin))return 0;
+    }
+    if(m->path.count || !m->objectiveSet)none[client].fail=0;
+    else if(!none[client].fail || none[client].fail>level.time)none[client].fail=level.time;
+    else if(level.time-none[client].fail>MINES_NO_ROUTE_MS) {none[client].fail=0;none[client].off=level.time+MINES_OFF_MS;return 0;}
+    VectorCopy(lo,mins);VectorCopy(hi,maxs);
+    return 1;
+}
+// A flag carrier's known enemies ahead (Bot2_CarrierDanger, bot_carrierAvoid) make the ways past them dearer, so the jump
+// pad or the other level is taken when it is nearly as quick (Kejim 2026-12-28). The set is held, so every plan meanwhile sees the same
+// one and the carrier does not
+// turn back and forth as they move: a new enemy is taken at once, a move of DANGER_MOVED after DANGER_HOLD_MS. The route in
+// hand is only planned again when a new set makes it DANGER_WORSE_MS dearer than it was when planned.
+#define DANGER_LOOK_MS 200
+#define DANGER_HOLD_MS 1000
+#define DANGER_MOVED 250.0f
+#define DANGER_WORSE_MS 500
+#define DANGER_ASK_MS 1500
+static struct {graphDanger_t set;int who,look,held,asked,gen;float route;} moveDanger[MAX_CLIENTS];
+static int dangerClient=-1;   // whose routes PathPriceMs prices
+static float DangerRouteMs(int client,const bot2_movePath_t *path,int index) {
+    const graphDanger_t *set=&moveDanger[client].set;float ms=0;int k;
+    if(set->count<1 || index<0)return 0;
+    for(k=index+1;k<path->count;k++)
+        ms+=Graph_DangerMs(set,path->cells[k-1],path->cells[k],path->edges[k],(float)Graph_PriceMs(path->cells[k-1],path->cells[k],path->edges[k]));
+    return ms;
+}
+float Move_DangerAt(int client,const vec3_t p) {return client>=0 && client<MAX_CLIENTS?Graph_DangerAt(&moveDanger[client].set,p):0;}
+static void DangerSync(int client) {
+    movement_t *m=&movement[client];graphDanger_t now;int who=0,i,take;float route;
+    dangerClient=client;
+    if(level.time>=moveDanger[client].look && level.time<moveDanger[client].look+DANGER_LOOK_MS)return;
+    moveDanger[client].look=level.time;
+    now.count=Bot2_CarrierDanger(client,now.a,now.b,GRAPH_MAX_DANGER,&now.weight,&who);
+    if(!now.count) {moveDanger[client].set.count=0;moveDanger[client].who=0;return;}
+    if(moveDanger[client].gen!=m->path.generation) {
+        moveDanger[client].gen=m->path.generation;moveDanger[client].route=DangerRouteMs(client,&m->path,m->executor.pathIndex);
+    }
+    take=!moveDanger[client].set.count || (who&~moveDanger[client].who) || level.time<moveDanger[client].held;
+    if(!take && level.time-moveDanger[client].held>=DANGER_HOLD_MS) {
+        take=who!=moveDanger[client].who;
+        for(i=0;!take && i<now.count;i++)take=Distance(now.a[i],moveDanger[client].set.a[i])>DANGER_MOVED;
+    }
+    if(!take)return;
+    if(!moveDanger[client].set.count)moveDanger[client].route=0;
+    moveDanger[client].set=now;moveDanger[client].who=who;moveDanger[client].held=level.time;
+    route=DangerRouteMs(client,&m->path,m->executor.pathIndex);
+    if(route-moveDanger[client].route<DANGER_WORSE_MS)return;
+    if(level.time>=moveDanger[client].asked && level.time<moveDanger[client].asked+DANGER_ASK_MS)return;
+    moveDanger[client].asked=level.time;
+    trap->Print("[DANGER] ask level=%d client=%d known=%d route_ms=%.0f was=%.0f x=%.0f y=%.0f z=%.0f foe=%.0f,%.0f,%.0f\n",level.time,client,now.count,route,
+        moveDanger[client].route,g_entities[client].client->ps.origin[0],g_entities[client].client->ps.origin[1],g_entities[client].client->ps.origin[2],
+        now.a[0][0],now.a[0][1],now.a[0][2]);
+    // Diagnostic: the ways home from here at the plain price, and at three and twenty times the weight.
+    if(trap->Cvar_VariableIntegerValue("bot_carrierAvoidCheck")) {
+        static int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH];int j,k,n,cost,at=Move_RootCell(g_entities[client].client->ps.origin);float w[4]={0,1,3,20};
+        for(j=0;j<4;j++) {
+            graphDanger_t s=now;float plain=0,extra=0;const graphCell_t *c;int lo=99999,hi=-99999;
+            s.weight=w[j];Graph_DangerSet(&s);n=Graph_Path(at,m->path.to,cells,edges,GRAPH_MAX_PATH,&cost);Graph_DangerSet(NULL);s.weight=1;
+            for(k=1;k<n;k++) {
+                float ms=(float)(edges[k]>=0?Graph_Edge(edges[k])->costMs:Graph_PriceMs(cells[k-1],cells[k],-1));
+                plain+=ms;extra+=Graph_DangerMs(&s,cells[k-1],cells[k],edges[k],ms);
+                c=Graph_Cell(cells[k]);if(k<60) {lo=min(lo,(int)c->z);hi=max(hi,(int)c->z);}
+            }
+            trap->Print("[DANGER] check level=%d client=%d weight=%.0f cells=%d plain_ms=%.0f danger_ms=%.0f low=%d high=%d\n",level.time,client,w[j],n,plain,extra,lo,hi);
+        }
+        for(j=1;j<now.count;j++)trap->Print("[DANGER] foe level=%d client=%d at=%.0f,%.0f,%.0f\n",level.time,client,now.a[j][0],now.a[j][1],now.a[j][2]);
+    }
+    SplitCancel(client);m->path.replan=1;m->path.retryTime=0;
+}
 static void ForbidSync(int client) {
     vec3_t flag,mins,maxs;int mode=0,on;movement_t *m;
     if(client<0 || client>=MAX_CLIENTS)return;
     m=&movement[client];
+    DangerSync(client);
     on=Bot2_DefenderIs(client) && g_entities[client].health>0 && Bot2_DefenderKeepOutBox(client,flag,mins,maxs,&mode) && mode!=0 &&
        !(m->objectiveSet && ForbidInBox(m->objective,mins,maxs));
-    if(on==moveForbid[client].on && (!on || Distance(mins,moveForbid[client].mins)<MOVE_FORBID_MOVED))return;
+    if(ForbidMines(client,m,on,mins,maxs))on=1;
+    if(on==moveForbid[client].on && (!on || (Distance(mins,moveForbid[client].mins)<MOVE_FORBID_MOVED && Distance(maxs,moveForbid[client].maxs)<MOVE_FORBID_MOVED)))return;
     moveForbid[client].on=on;
     if(on) {VectorCopy(mins,moveForbid[client].mins);VectorCopy(maxs,moveForbid[client].maxs);}
     Bot2_ForecastForbidSet(client,on?mins:NULL,maxs);
@@ -2343,8 +2492,9 @@ static void ForbidSync(int client) {
 }
 static void ForbidPlanBegin(int client) {
     if(client>=0 && client<MAX_CLIENTS && moveForbid[client].on)Graph_ForbidSet(moveForbid[client].mins,moveForbid[client].maxs);
+    if(client>=0 && client<MAX_CLIENTS)Graph_DangerSet(&moveDanger[client].set);
 }
-static void ForbidPlanEnd(void) {Graph_ForbidSet(NULL,NULL);}
+static void ForbidPlanEnd(void) {Graph_ForbidSet(NULL,NULL);Graph_DangerSet(NULL);}
 
 // Diagnostic (both route modes): an installed route of a defender that enters its keep-out box prints one [FLAGBOX]
 // plan line (walk steps and diagonals cell to cell, an edge source to takeoff to landing, no arc allowance).
@@ -2397,6 +2547,13 @@ static void Replan(int client) {
     from=Move_RootCell(ps->origin);
     to=Graph_Nearest(m->objective,64,64);
     LiveState(m,ps,&s);
+    // bot_movePlanSpeedAhead 1 (default 0): a plan made just before Speed is bought is priced with it. SpeedEdge buys on
+    // the first grounded frame after the plan, so a spawn's route was chosen at the walk's 250 u/s: long floors cost
+    // 1.7 times what they take, and a learned hop entered at 425 was out of reach.
+    if(!s.speedMs && (m->budget.spend&MOVE_SPEND_SPEED) && trap->Cvar_VariableIntegerValue("bot_movePlanSpeedAhead")>0 && !Bot2_DefenderSavesForce(client) &&
+       ps->fd.forcePowerLevel[FP_SPEED]>0 && level.time>=m->budget.speedRetry && !m->budget.speedRequest &&
+       ps->fd.forcePower>=forcePowerNeeded[ps->fd.forcePowerLevel[FP_SPEED]][FP_SPEED])
+        s.speedMs=ps->fd.forcePowerLevel[FP_SPEED]>=FORCE_LEVEL_3?20000:ps->fd.forcePowerLevel[FP_SPEED]==FORCE_LEVEL_2?15000:10000;
     // With split searches on, the route the bot is on, toward the same goal and
     // through no edge it now avoids, is what it walks while a split search
     // runs: a cross-map cell search for the meantime costs about what the split
@@ -2484,6 +2641,10 @@ static void Replan(int client) {
     else if(split[client].id)Q_strcat(detail,sizeof(detail),va(" split=1 split_level=%d kept=%d",split[client].began,kept));
     Event(client,MOVE_EVENT_PLAN,"none",m->path.count?"path":"no_path",detail);
     ForbidPlanCheck(client,&m->path,"replan");
+    if(moveDanger[client].set.count)
+        trap->Print("[DANGER] plan level=%d client=%d known=%d cells=%d cost_ms=%d danger_ms=%.0f expanded=%d overflow=%d elapsed_ms=%d\n",level.time,client,
+            moveDanger[client].set.count,m->path.count,m->path.costMs,DangerRouteMs(client,&m->path,m->executor.pathIndex),m->path.expanded,m->path.overflow,
+            trap->Milliseconds()-began);
     ReplayPath(client,&s,trap->Milliseconds()-began);
     RouteLine(client,"replan");
 }
@@ -2541,6 +2702,19 @@ static void AvoidEdge(int client,int edge,int untilMs) {
     // At once: the chord ahead is a flight the bot will not fly.
     m->path.replan=1;
     if((added || !until) && !full)m->path.retryTime=0;
+}
+
+// bot_moveStaleAvoid M (default 0): a strafe edge found stale twice within 3 s and 200 u is left out of the route for
+// M ms. Too slow for its entry, the bot replanned from where it stood and got the same edge, or the one beside it,
+// again: it turned about by the takeoff for 8.7 s (Kejim, records/2026-12-22-lune-stuck.md).
+static struct {int time,count;vec3_t at;} staleNear[MAX_CLIENTS];
+static void StaleAvoid(int client,int edge) {
+    const float *at=g_entities[client].client->ps.origin;int ms=trap->Cvar_VariableIntegerValue("bot_moveStaleAvoid");
+    if(ms<=0)return;
+    if(!staleNear[client].count || level.time<staleNear[client].time || level.time-staleNear[client].time>3000 ||
+       Distance(at,staleNear[client].at)>200) {staleNear[client].count=0;VectorCopy(at,staleNear[client].at);}
+    staleNear[client].time=level.time;
+    if(++staleNear[client].count>=2)AvoidEdge(client,edge,ms);
 }
 
 // Drops the timed entries that have lapsed; the path is searched again when
@@ -2822,6 +2996,10 @@ static void PadAhead(int client) {
            at[1]+ent->r.maxs[1]>=push->r.absmin[1] && at[1]+ent->r.mins[1]<=push->r.absmax[1] &&
            at[2]+ent->r.maxs[2]>=push->r.absmin[2] && at[2]+ent->r.mins[2]<=push->r.absmax[2])break;
     }
+    // bot_movePadStep 1 (default 0): the arc starts at the pad's own height. The line from a floor below a raised pad enters its
+    // plate 3-5 u down, inside the solid, and every arc failed at once: 893 of 896 approaches to Kejim's two pads up were refused
+    // a few steps before them, and the bot turned round (2026-12-24, records/2026-12-24-lune9-fixes.md).
+    if(trap->Cvar_VariableIntegerValue("bot_movePadStep") && at[2]<x->takeoff[2] && x->takeoff[2]-at[2]<=STEPSIZE)at[2]=x->takeoff[2];
     run=g_speed.value*((ps->fd.forcePowersActive&(1<<FP_SPEED))?Graph_SpeedFactor():1.0f);
     // Reached from the predicted entry and from 12 and 24 units farther in
     // along the approach (the touch registered a frame later, up to about
@@ -2883,6 +3061,11 @@ static int PathRemainingMs(const bot2_movePath_t *path,int index) {
     for(k=index+1;k<path->count;k++)ms+=Graph_PriceMs(path->cells[k-1],path->cells[k],path->edges[k]);
     return ms;
 }
+// The same with what the dangers add (DangerSync), for the candidates of a search: priced without, a hop would leave a detour
+// for the shorter way past the enemy.
+static int PathPriceMs(const bot2_movePath_t *path,int index) {
+    return PathRemainingMs(path,index)+(dangerClient>=0?(int)DangerRouteMs(dangerClient,path,index):0);
+}
 
 // The Speed edge: a purchase of the power's cost that raises the wishspeed
 // of every later edge for its window. The plan takes it here, on a grounded
@@ -2917,6 +3100,7 @@ static void SpeedEdge(int client,usercmd_t *cmd) {
     // purchase comes on the next frame with none ahead, and the next search
     // rolls out with Speed active.
     if(m->plan.count && m->executor.stage<Onward(&m->plan))return;
+    if(Bot2_DefenderSavesForce(client))return;
     if(ps->fd.forcePower<forcePowerNeeded[ps->fd.forcePowerLevel[FP_SPEED]][FP_SPEED])return;
     if(!m->path.count || m->executor.pathIndex<0)return;
     remaining=PathRemainingMs(&m->path,m->executor.pathIndex);
@@ -2930,6 +3114,26 @@ static void SpeedEdge(int client,usercmd_t *cmd) {
     PermitRevoke(client,"speed");
     Com_sprintf(detail,sizeof(detail),"kind=speed remaining_ms=%d force=%d",remaining,ps->fd.forcePower);
     Event(client,MOVE_EVENT_EDGE,"speed","request",detail);
+}
+
+// bot_moveUnstick 1 (default 0, 1 in play): never standing where there is a way on. Together: a plan's goal that shifted a little is taken
+// over (Move_Plan) and one that moved at the lip of a jump waits (ObjectiveLip); a refusal without a hazard is walked out of (DeclineHeld);
+// a laid mine is stepped over (MineFloor, ai_bot2_localnav.c); a link others have switched off is planned round; a mid-air collision is
+// flown on from (ContactFly); and a drop it cannot stop short of is leapt (LeapSearch). All from records/2026-12-25-twenty-minutes.md.
+static int Unstick(void) {return trap->Cvar_VariableIntegerValue("bot_moveUnstick")>0;}
+static int ObjectiveLand(void) {return trap->Cvar_VariableIntegerValue("bot_moveObjectiveLand")>0;}
+#define MOVE_NEAR_SHIFT 16.0f     // a goal that shifted by more is taken over by a bot already at the old one
+#define MOVE_NEAR_AT 72.0f
+// bot_moveUnstick: the hold covers the end of a run-up as well, from where the floor ends within the stopping
+// distance. A goal that moved there called the jump off, and the brake came too late: a carrier at 275 u/s and a base defender at
+// 246 slid off the lip they were about to jump from (records/2026-12-25-twenty-minutes.md). No longer than LIP_HOLD_MS.
+#define LIP_HOLD_MS 1000
+static int ObjectiveLip(int client,const movement_t *m) {
+    const playerState_t *ps;
+    if(!Unstick() || !g_entities[client].client || !m->plan.count ||
+       m->executor.stage!=MOVE_STAGE_RUNUP0 || (m->objectiveHeld && level.time-m->objectiveHeld>LIP_HOLD_MS))return 0;
+    ps=&g_entities[client].client->ps;
+    return ps->groundEntityNum!=ENTITYNUM_NONE && Move_GuestEdgeAhead(client,RAD2DEG(atan2f(ps->velocity[1],ps->velocity[0])))==2;
 }
 
 int Move_Plan(int client,const vec3_t goal) {
@@ -2950,8 +3154,16 @@ int Move_Plan(int client,const vec3_t goal) {
     // arrival check judged safe is flown to its landing, and the new
     // objective is taken there.
     // bot_moveFixBM5: a knock recovery or a lift ride is held to its end the same way.
+    // bot_moveObjectiveLand 1 (default 0): the hold covers the first frames of a launch too. A hop committed on the frame
+    // the last one landed is off the ground while its stage still reads run-up, so an objective waiting for that
+    // landing reset the plan one step into the next flight, and with no path the walk's brake flew it: Kejim's
+    // runner left the ground at 828 u/s, held back and fell short of the far side (records/2026-12-21-kejim-reze-review.md).
+    // The boundary commits no new hop while an objective waits (MoveParityBeforePmove), so it is taken at the landing.
+    if(m->objectiveHeld && Distance(goal,m->objective)<=64)m->objectiveHeld=0;
     if(m->objectiveSet && Distance(goal,m->objective)>64 && ArriveSafe() &&
-       ((m->plan.count && m->executor.stage>MOVE_STAGE_RUNUP0 && m->executor.stage<Onward(&m->plan)) ||
+       ((ObjectiveLand() && m->plan.count && m->executor.stage<Onward(&m->plan) && g_entities[client].client &&
+         g_entities[client].client->ps.groundEntityNum==ENTITYNUM_NONE) || ObjectiveLip(client,m) ||
+        (m->plan.count && m->executor.stage>MOVE_STAGE_RUNUP0 && m->executor.stage<Onward(&m->plan)) ||
         (MOVE_FIX(BM5) && (m->knock.active || m->knock.pending || m->lift.edge>=0)))) {
         if(!m->objectiveHeld) {
             m->objectiveHeld=level.time;
@@ -2985,6 +3197,16 @@ int Move_Plan(int client,const vec3_t goal) {
     } else if(!m->objectiveSet) {
         VectorCopy(goal,m->objective);m->objectiveSet=1;
         Event(client,MOVE_EVENT_PLAN,"none","walk",NULL);
+    } else if(!m->plan.count && Distance(goal,m->objective)>MOVE_NEAR_SHIFT && g_entities[client].client &&
+              Unstick()) {
+        // bot_moveUnstick: a goal that shifted by 64 u or less was not taken over, and a bot already at the old one had
+        // arrived: a runner stood 6 s on the enemy stand, 60 u from the flag, where that flag had lain before it was returned.
+        const playerState_t *ps=&g_entities[client].client->ps;
+        if(ps->groundEntityNum!=ENTITYNUM_NONE && Distance(ps->origin,m->objective)<MOVE_NEAR_AT &&
+           ps->velocity[0]*ps->velocity[0]+ps->velocity[1]*ps->velocity[1]<60*60) {
+            VectorCopy(goal,m->objective);m->path.replan=1;
+            Event(client,MOVE_EVENT_PLAN,"none","objective_near",NULL);
+        }
     }
     return m->plan.count?1:0;
 }
@@ -3055,6 +3277,12 @@ static void ReplayStage(int client,int stage) {
 // walks straight at the refused target for MOVE_BAIL_MS when its hull
 // reaches it unobstructed, and hops toward it from the third bail on.
 #define MOVE_STUCK_MS 2000
+#define MOVE_CONTACT_MS 400          // how long after a mid-air collision a landing is looked for
+static int ContactFly(void) {return Unstick();}
+#define MOVE_WEDGED_MS 200          // refused as blocked: to the middle of the cell, a walk at it, a hop
+#define MOVE_WEDGED_WALK_MS 500
+#define MOVE_WEDGED_HOP_MS 1000
+#define MOVE_WEDGED_REACH 64.0f
 #define MOVE_STUCK_RADIUS 16.0f
 #define MOVE_BAIL_MS 400
 static int StuckBailOn(void) {
@@ -3111,6 +3339,39 @@ qboolean Move_Stranded(int client) {
     if(client<0 || client>=MAX_CLIENTS || !g_entities[client].client || Graph_CellCount()<=0)return qfalse;
     ps=&g_entities[client].client->ps;
     return ps->groundEntityNum!=ENTITYNUM_NONE && Move_RootCell(ps->origin)<0 && StepOffCell(client,ps->origin)<0;
+}
+
+// The body as it stands fits all the way to `to`: the little way to the middle of its own cell, which has floor.
+static int WedgedClear(int client,const vec3_t from,const vec3_t to) {
+    static vec3_t mins={-15,-15,DEFAULT_MINS_2},maxs={15,15,DEFAULT_MAXS_2};trace_t tr;
+    trap->Trace(&tr,from,mins,maxs,to,client,MASK_PLAYERSOLID,qfalse,0,0);
+    return !tr.allsolid && tr.fraction>=1;
+}
+
+// bot_moveUnstick: in the air with no route yet, whether letting it fly on comes down on floor of the graph. The brake drops it short: a jump
+// that took a gun and was judged as flying on over the pit behind it was braked into that pit (Dantooine). Asked once a flight.
+#define MOVE_COAST_MS 2500
+static int CoastLands(int client) {
+    static struct {int last,lands;} flight[MAX_CLIENTS];static vec3_t mins={-15,-15,DEFAULT_MINS_2},maxs={15,15,DEFAULT_MAXS_2};
+    const playerState_t *ps=&g_entities[client].client->ps;vec3_t at,to,v;trace_t tr;int t,known;
+    known=flight[client].last<=level.time && level.time-flight[client].last<=100;
+    flight[client].last=level.time;
+    if(known)return flight[client].lands;
+    flight[client].lands=0;
+    VectorCopy(ps->origin,at);VectorCopy(ps->velocity,v);
+    for(t=0;t<MOVE_COAST_MS;t+=50) {
+        VectorMA(at,.05f,v,to);to[2]-=ps->gravity*.5f*.05f*.05f;v[2]-=ps->gravity*.05f;
+        trap->Trace(&tr,at,mins,maxs,to,client,MASK_PLAYERSOLID,qfalse,0,0);
+        if(tr.startsolid || tr.allsolid)return 0;
+        if(tr.fraction<1) {
+            if(tr.plane.normal[2]<.7f)return 0;
+            flight[client].lands=Graph_Nearest(tr.endpos,64,24)>=0;
+            Event(client,MOVE_EVENT_RECOVER,"none","coast",va("lands=%d at=%.1f,%.1f,%.1f ms=%d",flight[client].lands,tr.endpos[0],tr.endpos[1],tr.endpos[2],t));
+            return flight[client].lands;
+        }
+        VectorCopy(to,at);
+    }
+    return 0;
 }
 
 // Corridor refusals the bail may walk through: the floor probe's own geometry (the probe starting inside an
@@ -3274,8 +3535,108 @@ static int DeclineHeld(int client,const char *reason,usercmd_t *cmd) {
             return 1;
         }
     }
+    // A steep floor goes to the wedge's own remedies first (below): they walk to the route's next square, the bail at the point looked
+    // ahead to, which past a steep face may be a pit. The bail follows where those have none.
     if(x->decline!=MOVE_DECLINE_CORRIDOR)m->declineHold.stuckSince=0;
-    else if(StuckBail(client,reason,cmd))return 1;
+    else if(!(Unstick() && reason && !strcmp(reason,"floor_steep")) && StuckBail(client,reason,cmd))return 1;
+    // bot_moveUnstick: stopped a fraction of a unit behind the corner of a wall, every way past it is refused as
+    // blocked, replan after replan. A chaser stood so for 5.7 s. After MOVE_WEDGED_MS it steps onto the middle of its own cell first.
+    {
+        static int wedgedSince[MAX_CLIENTS],wedgedLast[MAX_CLIENTS],wedgedSteep[MAX_CLIENTS];static vec3_t wedgedAt[MAX_CLIENTS];
+        // Against a door post the probe itself starts solid, and hops at the refused point failed for 7 s: to the middle there too.
+        int solid=reason && (!strcmp(reason,"floor_startsolid") || !strcmp(reason,"floor_allsolid"));
+        // The steep lip of a low step is refused from off its cell's middle, though the route's own link over it is good: a runner
+        // stood 27.6 s with the flag before a 16 u step on ctf4, a base 41.7 s on the bevelled side of the ramp behind a lift. To the
+        // route's next square, whose link was sampled good, not to the point the walk looks ahead to: a steep face may be the way into a pit.
+        // With a hop next on the route, or none: the linked square that lies most its way (the sloped rim at a lift's exit, 26.8 s).
+        vec3_t next;int k=x->pathIndex+1;
+        // The same for floor_missing: the look ahead cut the corner of a ramp (carriers, 9 s, Dantooine). Never onto a lift's floor, which may be away.
+        // Stopped on the slope the refusal may be another (the ramp's open side): still the same place, for 48 s once.
+        int missing=reason && !strcmp(reason,"floor_missing"),lift=0;
+        int steep=reason && !solid && (missing || !strcmp(reason,"floor_steep") || (wedgedSince[client] && wedgedSteep[client] && level.time>=wedgedLast[client] &&
+            level.time-wedgedLast[client]<=500 && Distance(ps->origin,wedgedAt[client])<=40));
+        VectorCopy(x->waypoint,next);
+        if(steep && k>0 && k<m->path.count && m->path.edges[k]<0) {
+            float dx,dy;
+            CellPoint(m->path.cells[k],next);dx=next[0]-ps->origin[0];dy=next[1]-ps->origin[1];
+            // Still a square behind, with the next one across a corner, 72 to 89 u off: out of the reach below, and it stood 37 s. The nearer one first.
+            if(k>1 && dx*dx+dy*dy>MOVE_WEDGED_REACH*MOVE_WEDGED_REACH && m->path.edges[k-1]<0)CellPoint(m->path.cells[--k],next);
+            lift=Graph_Cell(m->path.cells[k])->mover!=0;
+        }
+        else if(steep) {
+            int d,at=Graph_Nearest(ps->origin,48,24),best=-1;float most=0;const graphCell_t *c=at>=0?Graph_Cell(at):NULL;
+            for(d=0;c && d<4;d++)if(c->link[d]>=0 && !Graph_Cell(c->link[d])->mover) {
+                vec3_t p;float along;
+                CellPoint(c->link[d],p);
+                along=(p[0]-ps->origin[0])*(x->waypoint[0]-ps->origin[0])+(p[1]-ps->origin[1])*(x->waypoint[1]-ps->origin[1]);
+                if(best<0 || along>most) {best=c->link[d];most=along;VectorCopy(p,next);}
+            }
+            steep=best>=0;
+        }
+        if(lift)steep=0;
+        int wedged=x->decline==MOVE_DECLINE_CORRIDOR && ps->groundEntityNum!=ENTITYNUM_NONE && reason && (solid || steep || strstr(reason,"_blocked")!=NULL) &&
+            Unstick();
+        {   // held in one place: what it is held by, once a second
+            static struct {int since,said;vec3_t at;} held[MAX_CLIENTS];
+            if(!held[client].since || held[client].since>level.time || level.time-max(held[client].said,held[client].since)>1100 || Distance(ps->origin,held[client].at)>8) {
+                held[client].since=held[client].said=level.time;VectorCopy(ps->origin,held[client].at);
+            } else if(level.time-held[client].said>=1000) {
+                held[client].said=level.time;
+                Event(client,MOVE_EVENT_RECOVER,"none","held_still",va("ms=%d why=%s decline=%s wedged=%d steep=%d lift=%d wedged_ms=%d path_index=%d next=%.1f,%.1f,%.1f edge=%d ground=%d",
+                    level.time-held[client].since,reason?reason:"-",DeclineName(x->decline),wedged,steep,lift,wedgedSince[client]?level.time-wedgedSince[client]:-1,x->pathIndex,
+                    next[0],next[1],next[2],k>0 && k<m->path.count?m->path.edges[k]:-9,ps->groundEntityNum));
+            }
+        }
+        if(wedged) {
+            // A step or two between refusals is still the same place: the clock started anew each time and never got past the first remedy.
+            if(!wedgedSince[client] || wedgedLast[client]>level.time || level.time-wedgedLast[client]>500 || wedgedSince[client]>level.time ||
+               Distance(ps->origin,wedgedAt[client])>40) {wedgedSince[client]=level.time;VectorCopy(ps->origin,wedgedAt[client]);wedgedSteep[client]=0;}
+            if(steep)wedgedSteep[client]=1;
+            wedgedLast[client]=level.time;
+            if(level.time-wedgedSince[client]>=MOVE_WEDGED_MS) {
+                int cell=Graph_Nearest(ps->origin,48,24);
+                if(cell>=0) {
+                    const graphCell_t *c=Graph_Cell(cell);vec3_t mid,standing;const char *why="none";int at=0;
+                    float dx=c->ix*(float)GRAPH_GRID-ps->origin[0],dy=c->iy*(float)GRAPH_GRID-ps->origin[1],d=sqrtf(dx*dx+dy*dy);
+                    VectorSet(mid,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,ps->origin[2]);
+                    if(d>1 && (solid || level.time-wedgedSince[client]<MOVE_WEDGED_WALK_MS) && (solid?WedgedClear(client,ps->origin,mid):Bot2_GroundCorridor(&g_entities[client],ps->origin,mid,standing,&why,&at))) {
+                        if(level.time-wedgedSince[client]<MOVE_WEDGED_MS+Bot2_GameStepMsec())
+                            Event(client,MOVE_EVENT_RECOVER,"none","recenter",va("why=%s cell=%d distance=%.1f",reason,cell,d));
+                        intent.velocity[0]=dx/d*min(120,d*8+20);intent.velocity[1]=dy/d*min(120,d*8+20);
+                        Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
+                        return 1;
+                    }
+                }
+                // In the middle, or not there by now (the last unit is too slow to move at all), and still refused: a chaser stood 11 s beside a mine at the flag. The refusal is a forecast, and there is
+                // floor behind what it hit: walk at it, and hop from MOVE_WEDGED_HOP_MS on.
+                if(!solid && level.time-wedgedSince[client]>=MOVE_WEDGED_WALK_MS) {
+                    float dx=next[0]-ps->origin[0],dy=next[1]-ps->origin[1],d=sqrtf(dx*dx+dy*dy);vec3_t to,standing;const char *why="none";int at=0;
+                    VectorSet(to,next[0],next[1],ps->origin[2]);
+                    if(d>1 && d<=MOVE_WEDGED_REACH && fabsf(next[2]-ps->origin[2])<=STEPSIZE+8) {
+                        int first=level.time-wedgedSince[client]<MOVE_WEDGED_WALK_MS+Bot2_GameStepMsec();
+                        if(first) {
+                            int hit;const gentity_t *e;
+                            Bot2_GroundCorridor(&g_entities[client],ps->origin,to,standing,&why,&at);
+                            hit=Bot2_GroundCorridorHit();e=hit>=0 && hit<ENTITYNUM_WORLD?&g_entities[hit]:NULL;
+                            Event(client,MOVE_EVENT_RECOVER,"none","wedged_walk",va("why=%s now=%s sample=%d hit=%d class=%s hit_at=%.1f,%.1f,%.1f target=%.1f,%.1f,%.1f",
+                                reason,why,at,hit,e && e->classname?e->classname:"-",e?e->r.currentOrigin[0]:0,e?e->r.currentOrigin[1]:0,e?e->r.currentOrigin[2]:0,
+                                next[0],next[1],next[2]));
+                        }
+                        intent.velocity[0]=dx/d*ps->basespeed*.6f;intent.velocity[1]=dy/d*ps->basespeed*.6f;
+                        Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
+                        if(level.time-wedgedSince[client]>=MOVE_WEDGED_HOP_MS && !missing)cmd->upmove=127;
+                        return 1;
+                    }
+                }
+            }
+        } else if(level.time-wedgedLast[client]>500 || wedgedLast[client]>level.time)wedgedSince[client]=0;
+    }
+    if(x->decline==MOVE_DECLINE_CORRIDOR && Unstick() && reason && !strcmp(reason,"floor_steep") && StuckBail(client,reason,cmd))return 1;
+    if(ps->groundEntityNum==ENTITYNUM_NONE && ((m->knock.pending && ContactFly()) || (Unstick() && x->decline==MOVE_DECLINE_NO_PATH && CoastLands(client)))) {
+        int k;
+        for(k=0;k<3;k++)cmd->angles[k]=ANGLE2SHORT(ps->viewangles[k])-ps->delta_angles[k];
+        return 1;
+    }
     // The walk's brake at the current view: no wish velocity, stop allowed.
     Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
     return 1;
@@ -3332,13 +3693,27 @@ static void LiftPhase(int client,int phase) {
 }
 
 // Steer toward a point at up to the given speed, braking to a stop on it.
+#define MOVE_LIFT_CREEP 80.0f
 static void LiftSteer(const playerState_t *ps,const vec3_t point,float speed,usercmd_t *cmd) {
     bot2_moveIntent_t intent;float yaw,dx=point[0]-ps->origin[0],dy=point[1]-ps->origin[1],dist=sqrtf(dx*dx+dy*dy);
     memset(cmd,0,sizeof(*cmd));cmd->serverTime=level.time;cmd->weapon=ps->weapon;
     memset(&intent,0,sizeof(intent));intent.turnRate=360;intent.allowStop=qtrue;
     speed=min(speed,max(0,(dist-4)*4));
+    // Under some 60 u/s friction wins: a chaser stopped 11 u from a lift's call, outside it, and waited 41 s (ctf4).
+    if(dist>5 && speed>0 && speed<MOVE_LIFT_CREEP && Unstick())speed=MOVE_LIFT_CREEP;
     if(dist>1) {intent.velocity[0]=dx/dist*speed;intent.velocity[1]=dy/dist*speed;}
     Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
+}
+
+// Some calls fire only for a player looking their way (ctf4's four upper ones): a chaser stood in one for 40 s looking elsewhere.
+// The view turns there; the keys keep taking the bot where they did.
+static void LiftFaceCall(const playerState_t *ps,int mover,usercmd_t *cmd) {
+    float yaw,way,push=sqrtf((float)(cmd->forwardmove*cmd->forwardmove+cmd->rightmove*cmd->rightmove));
+    if(!Unstick() || !Bot2_MoverCallYaw(mover,ps->origin,&yaw))return;
+    way=SHORT2ANGLE((short)(cmd->angles[YAW]+ps->delta_angles[YAW]))-atan2f(cmd->rightmove,cmd->forwardmove)*180/(float)M_PI;
+    way=(yaw-way)*(float)M_PI/180;
+    cmd->forwardmove=(signed char)Com_Clamp(-127,127,cosf(way)*push);cmd->rightmove=(signed char)Com_Clamp(-127,127,sinf(way)*push);
+    cmd->angles[YAW]=ANGLE2SHORT(yaw)-ps->delta_angles[YAW];cmd->angles[PITCH]=-ps->delta_angles[PITCH];
 }
 
 // Whether a ride goes down to the lift's rest position: its takeoff is a
@@ -3395,7 +3770,7 @@ static int LiftRide(int client,usercmd_t *cmd) {
     if(m->lift.phase==MOVE_LIFT_CALL) {
         if(Bot2_StandableEntity(m->lift.entity) && lift->moverState!=rest)LiftPhase(client,MOVE_LIFT_BOARD);
         else if(level.time-m->lift.phaseTime>MOVE_LIFT_CALL_MS) {LiftEnd(client,0,"no_call");return 0;}
-        else {LiftSteer(ps,e->takeoff,Wishspeed(ps),&step);*cmd=step;return 1;}
+        else {LiftSteer(ps,e->takeoff,Wishspeed(ps),&step);LiftFaceCall(ps,m->lift.entity,&step);*cmd=step;return 1;}
     }
     if(m->lift.phase==MOVE_LIFT_BOARD) {
         if(!Bot2_StandableEntity(m->lift.entity)) {
@@ -3444,7 +3819,136 @@ void Move_DeclareKnock(int client) {
     m->knock.pending=1;m->knock.hitTime=level.time;m->knock.searchTime=level.time;
 }
 
+// bot_moveBodyUnstick 1 (default 0): a bot stopped by another player's body steps round it.
+//
+// The planner routes around bodies when it replans, but nothing moves a bot that is already against one, and a bot
+// standing on another's head never replans at all: the planner starts only from standable ground, which a player is
+// not. A runner stood on its own camper with the flag for 4 s and against the base defender for 8 s
+// (records/2026-12-21). After MOVE_BODY_MS on or against a body, with somewhere to go, the bot walks
+// MOVE_BODY_STEP_MS in the clear direction nearest its way that does not lead back into the body, with floor in reach at its end;
+// with none clear it jumps. Live frames only: the forecasts model no bodies.
+#define MOVE_BODY_MS 500
+#define MOVE_BODY_RADIUS 16.0f      // units moved that count as getting away
+#define MOVE_BODY_STEP_MS 400
+#define MOVE_BODY_STEP 48.0f        // units the step must have clear
+#define MOVE_BODY_DROP 100.0f       // a head's 64 and a stair or two
+#define MOVE_BODY_GOAL 64.0f        // nearer the objective than this the bot has arrived
+static struct {int since,stepUntil,tries,jump,body;vec3_t at;float yaw;} bodyStick[MAX_CLIENTS];
+static int BodyTouching(int client) {
+    const gentity_t *ent=&g_entities[client];const playerState_t *ps=&ent->client->ps;int i;
+    if(ps->groundEntityNum>=0 && ps->groundEntityNum<MAX_CLIENTS)return ps->groundEntityNum;
+    for(i=0;i<level.maxclients;i++) {
+        const gentity_t *o=&g_entities[i];
+        if(i==client || !o->inuse || !o->client || o->health<=0 || o->client->sess.sessionTeam==TEAM_SPECTATOR || !(o->r.contents&CONTENTS_BODY))continue;
+        if(fabsf(o->r.currentOrigin[0]-ps->origin[0])<=34 && fabsf(o->r.currentOrigin[1]-ps->origin[1])<=34 &&
+           o->r.currentOrigin[2]+o->r.maxs[2]>ps->origin[2]+ent->r.mins[2] && o->r.currentOrigin[2]+o->r.mins[2]<ps->origin[2]+ent->r.maxs[2])return i;
+    }
+    return -1;
+}
+static int BodyWayOut(int client,int body,float wanted,float *yawOut) {
+    static const float turns[8]={0,45,-45,90,-90,135,-135,180};
+    const gentity_t *ent=&g_entities[client];const playerState_t *ps=&ent->client->ps;const float *b=g_entities[body].r.currentOrigin;
+    int i,onHead=ps->groundEntityNum==body,mirror=(bodyStick[client].tries&1)!=(client&1);
+    for(i=0;i<8;i++) {
+        float yaw=wanted+(mirror?-turns[i]:turns[i]),dx=cosf(yaw*M_PI/180),dy=sinf(yaw*M_PI/180),bx=b[0]-ps->origin[0],by=b[1]-ps->origin[1];
+        vec3_t from,to,down;trace_t tr;int cell;
+        if(!onHead && dx*bx+dy*by>.5f*sqrtf(bx*bx+by*by))continue;
+        VectorCopy(ps->origin,from);VectorSet(to,from[0]+dx*MOVE_BODY_STEP,from[1]+dy*MOVE_BODY_STEP,from[2]);
+        trap->Trace(&tr,from,ent->r.mins,ent->r.maxs,to,client,MASK_PLAYERSOLID,qfalse,0,0);
+        if(tr.allsolid || tr.startsolid || tr.fraction<1) {   // once more from a step up, as Pmove climbs
+            from[2]+=STEPSIZE;to[2]+=STEPSIZE;
+            trap->Trace(&tr,from,ent->r.mins,ent->r.maxs,to,client,MASK_PLAYERSOLID,qfalse,0,0);
+            if(tr.allsolid || tr.startsolid || tr.fraction<1)continue;
+        }
+        VectorCopy(to,down);down[2]=ps->origin[2]-(onHead?MOVE_BODY_DROP:STEPSIZE*2);
+        trap->Trace(&tr,to,ent->r.mins,ent->r.maxs,down,client,MASK_PLAYERSOLID,qfalse,0,0);
+        if(tr.fraction>=1 || tr.startsolid || tr.plane.normal[2]<.7f || !Bot2_StandableEntity(tr.entityNum))continue;
+        cell=Move_RootCell(tr.endpos);
+        if(cell<0 || (Graph_Cell(cell)->flags&(GRAPH_HAZARD_HURT|GRAPH_HAZARD_LIQUID)))continue;
+        *yawOut=yaw;return 1;
+    }
+    return 0;
+}
+// bot_moveBodyUnstick 2: the step also ends once it has covered MOVE_BODY_STEP, or with a drop inside its stopping
+// distance; the walk then brakes. Only the first 48 u were checked, and 400 ms at run speed went 72 and 86 u, off a ledge
+// each time (Kejim, records/2026-12-22-chaser-push-and-falls.md).
+#define MOVE_BODY_STOP 24.0f        // units kept beyond the stopping distance
+static int BodyStepDone(int client) {
+    gentity_t *ent=&g_entities[client];const playerState_t *ps=&ent->client->ps;float v=Speed2D(ps),reach;vec3_t ahead,standing;
+    const char *why="none";int at=0;
+    if(trap->Cvar_VariableIntegerValue("bot_moveBodyUnstick")<2 || bodyStick[client].jump || !Bot2_StandableEntity(ps->groundEntityNum))return 0;
+    if(Distance(ps->origin,bodyStick[client].at)>=MOVE_BODY_STEP)return 1;
+    if(v<60)return 0;
+    reach=v/6+MOVE_BODY_STOP;   // ground friction 6 stops v in v/6
+    VectorSet(ahead,ps->origin[0]+ps->velocity[0]/v*reach,ps->origin[1]+ps->velocity[1]/v*reach,ps->origin[2]);
+    return !Bot2_GroundCorridor(ent,ps->origin,ahead,standing,&why,&at) && MomentumHazard(why);
+}
+static int BodyUnstick(int client,usercmd_t *cmd) {
+    movement_t *m=&movement[client];const playerState_t *ps=&g_entities[client].client->ps;bot2_moveIntent_t intent;float yaw,dx,dy;int body;
+    if(trap->Cvar_VariableIntegerValue("bot_moveBodyUnstick")<=0)return 0;
+    if(!m->objectiveSet || ps->pm_type!=PM_NORMAL || m->knock.active || m->lift.edge>=0 || g_entities[client].health<=0) {bodyStick[client].since=0;bodyStick[client].stepUntil=0;return 0;}
+    if(level.time<bodyStick[client].stepUntil && BodyStepDone(client)) {
+        bodyStick[client].stepUntil=0;bodyStick[client].since=0;
+        Event(client,MOVE_EVENT_RECOVER,"none","body_end",va("went=%.0f",Distance(ps->origin,bodyStick[client].at)));
+        return 0;
+    }
+    if(level.time>=bodyStick[client].stepUntil) {
+        body=BodyTouching(client);
+        dx=m->objective[0]-ps->origin[0];dy=m->objective[1]-ps->origin[1];
+        if(body<0 || (ps->groundEntityNum==ENTITYNUM_NONE) || (ps->groundEntityNum!=body && dx*dx+dy*dy<MOVE_BODY_GOAL*MOVE_BODY_GOAL && fabsf(m->objective[2]-ps->origin[2])<MOVE_OTHER_FLOOR)) {bodyStick[client].since=0;bodyStick[client].tries=0;return 0;}
+        if(!bodyStick[client].since || level.time<bodyStick[client].since || Distance(ps->origin,bodyStick[client].at)>MOVE_BODY_RADIUS) {
+            bodyStick[client].since=level.time;VectorCopy(ps->origin,bodyStick[client].at);return 0;
+        }
+        if(level.time-bodyStick[client].since<MOVE_BODY_MS)return 0;
+        if(m->executor.pathIndex>=0 && m->path.count && (m->executor.waypoint[0]!=ps->origin[0] || m->executor.waypoint[1]!=ps->origin[1])) {dx=m->executor.waypoint[0]-ps->origin[0];dy=m->executor.waypoint[1]-ps->origin[1];}
+        bodyStick[client].jump=!BodyWayOut(client,body,atan2f(dy,dx)*180/M_PI,&bodyStick[client].yaw);
+        if(bodyStick[client].jump)bodyStick[client].yaw=atan2f(dy,dx)*180/M_PI;
+        bodyStick[client].tries++;bodyStick[client].since=0;VectorCopy(ps->origin,bodyStick[client].at);bodyStick[client].stepUntil=level.time+MOVE_BODY_STEP_MS;
+        Event(client,MOVE_EVENT_RECOVER,"none","body",va("body=%d on_head=%d jump=%d heading=%.0f tries=%d",body,ps->groundEntityNum==body,bodyStick[client].jump,bodyStick[client].yaw,bodyStick[client].tries));
+        if(m->plan.count && m->executor.stage<=Onward(&m->plan)) {FinishPlan(client);m->plan.count=0;m->executor.stage=0;}
+    }
+    memset(&intent,0,sizeof(intent));intent.turnRate=360;intent.allowStop=qtrue;
+    intent.velocity[0]=cosf(bodyStick[client].yaw*M_PI/180)*ps->basespeed;intent.velocity[1]=sinf(bodyStick[client].yaw*M_PI/180)*ps->basespeed;
+    cmd->upmove=0;
+    Bot2_MoveControl(ps,&intent,ps->viewangles[YAW],Bot2_GameStepMsec()*.001f,qtrue,cmd,&yaw);
+    if(bodyStick[client].jump)cmd->upmove=127;
+    m->owned=0;m->executor.walking=0;m->path.replan=1;m->path.retryTime=0;
+    return 1;
+}
+
+#define MOVE_RUNUP_OFF_U 64.0f     // a run-up this far beside its line or behind its start is not that run-up any more
+#define MOVE_RUNUP_LATE_MS 500     // nor one this long over its distance at a walk
+#define MOVE_RUNUP_STALL_MS 600
+#define MOVE_RUNUP_STALL_U 16.0f
+static qboolean MoveCommandRun(int client,usercmd_t *cmd);
 qboolean Move_Command(int client,usercmd_t *cmd) {
+    qboolean moved=MoveCommandRun(client,cmd);
+    if(client>=0 && client<MAX_CLIENTS && g_entities[client].inuse && g_entities[client].client && BodyUnstick(client,cmd))return qtrue;
+    return moved;
+}
+// bot_moveLandAhead (default 1; 0 the old behaviour): a hop that flew past the jump its route goes on with walked back for it, though that
+// jump wants the speed the hop has just thrown away: a carrier landed at 423 u/s, went back up the ramp for a second and was refused there.
+// Where it is steered back the way the hop came for LAND_AHEAD_FRAMES (the next hop has had its chance), the route is planned again
+// from here and the speed here. At the first frame it was asked on 827 landings of four matches, most of them no turning back.
+#define LAND_AHEAD_SPEED 200.0f
+#define LAND_AHEAD_FRAMES 2
+#define LAND_AHEAD_FAR 500.0f      // nearer the goal, coming back is what it wants
+static void LandedPast(int client) {
+    static struct {int plan,frames,done;} past[MAX_CLIENTS];
+    movement_t *m=&movement[client];const playerState_t *ps=&g_entities[client].client->ps;char value[16];float dx,dy,d,speed=Speed2D(ps);
+    if(!m->plan.count || m->executor.stage!=Onward(&m->plan) || !m->executor.walking || ps->groundEntityNum==ENTITYNUM_NONE || !m->path.count) {past[client].frames=0;return;}
+    if(past[client].plan!=m->plan.id) {past[client].plan=m->plan.id;past[client].frames=past[client].done=0;}
+    dx=m->executor.waypoint[0]-ps->origin[0];dy=m->executor.waypoint[1]-ps->origin[1];d=sqrtf(dx*dx+dy*dy);
+    if(past[client].done || speed<LAND_AHEAD_SPEED || d<32 || dx*ps->velocity[0]+dy*ps->velocity[1]>-.5f*d*speed) {past[client].frames=0;return;}
+    if(++past[client].frames<LAND_AHEAD_FRAMES)return;
+    past[client].done=1;
+    if(m->path.replan || Distance(ps->origin,m->objective)<LAND_AHEAD_FAR)return;
+    trap->Cvar_VariableStringBuffer("bot_moveLandAhead",value,sizeof(value));
+    if(value[0] && !atoi(value))return;
+    Event(client,MOVE_EVENT_WALK,"walk","land_ahead",va("at=%.0f index=%d cells=%d",d,m->executor.pathIndex,m->path.count));
+    FinishPlan(client);m->plan.count=0;m->executor.stage=0;m->path.replan=1;m->path.retryTime=0;
+}
+static qboolean MoveCommandRun(int client,usercmd_t *cmd) {
     movement_t *m;bot2_moveContext_t ctx;usercmd_t step;const char *reason;int walked;
     gentity_t *ent=&g_entities[client];
     if(client<0 || client>=MAX_CLIENTS || !ent->inuse || !ent->client)return qfalse;
@@ -3564,14 +4068,28 @@ qboolean Move_Command(int client,usercmd_t *cmd) {
        Bot2_StandableEntity(ent->client->ps.groundEntityNum))m->onwardHeld++;
     else m->onwardHeld=0;
     if(m->plan.count && m->executor.stage==Onward(&m->plan) && m->onwardHeld>Bot2_StepsFor(MOVE_ONWARD_HELD_MS)) {
-        Event(client,MOVE_EVENT_EDGE,"onward",OnwardBound()?"bound":"held",
+        // bot_moveUnstick: released too when it stands: a camper stopped before a climb 125 u from its landing never searched it, 76 s (ctf4).
+        int release=OnwardBound() || (Unstick() && Speed2D(&ent->client->ps)<30);
+        Event(client,MOVE_EVENT_EDGE,"onward",release?"bound":"held",
             va("held=%d limit=%d bound=%d speed=%.1f",m->onwardHeld,Bot2_StepsFor(MOVE_ONWARD_HELD_MS),OnwardBound(),Speed2D(&ent->client->ps)));
-        if(OnwardBound()) {
+        if(release) {
             m->executor.stage=Onward(&m->plan)+1;
             m->onwardHeld=0;m->path.replan=1;m->path.retryTime=0;
         } else m->onwardHeld=0;   // report once a second, not once a frame
     }
     PadAhead(client);
+    // bot_moveUnstick: a link of the route switched off by another bot's failures is planned round. Only the bot
+    // whose own try failed planned again; the others walked up to the takeoff and stood there until it was back, up to 30 s.
+    if(m->path.count && m->executor.pathIndex>=0 && !m->path.replan && !(m->plan.count && m->executor.stage<=Onward(&m->plan)) &&
+       Unstick()) {
+        int k;
+        for(k=m->executor.pathIndex+1;k<m->path.count;k++) {
+            const graphEdge_t *e=m->path.edges[k]>=0?Graph_Edge(m->path.edges[k]):NULL;
+            if(!e || !Graph_EdgeOff(e))continue;
+            Event(client,MOVE_EVENT_PLAN,"none","none",va("kind=edge edge=%d reason=off_replan",m->path.edges[k]));
+            m->path.replan=1;m->path.retryTime=0;break;
+        }
+    }
     // Plan on grounded frames with no sequence in progress: when there is
     // no path, the bot has left it, or a plan asked for one. With
     // bot_movePlanner 0 the navmesh waypoint steers as the gap-edge step did
@@ -3586,6 +4104,43 @@ qboolean Move_Command(int client,usercmd_t *cmd) {
         int stale=MOVE_FIX(BM15) && m->frameTime && level.time-m->frameTime>2*ctx.stepMsec;
         m->executorBefore=m->executor;m->frameTime=level.time;
         if(stale)m->executor.walking=0;
+    }
+    // bot_moveUnstick: a run-up ends by the distance covered, so one pushing into a wall (another layer had steered it there)
+    // never ended: a camper slid along one for 18 s on ctf4. No ground covered for MOVE_RUNUP_STALL_MS: a miss, planned again.
+    {
+        static struct {int plan,stage,since;vec3_t from;} stall[MAX_CLIENTS];
+        const playerState_t *ps=&ent->client->ps;int s=m->executor.stage;
+        if(!m->plan.count || s>=Onward(&m->plan) || (s&1) || m->plan.kind==MOVE_PLAN_CLIMB || ps->groundEntityNum==ENTITYNUM_NONE || !Unstick())stall[client].since=0;
+        else if(!stall[client].since || stall[client].since>level.time || stall[client].plan!=m->plan.id || stall[client].stage!=s ||
+                Distance(ps->origin,stall[client].from)>MOVE_RUNUP_STALL_U) {
+            stall[client].since=level.time;stall[client].plan=m->plan.id;stall[client].stage=s;VectorCopy(ps->origin,stall[client].from);
+        } else if(level.time-stall[client].since>=MOVE_RUNUP_STALL_MS) {
+            Event(client,MOVE_EVENT_MISS,StageEdge(s,&m->plan),"runup_stalled",NULL);
+            stall[client].since=0;
+            FinishPlan(client);m->plan.count=0;m->executor.stage=0;m->path.replan=1;m->path.retryTime=0;
+        }
+    }
+    // bot_moveUnstick: and one planned from another place. Something else steered for 1 to 3 s with the run-up pending, then it went on
+    // from wherever the bot had got to, off a ledge or into a wall (most of ctf4's falls by a bot's own move). Off its line, behind its
+    // start, or long overdue: a miss, planned again from here.
+    {
+        static struct {int plan,stage,since;} begun[MAX_CLIENTS];
+        const playerState_t *ps=&ent->client->ps;int s=m->executor.stage;
+        if(!m->plan.count || s>=Onward(&m->plan) || (s&1) || m->plan.kind==MOVE_PLAN_CLIMB || ps->groundEntityNum==ENTITYNUM_NONE || !Unstick())begun[client].since=0;
+        else if(!begun[client].since || begun[client].since>level.time || begun[client].plan!=m->plan.id || begun[client].stage!=s) {
+            begun[client].since=level.time;begun[client].plan=m->plan.id;begun[client].stage=s;
+        } else {
+            const float *at=s==MOVE_STAGE_RUNUP0?m->plan.origin:m->executor.mark,*dir=m->plan.hop[s>>1].dir;
+            float dx=ps->origin[0]-at[0],dy=ps->origin[1]-at[1],along=dx*dir[0]+dy*dir[1],off=fabsf(dx*dir[1]-dy*dir[0]);
+            int due=MOVE_RUNUP_LATE_MS+(int)(1500*max(0,m->plan.hop[s>>1].runup)/250);
+            const char *why=level.time-begun[client].since>due?"late":along<-MOVE_RUNUP_OFF_U?"behind":
+                !m->plan.lineRunup && off>MOVE_RUNUP_OFF_U?"off_line":NULL;
+            if(why) {
+                Event(client,MOVE_EVENT_MISS,StageEdge(s,&m->plan),"runup_stale",va("why=%s along=%.0f off=%.0f runup=%.0f ms=%d",why,along,off,m->plan.hop[s>>1].runup,level.time-begun[client].since));
+                begun[client].since=0;
+                FinishPlan(client);m->plan.count=0;m->executor.stage=0;m->path.replan=1;m->path.retryTime=0;
+            }
+        }
     }
     walked=MoveStep(&ent->client->ps,&ctx,&m->executor,level.time,&step,&reason);
     m->owned=walked;
@@ -3606,6 +4161,7 @@ qboolean Move_Command(int client,usercmd_t *cmd) {
             if(s==Onward(&m->plan))PlanCompleted(client);
         }
     }
+    LandedPast(client);
     if(walked) {
         // Only the movement fields are owned; buttons, force selection and
         // weapon stay with the caller.
@@ -4078,6 +4634,7 @@ static void SpikeMeasure(const bot2_forecastResult_t *result,const bot2_movePlan
 }
 
 static float rolloutFallDrop=MOVE_FALL_DROP;
+#define FALL_LEG_HEALTH 50   // bot_moveFallLeg (RolloutFell)
 // bot_moveRolloutFallStop (default 0): a candidate's rollout ends at the first frame RolloutFell would count as a
 // fall, instead of running on to its policy's end or the horizon. A fallen candidate is never admitted (SpikeJudge
 // rejects it, only "refused" and "off_graph" being judged first), and a rollout that never falls runs exactly as
@@ -4090,11 +4647,19 @@ static float rolloutFallDrop=MOVE_FALL_DROP;
 // candidate is judged no_progress, or rejected earlier. Another sixth of the frames was that walk after a landing.
 #define MOVE_PROGRESS_STOP_MARGIN 64.0f
 #define MOVE_PROGRESS_STOP_FAR 512.0f
-static struct { int on;float high,rootGoal;vec3_t goal;unsigned int calls,falls,short_; } rolloutFall;
+static struct { int on,leg,air;float high,rootGoal;vec3_t goal;unsigned int calls,falls,short_; } rolloutFall;
 static int RolloutFallStop(const playerState_t *ps) {
+    float drop=max(rolloutFallDrop,(float)rolloutFall.leg);
     if(!rolloutFall.on)return 0;
+    if(rolloutFall.leg) {   // bot_moveFallLeg: each hop from the floor it left, as RolloutFell measures it
+        if(ps->groundEntityNum==ENTITYNUM_NONE)rolloutFall.air=1;
+        else if(rolloutFall.air) {
+            if(rolloutFall.high-ps->origin[2]>drop)return 1;
+            rolloutFall.air=0;rolloutFall.high=ps->origin[2];
+        }
+    }
     if(ps->groundEntityNum!=ENTITYNUM_NONE && ps->origin[2]>rolloutFall.high)rolloutFall.high=ps->origin[2];
-    return rolloutFall.high-ps->origin[2]>rolloutFallDrop;
+    return rolloutFall.high-ps->origin[2]>drop;
 }
 static int RolloutStop(const playerState_t *ps,const bot2_moveExecutor_t *x,const bot2_movePlan_t *plan) {
     float d;
@@ -4142,12 +4707,26 @@ static bot2_forecastCommandStatus_t HopHoldCommand(const playerState_t *ps,bot2_
 // MOVE_FALL_DROP (ctf4's two base-to-floor drops are 384 units, and every
 // candidate that took one read as a fall, so the edge was disabled and the
 // lower floor was never reached).
+//
+// bot_moveFallLeg D (default 0; 400 used): each hop is measured from the floor it left, and may come down D units under it with
+// more than FALL_LEG_HEALTH health. Two hops down a ramp and off its end, 190 and 200 units, read as one fall of 390, and one hop
+// from the top flies past the end, 360 down: a flag carrier walked the ramp out of Kejim's red base with Speed on (2026-12-24)
+// instead of jumping. The landing still has to
+// be on the graph and go on from there; it costs about 10 health.
 static int RolloutFell(int frames,const playerState_t *root) {
-    float high=root->origin[2];int i;
+    float high=root->origin[2],drop=rolloutFallDrop;int i,leg=trap->Cvar_VariableIntegerValue("bot_moveFallLeg"),air=root->groundEntityNum==ENTITYNUM_NONE;
+    if(leg && root->stats[STAT_HEALTH]>FALL_LEG_HEALTH)drop=max(drop,(float)leg);
     for(i=0;i<frames;i++) {
         const playerState_t *ps=&parity.frames[i].afterPS;
+        if(leg) {
+            if(ps->groundEntityNum==ENTITYNUM_NONE)air=1;
+            else if(air) {
+                if(high-ps->origin[2]>drop)return 1;
+                air=0;high=ps->origin[2];
+            }
+        }
         if(ps->groundEntityNum!=ENTITYNUM_NONE && ps->origin[2]>high)high=ps->origin[2];
-        if(high-ps->origin[2]>rolloutFallDrop)return 1;
+        if(high-ps->origin[2]>drop)return 1;
     }
     return 0;
 }
@@ -4245,6 +4824,19 @@ static int GuestTeammateOn(void) {
     return !value[0] || atoi(value)!=0;
 }
 
+// bot_moveGuestTeammate 2: the runners count too, both ways. A team that starts a match with the same jump off the flag stand
+// met in the air, a chaser or base defender with a runner, in 4 of 4 one-minute worlds (2026-12-24-start-jump.md).
+static int TeammateCounts(int client) {
+    return MoveGuest(client) ||
+        (trap->Cvar_VariableIntegerValue("bot_moveGuestTeammate")==2 && g_entities[client].inuse && g_entities[client].client &&
+         (g_entities[client].r.svFlags&SVF_BOT) && movement[client].owned);
+}
+
+// A jump of the route waits this long for a teammate to clear it, then goes: a longer wait brakes at the edge and loses seconds.
+#define MOVE_TEAMMATE_WAIT_MS 250
+static struct {int since,last;} teammateWait[MAX_CLIENTS];
+static int teammateGo;
+
 // `other`'s predicted position at `serverTime` (absolute, the same clock as
 // level.time), in `out`. 0 only when `other` has no body to avoid (dead or
 // gone).
@@ -4281,7 +4873,7 @@ static int TeammateBlocks(int self) {
         for(other=0;other<level.maxclients;other++) {
             vec3_t pos;
             // Teammates only: the camper is a guest on the other team (milestone B).
-            if(other==self || !Bot2_DefenderIs(other) || !MoveGuest(other) ||
+            if(other==self || !TeammateCounts(other) ||
                g_entities[other].client->sess.sessionTeam!=g_entities[self].client->sess.sessionTeam)continue;
             if(!TeammatePredict(other,f->serverTime,pos))continue;
             if(fabsf(f->afterPS.origin[0]-pos[0])<MOVE_TEAMMATE_MARGIN_XY &&
@@ -4360,6 +4952,8 @@ static const char *RunCandidate(gentity_t *ent,pmove_t *move,const bot2_movePlan
     // prints the same counter, so a disagreement joins to this candidate.
     Bot2_ForecastShadowTag(candidate->id,parity.rollouts);
     rolloutFall.on=trap->Cvar_VariableIntegerValue("bot_moveRolloutFallStop")!=0;rolloutFall.high=ent->client->ps.origin[2];
+    rolloutFall.air=ent->client->ps.groundEntityNum==ENTITYNUM_NONE;
+    rolloutFall.leg=ent->client->ps.stats[STAT_HEALTH]>FALL_LEG_HEALTH?trap->Cvar_VariableIntegerValue("bot_moveFallLeg"):0;
     VectorCopy(m->objective,rolloutFall.goal);rolloutFall.rootGoal=GoalDistance(&ent->client->ps,m->objective);
     Bot2_ForecastRun(&request,&parity.result);
     if(rolloutFall.on) {
@@ -4385,8 +4979,9 @@ static const char *RunCandidate(gentity_t *ent,pmove_t *move,const bot2_movePlan
                 for(h=0;h<candidate->count && h<2;h++)
                     if(measure->land[h]>=0 && LethalLip(ent->s.number,measure->landCell[h]))return "lip";
             }
-            if(GuestTeammateOn() && TeammateBlocks(ent->s.number))return "teammate";
         }
+        if(!strcmp(outcome,"admitted") && !teammateGo && TeammateCounts(ent->s.number) && GuestTeammateOn() && TeammateBlocks(ent->s.number))
+            return "teammate";
         return outcome;
     }
 }
@@ -4694,6 +5289,15 @@ static float DropSlow(void) {
     return value[0]?max(0.0f,(float)atof(value)):150;   // 150 unless set
 }
 
+static int PlannedEligible(gentity_t *ent,int *edgeOut);
+int Move_EdgeWaits(int client,float reach) {
+    const movement_t *m;const graphEdge_t *e;const float *o;int edge;float dx,dy;
+    if(client<0 || client>=MAX_CLIENTS || !g_entities[client].client)return 0;
+    m=&movement[client];
+    if(m->knock.pending || m->knock.active || !PlannedEligible(&g_entities[client],&edge) || (e=Graph_Edge(edge))==NULL)return 0;
+    o=g_entities[client].client->ps.origin;dx=e->takeoff[0]-o[0];dy=e->takeoff[1]-o[1];
+    return dx*dx+dy*dy<=reach*reach;
+}
 static int PlannedEligible(gentity_t *ent,int *edgeOut) {
     movement_t *m=&movement[ent->s.number];int k,idx;float dist=0;vec3_t a,b;
     if(!MoveEdgesOn())return 0;
@@ -4733,6 +5337,23 @@ static int CounterfactualEnd(int found) {
 // mover charges the mover, and anything else the world. Runs only on a
 // failure that saw a transient contact, so an ordinary search pays nothing.
 typedef void (*edgeSearch_t)(gentity_t *ent,pmove_t *move,int edge);
+// bot_moveStandSiblings M (default 0): a jump that finds nothing from a bot nearly at rest is left out of its route for M ms, and so
+// are the ones beside it going the same way. They need a run-up the bot no longer has: from a standstill 2 of 62 golan jumps
+// were found, and it tried ten in turn, 11 s in one place (records/2026-12-24-edge-hesitation.md).
+#define MOVE_STAND_SPEED 100.0f
+#define MOVE_SIBLING_NEAR 96.0f
+#define MOVE_SIBLING_MAX 12
+static void StandSiblings(int client,int edge) {
+    const playerState_t *ps=&g_entities[client].client->ps;const graphEdge_t *e=Graph_Edge(edge),*o;int ms=trap->Cvar_VariableIntegerValue("bot_moveStandSiblings"),i,n=0;
+    if(ms<=0 || !e || (e->type!=GRAPH_EDGE_JUMP && e->type!=GRAPH_EDGE_HOP) || Speed2D(ps)>MOVE_STAND_SPEED)return;
+    AvoidEdge(client,edge,ms);
+    for(i=0;i<Graph_EdgeCount() && n<MOVE_SIBLING_MAX;i++) {
+        if(i==edge || (o=Graph_Edge(i))==NULL || o->type!=e->type || Distance(o->takeoff,e->takeoff)>MOVE_SIBLING_NEAR ||
+           o->dir[0]*e->dir[0]+o->dir[1]*e->dir[1]<.7f)continue;
+        AvoidEdge(client,i,ms);n++;
+    }
+    Event(client,MOVE_EVENT_EDGE,"none","stand_siblings",va("edge=%d siblings=%d",edge,n));
+}
 static int SearchFailed(gentity_t *ent,pmove_t *move,int edge,edgeSearch_t search) {
     movement_t *m=&movement[ent->s.number];bot2_forecastContacts_t seen=Bot2_ForecastContacts();
     int cause=seen.mover && Graph_FailCause()?GRAPH_CAUSE_MOVER:GRAPH_CAUSE_WORLD;
@@ -4750,6 +5371,7 @@ static int SearchFailed(gentity_t *ent,pmove_t *move,int edge,edgeSearch_t searc
     }
     ChargeFailure(ent->s.number,edge,cause);
     if(cause!=GRAPH_CAUSE_TRANSIENT && Graph_EdgeOff(Graph_Edge(edge)))m->path.replan=1;
+    if(cause!=GRAPH_CAUSE_TRANSIENT)StandSiblings(ent->s.number,edge);
     return cause;
 }
 
@@ -4772,12 +5394,61 @@ static bot2_forecastCommandStatus_t ClimbCommand(const playerState_t *ps,bot2_ma
     if(((const bot2_moveExecutor_t*)extra)->stage>=Onward(((const bot2_moveContext_t*)context)->plan))return BOT2_FORECAST_POLICY_COMPLETE;
     return ParityCommand(ps,policy,extra,serverTime,context,command);
 }
+#define MOVE_GUEST_TRACE_MAX 200
+typedef struct {float origin[3],velocity[3],exYaw;int ground,yaw,serverTime,exLastTime,exWalking,exStage;signed char f,r,u;} guestTraceFrame_t;
+static struct {int active,start,count,plan,reported,matched,rawTime,rawYaw;signed char rawF,rawR,rawU;guestTraceFrame_t f[MOVE_GUEST_TRACE_MAX];} guestTrace[MAX_CLIENTS];
+// Pmove runs up a wall only with the saber or bare hands out (bg_pmove.c), so a bot with a gun in hand had all 66 timings
+// refused at each climb and rode the lift instead: on ctf4 every climb was a runner's (2026-12-26: the wall runs are
+// key there). With bot_moveMapWays the saber is drawn MOVE_CLIMB_DRAW before the wall and kept through the climb; the search
+// waits for it, at most MOVE_CLIMB_DRAW_MS. The gun choosers take the gun back out at the top.
+#define MOVE_CLIMB_DRAW 400.0f
+#define MOVE_CLIMB_DRAW_MS 1500
+static struct {int since,last;} climbDraw[MAX_CLIENTS];
+static int ClimbSaberOut(const playerState_t *ps) {return ps->weapon==WP_SABER || ps->weapon==WP_MELEE;}
+static int ClimbDraws(const playerState_t *ps) {
+    return trap->Cvar_VariableIntegerValue("bot_moveMapWays")>0 && (ps->stats[STAT_WEAPONS]&(1<<WP_SABER));
+}
+// 2 while a climb is committed, 1 when the next edge of the route is a climb within MOVE_CLIMB_DRAW, else 0.
+static int ClimbAhead(int client) {
+    const movement_t *m=&movement[client];const playerState_t *ps=&g_entities[client].client->ps;int k;float dist;vec3_t a,b;
+    if(m->plan.count && m->plan.kind==MOVE_PLAN_CLIMB && m->executor.stage<Onward(&m->plan))return 2;
+    if(!m->objectiveSet || m->knock.pending || m->knock.active || m->lift.edge>=0 || !m->path.count || m->executor.pathIndex<0 || m->executor.pathIndex>=m->path.count)return 0;
+    CellPoint(m->path.cells[m->executor.pathIndex],a);
+    dist=sqrtf((a[0]-ps->origin[0])*(a[0]-ps->origin[0])+(a[1]-ps->origin[1])*(a[1]-ps->origin[1]));
+    for(k=m->executor.pathIndex+1;k<m->path.count && dist<=MOVE_CLIMB_DRAW;k++) {
+        if(m->path.edges[k]>=0 && !PathStrafe(&m->path,k)) {
+            const graphEdge_t *e=Graph_Edge(m->path.edges[k]);
+            return e && e->type==GRAPH_EDGE_CLIMB && !Graph_EdgeOff(e);
+        }
+        CellPoint(m->path.cells[k],b);
+        dist+=sqrtf((b[0]-a[0])*(b[0]-a[0])+(b[1]-a[1])*(b[1]-a[1]));VectorCopy(b,a);
+    }
+    return 0;
+}
+void Move_ClimbCommand(int client,usercmd_t *cmd) {
+    const playerState_t *ps;int ahead;
+    if(client<0 || client>=MAX_CLIENTS || !g_entities[client].client || g_entities[client].health<=0)return;
+    ps=&g_entities[client].client->ps;
+    if(!ClimbDraws(ps) || (ahead=ClimbAhead(client))==0)return;
+    cmd->weapon=WP_SABER;cmd->buttons&=~(BUTTON_ATTACK|BUTTON_ALT_ATTACK);
+    // On the wall the keys and the view are the climb's own: a guest's aim had turned them to its target.
+    if(ahead==2 && guestTrace[client].rawTime==level.time) {
+        cmd->forwardmove=guestTrace[client].rawF;cmd->rightmove=guestTrace[client].rawR;cmd->upmove=guestTrace[client].rawU;
+        cmd->angles[YAW]=guestTrace[client].rawYaw;cmd->angles[PITCH]=-ps->delta_angles[PITCH];
+    }
+}
 static void ClimbSearch(gentity_t *ent,pmove_t *move,int edge) {
     movement_t *m=&movement[ent->s.number];const playerState_t *ps=&ent->client->ps;const graphEdge_t *e=Graph_Edge(edge);
     bot2_moveExecutor_t before,after;bot2_movePlan_t candidate,best;bot2_forecastGuard_t guard;spikeMeasure_t measure;
     float us=0,dx=e->takeoff[0]-ps->origin[0],dy=e->takeoff[1]-ps->origin[1];
     int a,b,index=0,admitted=0,refused=0,shortOf=0,bestFrames=0,traces=0;char detail[240];
     if(dx*dx+dy*dy>MOVE_CLIMB_REACH*MOVE_CLIMB_REACH)return;   // the walk is still bringing it in
+    if(!ClimbSaberOut(ps) && ClimbDraws(ps)) {
+        int c=ent->s.number;
+        if(level.time-climbDraw[c].last>500 || climbDraw[c].last>level.time)climbDraw[c].since=level.time;
+        climbDraw[c].last=level.time;
+        if(level.time-climbDraw[c].since<MOVE_CLIMB_DRAW_MS)return;
+    }
     m->planned.edge=edge;m->planned.searchTime=level.time+MOVE_GAP_RETRY;
     memset(&best,0,sizeof(best));
     SearchDisarm(ent);Bot2_ForecastContactsReset();
@@ -4920,6 +5591,10 @@ static void KnockSearch(gentity_t *ent,pmove_t *move) {
         // Nothing stands yet. The flight goes on, and a landing out of reach
         // now can come into it: search again while the bot is airborne.
         m->knock.pending=1;
+        // bot_moveUnstick: a search in the frame of a mid-air collision is refused by the other's body, still touching.
+        // The next one came MOVE_KNOCK_RESEARCH later and the walk's brake flew the time between: runners at 840 and 1,050 u/s that
+        // hit a chaser over Kejim's gap fell into it. It searches again on the next frame, and flies on meanwhile (DeclineHeld).
+        if(ContactFly() && (unsupported&BOT2_FORECAST_BODY) && level.time-m->knock.hitTime<=MOVE_CONTACT_MS)m->knock.searchTime=level.time;
     }
     Com_sprintf(detail,sizeof(detail),"kind=knock id=%d research=%d candidates=9 admitted=%d refused=%d short=%d unsupported=0x%x heading=%.1f coast=%d "
         "stand=%.1f,%.1f,%.1f route_dist=%.1f frames=%d rollout_ms=%.1f traces=%d contaminated=%d",
@@ -4928,6 +5603,80 @@ static void KnockSearch(gentity_t *ent,pmove_t *move) {
     Event(ent->s.number,MOVE_EVENT_PLAN,admitted?"knock":"none",admitted?"commit":"none",detail);
 }
 
+// bot_moveUnstick: a bot on the ground at speed, braking for a drop it cannot stop short of, jumps instead. A hop's landing
+// with no next hop ready left it to the walk's brake, which slid it over the lip at 500-800 u/s: into the pit, or onto a ledge
+// outside the graph (records/2026-12-25-twenty-minutes.md). The brake is rolled out first, and stands if it stops the bot on the
+// graph; else a jump on eight headings about the travel and a coast, then the same with the jump held, by the knock recovery's rules
+// and flown by its policy. Tried again every LEAP_RETRY_MS while the floor lasts.
+#define LEAP_SPEED 350.0f
+#define LEAP_RETRY_MS 48
+#define LEAP_HOLD_MS 400
+static int leapTime[MAX_CLIENTS];
+qboolean Move_Leaping(int client) {
+    return client>=0 && client<MAX_CLIENTS && movement[client].knock.active && movement[client].knock.policy.jump>0;
+}
+static int LeapRollout(gentity_t *ent,pmove_t *move,bot2_moveKnockPolicy_t *candidate,float *us) {
+    bot2_moveContext_t context;bot2_maneuverState_t policy;bot2_forecastRequest_t request;const playerState_t *end;bot2_moveKnockPolicy_t run=*candidate;
+    RolloutRequest(ent,move,&context,&policy,MoveSteps(MOVE_KNOCK_HORIZON_MS),&request);
+    parity.frames=RolloutRingTake();request.frames=parity.frames;
+    request.command=KnockRolloutCommand;request.policyExtra=&run;request.policyExtraSize=sizeof(run);
+    request.firstCommand=NULL;request.firstPolicyAfter=NULL;request.firstPolicyExtraAfter=NULL;request.measureTime=qtrue;
+    parity.rollouts++;searchRollouts++;
+    Bot2_ForecastRun(&request,&parity.result);
+    *us+=parity.result.timing.totalUs;
+    Bot2_MoveCostAdd(BOT2_MOVECOST_SECTION_ROLLOUT,parity.result.timing.totalUs);
+    Bot2_MoveCostCount(BOT2_MOVECOST_COUNT_ROLLOUTS);
+    Bot2_MoveCostCountAdd(BOT2_MOVECOST_COUNT_ROLLOUT_STEPS,parity.result.count);
+    end=&parity.result.terminalPS;
+    return parity.result.status==BOT2_FORECAST_COMPLETE && parity.result.completion==BOT2_FORECAST_COMPLETION_POLICY && !parity.result.unsupported &&
+           Bot2_StandableEntity(end->groundEntityNum) && Graph_CellAt(end->origin,STEPSIZE+.25f)>=0;
+}
+static void LeapSearch(gentity_t *ent,pmove_t *move) {
+    int client=ent->s.number,k,pass,admitted=0,bestFrames=0;movement_t *m=&movement[client];const playerState_t *ps=&ent->client->ps;
+    bot2_forecastGuard_t guard;bot2_moveKnockPolicy_t start,candidate,best;usercmd_t step;vec3_t bestAt={0,0,0};
+    float travel,us=0,bestScore=0;const char *result="none";
+    if(!Unstick() || ps->groundEntityNum==ENTITYNUM_NONE || ps->pm_type!=PM_NORMAL || Speed2D(ps)<LEAP_SPEED ||
+       m->knock.active || m->knock.pending || m->lift.edge>=0 || (m->plan.count && m->executor.stage<Onward(&m->plan)) ||
+       !(m->executor.braked || m->executor.decline==MOVE_DECLINE_NO_PATH || m->executor.decline==MOVE_DECLINE_CORRIDOR) ||
+       (level.time>=leapTime[client] && level.time-leapTime[client]<LEAP_RETRY_MS))return;
+    leapTime[client]=level.time;
+    travel=atan2f(ps->velocity[1],ps->velocity[0])*180/M_PI;
+    SearchDisarm(ent);
+    if(!Bot2_ForecastGuardBegin(move,&guard))return;
+    memset(&start,0,sizeof(start));memset(&best,0,sizeof(best));start.yaw=ps->viewangles[YAW];
+    if(LeapRollout(ent,move,&start,&us))result="brake";   // it stops in time
+    else for(pass=0;pass<2 && !admitted && !guard.contaminated;pass++) {
+        if(pass && ps->fd.forcePower<10)break;
+        for(k=0;k<9 && !guard.contaminated;k++) {
+            float score;
+            candidate=start;candidate.coast=k==8;candidate.heading=Wrap(travel+45*k);candidate.jump=pass?max(2,MoveSteps(LEAP_HOLD_MS)):1;
+            if(!LeapRollout(ent,move,&candidate,&us))continue;
+            score=KnockRouteDistance(m,parity.result.terminalPS.origin);admitted++;
+            if(admitted==1 || score<bestScore-1 || (fabsf(score-bestScore)<=1 && parity.result.count<bestFrames)) {
+                best=candidate;bestScore=score;bestFrames=parity.result.count;VectorCopy(parity.result.terminalPS.origin,bestAt);
+            }
+        }
+    }
+    Bot2_ForecastGuardEnd(&guard);
+    if(admitted) {
+        result="commit";
+        if(m->plan.count) {FinishPlan(client);m->plan.count=0;m->executor.stage=0;}
+        PermitRevoke(client,"leap");
+        m->knock.id++;m->knock.startTime=level.time;m->knock.searchTime=level.time+(best.jump>1?LEAP_HOLD_MS:0)+MOVE_KNOCK_RESEARCH;m->knock.active=1;m->knock.policy=best;
+        if(KnockCommand(ps,&m->knock.policy,level.time,Bot2_GameStepMsec(),&step)) {
+            move->cmd.forwardmove=ent->client->pers.cmd.forwardmove=step.forwardmove;
+            move->cmd.rightmove=ent->client->pers.cmd.rightmove=step.rightmove;
+            move->cmd.upmove=ent->client->pers.cmd.upmove=step.upmove;
+            move->cmd.angles[YAW]=ent->client->pers.cmd.angles[YAW]=step.angles[YAW];
+            move->cmd.angles[PITCH]=ent->client->pers.cmd.angles[PITCH]=step.angles[PITCH];
+            move->cmd.angles[ROLL]=ent->client->pers.cmd.angles[ROLL]=step.angles[ROLL];
+        }
+    }
+    Event(client,MOVE_EVENT_PLAN,admitted?"knock":"none",result,va("kind=leap admitted=%d heading=%.0f coast=%d jump=%d stand=%.0f,%.0f,%.0f frames=%d rollout_ms=%.1f",
+        admitted,admitted?Wrap(best.heading-travel):0,best.coast,best.jump,bestAt[0],bestAt[1],bestAt[2],bestFrames,us/1000));
+}
+
+static int ArriveHopFrame(const movement_t *m,const spikeMeasure_t *measure);
 // ---------------------------------------------------------------------------
 // bot_moveDropPlan (default on; 0 off): a drop edge is searched from what the
 // drop is for - leave the ledge, land on the floor below with nothing touched
@@ -4953,6 +5702,7 @@ static void KnockSearch(gentity_t *ent,pmove_t *move) {
 #define MOVE_DROP_OBLIQUE 50.0f     // degrees: a bearing line further off the edge's heading is not offered
 #define MOVE_DROP_MARGIN 48.0f      // units: landing target inside the far end of the floor
 #define MOVE_DROP_REACH 512.0f      // units: how far ahead the lower floor is read
+#define MOVE_DROP_DEEP_TARGET 144.0f
 #define MOVE_DROP_TAP_BACK 24.0f    // units: a tapped drop jumps this far before the ledge
 #define MOVE_DROP_MIN_SPEED 100.0f  // u/s: no approach slower than this is offered
 static int DropPlan(void) {
@@ -4997,7 +5747,7 @@ static int DropRouteMs(const bot2_movePath_t *path,int from,const vec3_t at) {
         if(d<bestD) {bestD=d;best=k;}
     }
     if(best<0)return -1;
-    return (int)(bestD/250*1000)+PathRemainingMs(path,best);
+    return (int)(bestD/250*1000)+PathPriceMs(path,best);
 }
 // The drop search in three parts (records/2026-10-04-tail-composition.md), so that it can also run
 // deferred (bot_moveDropDefer) from a predicted state over several frames: the candidate list is built from the
@@ -5016,6 +5766,20 @@ typedef struct {
     bot2_forecastContacts_t contacts;
     dropCandidate_t list[MOVE_DROP_CANDIDATES];
 } dropSearch_t;
+// How far out from the ledge crossing the route itself goes on along the drop's line, on the floor it lands on; 0 when it does not.
+static float DropRouteOut(const bot2_movePath_t *path,int from,const vec3_t cross,const float *dir,float floor) {
+    float out=0;int k;vec3_t c;
+    if(from<0)return 0;
+    for(k=from;k<path->count && k<from+48;k++) {
+        float x,y,along;
+        if(k>from && path->edges[k]>=0)break;      // on by another edge
+        CellPoint(path->cells[k],c);
+        if(fabsf(c[2]-floor)>2*STEPSIZE)continue;
+        x=c[0]-cross[0];y=c[1]-cross[1];along=x*dir[0]+y*dir[1];
+        if(fabsf(x*dir[1]-y*dir[0])<=MOVE_PATH_REACH)out=max(out,along);
+    }
+    return out;
+}
 static void DropBuild(gentity_t *ent,int edge,dropSearch_t *ds) {
     movement_t *m=&movement[ent->s.number];const playerState_t *ps=&ent->client->ps;const graphEdge_t *e=Graph_Edge(edge);
     float h,gravity,fallStep,fallTap,carry,brake,edgeYaw,side[2];
@@ -5057,6 +5821,15 @@ static void DropBuild(gentity_t *ent,int edge,dropSearch_t *ds) {
             for(v=0;v<4;v++) {
                 int tap=v>=2,early=v&1;float target,speed;dropCandidate_t *dc;bot2_movePlan_t *candidate;
                 target=max(nearS+GRAPH_GRID*.5f,farS-MOVE_DROP_MARGIN);
+                // A deep drop (bot_graphDropReach) falls over a second: at run speed it came down 450-700 u out, off the
+                // route that goes on from under the ledge, and every rollout was turned down for having no path.
+                if(h>400)target=min(target,max(nearS+GRAPH_GRID*.5f,MOVE_DROP_DEEP_TARGET));
+                // bot_moveUnstick: nor farther out than the route goes. To a flag or an item under the deck it stands on, every
+                // landing at run speed was off the route's end: a chaser tried ledge after ledge above its flag for 30 s (Dantooine).
+                if(Unstick()) {
+                    float out=DropRouteOut(&m->path,ds->edgeIndex,cross,dir,e->landing[2]);
+                    if(out>0)target=min(target,max(nearS+GRAPH_GRID*.5f,out+MOVE_PATH_REACH*.5f));
+                }
                 speed=tap?(target+MOVE_DROP_TAP_BACK)/fallTap:target/fallStep;
                 if(speed>=carry && early)continue;  // no brake: one candidate at the carry
                 speed=max(speed,MOVE_DROP_MIN_SPEED);
@@ -5091,6 +5864,7 @@ static int DropEvaluate(gentity_t *ent,pmove_t *move,dropSearch_t *ds,const bot2
         outcome=RunCandidate(ent,move,&dc->plan,before,after,SpikeCommand,0,&measure,&ds->us,&ds->traces);
         if(!strcmp(outcome,"admitted") && measure.land[0]>=0 &&
            fabsf(measure.landPos[0][2]-e->landing[2])>2*STEPSIZE)outcome="off_path";
+        if(!strcmp(outcome,"no_onward") && (r=ArriveHopFrame(m,&measure))>=0) {outcome="admitted";measure.done=r;}   // ctf4's rocket launchers: a platform down a shaft
         for(r=0;r<CANDIDATE_OUTCOMES;r++)if(!strcmp(outcome,candidateOutcomes[r]))ds->counts[r]++;
         PrintCandidate(ent->s.number,&dc->plan,ds->index,&measure,outcome,e->dir);
         ds->index++;
@@ -5176,6 +5950,42 @@ static void DropPlanSearch(gentity_t *ent,pmove_t *move,int edge) {
     DropFinish(ent,move,&ds,0);
 }
 
+// bot_moveArriveHop 1 (default 0): a graph edge's hop that lands and then stands at the objective is admitted. It is
+// refused as no_onward otherwise: the walk stops at the objective before it has covered MOVE_ONWARD_DISTANCE from the
+// landing, so an edge to a platform with the objective on it was never flown (Kejim's rocket launcher, 100 u from the
+// ledge). The first frame stood there after the landing, or -1; the frames are the rollout just judged.
+#define MOVE_ARRIVE_HOP_NEAR 24.0f
+// bot_moveUnstick: the same where the route's next edge leaves from: the walk stops at that takeoff as well. A carrier stood 8 s on a ledge
+// (Dantooine) with a wall run at the foot of it, every drop refused as no_onward.
+#define MOVE_ARRIVE_EDGE_NEAR 40.0f
+static int ArriveEdgeFrame(const movement_t *m,const spikeMeasure_t *measure) {
+    const graphEdge_t *next=NULL;int i,k;
+    if(measure->land[0]<0 || !Unstick() || m->planned.edge<0)return -1;
+    for(k=0;k<m->path.count && m->path.edges[k]!=m->planned.edge;k++);
+    for(k++;k<m->path.count && !next;k++)if(m->path.edges[k]>=0)next=Graph_Edge(m->path.edges[k]);
+    if(!next)return -1;
+    for(i=measure->land[0];i<parity.result.count;i++) {
+        const playerState_t *ps=&parity.frames[i].afterPS;
+        float dx=ps->origin[0]-next->takeoff[0],dy=ps->origin[1]-next->takeoff[1];
+        if(ps->groundEntityNum!=ENTITYNUM_NONE && dx*dx+dy*dy<=MOVE_ARRIVE_EDGE_NEAR*MOVE_ARRIVE_EDGE_NEAR &&
+           fabsf(ps->origin[2]-next->takeoff[2])<=2*STEPSIZE)return i;
+    }
+    return -1;
+}
+static int ArriveHopFrame(const movement_t *m,const spikeMeasure_t *measure) {
+    int i=ArriveEdgeFrame(m,measure);
+    if(i>=0)return i;
+    if(measure->land[0]<0 || !trap->Cvar_VariableIntegerValue("bot_moveArriveHop"))return -1;
+    for(i=measure->land[0];i<parity.result.count;i++) {
+        const playerState_t *ps=&parity.frames[i].afterPS;
+        float dx=ps->origin[0]-m->objective[0],dy=ps->origin[1]-m->objective[1];
+        if(ps->groundEntityNum!=ENTITYNUM_NONE && dx*dx+dy*dy<=MOVE_ARRIVE_HOP_NEAR*MOVE_ARRIVE_HOP_NEAR &&
+           fabsf(ps->origin[2]-m->objective[2])<=2*STEPSIZE)return i;
+    }
+    return -1;
+}
+
+static void GuestPredictRecord(int c,const bot2_movePlan_t *plan);
 static void PlannedSearch(gentity_t *ent,pmove_t *move,int edge) {
     movement_t *m=&movement[ent->s.number];const playerState_t *ps=&ent->client->ps;const graphEdge_t *e=Graph_Edge(edge);
     bot2_moveExecutor_t before,after;bot2_movePlan_t candidate,best;bot2_forecastGuard_t guard;spikeMeasure_t measure;
@@ -5193,6 +6003,11 @@ static void PlannedSearch(gentity_t *ent,pmove_t *move,int edge) {
     before.stage=after.stage=MOVE_STAGE_RUNUP0;before.launchTime=after.launchTime=0;before.airborne=after.airborne=0;
     if(e->type==GRAPH_EDGE_DROP)rolloutFallDrop=max(MOVE_FALL_DROP,e->takeoff[2]-e->landing[2]+2*STEPSIZE);
     slow=e->type==GRAPH_EDGE_DROP?DropSlow():0;brake=slow>0?DropBrake():0;
+    if(trap->Cvar_VariableIntegerValue("bot_moveGuestTeammate")==2) {
+        int c=ent->s.number;
+        if(teammateWait[c].last>level.time || level.time-teammateWait[c].last>100)teammateWait[c].since=level.time;
+        teammateGo=level.time-teammateWait[c].since>=MOVE_TEAMMATE_WAIT_MS;
+    }
     for(pass=0;pass<2;pass++) {
     // Pass 1, a drop edge under bot_moveDropSlow whose full-speed candidates
     // all failed: the same taps from the approach speed, then a step off
@@ -5225,16 +6040,22 @@ static void PlannedSearch(gentity_t *ent,pmove_t *move,int edge) {
         // red_out_L3_stand stalled on it).
         if(!strcmp(outcome,"admitted") && e->type==GRAPH_EDGE_DROP && measure.land[0]>=0 &&
            fabsf(measure.landPos[0][2]-e->landing[2])>2*STEPSIZE)outcome="off_path";
+        if(!strcmp(outcome,"no_onward") && (r=ArriveHopFrame(m,&measure))>=0) {outcome="admitted";measure.done=r;}
         for(r=0;r<CANDIDATE_OUTCOMES;r++)if(!strcmp(outcome,candidateOutcomes[r]))counts[r]++;
         PrintCandidate(ent->s.number,&candidate,index,&measure,outcome,ref);
         if(!strcmp(outcome,"admitted")) {
             admitted++;
-            if(!best.count || measure.done<bestFrames) {best=candidate;CommitMeasure(&best,&measure);bestFrames=measure.done;}
+            if(!best.count || measure.done<bestFrames) {
+                best=candidate;CommitMeasure(&best,&measure);bestFrames=measure.done;
+                // A route's jump had no record for teammates to avoid, only the straight search's hops did.
+                if(TeammateCounts(ent->s.number) && trap->Cvar_VariableIntegerValue("bot_moveGuestTeammate")==2)
+                    GuestPredictRecord(ent->s.number,&best);
+            }
         }
         if(guard.contaminated)break;
     }
     }
-    rolloutFallDrop=MOVE_FALL_DROP;
+    rolloutFallDrop=MOVE_FALL_DROP;teammateGo=0;
     Bot2_ForecastGuardEnd(&guard);
     if(CounterfactualEnd(best.count>0))return;
     if(best.count) {
@@ -5247,7 +6068,10 @@ static void PlannedSearch(gentity_t *ent,pmove_t *move,int edge) {
             best.approach,best.stepOff,best.approachAt,us/1000,traces);
         Event(ent->s.number,MOVE_EVENT_PLAN,"hop0","sequence",detail);
     } else {
-        int cause=SearchFailed(ent,move,edge,PlannedSearch);
+        // A teammate in the way is gone in a moment: the edge is not charged for it (bot_moveGuestTeammate 2).
+        int wait=counts[CANDIDATE_OUTCOMES-1]>0 && trap->Cvar_VariableIntegerValue("bot_moveGuestTeammate")==2;
+        int cause=wait?GRAPH_CAUSE_TRANSIENT:SearchFailed(ent,move,edge,PlannedSearch);
+        if(wait) {m->planned.searchTime=0;teammateWait[ent->s.number].last=level.time;}
         Com_sprintf(detail,sizeof(detail),"kind=edge edge=%d type=%d candidates=%d refused=%d fell=%d miss=%d no_first=%d no_second=%d no_onward=%d horizon=%d no_progress=%d off_graph=%d rollout_ms=%.1f contaminated=%d",
             edge,e->type,index,counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],us/1000,guard.contaminated);
         Q_strcat(detail,sizeof(detail),va(" cause=%s",Graph_CauseName(cause)));
@@ -5277,6 +6101,11 @@ static void PlannedSearch(gentity_t *ent,pmove_t *move,int edge) {
 static const float straightAims[]={.85f,1.0f,1.15f};
 static const float straightRunups[]={0,24};
 static const int straightHops[]={2,1};
+// bot_moveTurnHops 1 (default 0): a fast landing is also offered one hop held this many degrees off the chord. The straight ones lie within
+// some six degrees of it, and at 800 u/s beside Kejim's 25 shield every one of those went over the edge: the bot slid to 425 and walked,
+// where a hop curving across mid stays on the floor (records/2026-12-24-golan-exit.md). Judged only when nothing before it was admitted.
+static const float turnHops[]={20,-20,40,-40};
+#define MOVE_TURN_SPEED 100.0f      // this far above ground speed: a slower landing loses little by walking
 
 // The point at an arc length along the path from a cell, interpolated
 // between cells; the path's end, or the cell before an edge, when the
@@ -5587,6 +6416,7 @@ typedef struct {
     // 0: the control arm, which alone can be committed. 1: the
     // observe-only measured-policy arm (bot_moveReplay bit 2).
     int variant;
+    int touchdown;                          // the landing was read off a rollout that ended on it (TouchDown)
     float score;                            // the margin plus the exit credit: what the ranking compares
 } straightResult_t;
 
@@ -5717,7 +6547,7 @@ typedef struct { int best,admitted,walked,walkFrames,walkFrame,walkStopped; floa
 // ---------------------------------------------------------------------------
 // The candidate slots one search can fill: the straight run-ups, the circle
 // run-ups (bot_moveCircleRunup) and the planned chain's state candidates.
-#define MOVE_SEARCH_SLOTS ((int)ARRAY_LEN(straightHops)*(int)ARRAY_LEN(straightAims)*((int)ARRAY_LEN(straightRunups)+(int)ARRAY_LEN(circleRunups))+MOVE_STATE_CANDIDATES)
+#define MOVE_SEARCH_SLOTS ((int)ARRAY_LEN(straightHops)*(int)ARRAY_LEN(straightAims)*((int)ARRAY_LEN(straightRunups)+(int)ARRAY_LEN(circleRunups))+(int)ARRAY_LEN(turnHops)+MOVE_STATE_CANDIDATES)
 
 // Default 4 (the production configuration, on
 // which row 5 is judged): unset reads as 4; 0 turns the budget off and the
@@ -6008,6 +6838,91 @@ static void StraightArrives(gentity_t *ent,pmove_t *move,straightResult_t *r,con
     }
 }
 
+// bot_moveArriveItem 1 (default 0): a hop that takes the item it is after arrives, as at a flag, when the bot can come to a stand
+// on that floor from its landing. It was judged by the walk and the hop after the item instead: before the rocket ammunition on
+// Kejim, 120 u from the pit's edge, all 24 candidates read as falls, and the chaser ran the last 100-430 u (2026-12-24;
+// records/2026-12-24-start-jump.md). Commands end at the last landing: the next errand is taken there.
+#define ARRIVE_ITEM_NEAR 800.0f
+#define ARRIVE_ITEM_SHED 32.0f
+#define ARRIVE_ITEM_SHORT_MIN 200.0f
+#define ARRIVE_ITEM_SHORT_MAX 584.0f
+#define ARRIVE_ITEM_SHORT_COST 1000.0f
+#define ARRIVE_ITEM_PAST 10.0f   // a landing this far past the item leaves no room for the jump that follows (Kejim: the pit)
+#define ARRIVE_ITEM_GUN 200.0f
+static const gentity_t *ArriveItem(int client) {
+    static struct {int time,entity;vec3_t at;} found[MAX_CLIENTS];
+    movement_t *m=&movement[client];int i;
+    if(!m->objectiveSet || !trap->Cvar_VariableIntegerValue("bot_moveArriveItem"))return NULL;
+    if(found[client].time!=level.time || !VectorCompare(found[client].at,m->objective)) {
+        found[client].time=level.time;found[client].entity=-1;VectorCopy(m->objective,found[client].at);
+        for(i=MAX_CLIENTS;i<level.num_entities;i++) {
+            const gentity_t *e=&g_entities[i];
+            if(e->inuse && e->s.eType==ET_ITEM && e->item && e->item->giType!=IT_TEAM && (e->r.contents&CONTENTS_TRIGGER) &&
+               Distance(e->r.currentOrigin,m->objective)<32) {found[client].entity=i;break;}
+        }
+    }
+    return found[client].entity<0?NULL:&g_entities[found[client].entity];
+}
+static bot2_forecastCommandStatus_t ItemCheckCommand(const playerState_t *ps,bot2_maneuverState_t *policy,
+    void *extra,int serverTime,const void *context,usercmd_t *command) {
+    if(!arriveCoasting && ((const bot2_moveExecutor_t*)extra)->stage>=Onward(((const bot2_moveContext_t*)context)->plan)) {
+        arriveCoasting=1;memset(&arriveKnock,0,sizeof(arriveKnock));
+        arriveKnock.coast=1;arriveKnock.yaw=ps->viewangles[YAW];
+    }
+    return ArriveCheckCommand(ps,policy,extra,serverTime,context,command);
+}
+// Whether another gun lies by a landing: the hop on from the item goes somewhere.
+static int GunBy(const vec3_t at,const gentity_t *item) {
+    int i;
+    for(i=MAX_CLIENTS;i<level.num_entities;i++) {
+        const gentity_t *e=&g_entities[i];
+        if(e!=item && e->inuse && e->s.eType==ET_ITEM && e->item && e->item->giType==IT_WEAPON && (e->r.contents&CONTENTS_TRIGGER) &&
+           Distance(e->r.currentOrigin,at)<ARRIVE_ITEM_GUN)return 1;
+    }
+    return 0;
+}
+static int ItemCheckRun(gentity_t *ent,pmove_t *move,bot2_movePlan_t *plan,const bot2_moveExecutor_t *before,
+                        const bot2_moveExecutor_t *after,spikeMeasure_t *check,float *us,int *traces) {
+    straightStopTime=0;straightLandings=0;straightOffPath=0;arriveCoasting=0;
+    RunCandidate(ent,move,plan,before,after,ItemCheckCommand,1,check,us,traces);
+    return parity.result.status==BOT2_FORECAST_COMPLETE && !parity.result.unsupported && check->land[plan->count-1]>=0 &&
+        Bot2_StandableEntity(parity.result.terminalPS.groundEntityNum) && !RolloutFell(parity.result.count,&ent->client->ps);
+}
+// A landing this near the item it is after, at speed, is too far to have it and too near for another hop: the next one flies over
+// it (Kejim's rocket ammunition: every candidate from 510-570 u fell in the pit, from 590 u and more one arrives).
+static float ItemShortCost(int client,const straightResult_t *r) {
+    int last=r->candidate.count-1;const gentity_t *item;float dx,dy,d;
+    if(last<0 || last>1 || r->measure.land[last]<0 || !strcmp(r->outcome,"arrives") || (item=ArriveItem(client))==NULL)return 0;
+    dx=r->measure.landPos[last][0]-item->r.currentOrigin[0];dy=r->measure.landPos[last][1]-item->r.currentOrigin[1];d=dx*dx+dy*dy;
+    return d>ARRIVE_ITEM_SHORT_MIN*ARRIVE_ITEM_SHORT_MIN && d<ARRIVE_ITEM_SHORT_MAX*ARRIVE_ITEM_SHORT_MAX?ARRIVE_ITEM_SHORT_COST:0;
+}
+static void StraightTakesItem(gentity_t *ent,pmove_t *move,straightResult_t *r,const bot2_moveExecutor_t *before,
+                              const bot2_moveExecutor_t *after,float rootGoal,float *us,int *traces) {
+    movement_t *m=&movement[ent->s.number];const gentity_t *item;int i;float progress;spikeMeasure_t check;
+    bot2_movePlan_t was=r->candidate;
+    if(!strcmp(r->outcome,"arrives") || !strcmp(r->outcome,"off_path") || (item=ArriveItem(ent->s.number))==NULL)return;
+    for(i=max(0,r->measure.launch[0]);i<parity.result.count;i++)if(ItemPickupAt(parity.frames[i].afterPS.origin,item,2))break;
+    if(i>=parity.result.count || r->measure.launch[0]<0 || RolloutFell(i+1,&ent->client->ps))return;
+    progress=rootGoal-GoalDistance(&parity.frames[i].afterPS,m->objective);
+    if(r->candidate.count>1 && (r->measure.launch[1]<0 || r->measure.launch[1]>i))r->candidate.count=1;
+    if(!ItemCheckRun(ent,move,&r->candidate,before,after,&check,us,traces)) {
+        // Too fast or too near the edge to stop there: the hop goes on over it, if that ends by another gun. The launcher on
+        // Kejim is across the pit from its ammunition (2026-12-22).
+        r->candidate.count=2;r->candidate.hop[1]=r->candidate.hop[0];r->candidate.hop[1].runup=0;r->candidate.anchored1=0;
+        if(i>=r->measure.frames || !ItemCheckRun(ent,move,&r->candidate,before,after,&check,us,traces) ||
+           check.landCell[1]<0 || !GunBy(check.landPos[1],item)) {r->candidate=was;return;}
+        for(i=max(0,check.launch[0]);i<check.land[1];i++)if(ItemPickupAt(parity.frames[i].afterPS.origin,item,2))break;
+        if(i>=check.land[1]) {r->candidate=was;return;}
+    }
+    if(r->candidate.count==1 && check.launch[0]>=0) {
+        const float *from=parity.frames[check.launch[0]].afterPS.origin;float dx=check.landPos[0][0]-from[0],dy=check.landPos[0][1]-from[1];
+        if((check.landPos[0][0]-item->r.currentOrigin[0])*dx+(check.landPos[0][1]-item->r.currentOrigin[1])*dy>ARRIVE_ITEM_PAST*sqrtf(dx*dx+dy*dy)) {
+            r->candidate=was;return;
+        }
+    }
+    r->outcome="arrives";r->measure=check;r->measure.frames=r->measure.done=i+1;r->measure.progress=progress;
+}
+
 // The path index a point is at, within a window, or -1: where a landing
 // beside the path makes progress to, so a candidate that stays on the path
 // is priced by the route left from where it lands, as a rerouted one is
@@ -6273,6 +7188,21 @@ static void RerouteInstall(int client,const bot2_movePath_t *alt) {
 // rollout is a pure function of the root and its candidate - the guard
 // restores the world after each - so rolling the walks after the passes
 // rather than before them changes no measurement (row 5).
+static int TouchDown(straightResult_t *r) {
+    // The touchdown of a one-hop rollout whose walk declined there, measured as SpikeMeasure measures a landing: enough to plan a
+    // route from, and the rollout along that route is the one judged.
+    const playerState_t *at=&parity.result.terminalPS;spikeMeasure_t *s=&r->measure;
+    if(r->candidate.count!=1 || s->launch[0]<0 || s->land[0]>=0 || at->groundEntityNum==ENTITYNUM_NONE ||
+       !trap->Cvar_VariableIntegerValue("bot_moveTurnHops"))return 0;
+    s->landCell[0]=Graph_CellAt(at->origin,STEPSIZE+.25f);
+    if(s->landCell[0]<0)return 0;
+    s->land[0]=parity.result.count;s->landSpeed[0]=Speed2D(at);s->landFlags[0]=Graph_Cell(s->landCell[0])->flags;
+    VelocityDir(at,r->candidate.hop[0].dir,s->landDir[0]);VectorCopy(at->origin,s->landPos[0]);
+    r->touchdown=1;
+    return 1;
+}
+// A straight plan's one hop with no anchor is a turning one; every other straight candidate has its aim point as the anchor.
+static int TurnHop(const bot2_movePlan_t *c) {return c->kind==MOVE_PLAN_STRAIGHT && c->count==1 && !c->anchored1;}
 static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,int candidates,int index,
                           const bot2_moveExecutor_t *before,const bot2_moveExecutor_t *after,const float *ref,
                           int *counts,float *us,int *traces,straightVerdict_t *v,judgeState_t *js) {
@@ -6287,7 +7217,7 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
     if(!resume) {
         memset(js,0,sizeof(*js));
         js->rootGoal=GoalDistance(ps,m->objective);
-        js->baseRouteMs=PathRemainingMs(&m->path,index);
+        js->baseRouteMs=PathPriceMs(&m->path,index);
         js->rootSpeedMs=(ps->fd.forcePowersActive&(1<<FP_SPEED))?max(0,ps->fd.forcePowerDuration[FP_SPEED]-level.time):0;
         js->walkStopFrame=js->replayStopFrame=js->extensionStopFrame=-1;
         memset(v,0,sizeof(*v));v->best=-1;v->walkFrame=-1;
@@ -6332,14 +7262,21 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
             Bot2_ForecastGuardEnd(&guard);
             return 0;
         }
+        if(TurnHop(candidate)) {
+            for(k=0;k<i && !(results[k].outcome && StraightAdmitted(results[k].outcome));k++) {}
+            if(k<i) {r->outcome="unjudged";continue;}
+        }
         straightStopTime=0;straightLandings=0;straightOffPath=0;
         r->outcome=RunCandidate(ent,move,candidate,before,after,StraightCommand,1,&r->measure,us,traces);
         if(straightOffPath)r->outcome="off_path";
+        // Off the path with no mesh there, the walk declines on the landing frame, before the landing is counted: the same case.
+        if(!strcmp(r->outcome,"no_path") && TouchDown(r))r->outcome="off_path";
         // The forecast declines a touched trigger by contract. When the
         // last frame is at the objective, the trigger is the flag and the
         // touch is the pickup or capture: the candidate arrives, done at
         // that frame, unless it fell on the way.
         StraightArrives(ent,move,r,before,after,rootGoal,us,traces);
+        StraightTakesItem(ent,move,r,before,after,rootGoal,us,traces);
         // Paired with the rollout just judged, before any other is issued.
         Bot2_ForecastShadowRescue(!strcmp(r->outcome,"arrives"));
         if(StraightAdmitted(r->outcome)) {
@@ -6376,14 +7313,17 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
                 Bot2_ForecastGuardEnd(&guard);
                 return 0;
             }
+            if(!r->touchdown) {
             straightStopTime=0;straightLandings=0;straightOffPath=0;straightPathFree=1;
             r->outcome=RunCandidate(ent,move,&r->candidate,before,after,StraightCommand,1,&r->measure,us,traces);
             straightPathFree=arriveReroute;   // the arrival's continuation, as this rollout ran (bot_moveArriveReroute)
             StraightArrives(ent,move,r,before,after,rootGoal,us,traces);
+            StraightTakesItem(ent,move,r,before,after,rootGoal,us,traces);
             straightPathFree=0;
             if(StraightAdmitted(r->outcome))
                 for(k=0;k<r->candidate.count;k++)if(r->measure.land[k]>=0 && r->measure.landCell[k]<0)r->outcome="off_graph";
             if(!StraightAdmitted(r->outcome))continue;
+            }
             r->routeMs=r->measure.done*Bot2_GameStepMsec();
             if(strcmp(r->outcome,"arrives")) {
                 // An arrival needs no route; any other landing does.
@@ -6409,6 +7349,7 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
                 r->outcome=RunCandidate(ent,move,&r->candidate,&rerouteBefore,after,StraightCommand,1,&r->measure,us,traces);
                 if(!arriveReroute) {rolloutPathOverride=NULL;straightPathFree=0;}
                 StraightArrives(ent,move,r,&rerouteBefore,after,rootGoal,us,traces);
+                StraightTakesItem(ent,move,r,&rerouteBefore,after,rootGoal,us,traces);
                 rolloutPathOverride=NULL;straightPathFree=0;
                 if(StraightAdmitted(r->outcome))
                     for(k=0;k<r->candidate.count;k++)if(r->measure.land[k]>=0 && r->measure.landCell[k]<0)r->outcome="off_graph";
@@ -6426,7 +7367,7 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
                 if(!StraightAdmitted(r->outcome))continue;
                 r->routeCells=rerouteScratch.count;
                 if(strcmp(r->outcome,"arrives")) {
-                    r->routeMs=r->measure.done*Bot2_GameStepMsec()+PathRemainingMs(&rerouteScratch,0);
+                    r->routeMs=r->measure.done*Bot2_GameStepMsec()+PathPriceMs(&rerouteScratch,0);
                     r->outcome="rerouted";
                 } else r->routeMs=r->measure.done*Bot2_GameStepMsec();
             }
@@ -6525,7 +7466,7 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
             int last=r->candidate.count-1,idx=-1;
             if(last>=0 && last<2 && r->measure.land[last]>=0)
                 idx=PathIndexNear(&m->path,index,index+48,r->measure.landPos[last]);
-            r->routeMs=r->measure.done*Bot2_GameStepMsec()+(idx>=0?PathRemainingMs(&m->path,idx):baseRouteMs);
+            r->routeMs=r->measure.done*Bot2_GameStepMsec()+(idx>=0?PathPriceMs(&m->path,idx):baseRouteMs);
             if(!strcmp(r->outcome,"arrives"))r->routeMs=r->measure.done*Bot2_GameStepMsec();
         }
         // A landing no route leaves is not a join (bot_moveRouteCheck, default
@@ -6547,7 +7488,7 @@ static int StraightJudge(gentity_t *ent,pmove_t *move,straightResult_t *results,
             // Only the control arm is ranked while the replay arm is
             // observe-only: it is measured from the same root and never
             // commits.
-            r->score=margin+ExitCredit(r,exitMs);
+            r->score=margin+ExitCredit(r,exitMs)-ItemShortCost(ent->s.number,r);
             if(!r->variant && (v->best<0 || r->score>v->score)) {
                 v->best=i;v->walk=walk;v->margin=margin;v->score=r->score;v->walkFrame=walkFrame;v->walkStopped=walkStopped;
             }
@@ -6594,15 +7535,34 @@ static int AuditOffPath(gentity_t *ent,pmove_t *move,const straightResult_t *res
 // command and view, and the nearest other player. Chase D's fatal hops launch
 // on the rollout and then leave it in the air; the logs had only the launch
 // and the landing (records/2026-09-30-defender-falls-and-route.md).
-#define MOVE_GUEST_TRACE_MAX 200
 #define MOVE_GUEST_TRACE_POS 4.0f
 #define MOVE_GUEST_TRACE_VEL 25.0f
-typedef struct {float origin[3],velocity[3],exYaw;int ground,yaw,serverTime,exLastTime,exWalking,exStage;signed char f,r,u;} guestTraceFrame_t;
-static struct {int active,start,count,plan,reported,matched,rawTime,rawYaw;signed char rawF,rawR,rawU;guestTraceFrame_t f[MOVE_GUEST_TRACE_MAX];} guestTrace[MAX_CLIENTS];
 void Move_GuestRawCommand(int client,const usercmd_t *cmd) {
     if(client<0 || client>=MAX_CLIENTS)return;
     guestTrace[client].rawTime=level.time;guestTrace[client].rawYaw=cmd->angles[YAW];
     guestTrace[client].rawF=cmd->forwardmove;guestTrace[client].rawR=cmd->rightmove;guestTrace[client].rawU=cmd->upmove;
+}
+// The tick log's view of the movement (bot2_ticklog.c); reads only.
+void Move_Tick(int client,bot2_tickMove_t *out) {
+    static char stage[MAX_CLIENTS][16];const movement_t *m=&movement[client];
+    int active=m->plan.count && m->executor.stage<=Onward(&m->plan);
+    out->plan=m->knock.active?"knock":m->lift.edge>=0?"lift":active?PlanKind(m->plan.kind):"walk";
+    if(active) {
+        Com_sprintf(stage[client],sizeof(stage[client]),"%s%s",StageEdge(m->executor.stage,&m->plan),
+            m->executor.stage<Onward(&m->plan)?(m->executor.stage&1?"_air":"_run"):"");
+        out->stage=stage[client];out->planId=m->plan.id;
+    } else if(m->executor.decline)out->stage=DeclineName(m->executor.decline);
+    out->edge=active && (m->plan.kind==MOVE_PLAN_EDGE || m->plan.kind==MOVE_PLAN_STATE || m->plan.kind==MOVE_PLAN_CLIMB)?m->plan.edge:-1;
+    if(m->lastEvent.time==level.time && m->lastEvent.event!=MOVE_EVENT_NONE) {
+        out->event=EventName(m->lastEvent.event);out->why=m->lastEvent.reason[0]?m->lastEvent.reason:"-";
+    }
+    out->braked=m->executor.braked;out->held=m->executor.held;out->knock=m->knock.active;
+    out->pathLeft=m->path.count && m->executor.pathIndex>=0?m->path.count-1-m->executor.pathIndex:-1;
+    VectorCopy(m->objective,out->objective);
+    if(guestTrace[client].rawTime==level.time) {
+        out->rawSet=1;out->rawF=guestTrace[client].rawF;out->rawR=guestTrace[client].rawR;out->rawU=guestTrace[client].rawU;
+        out->rawYaw=guestTrace[client].rawYaw;
+    }
 }
 static int GuestTraceOn(void) {return trap->Cvar_VariableIntegerValue("bot_moveGuestTrace")!=0;}
 // Keeps a light copy of this commit's rollout positions for TeammatePredict
@@ -6618,7 +7578,7 @@ static void GuestPredictRecord(int c,const bot2_movePlan_t *plan) {
 static void GuestTraceRecord(gentity_t *ent,pmove_t *move,const bot2_movePlan_t *plan,const bot2_moveExecutor_t *before) {
     int c=ent->s.number,i;spikeMeasure_t measure;float us=0;int traces=0;
     guestTrace[c].active=0;guestPredict[c].active=0;
-    if(!MoveGuest(c) || !(GuestTraceOn() || GuestTeammateOn()))return;
+    if(!TeammateCounts(c) || !(GuestTraceOn() || GuestTeammateOn()))return;
     if(MOVE_FIX(BX10)) {
         // bot_moveFixBX10: the commit's rollout starts StraightCommand's stop state fresh, without the
         // path stop, inside a guard scope of its own (as ScopedForecastRun).
@@ -6630,7 +7590,7 @@ static void GuestTraceRecord(gentity_t *ent,pmove_t *move,const bot2_movePlan_t 
         if(scoped && !Bot2_ForecastGuardEnd(&guard) && guard.contaminated)parity.result.worldChanged=qtrue;
     } else RunCandidate(ent,move,plan,before,before,StraightCommand,1,&measure,&us,&traces);
     if(GuestTeammateOn())GuestPredictRecord(c,plan);
-    if(!GuestTraceOn())return;
+    if(!GuestTraceOn() || !MoveGuest(c))return;
     guestTrace[c].count=min(parity.result.count,MOVE_GUEST_TRACE_MAX);
     for(i=0;i<guestTrace[c].count;i++) {
         const bot2_forecastFrame_t *f=&parity.frames[i];guestTraceFrame_t *g=&guestTrace[c].f[i];
@@ -6832,6 +7792,7 @@ static int SearchCacheValidate(gentity_t *ent,pmove_t *move,straightResult_t *r,
 // judged candidate set instead of committing anything. Every caller of the
 // live search passes NULL and gets exactly the function that was measured.
 static void StraightSearchCore(gentity_t *ent,pmove_t *move,searchCache_t *pre) {
+    int shed;
     movement_t *m=&movement[ent->s.number];const playerState_t *ps=&ent->client->ps;
     static straightResult_t liveResults[MOVE_SEARCH_SLOTS];
     int originals=0;
@@ -6897,6 +7858,7 @@ static void StraightSearchCore(gentity_t *ent,pmove_t *move,searchCache_t *pre) 
     if(!resume)m->straight.searches++;
     before=m->executorBefore;after=m->executor;
     before.stage=after.stage=MOVE_STAGE_RUNUP0;before.launchTime=after.launchTime=0;before.airborne=after.airborne=0;
+    shed=!resume && Speed2D(ps)>Wishspeed(ps)+25 && ArriveItem(ent->s.number)!=NULL && GoalDistance(ps,m->objective)<ARRIVE_ITEM_NEAR;
     if(!resume && straight)for(h=0;h<(int)ARRAY_LEN(straightHops);h++)
     for(a=0;a<(int)ARRAY_LEN(straightAims);a++)for(b=0;b<(int)ARRAY_LEN(straightRunups);b++,candidates++) {
         bot2_movePlan_t *candidate=&results[candidates].candidate;
@@ -6913,6 +7875,10 @@ static void StraightSearchCore(gentity_t *ent,pmove_t *move,searchCache_t *pre) 
         AimAt(ps->origin,aim0,ref,candidate->hop[0].dir);candidate->hop[0].runup=straightRunups[b];
         AimAt(aim0,aim1,candidate->hop[0].dir,candidate->hop[1].dir);candidate->hop[1].runup=0;
         candidate->anchor1[0]=aim0[0];candidate->anchor1[1]=aim0[1];candidate->anchored1=1;
+        // With the item a hop away and the speed to fly over it, a second hop is no use: one hop after a run-up that sheds some.
+        if(shed && straightHops[h]==2) {
+            candidate->count=1;candidate->hop[0].runup=ARRIVE_ITEM_SHED*(1+a*(int)ARRAY_LEN(straightRunups)+b);
+        }
     }
     // Circle run-ups (bot_moveCircleRunup), from at or below ground speed
     // only: above it a long run-up sheds speed to friction.
@@ -6931,6 +7897,15 @@ static void StraightSearchCore(gentity_t *ent,pmove_t *move,searchCache_t *pre) 
         AimAt(ps->origin,aim0,ref,candidate->hop[0].dir);candidate->hop[0].runup=(int)(circleRunups[b]*circleScale);
         AimAt(aim0,aim1,candidate->hop[0].dir,candidate->hop[1].dir);candidate->hop[1].runup=0;
         candidate->anchor1[0]=aim0[0];candidate->anchor1[1]=aim0[1];candidate->anchored1=1;
+    }
+    if(!resume && straight && landing && Speed2D(ps)>Wishspeed(ps)+MOVE_TURN_SPEED && trap->Cvar_VariableIntegerValue("bot_moveTurnHops"))
+    for(a=0;a<(int)ARRAY_LEN(turnHops);a++,candidates++) {
+        bot2_movePlan_t *candidate=&results[candidates].candidate;float s=sinf(DEG2RAD(turnHops[a])),c=cosf(DEG2RAD(turnHops[a]));
+        StraightResultReset(&results[candidates],0);
+        candidate->count=1;candidate->kind=MOVE_PLAN_STRAIGHT;candidate->edge=-1;candidate->edge2=-1;candidate->id=spikePlans+1;VectorCopy(ps->origin,candidate->origin);
+        candidate->hop[0].dir[0]=ref[0]*c-ref[1]*s;candidate->hop[0].dir[1]=ref[0]*s+ref[1]*c;candidate->hop[0].runup=0;
+        candidate->hop[1].dir[0]=candidate->hop[0].dir[0];candidate->hop[1].dir[1]=candidate->hop[0].dir[1];candidate->hop[1].runup=0;
+        candidate->anchored1=0;
     }
     // The planned chain's next hop, when the bot is at its takeoff. Two
     // constructions of the same chain are offered when the replay arm is
@@ -7046,6 +8021,7 @@ static void StraightSearchCore(gentity_t *ent,pmove_t *move,searchCache_t *pre) 
             else {m->state.staleEdge=edge;m->state.staleCount=1;}
             Event(ent->s.number,MOVE_EVENT_EDGE,"strafe","stale",va("%s stale_count=%d",detail,m->state.staleCount));
             m->path.replan=1;m->path.retryTime=0;
+            StaleAvoid(ent->s.number,edge);
         } else {
             // The planned edge failed from a state inside its envelope: the
             // chord it heads for is a flight the bot will not fly, so the
@@ -7332,6 +8308,7 @@ static int SearchCacheValidate(gentity_t *ent,pmove_t *move,straightResult_t *r,
         r->outcome=RunCandidate(ent,move,&r->candidate,before,after,StraightCommand,1,&r->measure,&us,&traces);
         straightPathFree=ArriveReroute();
         StraightArrives(ent,move,r,before,after,rootGoal,&us,&traces);
+        StraightTakesItem(ent,move,r,before,after,rootGoal,&us,&traces);
         straightPathFree=0;
         again=outcome;
     } else if(r->rerouted) {
@@ -7343,6 +8320,7 @@ static int SearchCacheValidate(gentity_t *ent,pmove_t *move,straightResult_t *r,
         r->outcome=RunCandidate(ent,move,&r->candidate,&rerouteBefore,after,StraightCommand,1,&r->measure,&us,&traces);
         if(!ArriveReroute()) {rolloutPathOverride=NULL;straightPathFree=0;}
         StraightArrives(ent,move,r,&rerouteBefore,after,rootGoal,&us,&traces);
+        StraightTakesItem(ent,move,r,&rerouteBefore,after,rootGoal,&us,&traces);
         rolloutPathOverride=NULL;straightPathFree=0;
         // The reroute pass rewrites the outcome after this rollout from the
         // route it prices; only the measurement is reproduced here, and the
@@ -7354,6 +8332,7 @@ static int SearchCacheValidate(gentity_t *ent,pmove_t *move,straightResult_t *r,
         r->outcome=RunCandidate(ent,move,&r->candidate,before,after,StraightCommand,1,&r->measure,&us,&traces);
         if(straightOffPath)r->outcome="off_path";
         StraightArrives(ent,move,r,before,after,rootGoal,&us,&traces);
+        StraightTakesItem(ent,move,r,before,after,rootGoal,&us,&traces);
         again=r->outcome;
     }
     ok=!guard.contaminated;
@@ -7750,7 +8729,9 @@ static void DropTake(gentity_t *ent,pmove_t *move,int edge) {
         return;
     }
     if(ds->bestIndex<0) {
-        if(exact) {searchTally[client].dropNone++;DropFinish(ent,move,ds,1);}
+        // bot_moveUnstick: standing where the search began, small differences (the Speed clock, the view) change nothing. The failure
+        // was never charged, and a bot at a ledge searched the same drop 28 times in 5 s without going anywhere.
+        if(exact || (Unstick() && Distance(ps->origin,c->rootPS.origin)<1 && Speed2D(ps)<1 && Speed2D(&c->rootPS)<1)) {searchTally[client].dropNone++;DropFinish(ent,move,ds,1);}
         else {
             searchTally[client].dropDrift++;m->planned.searchTime=level.time;
             Event(client,MOVE_EVENT_PLAN,"none","none",va("kind=edge edge=%d reason=deferred_drift_none",edge));
@@ -8368,7 +9349,9 @@ static void MoveParityBeforePmove(gentity_t *ent,pmove_t *move);
 void Bot2_MoveParityBeforePmove(gentity_t *ent,pmove_t *move) {
     Bot2_WallProbe(ent,move);   // inert unless bot_moveWallProbe names a pose
     Bot2_ForecastTraceCacheBegin();Bot2_GroundCorridorMemoBegin();
+    Bot2_ViewBeforeSearch(ent);
     MoveParityBeforePmove(ent,move);
+    Bot2_ViewBeforePmove(ent,&move->cmd);
     Bot2_GroundCorridorMemoEnd();Bot2_ForecastTraceCacheEnd();
 }
 
@@ -8422,6 +9405,7 @@ static void MoveParityBeforePmove(gentity_t *ent,pmove_t *move) {
         // most: the pending recovery still searches, and a commit issues this
         // frame's command itself. The next frame's recovery owns the frame.
         if(m->frameTime==level.time && m->knock.pending && level.time>=m->knock.searchTime)METER_SRC(BOT2_SRC_KNOCK,KnockSearch(ent,move));
+        else if(m->frameTime==level.time)METER_SRC(BOT2_SRC_KNOCK,LeapSearch(ent,move));
         Bot2_MoveCostPreparation(client,costBegan);return;
     }
     if(harness && parity.armed && parity.index>=parity.count) {
@@ -8474,7 +9458,7 @@ static void MoveParityBeforePmove(gentity_t *ent,pmove_t *move) {
         return;
     }
     searched=0;
-    if(m->budget.speedRequest!=level.time) {
+    if(m->budget.speedRequest!=level.time && holdSearch[client]!=level.time && !(m->objectiveHeld && trap->Cvar_VariableIntegerValue("bot_moveObjectiveLand")>0)) {
         int edge;
         // The spike and planned searches take the frame instead of the
         // straight search. Both are searches, but neither offers the straight
@@ -8498,6 +9482,7 @@ static void MoveParityBeforePmove(gentity_t *ent,pmove_t *move) {
             }
         }
     }
+    if(m->budget.speedRequest!=level.time)METER_SRC(BOT2_SRC_KNOCK,LeapSearch(ent,move));   // no next hop found: the brake, or a leap
     // The harness builds a prediction only when it is armed by its own cvar.
     if(harness && horizon>0 && !parity.armed)ParityBuild(ent,move,horizon);
     // And the budget carries the next search's rollouts onto the frames

@@ -24,5 +24,6 @@ void Bot2_PlayRestoreArchived(int restart);
 void Svcmd_MoveGraph_f( void );   // bot2_graph.c
 void Svcmd_AddDefender_f( void ); // bot2_defender.c
 void Svcmd_DefenderPost_f( void ); // bot2_defender.c
+void Svcmd_MatchStart_f( void );   // bot2_defender.c
 
 #endif

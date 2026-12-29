@@ -1102,6 +1102,9 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team, int siegeClas
 		return G_Find( NULL, FOFS(classname), classname);
 	}
 
+	if (level.gametype == GT_CTF && teamstate == TEAM_BEGIN && (spot = BE_PresetInitialSpawn(team, spots, count)) != NULL)
+		return spot; // base_enhanced: a starting spot for each position (be_combat.c)
+
 	if (level.gametype != GT_SIEGE) count = BE_FilterSpawnsNearDroppedFlag(spots, count); // base_enhanced: dropped-flag spawn protection (be_combat.c)
 
 	if (level.gametype == GT_SIEGE && siegeClass >= 0 &&

@@ -5,6 +5,7 @@
 #include "bot2_movecost.h"
 #include "bot2_finecmd.h"
 #include "bot2_mover.h"
+#include "bot2_threat.h"
 #include "g_tick.h"
 #include <stdint.h>
 #include <limits.h>
@@ -1605,6 +1606,7 @@ qboolean Bot2_ForecastGuardBegin(const pmove_t *root, bot2_forecastGuard_t *guar
     if (running || scope.active || !root || !guard) return qfalse;
     if (bot2_perfOn) ScopeSkipVerify();
     memset(guard, 0, sizeof(*guard));
+    Bot2_RunnersHideBegin(root->ps ? root->ps->clientNum : -1);   // before the baseline, which holds their link state
     started = Microseconds();
     baselineCount = LiveEntities();
     memcpy(baselineEntities, g_entities, sizeof(gentity_t) * baselineCount);
@@ -1632,6 +1634,7 @@ qboolean Bot2_ForecastGuardEnd(bot2_forecastGuard_t *guard) {
         if (!scope.contaminated && !BaselineIntact()) scope.contaminated = qtrue;
         BOT2_PERF_END(BOT2_PERF_SCOPE_END, perfEnd);
     }
+    Bot2_RunnersHideEnd();
     clean = !scope.contaminated;
     guard->contaminated = scope.contaminated;
     lastEnd.valid = clean; lastEnd.time = level.time; lastEnd.stamp = traceCache.active ? traceCache.stamp : 0;

@@ -21,6 +21,7 @@
 // the aim draws nothing from the stream weapons and items use.
 #include "g_local.h"
 #include "bot2_aim.h"
+#include "bot2_view.h"
 
 #define AIM_GRAVITY ((float)DEFAULT_GRAVITY)
 #define AIM_MAX_TOF 2.5f
@@ -56,14 +57,43 @@ static int Model(int weapon,int mode,aimModel_t *m) {
     }
 }
 
+// bot_aimWalls 1 (default 0): a predicted target stops at a wall in its way, or slides along it. The straight line went on through the
+// wall, so the aim point was behind it and the shot at someone running into a wall was held as blocked
+// (Kejim 2026-12-22, records/2026-12-22-chaser-shots.md).
+static void StopAtWall(const bot2_aimTarget_t *t,vec3_t out) {
+    vec3_t from,to,mins;trace_t tr;float into;int i;
+    if(!trap->Cvar_VariableIntegerValue("bot_aimWalls"))return;
+    VectorCopy(t->mins,mins);mins[2]+=STEPSIZE;   // over a step
+    VectorCopy(t->origin,from);VectorSet(to,out[0],out[1],t->origin[2]);
+    if(out[2]>to[2])to[2]=out[2];
+    for(i=0;i<2;i++) {
+        trap->Trace(&tr,from,mins,t->maxs,to,t->skip,MASK_SOLID|CONTENTS_PLAYERCLIP,qfalse,0,0);
+        if(tr.startsolid || tr.fraction>=1 || fabsf(tr.plane.normal[2])>=.7f)break;
+        out[0]=tr.endpos[0];out[1]=tr.endpos[1];
+        if(i)break;
+        // What is left of the way, along the wall.
+        VectorCopy(tr.endpos,from);
+        into=(to[0]-from[0])*tr.plane.normal[0]+(to[1]-from[1])*tr.plane.normal[1];
+        to[0]-=into*tr.plane.normal[0];to[1]-=into*tr.plane.normal[1];
+        VectorMA(from,.25f,tr.plane.normal,from);to[0]+=.25f*tr.plane.normal[0];to[1]+=.25f*tr.plane.normal[1];to[2]=from[2];
+        out[0]=to[0];out[1]=to[1];
+    }
+}
+
+// How fast a target falls: 800, or with bot_aimAirRocket the game's own (Kejim runs 750: 9 u off after 0.6 s).
+static float FallGravity(void) {
+    return trap->Cvar_VariableIntegerValue("bot_aimAirRocket")?g_gravity.value:AIM_GRAVITY;
+}
+
 // The target's hull origin t seconds ahead: straight at its velocity, falling
 // under gravity while airborne, never below the floor under it. Returns 1 when
 // it is on the floor then (grounded now, or landed before t).
 static int Predict(const bot2_aimTarget_t *t,float s,vec3_t out) {
     VectorMA(t->origin,s,t->velocity,out);
+    StopAtWall(t,out);
     if(!t->grounded) {
         vec3_t top,bottom;trace_t tr;
-        out[2]-=.5f*AIM_GRAVITY*s*s;
+        out[2]-=.5f*FallGravity()*s*s;
         VectorCopy(out,top);top[2]=max(out[2],t->origin[2]);
         VectorCopy(out,bottom);bottom[2]-=1;
         trap->Trace(&tr,top,t->mins,t->maxs,bottom,t->skip,MASK_SOLID,qfalse,0,0);
@@ -271,8 +301,33 @@ static void GolanRefine(const vec3_t eye,const bot2_aimTarget_t *target,bot2_aim
     out->chance1=bestP;out->chance=1-(1-bestP)*(1-bestP);
 }
 
+// bot_aimMuzzle 1 (default 0): the shot is solved from where it leaves the gun (CalcMuzzlePoint: 12 forward, 4.5-8 to the right
+// and 4-6 down of the eye), not from the eye. It flew beside the line it was aimed along: past a target 15 u wide close by, and
+// into the edge of the floor in front of one far off (Kejim 2026-12-23).
+#define AIM_MUZZLE_NEAR 40.0f      // nearer than this the gun may be beside or past the point: from the eye
+void Bot2_AimMuzzle(const vec3_t eye,int weapon,const vec3_t angles,vec3_t out) {
+    vec3_t f,r;
+    VectorCopy(eye,out);
+    if(weapon<=WP_SABER || weapon>=WP_NUM_WEAPONS || !trap->Cvar_VariableIntegerValue("bot_aimMuzzle"))return;
+    AngleVectors(angles,f,r,NULL);
+    VectorMA(out,WP_MuzzlePoint[weapon][0],f,out);VectorMA(out,WP_MuzzlePoint[weapon][1],r,out);out[2]+=WP_MuzzlePoint[weapon][2];
+}
+
+// The gun turns with the view, so the view that hits is found in turns.
+static int SolveGun(const vec3_t eye,int weapon,int mode,const bot2_aimTarget_t *target,bot2_aimSolution_t *out,int floor) {
+    int i,flags=Solve(eye,weapon,mode,target,out,floor);
+    if(!(flags&BOT2_AIM_OK) || (flags&BOT2_AIM_HITSCAN) || !trap->Cvar_VariableIntegerValue("bot_aimMuzzle") ||
+       Distance(eye,out->point)<AIM_MUZZLE_NEAR)return flags;
+    for(i=0;i<3;i++) {
+        vec3_t muzzle;
+        Bot2_AimMuzzle(eye,weapon,out->angles,muzzle);
+        flags=Solve(muzzle,weapon,mode,target,out,floor);
+    }
+    return flags;
+}
+
 int Bot2_AimSolve(const vec3_t eye,int weapon,int mode,const bot2_aimTarget_t *target,bot2_aimSolution_t *out) {
-    int flags=Solve(eye,weapon,mode,target,out,1);
+    int flags=SolveGun(eye,weapon,mode,target,out,1);
     // bot_aimGolan 1 (default 0): the rolls' best view and chance. Against the
     // runner its chances ran 2-4 times its hits and it drew the defenders to
     // long flechette lobs (records/2026-09-29-defender-gaps.md).
@@ -287,12 +342,12 @@ void Bot2_AimAdvance(bot2_aimTarget_t *target,float seconds) {
     if(Predict(target,seconds,at)) {
         if(!target->grounded)target->velocity[2]=0;
         target->grounded=qtrue;
-    } else target->velocity[2]-=AIM_GRAVITY*seconds;
+    } else target->velocity[2]-=FallGravity()*seconds;
     VectorCopy(at,target->origin);
 }
 
 int Bot2_AimSolveDirect(const vec3_t eye,int weapon,int mode,const bot2_aimTarget_t *target,bot2_aimSolution_t *out) {
-    return Solve(eye,weapon,mode,target,out,0);
+    return SolveGun(eye,weapon,mode,target,out,0);
 }
 
 // ---------------------------------------------------------------------------
@@ -371,6 +426,7 @@ float Bot2_AimHitChance(int weapon,int mode,float ratio) {
 // The humanized view.
 
 static struct {int time,fresh;vec3_t view,desired;float err[2];} aimView[MAX_CLIENTS];
+static struct {int time;float view[2],err[2];} aimStepped[MAX_CLIENTS];   // the last step, which a reset after it leaves
 
 // A uniform in (0,1) from client, time and a stream index: splitmix64.
 static double Uniform(int client,int time,int stream) {
@@ -384,10 +440,77 @@ static float Normal(int client,int time,int axis) {
     return (float)(sqrt(-2*log(u1))*cos(2*M_PI*u2));
 }
 
+// bot_aimMisjudge X (2026-12-28; records/2026-12-28-aim-misjudge.md): bots knew to the unit where a target would be when the
+// shot landed, people do not. The guess is off by X times the target's speed (at least MISJUDGE_RUN: one that stands may start
+// to run) on each axis, one standard deviation, none within MISJUDGE_NEAR and all of it from MISJUDGE_FAR. It drifts from one
+// guess to the next over MISJUDGE_MS, so that the view does not jump.
+#define MISJUDGE_NEAR 200.0f
+#define MISJUDGE_FAR 400.0f
+#define MISJUDGE_FULL 500.0f    // the flight takes longer from further off: past this the miss stays as wide, as people's hits fell
+#define MISJUDGE_RUN 250.0f
+#define MISJUDGE_MS 1000
+int Bot2_AimMisjudge(int client,const vec3_t eye,int weapon,int mode,const bot2_aimTarget_t *target,bot2_aimTarget_t *out) {
+    char text[32];float x,dist,speed,f,norm;int i,k;
+    *out=*target;
+    if(weapon!=WP_ROCKET_LAUNCHER && !(weapon==WP_REPEATER && mode==BOT2_AIM_ALT))return 0;
+    trap->Cvar_VariableStringBuffer("bot_aimMisjudge",text,sizeof(text));x=(float)atof(text);
+    dist=Distance(eye,target->origin);
+    if(x<=0 || dist<=MISJUDGE_NEAR)return 0;
+    x*=min(1.0f,(dist-MISJUDGE_NEAR)/(MISJUDGE_FAR-MISJUDGE_NEAR));
+    speed=sqrtf(target->velocity[0]*target->velocity[0]+target->velocity[1]*target->velocity[1]);
+    x*=max(speed,MISJUDGE_RUN)*min(1.0f,MISJUDGE_FULL/dist);
+    k=level.time/MISJUDGE_MS;f=(level.time%MISJUDGE_MS)/(float)MISJUDGE_MS;norm=sqrtf(f*f+(1-f)*(1-f));
+    for(i=0;i<2;i++)out->velocity[i]+=x*((1-f)*Normal(client,k,2+i)+f*Normal(client,k+1,2+i))/norm;
+    return 1;
+}
+
 void Bot2_AimHumanReset(int client,const vec3_t viewAngles) {
     if(client<0 || client>=MAX_CLIENTS)return;
     aimView[client].time=level.time;VectorCopy(viewAngles,aimView[client].view);
+    // bot_aimFromView 1 (default 0): with the human view the aim starts from where it looks. viewAngles is the view the
+    // movement asks for there, up to 100 degrees away from a target it was still looking at.
+    if(trap->Cvar_VariableIntegerValue("bot_aimFromView"))Bot2_ViewHand(client,aimView[client].view);
     aimView[client].err[0]=aimView[client].err[1]=0;aimView[client].fresh=1;
+}
+
+// bot_aimLow U (default 0; 40 used, 2026-12-22): splash at the legs or the floor, so that a miss still does
+// damage. The aim was at the feet, but at 300 u the error of 7 degrees sent half the shots over the target
+// and hundreds of units past it, where the burst does nothing (records/2026-12-22-aim-low.md). The error sideways stays:
+// the burst reaches 128 u.
+static struct {int time;float centre,up,down;} aimBand[MAX_CLIENTS];
+void Bot2_AimLow(int client,const vec3_t head,int weapon,int mode,const bot2_aimSolution_t *sol) {
+    vec3_t eye;aimModel_t m;float u=trap->Cvar_VariableIntegerValue("bot_aimLow"),pitch[2],dx,dy,d;int i;
+    if(client<0 || client>=MAX_CLIENTS)return;
+    aimBand[client].time=0;
+    Bot2_AimMuzzle(head,weapon,sol->angles,eye);
+    if(u<=0 || !(sol->flags&BOT2_AIM_SPLASH) || !Model(weapon,mode,&m) || sol->point[2]>=eye[2])return;
+    dx=sol->point[0]-eye[0];dy=sol->point[1]-eye[1];d=sqrtf(dx*dx+dy*dy);
+    if(d<=u+1)return;
+    for(i=0;i<2;i++) {
+        float k=(d+(i?-u:u))/d;vec3_t at;
+        VectorSet(at,eye[0]+dx*k,eye[1]+dy*k,sol->point[2]);
+        if(i) {   // no floor in front of the target (a ledge, a pit): a short shot is lost, so none is let fall short
+            vec3_t from,to;trace_t tr;
+            VectorCopy(at,from);from[2]+=STEPSIZE;VectorCopy(at,to);to[2]-=32;
+            trap->Trace(&tr,from,NULL,NULL,to,ENTITYNUM_NONE,MASK_SOLID,qfalse,0,0);
+            if(tr.fraction>=1) {pitch[1]=sol->angles[PITCH];continue;}
+        }
+        if(m.gravity>0) {
+            float theta=0,tof=0;
+            at[2]-=m.boost*sol->tof*k;
+            if(!Arc(eye,at,m.speed,m.gravity,&theta,&tof))return;
+            pitch[i]=-(theta*180/M_PI-m.pitchUp);
+        } else pitch[i]=atan2f(eye[2]-at[2],d*k)*180/M_PI;
+    }
+    aimBand[client].time=level.time;aimBand[client].centre=sol->angles[PITCH];
+    aimBand[client].up=min(0,AngleDelta(pitch[0],sol->angles[PITCH]));aimBand[client].down=max(0,AngleDelta(pitch[1],sol->angles[PITCH]));
+}
+
+int Bot2_AimInBand(int client,float pitch,float slack) {
+    float d;
+    if(client<0 || client>=MAX_CLIENTS || !aimBand[client].time || aimBand[client].time!=level.time)return 1;
+    d=AngleDelta(pitch,aimBand[client].centre);
+    return d>=aimBand[client].up-slack && d<=aimBand[client].down+slack;
 }
 
 float Bot2_AimHumanStep(int client,const vec3_t desired,const bot2_aimHuman_t *h,vec3_t outAngles) {
@@ -409,9 +532,20 @@ float Bot2_AimHumanStep(int client,const vec3_t desired,const bot2_aimHuman_t *h
         left=max(left,fabsf(AngleDelta(desired[a],aimView[client].view[a])));
         aimView[client].err[axis]=aimView[client].err[axis]*decay+
             h->errorDeg*sqrtf(max(0.0f,1-decay*decay))*Normal(client,level.time,axis);
+        if(a==PITCH && aimBand[client].time && aimBand[client].time==level.time)
+            aimView[client].err[axis]=Com_Clamp(aimBand[client].up,aimBand[client].down,aimView[client].err[axis]);
         outAngles[a]=AngleNormalize180(aimView[client].view[a]+aimView[client].err[axis]);
     }
     VectorCopy(desired,aimView[client].desired);aimView[client].fresh=0;
     outAngles[ROLL]=0;
+    aimStepped[client].time=level.time;
+    for(axis=0;axis<2;axis++) {aimStepped[client].view[axis]=aimView[client].view[axes[axis]];aimStepped[client].err[axis]=aimView[client].err[axis];}
     return left;
+}
+
+int Bot2_AimHumanCenter(int client,vec3_t center,vec3_t error) {
+    if(client<0 || client>=MAX_CLIENTS || !aimStepped[client].time || aimStepped[client].time!=level.time)return 0;
+    center[PITCH]=aimStepped[client].view[0];center[YAW]=aimStepped[client].view[1];center[ROLL]=0;
+    error[PITCH]=aimStepped[client].err[0];error[YAW]=aimStepped[client].err[1];error[ROLL]=0;
+    return 1;
 }

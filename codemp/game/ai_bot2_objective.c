@@ -8,6 +8,17 @@
 #include "bot2_move.h"
 #include "bot2_graph.h"
 #include "bot2_defender.h"
+#include "bot2_ticklog.h"
+
+// Why the carrier's (or camping runner's) gun, absorb and protect did or did not act this frame, for the tick log.
+static struct {int shotTime,absorbTime,protectTime;const char *shot,*absorb,*protect;} runnerWhy[MAX_CLIENTS];
+static void ShotWhy(int c,const char *why) {runnerWhy[c].shot=why;runnerWhy[c].shotTime=level.time;}
+static void AbsorbWhy(int c,const char *why) {runnerWhy[c].absorb=why;runnerWhy[c].absorbTime=level.time;}
+static void ProtectWhy(int c,const char *why) {runnerWhy[c].protect=why;runnerWhy[c].protectTime=level.time;}
+void Bot2_PowerTick(int client,const char **absorb,const char **protect) {
+    *absorb=runnerWhy[client].absorb && runnerWhy[client].absorbTime==level.time?runnerWhy[client].absorb:"-";
+    *protect=runnerWhy[client].protect && runnerWhy[client].protectTime==level.time?runnerWhy[client].protect:"-";
+}
 #include "bot2_aim.h"
 #include "bot2_movecost.h"
 
@@ -158,7 +169,10 @@ static gentity_t *Flag(int team,qboolean dropped) {
 // that dead time is spent. Prints one line per swing episode.
 static int meleeSince[MAX_CLIENTS];
 
+#define CARRIER_MELEE_STILL_MS 600
+static float RunnerCvar(const char *name,float fallback);
 static void CarrierMelee(int clientNum,usercmd_t *cmd) {
+    int still;
     gentity_t *ent=&g_entities[clientNum],*best=NULL;playerState_t *ps=&ent->client->ps;
     float bestDistance=48,speed,yaw,pitch,horizontal;int i,team=ent->client->sess.sessionTeam,range;vec3_t delta;
     // bot_carrierMeleeRange (default 48): the one-defender pilot's body blocks
@@ -193,7 +207,12 @@ static void CarrierMelee(int clientNum,usercmd_t *cmd) {
     cmd->angles[PITCH]=ANGLE2SHORT(pitch)-ps->delta_angles[PITCH];
     // Keep the native floor/hazard gate when turning a stopped runner toward
     // a defender. If the step is unsafe, it can still swing from its footing.
-    cmd->forwardmove=TraceFloorScore(ent,ps->origin,yaw,48,NULL)>=0?127:0;
+    // bot_carrierMeleeStill 1 (default 0): with the movement holding still (a knock left it without a route), swing from
+    // where it stands for the first CARRIER_MELEE_STILL_MS. The step took it past the 20 u/s this starts under, so the
+    // next frame braked and the one after stepped again: full forward and full back in turn (records/2026-12-22-key-flips.md).
+    still=RunnerCvar("bot_carrierMeleeStill",0)>0 && !cmd->forwardmove && !cmd->rightmove &&
+        (!meleeSince[clientNum] || level.time-meleeSince[clientNum]<CARRIER_MELEE_STILL_MS);
+    cmd->forwardmove=!still && TraceFloorScore(ent,ps->origin,yaw,48,NULL)>=0?127:0;
     cmd->rightmove=0;cmd->upmove=0;
     cmd->buttons|=BUTTON_ATTACK;
     if(!meleeSince[clientNum]) {
@@ -457,6 +476,8 @@ static qboolean RunnerExposed(gentity_t *ent,int *threats,int *able) {
 // Force allows it. Presses nothing when the movement already claimed this
 // frame's one generic_cmd for a Speed purchase; perception is not its job
 // (RunnerPerceive runs first, every frame).
+#define RUNNER_ABSORB_KEEP 40
+static qboolean RunnerUnderFire(int clientNum);
 static void RunnerAbsorbPolicy(int clientNum,gentity_t *ent,usercmd_t *cmd) {
     playerState_t *ps=&ent->client->ps;runnerAbsorbState_t *st=&runnerAbsorb[clientNum];int reserve,need,mode;
     {   // default 0: protect alone does better; absorb holds
@@ -466,10 +487,11 @@ static void RunnerAbsorbPolicy(int clientNum,gentity_t *ent,usercmd_t *cmd) {
         mode=value[0]?atoi(value):0;
     }
     if(mode!=1)st->exposed=0;   // the exposure test is mode 1's; a stale one would hold protect back
+    AbsorbWhy(clientNum,!mode?"off":cmd->generic_cmd?"command_used":"-");
     if(!mode || cmd->generic_cmd)return;
     // One press per RUNNER_ABSORB_PRESS_MS: a press that cannot raise absorb
     // (at the bottom of a pit, say) was repeated every frame.
-    if(level.time-st->lastPress<RUNNER_ABSORB_PRESS_MS)return;
+    if(level.time-st->lastPress<RUNNER_ABSORB_PRESS_MS) {AbsorbWhy(clientNum,"just_pressed");return;}
     // bot_runnerAbsorb 2: raise absorb on the approach,
     // within RUNNER_ABSORB_APPROACH of the flag it is going for, so it is up
     // when the carrier is pulled (95% of pulls land on the carrier,
@@ -492,6 +514,31 @@ static void RunnerAbsorbPolicy(int clientNum,gentity_t *ent,usercmd_t *cmd) {
         cmd->generic_cmd=GENCMD_FORCE_ABSORB;st->lastPress=level.time;
         trap->Print("[RUNNER] ABSORB level=%d client=%d reason=approach distance=%.0f force=%d\n",level.time,clientNum,
             Distance(ps->origin,goal->r.currentOrigin),ps->fd.forcePower);
+        return;
+    }
+    // bot_runnerAbsorb 3: with the flag, up while an enemy able to throw was just seen within a throw's reach. A pull
+    // stops a carrier mid-hop (677 u/s taken off on Kejim, dead 4 s later) and an absorbed one gives 20 Force back.
+    // Not below RUNNER_ABSORB_KEEP: raised at the bare price of 10 it went out at once, again and again, and left
+    // nothing for protect (Reze 2026-12-21, four times in 6 s). It may cost the second Speed, which modes 1 and 2 lost captures to (records/2026-10-02-runner-absorb-v1.md).
+    if(mode==3) {
+        int i,seen=-1;
+        // Protect has the slot while it is up or the carrier is under fire: weapons kill it, pulls only set it up.
+        if((ps->fd.forcePowersActive&((1<<FP_ABSORB)|(1<<FP_PROTECT))) || RunnerUnderFire(clientNum) || !ps->powerups[ent->client->sess.sessionTeam==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG] ||
+           ps->fd.forcePower<RUNNER_ABSORB_KEEP) {
+            AbsorbWhy(clientNum,(ps->fd.forcePowersActive&(1<<FP_ABSORB))?"up":(ps->fd.forcePowersActive&(1<<FP_PROTECT))?"protect_up":
+                !ps->powerups[ent->client->sess.sessionTeam==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG]?"no_flag":RunnerUnderFire(clientNum)?"under_fire":"force");
+            return;
+        }
+        for(i=0;i<level.maxclients && seen<0;i++) {
+            const runnerThreat_t *t=&runnerThreat[clientNum][i];const gentity_t *o=&g_entities[i];
+            if(i==clientNum || !o->inuse || !o->client || o->client->sess.sessionTeam==ent->client->sess.sessionTeam || o->client->sess.sessionTeam==TEAM_SPECTATOR)continue;
+            if(t->alive && t->estimate>=RUNNER_ABSORB_ABLE_FORCE && level.time-t->lastSeenTime<=RUNNER_ABSORB_MEMORY_MS &&
+               Distance(ps->origin,t->lastSeenOrigin)<=RUNNER_ABSORB_RANGE)seen=i;
+        }
+        if(seen<0) {AbsorbWhy(clientNum,"no_thrower_near");return;}
+        AbsorbWhy(clientNum,"pressed");
+        cmd->generic_cmd=GENCMD_FORCE_ABSORB;st->lastPress=level.time;
+        trap->Print("[RUNNER] ABSORB level=%d client=%d reason=carrier threat=%d force=%d\n",level.time,clientNum,seen,ps->fd.forcePower);
         return;
     }
     if(level.time>=st->nextEval) {
@@ -620,6 +667,7 @@ typedef struct {
     int lastPress;
 } runnerProtectState_t;
 static runnerProtectState_t runnerProtect[MAX_CLIENTS];
+static qboolean RunnerUnderFire(int clientNum) {return runnerProtect[clientNum].underFire;}
 
 enum {PROTECT_REASON_NONE,PROTECT_REASON_MISSILE,PROTECT_REASON_DAMAGE,PROTECT_REASON_MINE};
 static const char *protectReasonNames[]={"none","missile","damage","mine"};
@@ -768,7 +816,9 @@ static qboolean RunnerMineThreat(gentity_t *ent) {
     while((m=G_Find(m,FOFS(classname),"laserTrap"))!=NULL) {
         float distance;qboolean visible,seen;
         if(!m->inuse || m->r.ownerNum<0 || m->r.ownerNum>=MAX_CLIENTS)continue;
-        if(g_entities[m->r.ownerNum].client && g_entities[m->r.ownerNum].client->sess.sessionTeam==team)continue;
+        // A teammate's too for a carrier under friendly fire: bringing the flag in it runs into them, and Protect takes two thirds of it.
+        if(g_entities[m->r.ownerNum].client && g_entities[m->r.ownerNum].client->sess.sessionTeam==team &&
+           !(g_friendlyFire.integer && m->r.ownerNum!=ent->s.number && (ent->client->ps.powerups[PW_REDFLAG] || ent->client->ps.powerups[PW_BLUEFLAG])))continue;
         distance=Distance(ent->client->ps.origin,m->r.currentOrigin);
         visible=distance<=RUNNER_ABSORB_RANGE && RunnerCanSee(ent,m);
         // An unseen mine with no slot has nothing to remember; marking every
@@ -789,9 +839,10 @@ static qboolean RunnerMineThreat(gentity_t *ent) {
 static void ProtectDecide(int clientNum,gentity_t *ent,usercmd_t *cmd,int mode) {
     playerState_t *ps=&ent->client->ps;runnerProtectState_t *st=&runnerProtect[clientNum];
     runnerAbsorbState_t *absorbSt=&runnerAbsorb[clientNum];int need,fix;const char *tag=ForceLogTag(clientNum);
+    ProtectWhy(clientNum,!mode?"off":cmd->generic_cmd?"command_used":"-");
     if(!mode || cmd->generic_cmd)return;
     // One press per RUNNER_PROTECT_PRESS_MS: see RunnerAbsorbPolicy's own note.
-    if(level.time-st->lastPress<RUNNER_PROTECT_PRESS_MS)return;
+    if(level.time-st->lastPress<RUNNER_PROTECT_PRESS_MS) {ProtectWhy(clientNum,"just_pressed");return;}
     if(level.time>=st->nextEval) {
         if(RunnerIncomingMissile(ent))st->reason=PROTECT_REASON_MISSILE;
         else if(RunnerRecentDamage(ent))st->reason=PROTECT_REASON_DAMAGE;
@@ -800,12 +851,14 @@ static void ProtectDecide(int clientNum,gentity_t *ent,usercmd_t *cmd,int mode) 
         st->underFire=st->reason!=PROTECT_REASON_NONE;
         st->nextEval=level.time+RUNNER_PROTECT_EVAL_MS;
     }
-    if(!st->underFire)return;
+    if(!st->underFire) {ProtectWhy(clientNum,"not_under_fire");return;}
     // bot_protectFixBA11: a client without protect neither presses nor logs a skip.
     fix=FixOn("bot_protectFixBA11");
-    if(fix && !(ps->fd.forcePowersKnown&(1<<FP_PROTECT)))return;
-    if(ps->fd.forcePowersActive&(1<<FP_PROTECT))return;   // already up; a press now would turn it off
-    if(ps->fd.forcePowersActive&(1<<FP_ABSORB)) {
+    if(fix && !(ps->fd.forcePowersKnown&(1<<FP_PROTECT))) {ProtectWhy(clientNum,"not_known");return;}
+    if(ps->fd.forcePowersActive&(1<<FP_PROTECT)) {ProtectWhy(clientNum,"up");return;}   // already up; a press now would turn it off
+    // bot_runnerAbsorb 3: under fire protect replaces absorb (ForceProtect stops it).
+    if((ps->fd.forcePowersActive&(1<<FP_ABSORB)) && trap->Cvar_VariableIntegerValue("bot_runnerAbsorb")!=3) {
+        ProtectWhy(clientNum,"absorb");
         if(level.time-st->lastSkipLog>=RUNNER_PROTECT_SKIP_LOG_MS) {
             st->lastSkipLog=level.time;
             trap->Print("%sPROTECT_SKIP level=%d client=%d reason=absorb force=%d health=%d\n",
@@ -820,6 +873,7 @@ static void ProtectDecide(int clientNum,gentity_t *ent,usercmd_t *cmd,int mode) 
     // mode 1 keeps it (the default is 0); with absorb off or on mode 2 it is
     // clear, so protect is free to raise on its own perceived fire.
     if(absorbSt->exposed) {
+        ProtectWhy(clientNum,"absorb");
         if(level.time-st->lastSkipLog>=RUNNER_PROTECT_SKIP_LOG_MS) {
             st->lastSkipLog=level.time;
             trap->Print("%sPROTECT_SKIP level=%d client=%d reason=absorb force=%d health=%d\n",
@@ -828,7 +882,12 @@ static void ProtectDecide(int clientNum,gentity_t *ent,usercmd_t *cmd,int mode) 
         return;
     }
     need=forcePowerNeeded[ps->fd.forcePowerLevel[FP_PROTECT]][FP_PROTECT];
+    // bot_protectKeep N (default 0): not below N Force. Raised at its bare price of 10 it left nothing to run on and went out in the
+    // same frame: a quarter of all presses (Kejim 2026-12-24; records/2026-12-24-protect-keep.md). A hit costs it a quarter
+    // of the damage and it uses 3.3 a second, so 20 leaves it one rocket or 3 s.
+    need=max(need,trap->Cvar_VariableIntegerValue("bot_protectKeep"));
     if(ps->fd.forcePower<need) {
+        ProtectWhy(clientNum,"force");
         if(level.time-st->lastSkipLog>=RUNNER_PROTECT_SKIP_LOG_MS) {
             st->lastSkipLog=level.time;
             trap->Print("%sPROTECT_SKIP level=%d client=%d reason=force force=%d health=%d need=%d\n",
@@ -838,6 +897,7 @@ static void ProtectDecide(int clientNum,gentity_t *ent,usercmd_t *cmd,int mode) 
     }
     // a press the game would refuse now (hand extended, debounce) keeps the slot and logs a skip.
     if(fix && !WP_ForcePowerUsable(ent,FP_PROTECT)) {
+        ProtectWhy(clientNum,"unusable");
         if(level.time-st->lastSkipLog>=RUNNER_PROTECT_SKIP_LOG_MS) {
             st->lastSkipLog=level.time;
             trap->Print("%sPROTECT_SKIP level=%d client=%d reason=unusable force=%d health=%d\n",
@@ -845,7 +905,7 @@ static void ProtectDecide(int clientNum,gentity_t *ent,usercmd_t *cmd,int mode) 
         }
         return;
     }
-    cmd->generic_cmd=GENCMD_FORCE_PROTECT;st->lastPress=level.time;
+    ProtectWhy(clientNum,"pressed");cmd->generic_cmd=GENCMD_FORCE_PROTECT;st->lastPress=level.time;
     trap->Print("%sPROTECT level=%d client=%d reason=%s force=%d health=%d\n",
         tag,level.time,clientNum,protectReasonNames[st->reason],ps->fd.forcePower,ent->health);
 }
@@ -1034,10 +1094,15 @@ static int CampGun(const playerState_t *ps) {
         if((ps->stats[STAT_WEAPONS]&(1<<order[i])) && ps->ammo[weaponData[order[i]].ammoIndex]>=weaponData[order[i]].energyPerShot)return order[i];
     return WP_NONE;
 }
+// bot_carrierFight: the camping runner fights as a carrier does (CarrierFight: its guns, splash and rocket rules, its pick of the enemy).
+static int campFights[MAX_CLIENTS];
+static void CarrierFight(int clientNum,gentity_t *ent,usercmd_t *cmd);
 static void CampFire(int clientNum,gentity_t *ent,gentity_t *target,usercmd_t *cmd) {
     playerState_t *ps=&ent->client->ps;bot2_aimTarget_t t;bot2_aimSolution_t sol;bot2_aimHuman_t h;trace_t tr;
     vec3_t eye,across,view;float along,dist,angular,left;int gun=CampGun(ps);
+    ShotWhy(clientNum,"weapon");
     if(gun==WP_NONE)return;
+    ShotWhy(clientNum,"no_solution");
     cmd->weapon=gun;
     if(campWork[clientNum].target!=target->s.number) {
         campWork[clientNum].target=target->s.number;campWork[clientNum].acquired=level.time;Bot2_AimHumanReset(clientNum,ps->viewangles);
@@ -1053,23 +1118,26 @@ static void CampFire(int clientNum,gentity_t *ent,gentity_t *target,usercmd_t *c
     h.lagMs=RunnerCvar("bot_aimLagMs",300);h.turnRate=RunnerCvar("bot_aimTurnRate",500);
     h.errorDeg=Bot2_AimHumanError(gun,BOT2_AIM_PRIMARY,angular,RunnerCvar("bot_aimErrorScale",1));h.errorMs=RunnerCvar("bot_aimErrorMs",200);
     left=Bot2_AimHumanStep(clientNum,sol.angles,&h,view);
+    ShotWhy(clientNum,ps->weapon!=gun?"weapon":left>4?"align":"engage");
     cmd->angles[PITCH]=ANGLE2SHORT(view[PITCH])-ps->delta_angles[PITCH];
     cmd->angles[YAW]=ANGLE2SHORT(view[YAW])-ps->delta_angles[YAW];cmd->angles[ROLL]=0;
     if(level.time-campWork[clientNum].acquired<RunnerCvar("bot_runnerCampEngageMs",400) || left>4 || ps->weapon!=gun)return;
-    trap->Trace(&tr,eye,NULL,NULL,sol.point,clientNum,MASK_SHOT,qfalse,0,0);
+    ShotWhy(clientNum,"blocked");trap->Trace(&tr,eye,NULL,NULL,sol.point,clientNum,MASK_SHOT,qfalse,0,0);
     if(tr.fraction<1 && tr.entityNum!=target->s.number)return;
-    cmd->buttons|=BUTTON_ATTACK;campWork[clientNum].shots++;
+    if(Bot2_TeamHold(ent,target,eye,gun,BOT2_AIM_PRIMARY,&sol,view)) {ShotWhy(clientNum,"mate");return;}
+    ShotWhy(clientNum,"fired");cmd->buttons|=BUTTON_ATTACK;campWork[clientNum].shots++;
     if(level.time>=campWork[clientNum].fireLog) {
         campWork[clientNum].fireLog=level.time+2000;
         trap->Print("[RUNNER] RUNNER_WORK_FIRE level=%d client=%d target=%d carrier=%d weapon=%d dist=%.0f shots=%d health=%d\n",level.time,clientNum,
             target->s.number,target->client->ps.powerups[PW_REDFLAG] || target->client->ps.powerups[PW_BLUEFLAG],gun,dist,campWork[clientNum].shots,ent->health);
     }
 }
+static const char *campWorkName[MAX_CLIENTS];   // the current work, for the tick log
 static void CampWorkLog(int clientNum,int work,const char *name,gentity_t *ent,const vec3_t to,int other) {
     if(work==campWork[clientNum].work && campWork[clientNum].since)return;
     trap->Print("[RUNNER] RUNNER_WORK level=%d client=%d work=%s ms=%d health=%d other=%d x=%.0f y=%.0f to=%.0f,%.0f,%.0f\n",level.time,clientNum,name,
         campWork[clientNum].since?level.time-campWork[clientNum].since:0,ent->health,other,ent->client->ps.origin[0],ent->client->ps.origin[1],to[0],to[1],to[2]);
-    campWork[clientNum].work=work;campWork[clientNum].since=level.time;
+    campWork[clientNum].work=work;campWork[clientNum].since=level.time;campWorkName[clientNum]=name;
 }
 
 // bot_runnerCamp (default 1): a runner whose teammate carries
@@ -1092,7 +1160,7 @@ static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,use
     playerState_t *ps=&ent->client->ps;int team=ent->client->sess.sessionTeam,i,goal=0;
     int ownPw=team==TEAM_RED?PW_REDFLAG:PW_BLUEFLAG,enemyPw=team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG;
     gentity_t *mate=NULL,*fc=NULL,*item=NULL,*foe=NULL;vec3_t stand,to;float leash=RunnerCvar("bot_runnerCampLeash",1000);
-    int work=(int)RunnerCvar("bot_runnerCampWork",0);
+    int work=(int)RunnerCvar("bot_runnerCampWork",0),roam=Bot2_KeepMoving();
     if(!RunnerCvar("bot_runnerCamp",1) || !enemyFlag)return qfalse;
     VectorCopy(VectorLength(enemyFlag->s.origin)>0?enemyFlag->s.origin:enemyFlag->r.currentOrigin,stand);
     for(i=0;i<level.maxclients;i++) {
@@ -1107,9 +1175,15 @@ static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,use
         if(cell>=0) {const graphCell_t *c=Graph_Cell(cell);VectorSet(to,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);}
         else VectorCopy(fc->client->ps.origin,to);
     } else {
+        // bot_keepMoving: from spot to spot round the stand, a third of the way at a time, not standing on one.
+        if(roam && runnerCamp[clientNum].have && Distance(ps->origin,runnerCamp[clientNum].spot)<=64) {
+            float dx=ps->origin[0]-stand[0],dy=ps->origin[1]-stand[1],d=max(1,sqrtf(dx*dx+dy*dy));vec3_t next;
+            VectorSet(next,stand[0]+350*(-.5f*dx-.866f*dy)/d,stand[1]+350*(.866f*dx-.5f*dy)/d,stand[2]);
+            runnerCamp[clientNum].have=Bot2_CampSpot(stand,200,500,next,runnerCamp[clientNum].spot);runnerCamp[clientNum].spotTime=level.time;
+            runnerCamp[clientNum].retry=runnerCamp[clientNum].have?0:level.time+1000;
         // A search that found no spot (it holds the stand) waits a second before the next one.
-        if((!runnerCamp[clientNum].have && (level.time>=runnerCamp[clientNum].retry || runnerCamp[clientNum].retry-level.time>1000)) ||
-           (level.time-runnerCamp[clientNum].spotTime>=1000 && Distance(ps->origin,runnerCamp[clientNum].spot)>48)) {
+        } else if((!runnerCamp[clientNum].have && (level.time>=runnerCamp[clientNum].retry || runnerCamp[clientNum].retry-level.time>1000)) || (!roam && runnerCamp[clientNum].have && level.time-runnerCamp[clientNum].spotTime>=1000 && Distance(ps->origin,runnerCamp[clientNum].spot)>48) ||
+                  (roam && runnerCamp[clientNum].have && level.time-runnerCamp[clientNum].spotTime>=4000)) {
             runnerCamp[clientNum].have=Bot2_CampSpot(stand,200,500,ps->origin,runnerCamp[clientNum].spot);runnerCamp[clientNum].spotTime=level.time;
             runnerCamp[clientNum].retry=runnerCamp[clientNum].have?0:level.time+1000;
         }
@@ -1160,8 +1234,473 @@ static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,use
     RunnerAbsorbPolicy(clientNum,ent,cmd);
     RunnerProtectPolicy(clientNum,ent,cmd);
     CarrierMelee(clientNum,cmd);
-    if(foe && !item && Distance(ps->origin,to)<=48 && !(cmd->buttons&BUTTON_ATTACK))CampFire(clientNum,ent,foe,cmd);
+    if(foe && RunnerCvar("bot_carrierFight",0)>0) {campFights[clientNum]=level.time;CarrierFight(clientNum,ent,cmd);}
+    else if(foe && !item && Distance(ps->origin,to)<=48 && !(cmd->buttons&BUTTON_ATTACK))CampFire(clientNum,ent,foe,cmd);
     else if(work)campWork[clientNum].target=-1;
+    return qtrue;
+}
+
+// The flag carrier looks after itself (2026-12-21: a runner stood on its stand for 20 s with 2 health and a
+// rocket launcher it never fired; records/2026-12-21-carrier-survival.md).
+//
+// bot_carrierFight 1 (default 0): shoots the nearest enemy it sees within CARRIER_FIRE_RANGE with the best gun it has
+// picked up (the pistol only while it evades). Only on the ground with no hop committed: a hop's view is its steering. The view turns only while the
+// gun is about to be ready and the keys turn with it, so the run goes on; between shots the movement has its view back.
+//
+// bot_carrierEvade 1 (default 0): with the own flag away there is nothing to run to, so it keeps away from the enemies
+// it knows of instead of standing on the stand: a spot on the stand's level, far from them and out of their sight, not
+// through them, with room to every ledge; a new one when it gets there or is found. Low on health it takes a medpack,
+// with only the pistol a gun, unless an enemy is nearer to it. With no enemy known it walks, and buys no Speed.
+#define CARRIER_FIRE_RANGE 1500.0f
+#define CARRIER_ROCKET_MIN 240.0f      // the rocket's own splash is 160
+#define CARRIER_KNOWN_MS 5000          // an enemy seen this long ago is still avoided
+#define CARRIER_HEAR 700.0f            // an enemy this near is known without being seen
+#define CARRIER_TAKEN 600.0f           // an enemy this near its spot, and nearer to it than the carrier, spoils it
+#define CARRIER_ROAM 1800.0f           // from the own stand
+#define CARRIER_LEVEL_Z 200.0f         // above or below it
+#define CARRIER_CLEAR 3                // cells (32 u) from any ledge
+#define CARRIER_PICKS 6
+#define CARRIER_PASS 450.0f
+static struct {int target,acquired,viewTime,gunTime,fireLog,shots,fired,blockLog;} carrierFight[MAX_CLIENTS];
+static struct {int active,have,pickTime,item,log;vec3_t spot;} carrierEvade[MAX_CLIENTS];
+static int carrierSwitch[MAX_CLIENTS],carrierSelf[MAX_CLIENTS];
+static int CarrierHasGun(const playerState_t *ps,int w) {
+    return (ps->stats[STAT_WEAPONS]&(1<<w)) && ps->ammo[weaponData[w].ammoIndex]>=weaponData[w].energyPerShot;
+}
+static int CarrierGun(const playerState_t *ps,float dist) {
+    if(dist>=CARRIER_ROCKET_MIN && CarrierHasGun(ps,WP_ROCKET_LAUNCHER))return WP_ROCKET_LAUNCHER;
+    if(dist<500 && CarrierHasGun(ps,WP_FLECHETTE))return WP_FLECHETTE;
+    if(CarrierHasGun(ps,WP_REPEATER))return WP_REPEATER;
+    if(CarrierHasGun(ps,WP_BLASTER))return WP_BLASTER;
+    if(CarrierHasGun(ps,WP_FLECHETTE))return WP_FLECHETTE;
+    return WP_BRYAR_PISTOL;   // what everyone spawns with
+}
+// bot_carrierFight 2: also the splash modes (rocket, repeater alt, flechette alt), chosen by the defenders' own
+// expected damage a second (Bot2_WeaponRate) and, as their gate does, only at a target on the floor when the shot
+// lands. A defender takes a burst that reaches itself when the knock ends on floor (KnockSafe); the carrier takes none:
+// the burst must stay CARRIER_SPLASH_MARGIN outside its radius of the carrier until it arrives, wherever the arc
+// first hits something. Otherwise the primary of a gun it has.
+#define CARRIER_SPLASH_MARGIN 64.0f
+static int CarrierStocked(const playerState_t *ps,int w,int mode) {
+    return (ps->stats[STAT_WEAPONS]&(1<<w)) && ps->ammo[weaponData[w].ammoIndex]>=(mode==BOT2_AIM_ALT?weaponData[w].altEnergyPerShot:weaponData[w].energyPerShot);
+}
+static int CarrierBurstSafe(gentity_t *ent,const vec3_t eye,int w,int mode,const bot2_aimTarget_t *t,const bot2_aimSolution_t *sol,const float *view) {
+    static const vec3_t mins={-6,-6,-6},maxs={6,6,6};   // the ball is 3; the rest is the muzzle beside the eye
+    const playerState_t *ps=&ent->client->ps;float keep=Bot2_AimSplashRadius(w,mode)+CARRIER_SPLASH_MARGIN,g=(sol->flags&BOT2_AIM_LOB)?g_gravity.value:0,time=max(sol->tof,.01f);
+    vec3_t v,from,to,burst,me;trace_t tr;int i;
+    // The path that reaches the point in the solved time, followed to the first thing it hits.
+    for(i=0;i<3;i++)v[i]=(sol->point[i]-eye[i])/time;
+    v[2]+=.5f*g*time;
+    // At the trigger: along the view as it is, a few degrees off the solution. On a ramp that is enough to clip it
+    // close by (12 of 34 health lost on Kejim 2026-12-21, one of 4 self hits in 4 worlds).
+    if(view) {vec3_t fwd;float launch=VectorLength(v);AngleVectors(view,fwd,NULL,NULL);VectorScale(fwd,launch,v);}
+    VectorCopy(eye,from);VectorCopy(sol->point,burst);
+    for(i=1;i<=8;i++) {
+        float s=time*i/8;
+        VectorMA(eye,s,v,to);to[2]-=.5f*g*s*s;
+        trap->Trace(&tr,from,mins,maxs,to,ent->s.number,MASK_SHOT,qfalse,0,0);
+        if(tr.fraction<1) {VectorCopy(tr.endpos,burst);break;}
+        VectorCopy(to,from);
+    }
+    if(Distance(burst,sol->point)>96 && Distance(burst,t->origin)>96)return 0;   // it hits something on the way
+    if(Distance(t->origin,ps->origin)<keep)return 0;
+    for(i=0;i<=4;i++) {
+        VectorMA(ps->origin,time*i/4,ps->velocity,me);
+        if(ps->groundEntityNum!=ENTITYNUM_NONE)me[2]=ps->origin[2];
+        if(Distance(me,burst)<keep || Distance(me,sol->point)<keep)return 0;
+    }
+    return 1;
+}
+#define CARRIER_SWITCH_HOLD_MS 1500
+// bot_carrierRocketRules 1 (default 0): the defenders' rocket rules (bot_aimRocketReach, bot_aimAirRocket) for a fighting carrier.
+static int CarrierAirShot(const playerState_t *ps,int w,const bot2_aimTarget_t *t,const bot2_aimSolution_t *sol) {
+    return w==WP_ROCKET_LAUNCHER && ps->weapon==w && RunnerCvar("bot_carrierRocketRules",0)>0 && Bot2_AirShot(t,w,sol);
+}
+static int CarrierChoose(int clientNum,gentity_t *ent,const vec3_t eye,const bot2_aimTarget_t *t,int *mode) {
+    static const int splash[3][2]={{WP_ROCKET_LAUNCHER,BOT2_AIM_PRIMARY},{WP_REPEATER,BOT2_AIM_ALT},{WP_FLECHETTE,BOT2_AIM_ALT}};
+    static const int bolts[3]={WP_REPEATER,WP_BLASTER,WP_FLECHETTE};
+    const playerState_t *ps=&ent->client->ps;float dist=Distance(eye,t->origin),speed=sqrtf(t->velocity[0]*t->velocity[0]+t->velocity[1]*t->velocity[1]),best=0,late=0;
+    int i,gun=WP_NONE,lateGun=WP_NONE,lateMode=0,bolt=WP_NONE,hold=level.time-carrierSwitch[clientNum]<CARRIER_SWITCH_HOLD_MS?ps->weapon:WP_NONE,inHand=0;
+    for(i=0;i<3;i++) {
+        int w=splash[i][0],m=splash[i][1];float score;bot2_aimSolution_t sol;
+        if(!CarrierStocked(ps,w,m) || (w==WP_FLECHETTE && dist>RunnerCvar("bot_defenderFlechetteMax",250)))continue;
+        if(!(Bot2_AimSolve(eye,w,m,t,&sol)&BOT2_AIM_OK) || (sol.flags&BOT2_AIM_RANGE) || !CarrierBurstSafe(ent,eye,w,m,t,&sol,NULL))continue;
+        if(CarrierAirShot(ps,w,t,&sol)) {*mode=m;return w;}
+        if(w==WP_ROCKET_LAUNCHER && RunnerCvar("bot_carrierRocketRules",0)>0 && !Bot2_RocketReach(ps->origin,t,&sol))continue;
+        score=Bot2_WeaponRate(w,m,speed,&sol)+.01f;
+        if(w==ps->weapon)score*=1.5f;
+        if(w==hold) {score+=1000;inHand=1;}
+        if(sol.flags&BOT2_AIM_SYNC) {if(score>best) {best=score;gun=w;*mode=m;}}
+        else if(score>late) {late=score;lateGun=w;lateMode=m;}
+    }
+    for(i=0;i<3;i++)if(CarrierStocked(ps,bolts[i],BOT2_AIM_PRIMARY) && (bolt==WP_NONE || bolts[i]==ps->weapon || (bolts[i]==WP_FLECHETTE && dist<300 && bolt!=ps->weapon)))bolt=bolts[i];
+    if(gun!=WP_NONE && (gun==hold || !(bolt==hold && bolt!=WP_NONE)))return gun;
+    if(bolt!=WP_NONE && !(inHand && lateGun==hold && bolt!=hold)) {*mode=BOT2_AIM_PRIMARY;return bolt;}
+    if(lateGun!=WP_NONE) {*mode=lateMode;return lateGun;}   // nothing but the rocket: at a target in the air too
+    *mode=BOT2_AIM_PRIMARY;return WP_BRYAR_PISTOL;
+}
+// The keys turn with the view, so the walk keeps its world direction.
+// bot_carrierEdgeFirst R (default 0): within R units of a jump or drop of its route the carrier neither aims nor turns to block. Both put
+// the search for that jump off, and at its takeoff the walk has stopped: it stood there while it aimed, up to 2 s (Kejim
+// 2026-12-24; records/2026-12-24-edge-hesitation.md). When the search finds nothing, it aims until the next.
+static int CarrierEdgeFirst(int clientNum) {
+    float reach=RunnerCvar("bot_carrierEdgeFirst",0);
+    return reach>0 && Move_EdgeWaits(clientNum,reach);
+}
+static void CarrierLook(const playerState_t *ps,usercmd_t *cmd,const vec3_t view) {
+    int yaw=ANGLE2SHORT(view[YAW])-ps->delta_angles[YAW];
+    if(cmd->forwardmove || cmd->rightmove) {
+        float d=SHORT2ANGLE((short)(yaw-cmd->angles[YAW]))*(float)M_PI/180,s=sinf(d),c=cosf(d),f=cmd->forwardmove,r=cmd->rightmove;
+        float nf=f*c-r*s,nr=f*s+r*c,was=max(fabsf(f),fabsf(r)),now=max(fabsf(nf),fabsf(nr)),k=now>0?was/now:0;
+        cmd->forwardmove=(signed char)floorf(Com_Clamp(-127,127,nf*k)+.5f);cmd->rightmove=(signed char)floorf(Com_Clamp(-127,127,nr*k)+.5f);
+    }
+    cmd->angles[YAW]=yaw;cmd->angles[PITCH]=ANGLE2SHORT(view[PITCH])-ps->delta_angles[PITCH];cmd->angles[ROLL]=0;
+}
+// bot_carrierSaberBack 1 (default 0): a carrier hit by shots a saber blocks, and not shooting its own gun, takes the saber out. It
+// comes out at once when no gun is left to shoot (it kept the empty one in hand), and for CARRIER_BLOCK_MS after a hit by a
+// shot a saber blocks, unless its own gun fired in the last CARRIER_SHOOTING_MS. A saber blocks what comes from the front half:
+// on a walk the view turns toward the enemy, at most CARRIER_BLOCK_TURN from the way it runs, so it runs as fast.
+#define CARRIER_BLOCK_MS 1500
+#define CARRIER_SHOOTING_MS 1000
+#define CARRIER_BLOCK_TURN 80.0f
+static int CarrierBlockable(int mod) {
+    return mod==MOD_FLECHETTE || mod==MOD_REPEATER || mod==MOD_BLASTER || mod==MOD_BRYAR_PISTOL || mod==MOD_BRYAR_PISTOL_ALT || mod==MOD_BOWCASTER;
+}
+static int CarrierShot(int clientNum) {
+    const runnerDamage_t *d=&runnerDamage[clientNum];
+    return d->lastDamageTime && level.time-d->lastDamageTime<CARRIER_BLOCK_MS && CarrierBlockable(d->lastDamageMod);
+}
+static int CarrierSaberBack(int clientNum,const playerState_t *ps) {
+    return RunnerCvar("bot_carrierSaberBack",0)>0 && (ps->stats[STAT_WEAPONS]&(1<<WP_SABER)) && CarrierShot(clientNum) &&
+        level.time-carrierFight[clientNum].fired>CARRIER_SHOOTING_MS;
+}
+static void CarrierBlock(int clientNum,gentity_t *ent,const gentity_t *foe,usercmd_t *cmd) {
+    playerState_t *ps=&ent->client->ps;vec3_t eye,to,want,view;bot2_aimHuman_t h;
+    cmd->weapon=WP_SABER;
+    if(ps->weapon!=WP_SABER && level.time>=carrierFight[clientNum].blockLog) {
+        carrierFight[clientNum].blockLog=level.time+1000;
+        trap->Print("[RUNNER] CARRIER_SABER level=%d client=%d from=%d shot=%d mod=%d health=%d\n",level.time,clientNum,ps->weapon,CarrierShot(clientNum),
+            runnerDamage[clientNum].lastDamageMod,ent->health);
+    }
+    if(!foe || !CarrierShot(clientNum) || (cmd->buttons&BUTTON_ATTACK) || Move_SequenceActive(clientNum) || !Move_GroundedThisFrame(clientNum) || cmd->upmove>0 || CarrierEdgeFirst(clientNum))return;
+    VectorCopy(ps->origin,eye);eye[2]+=ps->viewheight;
+    VectorSubtract(foe->client->ps.origin,eye,to);vectoangles(to,want);want[PITCH]=AngleNormalize180(want[PITCH]);want[ROLL]=0;
+    if(cmd->forwardmove || cmd->rightmove) {
+        float wish=SHORT2ANGLE((short)(cmd->angles[YAW]+ps->delta_angles[YAW]))-atan2f(cmd->rightmove,cmd->forwardmove)*180/(float)M_PI;
+        want[YAW]=AngleNormalize180(wish+Com_Clamp(-CARRIER_BLOCK_TURN,CARRIER_BLOCK_TURN,AngleNormalize180(want[YAW]-wish)));
+    }
+    memset(&h,0,sizeof(h));h.lagMs=120;h.turnRate=RunnerCvar("bot_aimTurnRate",500);
+    if(level.time-carrierFight[clientNum].viewTime>100)Bot2_AimHumanReset(clientNum,ps->viewangles);
+    carrierFight[clientNum].viewTime=level.time;
+    Bot2_AimHumanStep(clientNum,want,&h,view);
+    CarrierLook(ps,cmd,view);
+    Move_HoldSearch(clientNum);
+}
+static void CarrierFight(int clientNum,gentity_t *ent,usercmd_t *cmd) {
+    int airShot;playerState_t *ps=&ent->client->ps;gentity_t *foe=NULL;bot2_aimTarget_t t;bot2_aimSolution_t sol;bot2_aimHuman_t h;trace_t tr;
+    vec3_t eye,across,view;float best=CARRIER_FIRE_RANGE,along,angular,left,d,k;int i,gun,mode=BOT2_AIM_PRIMARY,level2=RunnerCvar("bot_carrierFight",0)>=2;
+    if(RunnerCvar("bot_carrierFight",0)<=0)return;
+    if(runnerDamage[clientNum].lastDamageAttacker==clientNum && runnerDamage[clientNum].lastDamageTime>carrierSelf[clientNum]) {
+        carrierSelf[clientNum]=runnerDamage[clientNum].lastDamageTime;
+        trap->Print("[RUNNER] CARRIER_SELFHIT level=%d client=%d mod=%d health=%d\n",level.time,clientNum,runnerDamage[clientNum].lastDamageMod,ent->health);
+    }
+    if(cmd->buttons&BUTTON_ATTACK) {ShotWhy(clientNum,"saber");return;}   // the pressed carrier's saber swing
+    for(i=0;i<level.maxclients;i++) {
+        gentity_t *o=&g_entities[i];const runnerThreat_t *seen=&runnerThreat[clientNum][i];
+        if(i==clientNum || !o->inuse || !o->client || o->health<=0 || o->client->sess.sessionTeam==ent->client->sess.sessionTeam)continue;
+        if(!seen->alive || seen->lastSeenTime!=level.time)continue;   // in sight this frame (RunnerUpdateThreats)
+        d=Distance(ps->origin,o->client->ps.origin);
+        if(i==carrierFight[clientNum].target)d*=.7f;
+        if(d<best) {best=d;foe=o;}
+    }
+    if(!foe) {
+        // Out of sight for a while: the saber again, which blocks.
+        if(CarrierSaberBack(clientNum,ps))CarrierBlock(clientNum,ent,NULL,cmd);
+        else if(ps->weapon!=WP_SABER && level.time-carrierFight[clientNum].gunTime>2000 && (ps->stats[STAT_WEAPONS]&(1<<WP_SABER)))cmd->weapon=WP_SABER;
+        else cmd->weapon=ps->weapon;
+        carrierFight[clientNum].target=-1;ShotWhy(clientNum,"unseen");return;
+    }
+    VectorCopy(ps->origin,eye);eye[2]+=ps->viewheight;
+    VectorCopy(foe->client->ps.origin,t.origin);VectorCopy(foe->client->ps.velocity,t.velocity);
+    VectorCopy(foe->r.mins,t.mins);VectorCopy(foe->r.maxs,t.maxs);
+    t.grounded=foe->client->ps.groundEntityNum!=ENTITYNUM_NONE;t.skip=foe->s.number;
+    gun=level2?CarrierChoose(clientNum,ent,eye,&t,&mode):CarrierGun(ps,Distance(ps->origin,foe->client->ps.origin));
+    // The pistol is not worth the turn on a run home, nor the saber's blocking.
+    if(gun==WP_BRYAR_PISTOL && ((!carrierEvade[clientNum].active && campFights[clientNum]!=level.time) || !CarrierHasGun(ps,gun))) {
+        if(RunnerCvar("bot_carrierSaberBack",0)>0 && (ps->stats[STAT_WEAPONS]&(1<<WP_SABER)))CarrierBlock(clientNum,ent,foe,cmd);
+        ShotWhy(clientNum,"no_gun");return;
+    }
+    if(CarrierSaberBack(clientNum,ps)) {CarrierBlock(clientNum,ent,foe,cmd);ShotWhy(clientNum,"block");return;}
+    if(ps->weapon!=gun && ps->weaponstate!=WEAPON_DROPPING && ps->weaponstate!=WEAPON_RAISING)carrierSwitch[clientNum]=level.time;
+    cmd->weapon=gun;carrierFight[clientNum].gunTime=level.time;
+    if(carrierFight[clientNum].target!=foe->s.number) {carrierFight[clientNum].target=foe->s.number;carrierFight[clientNum].acquired=level.time;}
+    if(level.time-carrierFight[clientNum].acquired<RunnerCvar("bot_carrierEngageMs",300) || ps->weapon!=gun || ps->weaponTime>250) {
+        ShotWhy(clientNum,ps->weapon!=gun?"weapon":ps->weaponTime>250?"refire":"engage");return;
+    }
+    if(Move_SequenceActive(clientNum) || !Move_GroundedThisFrame(clientNum) || cmd->upmove>0 || CarrierEdgeFirst(clientNum)) {ShotWhy(clientNum,"moving");return;}
+    if(!(Bot2_AimSolve(eye,gun,mode,&t,&sol)&BOT2_AIM_OK)) {ShotWhy(clientNum,"no_solution");return;}
+    airShot=CarrierAirShot(ps,gun,&t,&sol);
+    if(!airShot) {
+        bot2_aimTarget_t guess;bot2_aimSolution_t off;   // bot_aimMisjudge, as a defender's
+        if(Bot2_AimMisjudge(clientNum,eye,gun,mode,&t,&guess) &&
+           (Bot2_AimSolve(eye,gun,mode,&guess,&off)&BOT2_AIM_OK) && !(off.flags&BOT2_AIM_RANGE)) {t=guess;sol=off;}
+    }
+    ShotWhy(clientNum,"blocked");
+    // An arc is not a straight line to its point: CarrierBurstSafe followed it.
+    if(sol.flags&BOT2_AIM_LOB)VectorCopy(sol.point,tr.endpos);
+    else trap->Trace(&tr,eye,NULL,NULL,sol.point,clientNum,MASK_SHOT,qfalse,0,0);
+    if(!(sol.flags&BOT2_AIM_LOB) && tr.fraction<1 && tr.entityNum!=foe->s.number && Distance(tr.endpos,sol.point)>64) {
+        // The floor under it is hidden: at the body.
+        if(!(Bot2_AimSolveDirect(eye,gun,BOT2_AIM_PRIMARY,&t,&sol)&BOT2_AIM_OK))return;
+        trap->Trace(&tr,eye,NULL,NULL,sol.point,clientNum,MASK_SHOT,qfalse,0,0);
+        if(tr.fraction<1 && tr.entityNum!=foe->s.number && Distance(tr.endpos,sol.point)>64)return;
+    }
+    ShotWhy(clientNum,"self");
+    if(gun==WP_ROCKET_LAUNCHER && Distance(tr.endpos,ps->origin)<CARRIER_ROCKET_MIN*.75f)return;
+    // The solution fired is the one checked, the body instead of a hidden floor included.
+    if(level2 && Bot2_AimSplashRadius(gun,mode)>0 && !CarrierBurstSafe(ent,eye,gun,mode,&t,&sol,NULL))return;
+    VectorSubtract(t.origin,eye,across);k=VectorNormalize(across);along=DotProduct(t.velocity,across);
+    VectorMA(t.velocity,-along,across,across);angular=VectorLength(across)/max(k,1)*180/M_PI;
+    h.lagMs=RunnerCvar("bot_carrierAimLagMs",120);h.turnRate=RunnerCvar("bot_aimTurnRate",500);
+    h.errorDeg=Bot2_AimHumanError(gun,mode,angular,RunnerCvar("bot_aimErrorScale",1));h.errorMs=RunnerCvar("bot_aimErrorMs",200);
+    if(airShot)h.lagMs=h.turnRate=h.errorDeg=h.errorMs=0;   // as a defender's: the jump itself is hard enough to forecast
+    if(level.time-carrierFight[clientNum].viewTime>100)Bot2_AimHumanReset(clientNum,ps->viewangles);
+    carrierFight[clientNum].viewTime=level.time;
+    Bot2_AimLow(clientNum,eye,gun,mode,&sol);
+    left=Bot2_AimHumanStep(clientNum,sol.angles,&h,view);
+    CarrierLook(ps,cmd,view);
+    Move_HoldSearch(clientNum);
+    ShotWhy(clientNum,ps->weaponTime>0 || ps->weaponstate!=WEAPON_READY?"refire":"align");
+    if(left>(mode==BOT2_AIM_ALT?3:5) || ps->weaponTime>0 || ps->weaponstate!=WEAPON_READY)return;
+    if(level2 && Bot2_AimSplashRadius(gun,mode)>0 && !CarrierBurstSafe(ent,eye,gun,mode,&t,&sol,view)) {ShotWhy(clientNum,"self");return;}
+    if(Bot2_TeamHold(ent,foe,eye,gun,mode,&sol,view)) {ShotWhy(clientNum,"mate");return;}
+    ShotWhy(clientNum,"fired");
+    cmd->buttons|=mode==BOT2_AIM_ALT?BUTTON_ALT_ATTACK:BUTTON_ATTACK;carrierFight[clientNum].shots++;carrierFight[clientNum].fired=level.time;
+    if(level.time>=carrierFight[clientNum].fireLog) {
+        carrierFight[clientNum].fireLog=level.time+500;
+        trap->Print("[RUNNER] CARRIER_FIRE level=%d client=%d target=%d weapon=%d mode=%d dist=%.0f shots=%d health=%d\n",level.time,clientNum,
+            foe->s.number,gun,mode,Distance(ps->origin,foe->client->ps.origin),carrierFight[clientNum].shots,ent->health);
+    }
+}
+
+// The enemies the carrier knows of: where, and how many. *nearest the distance to the nearest in sight.
+static int CarrierKnown(int clientNum,gentity_t *ent,vec3_t *at,float *nearest) {
+    int i,n=0;*nearest=1e9f;
+    for(i=0;i<level.maxclients;i++) {
+        const gentity_t *o=&g_entities[i];const runnerThreat_t *t=&runnerThreat[clientNum][i];float d;
+        if(i==clientNum || !o->inuse || !o->client || o->health<=0 || o->client->sess.sessionTeam==ent->client->sess.sessionTeam ||
+           o->client->sess.sessionTeam==TEAM_SPECTATOR)continue;
+        d=Distance(ent->client->ps.origin,o->client->ps.origin);
+        if(d<=CARRIER_HEAR)VectorCopy(o->client->ps.origin,at[n]);
+        else if(t->alive && t->lastSeenTime && level.time-t->lastSeenTime<=CARRIER_KNOWN_MS)VectorCopy(t->lastSeenOrigin,at[n]);
+        else continue;
+        if(d<=CARRIER_HEAR || t->lastSeenTime==level.time)*nearest=min(*nearest,d);
+        n++;
+    }
+    return n;
+}
+static qboolean CarrierSpot(gentity_t *ent,const vec3_t stand,vec3_t *foes,int foeCount,vec3_t out) {
+    static int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH];
+    int pick[CARRIER_PICKS],count=0,i,j,k,n=Graph_CellCount(),from=Graph_Nearest(ent->client->ps.origin,96,96),cost;float score[CARRIER_PICKS];
+    const float *me=ent->client->ps.origin;vec3_t lo,hi;int mined=Bot2_TeamMineBox(ent->s.number,lo,hi);
+    // bot_carrierMeetBase W (default 0; 2026-12-29: a carrier running circles wants 50 Force, and it is its job to come back for
+    // it): low on Force, a spot loses W for every unit from the base defender who can energize it.
+    float toBase=ent->client->ps.fd.forcePower<50?RunnerCvar("bot_carrierMeetBase",0):0;vec3_t helper;
+    if(toBase>0 && !Bot2_EnergizerAt(ent->s.number,helper))toBase=0;
+    if(from<0)return qfalse;
+    for(i=Q_irand(0,6);i<n;i+=7) {
+        const graphCell_t *c=Graph_Cell(i);vec3_t p;float d,v=0,near=1500;
+        if(c->flags || c->mover || fabsf(c->z-stand[2])>CARRIER_LEVEL_Z)continue;
+        VectorSet(p,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);
+        d=Distance(p,me);
+        if(d<400 || d>1500 || Distance(p,stand)>CARRIER_ROAM || Graph_CellClearance(i)<CARRIER_CLEAR)continue;
+        if(mined && p[0]>=lo[0] && p[0]<=hi[0] && p[1]>=lo[1] && p[1]<=hi[1] && fabsf(p[2]-lo[2])<256)continue;   // friendly fire: its team's mines
+        for(j=0;j<foeCount;j++) {
+            vec3_t toFoe,toSpot;float foe;
+            near=min(near,Distance(p,foes[j]));
+            VectorSubtract(foes[j],me,toFoe);VectorSubtract(p,me,toSpot);foe=VectorNormalize(toFoe);VectorNormalize(toSpot);
+            if(foe<1200 && DotProduct(toFoe,toSpot)>.5f)v-=900;   // the way there leads at it
+        }
+        v+=near-.3f*Distance(p,stand)-.2f*d+Q_flrand(0,200);
+        if(toBase>0)v-=toBase*Distance(p,helper);
+        for(j=count<CARRIER_PICKS?count:CARRIER_PICKS-1;j>=0 && (j>=count || v>score[j]);j--)
+            if(j+1<CARRIER_PICKS && j<count) {score[j+1]=score[j];pick[j+1]=pick[j];}
+        if(++j<CARRIER_PICKS) {score[j]=v;pick[j]=i;if(count<CARRIER_PICKS)count++;}
+    }
+    for(i=0;i<count;i++) {
+        const graphCell_t *c=Graph_Cell(pick[i]);vec3_t eye;trace_t tr;
+        VectorSet(eye,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z+24);
+        if(Bot2_TeamMineNear(ent,eye)<BOT2_MINE_BLAST)score[i]-=g_friendlyFire.integer?3000:600;   // the enemy who sets it off throws the carrier about, with friendly fire hurts it
+        for(j=0;j<foeCount;j++) {trap->Trace(&tr,foes[j],NULL,NULL,eye,ENTITYNUM_NONE,MASK_SOLID,qfalse,0,0);if(tr.fraction<1)score[i]+=400;}
+    }
+    // The route there counts as much as the spot: one that comes nearer an enemy than CARRIER_PASS is the last resort.
+    for(i=0,k=-1;i<count;i++) {
+        int steps=Graph_Path(from,pick[i],cells,edges,GRAPH_MAX_PATH,&cost),q;float pass=1e9f;
+        if(steps<=0 || cost>=10000)continue;
+        for(q=0;q<steps;q++) {
+            const graphCell_t *c=Graph_Cell(cells[q]);vec3_t p;
+            VectorSet(p,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);
+            for(j=0;j<foeCount;j++)if(Distance(p,foes[j])<Distance(me,foes[j])-32)pass=min(pass,Distance(p,foes[j]));
+        }
+        if(pass<CARRIER_PASS)score[i]-=2000-pass;
+        if(k<0 || score[i]>score[k])k=i;
+    }
+    if(k<0)return qfalse;
+    {const graphCell_t *c=Graph_Cell(pick[k]);VectorSet(out,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);}
+    return qtrue;
+}
+static gentity_t *CarrierItem(gentity_t *ent,const vec3_t stand,vec3_t *foes,int foeCount,int *want) {
+    static const int guns[3]={WP_ROCKET_LAUNCHER,WP_REPEATER,WP_FLECHETTE};
+    gentity_t *item=NULL;int i,j;float d;
+    if(ent->health<RunnerCvar("bot_carrierMedHealth",70)) {item=CampItem(stand,ent->client->ps.origin,CARRIER_ROAM,IT_HEALTH,-1);*want=1;}
+    if((!item || fabsf(item->r.currentOrigin[2]-stand[2])>CARRIER_LEVEL_Z) && CarrierGun(&ent->client->ps,400)==WP_BRYAR_PISTOL) {
+        item=NULL;*want=2;
+        for(i=0;i<3 && !item;i++) {
+            // A gun it already has cannot be taken again (BG_CanItemBeGrabbed): it wants the ammunition for that one.
+            // It stood 20 s on the repeater with an empty repeater in hand.
+            if(ent->client->ps.stats[STAT_WEAPONS]&(1<<guns[i]))
+                item=CampItem(stand,ent->client->ps.origin,CARRIER_ROAM,IT_AMMO,weaponData[guns[i]].ammoIndex);
+            else item=CampItem(stand,ent->client->ps.origin,CARRIER_ROAM,IT_WEAPON,guns[i]);
+            if(item && fabsf(item->r.currentOrigin[2]-stand[2])>CARRIER_LEVEL_Z)item=NULL;
+        }
+    }
+    if(!item || fabsf(item->r.currentOrigin[2]-stand[2])>CARRIER_LEVEL_Z ||
+       !BG_CanItemBeGrabbed(level.gametype,&item->s,&ent->client->ps))return NULL;
+    // The one it is already going for is given up only when an enemy is clearly nearer to it.
+    d=Distance(item->r.currentOrigin,ent->client->ps.origin);
+    if(carrierEvade[ent->s.number].item==item->s.number)d*=.6f;
+    for(j=0;j<foeCount;j++)if(Distance(item->r.currentOrigin,foes[j])<max(300,d))return NULL;
+    return item;
+}
+// bot_itemErrands for the flag carrier: the movement arrives at a cell, not at the item. A carrier wanting a dropped golan stood 9 s with its
+// route done and the gun 54 u away, neither touching it nor moving on. The last steps are walked straight, and an item still not
+// taken after CARRIER_TOUCH_MS beside it is left alone for CARRIER_LEAVE_MS.
+#define CARRIER_TOUCH_NEAR 100.0f
+#define CARRIER_TOUCH_MS 2000
+#define CARRIER_LEAVE_MS 10000
+static struct {int left,leftUntil;} carrierTouch[MAX_CLIENTS];
+static int CarrierLeaves(int clientNum,const gentity_t *ent,const gentity_t *item) {
+    if(!Bot2_ItemErrands())return 0;
+    if(carrierTouch[clientNum].leftUntil>level.time+CARRIER_LEAVE_MS)carrierTouch[clientNum].leftUntil=0;   // another map
+    if(carrierTouch[clientNum].left==item->s.number && level.time<carrierTouch[clientNum].leftUntil)return 1;
+    if(Distance(ent->client->ps.origin,item->r.currentOrigin)>=CARRIER_TOUCH_NEAR)return 0;
+    if(Bot2_BesideItem(clientNum,item->s.number,1,500)<CARRIER_TOUCH_MS)return 0;
+    carrierTouch[clientNum].left=item->s.number;carrierTouch[clientNum].leftUntil=level.time+CARRIER_LEAVE_MS;
+    trap->Print("[RUNNER] CARRIER_LEAVES level=%d client=%d item=%d distance=%.0f\n",level.time,clientNum,item->s.number,Distance(ent->client->ps.origin,item->r.currentOrigin));
+    return 1;
+}
+static int CarrierTouch(int clientNum,gentity_t *ent,const gentity_t *item,usercmd_t *cmd) {
+    playerState_t *ps=&ent->client->ps;vec3_t mins,to,dir,angles;trace_t tr;
+    if(!Bot2_ItemErrands() || ps->groundEntityNum==ENTITYNUM_NONE || Move_SequenceActive(clientNum) ||
+       Distance(ps->origin,item->r.currentOrigin)>=CARRIER_TOUCH_NEAR || Move_GuestReachAhead(clientNum,item->r.currentOrigin))return 0;
+    VectorCopy(ent->r.mins,mins);mins[2]+=STEPSIZE;
+    VectorCopy(item->r.currentOrigin,to);to[2]=ps->origin[2];
+    trap->Trace(&tr,ps->origin,mins,ent->r.maxs,to,clientNum,MASK_PLAYERSOLID,qfalse,0,0);
+    if(tr.startsolid || tr.allsolid || tr.fraction<1)return 0;
+    VectorSubtract(to,ps->origin,dir);vectoangles(dir,angles);
+    cmd->angles[YAW]=ANGLE2SHORT(angles[YAW])-ps->delta_angles[YAW];cmd->angles[PITCH]=ANGLE2SHORT(0)-ps->delta_angles[PITCH];
+    cmd->forwardmove=127;cmd->rightmove=cmd->upmove=0;
+    return 1;
+}
+// Friendly fire: its own team's mines round the stand it is to capture at (bot2_defender.c, "capturing through the team's own mines").
+// It waits outside them, at most CAPTURE_WAIT_MS, for an enemy to run into them or for them to be shot, by the base or by itself. With
+// an enemy on it, or the health for them, it runs in: the base takes the flag from there if it dies.
+#define CAPTURE_WAIT_MS 4000
+#define CAPTURE_WAIT_LOW_MS 9000     // with the mines the death of it and no base free to take the flag
+// What one, two and three mines take from a carrier that runs in (125 to 171 seen for three), and the share left of it with Protect up (.33
+// over 153 hits) and the Force to hold it.
+static const int captureCost[4]={0,65,125,170};
+#define CAPTURE_PROTECT .4f
+#define CAPTURE_FORCE 40
+#define CAPTURE_PRESSED 700.0f
+static struct {int since,last,said,in;} captureWait[MAX_CLIENTS];
+static int CaptureWait(int clientNum,gentity_t *ent) {
+    gentity_t *carrier;vec3_t stand,foes[MAX_CLIENTS];float nearest;int lure,known,mines,cost,why=0;const playerState_t *ps=&ent->client->ps;
+    if(!(mines=Bot2_CaptureMined(ent,1000,&carrier,stand)) || carrier!=ent)return 0;
+    cost=captureCost[min(mines,3)];
+    if((ps->fd.forcePowersKnown&(1<<FP_PROTECT)) && ps->fd.forcePower>=CAPTURE_FORCE)cost=(int)(cost*CAPTURE_PROTECT);
+    if(level.time-captureWait[clientNum].last>3000 || level.time<captureWait[clientNum].last)captureWait[clientNum].since=level.time;
+    captureWait[clientNum].last=level.time;
+    lure=Bot2_MinesLure(ent,ent,stand);
+    known=CarrierKnown(clientNum,ent,foes,&nearest);
+    {
+        int health=ent->health+ps->stats[STAT_ARMOR],dies=health<=cost && !Bot2_CaptureBaseFree(ent,stand);
+        if(level.time<captureWait[clientNum].in && level.time>captureWait[clientNum].in-1500)why=captureWait[clientNum].said%8-1;   // going in: seen through
+        else if(level.time-captureWait[clientNum].since>(dies?CAPTURE_WAIT_LOW_MS:CAPTURE_WAIT_MS))why=1;
+        else if(!lure && health>cost+20)why=2;
+        else if(!lure && known && nearest<CAPTURE_PRESSED && !dies)why=3;
+        if(why && level.time>=captureWait[clientNum].in)captureWait[clientNum].in=level.time+1500;
+    }
+    if(captureWait[clientNum].said!=why+1+lure*8) {
+        captureWait[clientNum].said=why+1+lure*8;
+        trap->Print("[MINES] CARRIER level=%d client=%d %s lure=%d health=%d armor=%d mines=%d cost=%d nearest=%.0f to_stand=%.0f\n",level.time,clientNum,
+            why==1?"in_waited":why==2?"in_health":why==3?"in_pressed":"wait",lure,ent->health,ps->stats[STAT_ARMOR],mines,cost,nearest<1e8f?nearest:-1,Distance(ps->origin,stand));
+    }
+    return !why;
+}
+static void CaptureShoot(int clientNum,gentity_t *ent,usercmd_t *cmd) {
+    gentity_t *carrier;vec3_t stand,view;int w,m,fire;
+    if((cmd->buttons&(BUTTON_ATTACK|BUTTON_ALT_ATTACK)) || carrierFight[clientNum].target>=0 || Move_SequenceActive(clientNum) || !Move_GroundedThisFrame(clientNum) || cmd->upmove>0 ||
+       !Bot2_CaptureMined(ent,1000,&carrier,stand) || carrier!=ent || Bot2_CaptureRaced(ent,ent,stand) || !Bot2_ShootMines(ent,view,&w,&m,&fire))return;
+    cmd->forwardmove=cmd->rightmove=0;   // it stands for the shot
+    cmd->weapon=w;CarrierLook(&ent->client->ps,cmd,view);Move_HoldSearch(clientNum);carrierFight[clientNum].gunTime=level.time;
+    if(fire)cmd->buttons|=m==BOT2_AIM_ALT?BUTTON_ALT_ATTACK:BUTTON_ATTACK;
+}
+static int InBox(const float *p,const float *lo,const float *hi) {
+    return p[0]>=lo[0] && p[0]<=hi[0] && p[1]>=lo[1] && p[1]<=hi[1] && p[2]>=lo[2] && p[2]<=hi[2];
+}
+static qboolean CarrierEvade(int clientNum,gentity_t *ent,gentity_t *home,usercmd_t *cmd) {
+    vec3_t lo,hi;
+    playerState_t *ps=&ent->client->ps;vec3_t foes[MAX_CLIENTS],stand,to;float nearest;int i,count,want=0,renew;gentity_t *item;
+    if(RunnerCvar("bot_carrierEvade",0)<=0 || !home || Graph_CellCount()<=0)return qfalse;
+    VectorCopy(VectorLength(home->s.origin)>0?home->s.origin:home->r.currentOrigin,stand);
+    // Still on the way home: run on. It starts here once near the stand's level and reach.
+    if(!carrierEvade[clientNum].active && (Distance(ps->origin,stand)>1000 || fabsf(ps->origin[2]-stand[2])>CARRIER_LEVEL_Z))return qfalse;
+    count=CarrierKnown(clientNum,ent,foes,&nearest);
+    item=CarrierItem(ent,stand,foes,count,&want);
+    if(item && CarrierLeaves(clientNum,ent,item))item=NULL;
+    if(!carrierEvade[clientNum].active)
+        trap->Print("[RUNNER] CARRIER_EVADE level=%d client=%d start known=%d health=%d\n",level.time,clientNum,count,ent->health);
+    renew=!carrierEvade[clientNum].active || !carrierEvade[clientNum].have || Distance(ps->origin,carrierEvade[clientNum].spot)<80 ||
+        level.time-carrierEvade[clientNum].pickTime>8000;
+    // Otherwise it keeps its spot: chosen again every second under an enemy's eyes, it went back and forth between two.
+    for(i=0;i<count && !renew && level.time-carrierEvade[clientNum].pickTime>800;i++) {
+        float d=Distance(foes[i],carrierEvade[clientNum].spot);
+        renew=d<CARRIER_TAKEN && d<Distance(ps->origin,carrierEvade[clientNum].spot);
+    }
+    // Its team's mines went down round the spot since (2026-12-28: a carrier died there): another one at once.
+    if(Bot2_TeamMineBox(clientNum,lo,hi)) {
+        const float *s=carrierEvade[clientNum].spot;
+        if(item && InBox(item->r.currentOrigin,lo,hi))item=NULL;
+        if(!renew && InBox(s,lo,hi)) {
+            renew=1;
+            if(level.time-carrierEvade[clientNum].pickTime>=250)trap->Print("[RUNNER] CARRIER_MINED level=%d client=%d spot=%.0f,%.0f,%.0f distance=%.0f\n",level.time,clientNum,s[0],s[1],s[2],Distance(s,ps->origin));
+        }
+    }
+    // Not mid-hop: an objective change waits for the landing anyway.
+    if(renew && !item && !Move_SequenceActive(clientNum) && level.time-carrierEvade[clientNum].pickTime>=250) {
+        carrierEvade[clientNum].have=CarrierSpot(ent,stand,foes,count,carrierEvade[clientNum].spot);carrierEvade[clientNum].pickTime=level.time;
+        trap->Print("[RUNNER] CARRIER_SPOT level=%d client=%d have=%d known=%d nearest=%.0f x=%.0f y=%.0f z=%.0f to=%.0f,%.0f,%.0f\n",level.time,clientNum,
+            carrierEvade[clientNum].have,count,nearest<1e8f?nearest:-1,ps->origin[0],ps->origin[1],ps->origin[2],
+            carrierEvade[clientNum].spot[0],carrierEvade[clientNum].spot[1],carrierEvade[clientNum].spot[2]);
+    }
+    carrierEvade[clientNum].active=1;
+    if(item && carrierEvade[clientNum].item!=item->s.number)
+        trap->Print("[RUNNER] CARRIER_ITEM level=%d client=%d want=%s item=%d health=%d\n",level.time,clientNum,want==1?"medpack":"gun",item->s.number,ent->health);
+    carrierEvade[clientNum].item=item?item->s.number:-1;
+    if(!item && !carrierEvade[clientNum].have)return qfalse;
+    VectorCopy(item?item->r.currentOrigin:carrierEvade[clientNum].spot,to);
+    bot2_states[clientNum].targetEntNum=item?item->s.number:-1;
+    VectorCopy(to,bot2_states[clientNum].macroTargetOrigin);
+    if(!count)Move_HoldSearch(clientNum);
+    if(!item || !CarrierTouch(clientNum,ent,item,cmd))Bot2_ExecuteMovement(clientNum,cmd,bot2_states[clientNum].macroTargetOrigin);
+    cmd->buttons&=~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCEPOWER);
+    if(cmd->generic_cmd!=GENCMD_FORCE_SPEED || !count)cmd->generic_cmd=0;
+    RunnerAbsorbPolicy(clientNum,ent,cmd);
+    RunnerProtectPolicy(clientNum,ent,cmd);
+    CarrierMelee(clientNum,cmd);
+    CarrierFight(clientNum,ent,cmd);
+    CaptureShoot(clientNum,ent,cmd);
     return qtrue;
 }
 
@@ -1171,14 +1710,42 @@ static qboolean RunnerCamp(int clientNum,gentity_t *ent,gentity_t *enemyFlag,use
 // The planner's cheapest route is the same on every carry, so nearly every carry left the base by the same door.
 // The via is dropped when reached (within
 // 96 u), after bot_carrierExitMs (default 6,000), or when the bot no longer carries.
-static struct {int carrying,cell,until,since;vec3_t point;} carrierExit[MAX_CLIENTS];
+// bot_carrierExitClean U (default 0; 150 used): no way out whose route home comes back that much nearer to the stand. 28% of
+// the carriers that reached theirs turned round there and went back in: a ledge with no jump on from it (Kejim
+// 2026-12-23: a runner stayed a long time in the enemy base).
+// bot_carrierExitOn 1 (default 0): the via is also dropped once the way home from here goes through it anyway, within
+// CARRIER_ON_NEAR of it. The hops are planned to the goal, and one that flies past the via was no hop to it: a carrier walked the
+// whole ramp out of Kejim's red base with Speed on (2026-12-24); past the mines it can jump.
+#define CARRIER_ON_NEAR 640.0f
+static struct {int carrying,cell,until,since,onNext;vec3_t point;} carrierExit[MAX_CLIENTS];
+static int CarrierOnWay(int clientNum,const playerState_t *ps,const gentity_t *home) {
+    static int cells[GRAPH_MAX_PATH],edges[GRAPH_MAX_PATH];const float *v=carrierExit[clientNum].point;float along=0;int i,n,from,to,cost;vec3_t prev;
+    if(RunnerCvar("bot_carrierExitOn",0)<=0 || level.time<carrierExit[clientNum].onNext || ps->groundEntityNum==ENTITYNUM_NONE || Distance(ps->origin,v)>CARRIER_ON_NEAR)return 0;
+    carrierExit[clientNum].onNext=level.time+150;
+    from=Graph_Nearest(ps->origin,96,96);to=Graph_Nearest(home->r.currentOrigin,96,96);
+    if(from<0 || to<0)return 0;
+    n=Graph_PathTable(from,to,cells,edges,GRAPH_MAX_PATH,&cost);VectorCopy(ps->origin,prev);
+    for(i=0;i<n && along<CARRIER_ON_NEAR*1.5f;i++) {
+        const graphCell_t *c=Graph_Cell(cells[i]);vec3_t p;
+        VectorSet(p,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);along+=Distance(prev,p);VectorCopy(p,prev);
+        if((p[0]-v[0])*(p[0]-v[0])+(p[1]-v[1])*(p[1]-v[1])<96*96 && fabsf(p[2]-v[2])<72) {
+            trap->Print("[RUNNER] CARRIER_EXIT_ON level=%d client=%d distance=%.0f\n",level.time,clientNum,Distance(ps->origin,v));
+            return 1;
+        }
+    }
+    return 0;
+}
 static const float *CarrierExitPoint(int clientNum,const playerState_t *ps,const gentity_t *home) {
     if(!RunnerCvar("bot_carrierExitVary",0) || !home) {carrierExit[clientNum].carrying=0;carrierExit[clientNum].cell=-1;return NULL;}
     if(!carrierExit[clientNum].carrying) {carrierExit[clientNum].carrying=1;carrierExit[clientNum].since=level.time;carrierExit[clientNum].cell=-2;}
     // Tried each decision for the carry's first second: the home route table may still be building.
     if(carrierExit[clientNum].cell==-2) {
-        int from=Graph_Nearest(ps->origin,96,96),to=Graph_Nearest(home->r.currentOrigin,96,96),bins=0,cell;
-        cell=from>=0 && to>=0?Graph_ExitVia(from,to,RunnerCvar("bot_carrierExitSlack",0.35f),500,1000,8,Q_irand(0,1023),&bins):-1;
+        int from=Graph_Nearest(ps->origin,96,96),to=Graph_Nearest(home->r.currentOrigin,96,96),bins=0,cell,who;graphDanger_t foes;
+        // The Speed it will have: what is left, or a fresh one it has the Force for.
+        int speedMs=(ps->fd.forcePowersActive&(1<<FP_SPEED))?max(0,ps->fd.forcePowerDuration[FP_SPEED]-level.time):0;
+        if(ps->fd.forcePower>=50)speedMs=max(speedMs,10000);
+        foes.count=Bot2_CarrierDanger(clientNum,foes.a,foes.b,GRAPH_MAX_DANGER,&foes.weight,&who);
+        cell=from>=0 && to>=0?Graph_ExitVia(from,to,RunnerCvar("bot_carrierExitSlack",0.35f),500,1000,8,(int)RunnerCvar("bot_carrierExitClean",0),speedMs,Q_irand(0,1023),&bins,&foes):-1;
         if(cell>=0) {
             const graphCell_t *c=Graph_Cell(cell);
             VectorSet(carrierExit[clientNum].point,c->ix*(float)GRAPH_GRID,c->iy*(float)GRAPH_GRID,c->z);
@@ -1189,7 +1756,8 @@ static const float *CarrierExitPoint(int clientNum,const playerState_t *ps,const
             cell>=0?carrierExit[clientNum].point[0]:0,cell>=0?carrierExit[clientNum].point[1]:0,cell>=0?carrierExit[clientNum].point[2]:0);
     }
     if(carrierExit[clientNum].cell<0)return NULL;
-    if(level.time>=carrierExit[clientNum].until ||
+    // A way out an enemy ahead stands on is no way out.
+    if(level.time>=carrierExit[clientNum].until || Move_DangerAt(clientNum,carrierExit[clientNum].point)>=.5f || CarrierOnWay(clientNum,ps,home) ||
        ((ps->origin[0]-carrierExit[clientNum].point[0])*(ps->origin[0]-carrierExit[clientNum].point[0])+
         (ps->origin[1]-carrierExit[clientNum].point[1])*(ps->origin[1]-carrierExit[clientNum].point[1])<96*96 && fabsf(ps->origin[2]-carrierExit[clientNum].point[2])<72)) {
         carrierExit[clientNum].cell=-1;return NULL;
@@ -1197,10 +1765,47 @@ static const float *CarrierExitPoint(int clientNum,const playerState_t *ps,const
     return carrierExit[clientNum].point;
 }
 
+// The enemies ahead of a flag carrier on its way home (DangerSync, bot2_move.c): each it knows of (CarrierKnown's rule) within
+// AVOID_FAR and nearer its home than it is, from where it is to where it runs in AVOID_LEAD s. Not those at its own stand, which
+// every way home ends at, nor once it is home itself. bot_carrierAvoid (default 0 off, no gain measured at 1 or 4: records/2026-12-28-carrier-avoid.md): how many times its own time a step near
+// one costs more.
+#define AVOID_FAR 1800.0f
+#define AVOID_HOME 700.0f
+#define AVOID_LEAD 1.2f
+#define AVOID_LEAD_MAX 500.0f
+int Bot2_CarrierDanger(int clientNum,vec3_t *a,vec3_t *b,int max,float *weight,int *who) {
+    const gentity_t *ent=&g_entities[clientNum];const playerState_t *ps;const gentity_t *home;const float *stand;int i,n=0,team;float mine;
+    *who=0;
+    if(!ent->inuse || !ent->client || ent->health<=0)return 0;
+    ps=&ent->client->ps;team=ent->client->sess.sessionTeam;
+    if((team!=TEAM_RED && team!=TEAM_BLUE) || !ps->powerups[team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG] || carrierEvade[clientNum].active)return 0;
+    if((*weight=RunnerCvar("bot_carrierAvoid",0))<=0 || !(home=Flag(team,qfalse)))return 0;
+    stand=VectorLength(home->s.origin)>0?home->s.origin:home->r.currentOrigin;mine=Distance(ps->origin,stand);
+    if(mine<AVOID_HOME)return 0;
+    for(i=0;i<level.maxclients && n<max;i++) {
+        const gentity_t *o=&g_entities[i];const runnerThreat_t *t=&runnerThreat[clientNum][i];const float *at;float d,theirs,run;int live;
+        if(i==clientNum || !o->inuse || !o->client || o->health<=0 || o->client->sess.sessionTeam==team || o->client->sess.sessionTeam==TEAM_SPECTATOR)continue;
+        live=Distance(ps->origin,o->client->ps.origin)<=CARRIER_HEAR || (t->alive && t->lastSeenTime<=level.time && level.time-t->lastSeenTime<=100);
+        if(live)at=o->client->ps.origin;
+        else if(t->alive && t->lastSeenTime && t->lastSeenTime<=level.time && level.time-t->lastSeenTime<=CARRIER_KNOWN_MS)at=t->lastSeenOrigin;
+        else continue;
+        d=Distance(ps->origin,at);theirs=Distance(at,stand);
+        if(d>AVOID_FAR || theirs<AVOID_HOME || theirs>mine-100)continue;
+        VectorCopy(at,a[n]);VectorCopy(at,b[n]);
+        if(live) {
+            run=sqrtf(o->client->ps.velocity[0]*o->client->ps.velocity[0]+o->client->ps.velocity[1]*o->client->ps.velocity[1]);
+            run=run>1?min(AVOID_LEAD,AVOID_LEAD_MAX/run):0;
+            b[n][0]+=o->client->ps.velocity[0]*run;b[n][1]+=o->client->ps.velocity[1]*run;
+        }
+        *who|=1<<i;n++;
+    }
+    return n;
+}
+
 void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
     gentity_t *ent=&g_entities[clientNum],*goal=NULL,*home,*enemy,*droppedHome,*droppedEnemy;
     playerState_t *ps=&ent->client->ps;
-    int team=ent->client->sess.sessionTeam,axis;
+    int team=ent->client->sess.sessionTeam,axis,lost=0,wait=0;
     memset(cmd,0,sizeof(*cmd));cmd->serverTime=time;cmd->weapon=ps->weapon;
     for(axis=0;axis<3;axis++)cmd->angles[axis]=ANGLE2SHORT(ps->viewangles[axis])-ps->delta_angles[axis];
     if(ent->health<=0) {
@@ -1213,9 +1818,10 @@ void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
     droppedHome=Flag(team,qtrue);droppedEnemy=Flag(team==TEAM_RED?TEAM_BLUE:TEAM_RED,qtrue);
     if(droppedHome && !Bot2_ReachableDrop(clientNum,droppedHome,team))droppedHome=NULL;
     if(droppedEnemy && !Bot2_ReachableDrop(clientNum,droppedEnemy,team==TEAM_RED?TEAM_BLUE:TEAM_RED))
-        droppedEnemy=enemy; // Stage at its stand; never alter the native return.
+        {droppedEnemy=enemy;lost=1;} // Stage at its stand; never alter the native return.
     bot2_states[clientNum].role=ROLE_OFFENSE;
     if(!ps->powerups[team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG])carrierExit[clientNum].carrying=0;
+    if(!ps->powerups[team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG] || (Available(home) && !(wait=CaptureWait(clientNum,ent))) || droppedHome)carrierEvade[clientNum].active=0;
     {
         const float *point=GoalChainPoint(clientNum,ps);
         if(point) {
@@ -1238,6 +1844,7 @@ void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
         }
         goal=droppedHome?droppedHome:home;
         bot2_states[clientNum].macroState=MACRO_RETURN_FLAG;
+        if(!droppedHome && (wait || !Available(home)) && CarrierEvade(clientNum,ent,home,cmd))return;
         {
             const float *via=droppedHome?NULL:CarrierExitPoint(clientNum,ps,home);
             if(via) {
@@ -1249,9 +1856,15 @@ void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
                 RunnerAbsorbPolicy(clientNum,ent,cmd);
                 RunnerProtectPolicy(clientNum,ent,cmd);
                 CarrierMelee(clientNum,cmd);
+                CarrierFight(clientNum,ent,cmd);
                 return;
             }
         }
+    } else if(lost && Bot2_KeepMoving() && enemy && Distance(ps->origin,VectorLength(enemy->s.origin)>0?enemy->s.origin:enemy->r.currentOrigin)<900 &&
+              RunnerCamp(clientNum,ent,enemy,cmd)) {
+        // The enemy flag lies where nobody can get it (the pit). It stood on the empty stand with its
+        // saber until the flag came back, 15 s at a time, and was shot down there; now it camps the stand as with a mate carrying.
+        return;
     } else if(droppedEnemy || Available(enemy)) {
         goal=droppedEnemy?droppedEnemy:enemy;
         bot2_states[clientNum].macroState=MACRO_FETCH_FLAG;
@@ -1272,4 +1885,24 @@ void Bot2_MovementOnlyCommand(int clientNum,int time,usercmd_t *cmd) {
     RunnerAbsorbPolicy(clientNum,ent,cmd);
     RunnerProtectPolicy(clientNum,ent,cmd);
     CarrierMelee(clientNum,cmd);
+    if(ps->powerups[team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG]) {CarrierFight(clientNum,ent,cmd);CaptureShoot(clientNum,ent,cmd);}
+}
+
+// The tick log's view of a runner (bot2_ticklog.c); reads only.
+void Bot2_RunnerTick(int client,bot2_tickLayer_t *out) {
+    const bot2_state_t *s=&bot2_states[client];const gentity_t *ent=&g_entities[client];
+    int carrying=ent->client->ps.powerups[PW_REDFLAG] || ent->client->ps.powerups[PW_BLUEFLAG];
+    out->role="runner";
+    if(ent->health<=0)out->job="dead";
+    else switch(s->macroState) {
+    case MACRO_FETCH_FLAG:out->job="fetch_flag";break;
+    case MACRO_RETURN_FLAG:out->job=carrierEvade[client].active?"evade":"carry_home";break;
+    case MACRO_CHASE_THIEF:out->job="own_flag";break;
+    case MACRO_CAMP_REGEN:out->job="camp";if(campWork[client].since && campWorkName[client])out->over=campWorkName[client];break;
+    }
+    VectorCopy(s->macroTargetOrigin,out->goal);out->item=s->targetEntNum;
+    if(carrying) {out->target=carrierFight[client].target;if(out->target<0 || out->target>=MAX_CLIENTS || !carrierFight[client].acquired)out->target=-1;}
+    else if(s->macroState==MACRO_CAMP_REGEN && campWork[client].acquired)out->target=campWork[client].target;
+    if(runnerWhy[client].shot && runnerWhy[client].shotTime==level.time)out->shot=runnerWhy[client].shot;
+    out->gun=ent->client->ps.weapon;
 }

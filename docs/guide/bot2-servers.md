@@ -1,7 +1,8 @@
 # Bot2 servers: CTF bot-server options, FFA hunters on large maps, local play
 
 Bot2's movement runner and defenders are described in the [source map](../../codemp/game/ai_bot2_README.md) and the
-[movement records](../movement/README.md). This chapter covers what a server owner sets: the options added for an
+[movement records](../movement/README.md); what they decide in a match, and why, is in
+[How the bots think](bots-how-they-think.md). This chapter covers what a server owner sets: the options added for an
 all-bot or mixed CTF server, the free-for-all hunters that play on city-sized maps, and the launchers that start a
 private localhost game against them.
 
@@ -9,9 +10,16 @@ Bots run on the server and show as bots. Everything here is tested on localhost 
 
 ## CTF bot-server options
 
-Every option below is off by default, so a server that sets none of them plays as before. They were added for a
+Every option below is off by default except `bot_keepMoving`. The defenders' memory of enemies and their shared rules
+(`bot_keepMoving`, `bot_itemErrands`, `bot_closeFights`) are on without any setting. They were added for a
 Kejim CTF server with seven bots at the map's own gravity and 125 tick; each is read where it is used
 (`trap->Cvar_VariableIntegerValue`), so set them in the server's config before `addrunner` and `adddefender`.
+
+The table covers the first set. [`tools/fixtures/bot2/kejim.cfg`](../../tools/fixtures/bot2/kejim.cfg) is the whole tuned
+Kejim setup, with every newer rule on (aim, mines, cutting the carrier off and more); start from it, since most of them
+are off without it. It plays with `g_friendlyFire 1`: the bots hold shots and mines
+that would hurt a teammate. Guard, mine and ambush spots are set by hand for Kejim; on other maps `bot_autoSpots 1`
+works them out from the flags.
 
 | Cvar | What it does |
 |---|---|
@@ -23,11 +31,11 @@ Kejim CTF server with seven bots at the map's own gravity and 125 tick; each is 
 | `bot_threatHideMoving` | Missiles in flight are left out of the hop rollouts. |
 | `bot_carrierExitVary` (`...ExitMs`, `...ExitSlack`) | A fresh flag carrier leaves by a random exit. |
 | `bot_defenderLightForce` (`...LightFcHealth`, `...LightFcForce`, `...LightMs`) | The base defender respawns with a light Force loadout while its carrier is hurt. |
-| `bot_defenderIdleStrafe`, `bot_defenderIdleStrafeFix` | The holding defender paces; the fix checks 128 units of floor on both sides and walks. |
+| `bot_keepMoving` | On by default. Whoever has to stay somewhere goes from spot to spot there instead of standing. It replaces `bot_defenderIdleStrafe` and `bot_defenderIdleStrafeFix`, which are gone. |
 | `bot_keepAddedTeam` | Bots stay on the team `addbot`, `addrunner` or `adddefender` asked for. Stock moves a bot to the smaller team when it begins, and `g_teamAutoJoin` joins it there. |
 | `bot_runnerCampWork` (`...CampEngageMs`, `...CampFightRange`, `...CampItemRange`, `...CampLeash`, `...CampMedHealth`) | A runner waiting at the enemy stand takes a medpack or repeater, fights the defenders and shoots the carrier from the stand. |
 | `bot_chaserTheftAnyCarrier` | The chase defender reacts to any enemy flag carrier. |
-| `bot_chaserReturnInBox` | The chase defender returns its own flag when it was dropped on an empty enemy stand. |
+| `bot_chaserReturnInBox` | The chase defender returns its own flag when it was dropped on an empty enemy stand; 2: also when both flags lie side by side. |
 | `bot_camperSpotClearance` | A camp spot must be at least this many graph cells (32 units each) from the graph's edge, so a splash cannot knock a standing camper off a ledge. 3 on Kejim. |
 
 ## FFA hunters on large maps
@@ -65,6 +73,13 @@ stall fired 12 times and the steep bail never.
   `Play_Bots_Beauclair.bat`) runs a hidden 64-bit server with its own game DLL and connects the client. It only ever
   stops its own leftover server (same executable, its home, exactly its port) and refuses a port anything else holds.
 - **Build output.** The build also writes the dedicated server as `xenjkded.<arch>` beside `openjkded.<arch>`.
+
+## Testing full matches
+
+`python tools/bot_match.py --name <run>` plays up to four bots-only matches at once, faster than real time, and prints
+one report (scores, falls, bots standing or stuck, flags left lying); `--against <run>` compares two. With
+`bot_tickLog 1` every decision is logged, and `python tools/bot_lookup.py <match folder> --bot <name> --from 0:20 --to 0:30`
+reads a moment back.
 
 ## Limits
 
