@@ -123,7 +123,7 @@ The following pieces are outside these chapters. Each has its own document:
 | Bot2: CTF runner and defender bots | `codemp/game/ai_bot2*`, `bot2_*` | [How the bots think](bots-how-they-think.md), [server guide](bot2-servers.md), [Bot2 map](../../codemp/game/ai_bot2_README.md), [movement](../movement/HANDOFF.md) |
 | xenui: RmlUi beside the stock menus; the player screen | `codemp/ui/ui_xenui*`, `lib/rmlui` | [xenui-agents.md](../xenui-agents.md) |
 | Gore: blood drops and decals, pools, dismemberment, gibs, blade drip, footprints (`cg_gore`, `g_gore`) | `codemp/cgame/cg_gore*.c`, `codemp/game/g_combat.c` | [gore.md](../gore.md) |
-| Blade Mode: slow-motion plane cuts that slice characters into pieces, clipped in the renderer | `bg_blademode.h`, `g_blademode.c`, `cg_blademode.c`, `RF_SLICE_PLANE` in rd-vulkan | [BLADE_MODE.md](../gameplay/BLADE_MODE.md) |
+| Blade Mode: slow-motion plane cuts that slice characters into pieces, clipped in the renderer; needs cheats | `bg_blademode.h`, `g_blademode.c`, `cg_blademode.c`, `RF_SLICE_PLANE` in rd-vulkan | [BLADE_MODE.md](../gameplay/BLADE_MODE.md) |
 | A pilotable giant: board it, drive it, cut with it | `bg_eva.h`, `g_eva.c`, `cg_eva.c` | [GIANT_PILOT.md](../gameplay/GIANT_PILOT.md) |
 | Giant monsters with a fight loop, and `maps/<map>.addents` for adding entities to any map | `bg_kaiju.h`, `g_kaiju.c`, `cg_kaiju.c`, `g_spawn.c` | [GIANTS.md](../gameplay/GIANTS.md) |
 | Spear saber throw that pins a kill to the wall | `g_saberspear.c`, `bg_saberspear.h` | [SABER_SPEAR.md](../gameplay/SABER_SPEAR.md) |

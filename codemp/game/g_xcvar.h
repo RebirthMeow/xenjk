@@ -195,7 +195,7 @@ XCVAR_DEFD( g_chute,						"",				G_ChuteConfigChanged,		CVAR_SYSTEMINFO|CVAR_ARC
 XCVAR_DEFD( g_airship,					"0",				NULL,						CVAR_ARCHIVE|CVAR_LATCH,						qfalse, "drop airship path: auto, 0, or \"cx cy cz radius lapSeconds\" (next map)" )
 XCVAR_DEFD( g_airshipPath,				"",				G_AirshipPathChanged,		CVAR_SYSTEMINFO|CVAR_ROM,						qfalse, "the path in use (set by the server)" )
 XCVAR_DEFD( g_destroyer,					"auto",		NULL,						CVAR_ARCHIVE|CVAR_LATCH,						qfalse, "the drop destroyer: 0, auto, or \"x y z [yaw]\" (next map)" )
-XCVAR_DEFD( g_bladeMode,					"1",		NULL,						CVAR_ARCHIVE,									qfalse, "MGR-style Blade Mode (g_blademode.c): 0 off, 1 in the EVA only, 2 also on foot with a saber" )
+XCVAR_DEFD( g_bladeMode,					"1",		NULL,						CVAR_ARCHIVE,									qfalse, "MGR-style Blade Mode (g_blademode.c): 0 off, 1 in the EVA only, 2 also on foot with a saber; needs cheats" )
 XCVAR_DEFD( g_bladeModeScale,			"0.15",		NULL,						CVAR_ARCHIVE,									qfalse, "timescale during Blade Mode slow-motion" )
 XCVAR_DEFD( g_bladeModeRange,			"160",		NULL,						CVAR_ARCHIVE,									qfalse, "base cut reach in game units (scales with iModelScale)" )
 XCVAR_DEFD( g_bladeModeDebug,			"0",		NULL,						CVAR_NONE,										qfalse, "log Blade Mode slice events" )

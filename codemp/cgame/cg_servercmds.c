@@ -742,7 +742,9 @@ static void CG_ConfigStringModified( void ) {
 	str = CG_ConfigString( num );
 
 	// do something with it if necessary
-	if ( num == CS_MUSIC ) {
+	if ( num == CS_SYSTEMINFO ) {
+		CG_ChuteCheatsChanged();	// xenjk: the web swing needs cheats (cg_chute.c)
+	} else if ( num == CS_MUSIC ) {
 		CG_StartMusic( qtrue );
 	} else if ( num == CS_SERVERINFO ) {
 		CG_ParseServerinfo();

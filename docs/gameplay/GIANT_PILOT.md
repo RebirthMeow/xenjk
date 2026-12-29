@@ -44,7 +44,7 @@ entity (198). Fields:
    origin and yaw, so it does not jitter between snapshots.
 4. **Exiting:** `+use` powers it down and sets the pilot beside it.
 
-Blade Mode cuts pick one of four measured attack clips by roll (horizontal, the two diagonals, vertical) so the
+Blade Mode needs cheats. Its cuts pick one of four measured attack clips by roll (horizontal, the two diagonals, vertical) so the
 saber's tip actually sweeps along the aimed plane.
 
 ## The pack

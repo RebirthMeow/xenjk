@@ -104,30 +104,18 @@ void G_BladeMode_ClientDisconnect( int clientNum ) {
 	}
 }
 
-// The slow-motion ramp writes the engine's global timescale, so it runs only where it slows no one else:
-// with cheats on, or with at most one human client connected (bots don't count).
+// Blade Mode needs cheats: its slow motion writes the engine's global timescale and its cuts kill in one hit.
 // g_bladeMode 1: Blade Mode is the EVA's; 2: also on foot with a saber
 // (the on-foot tools: blademode_test.py, blademode_video.py)
 extern qboolean G_EvaIsPiloting( const gentity_t *ent );
 static qboolean BM_CanUse( const gentity_t *ent ) {
+	if ( !sv_cheats.integer ) {
+		return qfalse;
+	}
 	if ( G_EvaIsPiloting( ent ) ) {
 		return qtrue;
 	}
 	return ( g_bladeMode.integer >= 2 && ent->client->ps.weapon == WP_SABER ) ? qtrue : qfalse;
-}
-
-static qboolean BM_SlowMoAllowed( void ) {
-	int i, humans = 0;
-	if ( sv_cheats.integer ) {
-		return qtrue;
-	}
-	for ( i = 0; i < level.maxclients && i < MAX_CLIENTS; i++ ) {
-		const gentity_t *ent = &g_entities[i];
-		if ( ent->inuse && ent->client && ent->client->pers.connected != CON_DISCONNECTED && !( ent->r.svFlags & SVF_BOT ) ) {
-			humans++;
-		}
-	}
-	return ( humans <= 1 ) ? qtrue : qfalse;
 }
 
 void G_BladeMode_RunFrame( void ) {
@@ -148,7 +136,7 @@ void G_BladeMode_RunFrame( void ) {
 		for ( c = 0; c < level.maxclients && c < MAX_CLIENTS; c++ ) {
 			gentity_t *pl = &g_entities[c];
 			if ( bmSrv.pendingCut[c] ) {
-				if ( !pl->inuse || !pl->client || pl->health <= 0 ) {
+				if ( !sv_cheats.integer || !pl->inuse || !pl->client || pl->health <= 0 ) {
 					bmSrv.pendingCut[c] = qfalse;
 				} else if ( level.time >= bmSrv.pendingCutTime[c] ) {
 					bmSrv.pendingCut[c] = qfalse;
@@ -162,7 +150,7 @@ void G_BladeMode_RunFrame( void ) {
 		}
 	}
 
-	wantSlow = ( g_bladeMode.integer && BM_AnyClientActive( nowRealMs ) && BM_SlowMoAllowed() ) ? qtrue : qfalse;
+	wantSlow = ( g_bladeMode.integer && BM_AnyClientActive( nowRealMs ) ) ? qtrue : qfalse;
 
 	if ( !wantSlow && !bmSrv.drivingTimescale ) {
 		return;
@@ -504,15 +492,6 @@ void Cmd_BladeModeCut_f( gentity_t *ent ) {
 	char arg[32];
 
 	if ( !g_bladeMode.integer || !ent || !ent->client || ent->health <= 0 ) {
-		return;
-	}
-	// bm_cut is what the client's Blade Mode sends on attack: without cheats it needs Blade Mode on (in the EVA,
-	// or with a saber under g_bladeMode 2); cheats allow the scripted one-shot cuts (blademode_cut, tools/*_video.py)
-	if ( !sv_cheats.integer && ( !bmSrv.active[ent->s.number] || !BM_CanUse( ent ) ) ) {
-		return;
-	}
-	// the client throttles its cuts to one per 110 ms; hold a sent command to the same (allow fast scripted cuts under cheats)
-	if ( !sv_cheats.integer && trap->Milliseconds() - bmSrv.lastCutRealMs[ent->s.number] < 100 ) {
 		return;
 	}
 

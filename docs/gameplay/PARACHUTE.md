@@ -62,6 +62,9 @@ The ship has no collision: it is scenery that carries its riders.
 
 ## Web swing
 
+The swing needs cheats (`devmap`, or `sv_cheats 1`), from the Use key as well as from the `grapple` command. Without them
+Use does nothing special in the air.
+
 Hold **Use** in the air and a web fires at the best anchor ahead and above you: rays fan out round where you look,
 and the pick is the hit nearest the preferred rope length, straight ahead and 60 degrees up. Sky, walls facing you and
 anchors with no room under them for an arc are skipped, so webs go to the buildings beside the street. Hold W to pump

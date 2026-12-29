@@ -53,6 +53,7 @@ void CG_ChuteRegister( void )
 	{
 		const char *info = CG_ConfigString( CS_SYSTEMINFO );
 		qboolean live = !cg.demoPlayback;	// a demo's own systeminfo, never the cvars an earlier game left
+		CG_ChuteCheatsChanged();
 		BG_ChuteConfig( live && g_chute.string[0] ? g_chute.string : Info_ValueForKey( info, "g_chute" ) );
 		BG_AirshipConfig( live && g_airshipPath.string[0] ? g_airshipPath.string
 			: Info_ValueForKey( info, "g_airshipPath" ) );
@@ -115,6 +116,11 @@ static void CG_SwingAnchor( centity_t *cent, vec3_t out )
 		VectorCopy( cg.predictedPlayerState.lastHitLoc, out );
 	else
 		VectorCopy( cent->currentState.origin2, out );
+}
+
+void CG_ChuteCheatsChanged( void )
+{
+	bg_chuteCheats = atoi( Info_ValueForKey( CG_ConfigString( CS_SYSTEMINFO ), "sv_cheats" ) );
 }
 
 void CG_ChuteConfigChanged( void )

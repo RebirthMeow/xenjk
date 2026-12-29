@@ -3458,9 +3458,9 @@ command_t commands[] = {
 	{ "airship",			Cmd_Airship_f,				CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },	// xenjk: g_chute.c
 	{ "bikeboard",			Cmd_BikeBoard_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },
 	{ "blademode_cut",		Cmd_BladeModeCut_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
-	{ "bm_angle",			Cmd_BladeModeAngle_f,		CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
-	{ "bm_cut",				Cmd_BladeModeCut_f,			CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
-	{ "bm_enter",			Cmd_BladeModeEnter_f,		CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_angle",			Cmd_BladeModeAngle_f,		CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_cut",				Cmd_BladeModeCut_f,			CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
+	{ "bm_enter",			Cmd_BladeModeEnter_f,		CMD_CHEAT|CMD_ALIVE|CMD_NOINTERMISSION },				// xenjk: g_blademode.c
 	{ "bm_exit",			Cmd_BladeModeExit_f,		CMD_NOINTERMISSION },						// xenjk: g_blademode.c
 	{ "callteamvote",		Cmd_CallTeamVote_f,			CMD_NOINTERMISSION },
 	{ "callvote",			Cmd_CallVote_f,				CMD_NOINTERMISSION },

@@ -11,7 +11,8 @@ Arcade handling, tuned for feel rather than real canopy aerodynamics:
   hold Use in the air and a web fires at the best anchor ahead and above (rays fanned round the view); the rope is
   rigid and only ever shortens (it reels in to keep the arc's bottom off the ground); falling speed turns onto the
   arc when it catches. Keep holding Use to chain: past the top of an arc the web lets go and the next fires once
-  you are falling. Let go of Use to drop with your momentum, or Jump to launch up with a flip.
+  you are falling. Let go of Use to drop with your momentum, or Jump to launch up with a flip. It needs cheats
+  (bg_chuteCheats).
 Everything is integrated with exponentials of the frame time, so the result does not depend on the frame rate.
 ===========================================================================
 */
@@ -21,6 +22,7 @@ Everything is integrated with exponentials of the frame time, so the result does
 #include "bg_local.h"
 
 chuteParams_t	bg_chute;
+int				bg_chuteCheats;
 bgAirship_t		bg_airship;
 
 void PM_AddEventWithParm( int newEvent, int parm );
@@ -379,7 +381,7 @@ static void PM_SwingRelease( float up, qboolean flip, const char *why )
 // Swing transitions, before the move (airborne, not skydiving or under a canopy).
 static void PM_SwingUpdate( void )
 {
-	if ( !bg_chute.swing || ( pm->ps->eFlags & ( EF_SKYDIVE | EF_CHUTE ) ) )
+	if ( !bg_chute.swing || !bg_chuteCheats || ( pm->ps->eFlags & ( EF_SKYDIVE | EF_CHUTE ) ) )
 	{
 		pm->ps->eFlags &= ~EF_SWING;
 		return;

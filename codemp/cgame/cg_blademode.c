@@ -291,6 +291,10 @@ static void BM_SetActive( qboolean on ) {
 	if ( on == bm.active ) {
 		return;
 	}
+	if ( on && !cg.demoPlayback && !atoi( Info_ValueForKey( CG_ConfigString( CS_SYSTEMINFO ), "sv_cheats" ) ) ) {
+		trap->Print( "Blade Mode needs cheats (devmap)\n" );
+		return;
+	}
 	bm.active = on;
 	if ( on ) {
 		BM_SyncRollToServer( qtrue );

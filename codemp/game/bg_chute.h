@@ -66,6 +66,7 @@ typedef struct bgDestroyer_s {
 } bgDestroyer_t;
 
 extern chuteParams_t	bg_chute;
+extern int			bg_chuteCheats;	// sv_cheats, kept by each module: the web swing needs it
 extern bgAirship_t		bg_airship;
 extern bgDestroyer_t	bg_destroyer;
 

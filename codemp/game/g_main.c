@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "g_local.h"
+#include "bg_chute.h"
 #include "bot2_present.h"
 #include "g_nethistory.h"
 #include "g_netping.h"
@@ -3163,6 +3164,7 @@ void G_RunFrame( int levelTime ) {
 
 	// get any cvar changes
 	G_UpdateCvars();
+	bg_chuteCheats = sv_cheats.integer;	// every frame: the map command sets sv_cheats after the game has started
 	// The playable Bot2 match decides once per simulation tick, before any
 	// client force/saber/movement processing consumes its command.
 	botBegan = trap->Milliseconds();

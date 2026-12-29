@@ -2258,6 +2258,7 @@ void		CG_TrueView_Decide( void );
 void		CG_TrueView_Camera( void );
 void		CG_TrueView_AfterCameras( void );
 void		CG_ChuteConfigChanged( void );
+void		CG_ChuteCheatsChanged( void );
 void		CG_AirshipPathChanged( void );
 void		CG_DestroyerPathChanged( void );
 qboolean	CG_ChutePose( centity_t *cent, vec3_t legsAngles );

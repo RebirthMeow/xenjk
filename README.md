@@ -93,8 +93,8 @@ With those out of the way: here is what is in the box.
     <img src="docs/media/gore.gif" width="480" alt="A rocket kill throws limbs and blood, then a saber kill cuts a trooper apart (cg_gore 2)">
 
   - **Blade Mode.** Hold a button to slow time, aim a cut plane with the mouse and slice any Ghoul2 character along
-    it. The renderer clips the model on that plane, so the pieces keep their pose, can be cut again and fall
-    ([docs](docs/gameplay/BLADE_MODE.md)).
+    it. The renderer clips the model on that plane, so the pieces keep their pose, can be cut again and fall. It needs
+    cheats (`devmap`) ([docs](docs/gameplay/BLADE_MODE.md)).
 
     <img src="docs/media/blade-mode.gif" width="480" alt="Blade Mode: six slow-motion cuts through a stormtrooper">
 

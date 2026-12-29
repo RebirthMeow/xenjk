@@ -9,6 +9,9 @@ so any Ghoul2 character can be cut along any plane, and a piece can be cut again
 `g_bladeMode` (server, default 1) decides who has it: 0 nobody, 1 only a pilot in the [giant](GIANT_PILOT.md),
 2 also anyone on foot with a saber.
 
+**Blade Mode needs cheats** (`devmap`, or `sv_cheats 1`), however it is started: its slow motion slows the whole server
+and a cut kills in one hit. Without cheats `+blademode` only prints that it needs them.
+
 | Part | Path |
 |---|---|
 | Plane math shared by server and client | `codemp/game/bg_blademode.h` |
@@ -48,7 +51,7 @@ so any Ghoul2 character can be cut along any plane, and a piece can be cut again
   `+altattack` steps through the presets (0, +35, 90, -35). On foot the player stands still and these commands do
   nothing else (`BG_BladeModeHoldCmd`); a giant's pilot keeps its controls.
 - Commands: `+blademode` / `-blademode`, `blademode` (toggle), `blademode_angle <deg>`, `blademode_roll <delta>`,
-  `blademode_cut [deg]` (server command needs cheats).
+  `blademode_cut [deg]`. All need cheats.
 - Server: `g_bladeMode` (1), `g_bladeModeScale` (0.15), `g_bladeModeRange` (160), `g_bladeModeDebug` (0).
 - Client: `cg_bladeModeCamRange` (78), `cg_bladeModeCamSide` (20), `cg_bladeModeTint` (1), `cg_bladeModeGuide` (1),
   `cg_bladeModeSearWidth` (2.4), `cg_bladeModeDemoScale` (0.22, the timescale used while a demo plays it back),
