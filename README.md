@@ -60,8 +60,9 @@ With those out of the way: here is what is in the box.
   camp, and free-for-all hunters that chase with rockets across city-sized maps (`addffa`). In a CTF match the bots
   remember enemies they lost sight of, lay and avoid trip mines, hold fire when a teammate is in the way, cut the
   flag carrier off, and aim and turn with a person's errors and speed.
-  [How they think](docs/guide/bots-how-they-think.md), [server guide](docs/guide/bot2-servers.md), [source map](codemp/game/ai_bot2_README.md),
-  [movement records](docs/movement/README.md).
+  [How they think](docs/guide/bots-how-they-think.md), [how they strafe jump](docs/guide/bot2-strafe-jumping.md),
+  [adding them to another mod](docs/guide/bot2-porting.md), [server guide](docs/guide/bot2-servers.md),
+  [source map](codemp/game/ai_bot2_README.md).
 - **Netcode.** 125 tick with one 8 ms input clock at any frame rate; hitscan, melee and Force picks judged where
   the shooter saw the target, with the skeleton itself rewound; missile flight credited above a 33 ms round trip;
   your own rocket drawn at the click; your own splash scheduled so rocket jumps don't jerk at ping; a command

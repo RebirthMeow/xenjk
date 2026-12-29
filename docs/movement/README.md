@@ -1,4 +1,16 @@
-# Bot2 movement rewrite
+# Old Bot2 movement notes (outdated)
+
+> **OUTDATED, kept for history.** Almost everything in this folder is plans, designs and test notes from while the bots were being
+> built. For how they work now, read:
+>
+> - [How the bots think](../guide/bots-how-they-think.md)
+> - [How the bots strafe jump](../guide/bot2-strafe-jumping.md)
+> - [Adding the bots to another mod](../guide/bot2-porting.md)
+> - [Bot2 servers](../guide/bot2-servers.md)
+
+Still current: [PHYSICS.md](PHYSICS.md), the movement physics. The dated notes in `records/` are each true for their day only.
+
+The rest of this page is the original introduction from September 2026.
 
 Started 2026-09-14. This folder replaces the strafe-movement document set that
 is now frozen under [docs/archive/strafe-movement-2026-09-14](../archive/strafe-movement-2026-09-14/README.md).
@@ -7,7 +19,8 @@ in [LESSONS.md](LESSONS.md); everything else is history.
 
 ## Why a rewrite
 
-The snapshot build has two movement engines under one think loop.
+This is the reasoning of September 2026; both engines it describes were removed in October. The build at the time had two
+movement engines under one think loop.
 
 - The runner stack is seven controllers competing for each command frame with
   a release-and-retry protocol between them. Most of its logic is a correct
@@ -38,7 +51,7 @@ corner exceptions. Neither engine was converging on that.
    states through maneuver sequences. Execute a viable committed maneuver;
    when it becomes unusable, recover from the actual state, including during
    flight. Prepared-plan entry and independent movement share this lifecycle.
-   Landing-only search is a current limitation, not a permanent design rule.
+   (Searches first ran on landings only; they now also run in flight, after a hit and at planned takeoffs.)
 4. **Validate execution from the actual state.** Native Pmove rollouts validate
    the modeled continuation; graph costs and geometric proximity do not prove
    a jump or join. A join includes the connecting maneuver and ensuing route
@@ -72,15 +85,15 @@ authored at level 3 and could not step down; the old legacy bot could only
 do level 2. The rewrite must run any level from the same code, and a plan
 must degrade from 3 to 2 to 1 as resources run out without changing owner.
 
-## Documents
+Levels 1 and 2 are done. Level 3 is not: the bots buy Force Speed but do not plan held jumps.
 
-- [HANDOFF.md](HANDOFF.md): **resume here.** Current state, open items, and what is closed.
-- [PLAN.md](PLAN.md): roadmap with status, the gates, comparison rules, map preparation.
-- [MILESTONE_A.md](MILESTONE_A.md), [MILESTONE_B.md](MILESTONE_B.md): the offense and 4v4 milestones.
-- [ARCHITECTURE.md](ARCHITECTURE.md): graph, planner, executor, recovery, state and telemetry.
-- [PHYSICS.md](PHYSICS.md): the movement law and the inputs that vary it.
-- [LESSONS.md](LESSONS.md): measured facts and failure modes carried forward.
-- [EVIDENCE.md](EVIDENCE.md) and `records/`: dated evidence, one record per step.
-- [HUMAN_ROUTES.md](HUMAN_ROUTES.md): recording human flag runs for comparison.
-- History: the plan, handoff and status narrative as of 2026-10-05 are in
+## What is in this folder
+
+- [PHYSICS.md](PHYSICS.md): the movement law and the inputs that vary it. **Current.**
+- [HUMAN_ROUTES.md](HUMAN_ROUTES.md): a tool for recording human flag runs.
+- `records/`: dated test notes, one a step.
+- Outdated: [ARCHITECTURE.md](ARCHITECTURE.md), [HANDOFF.md](HANDOFF.md), [PLAN.md](PLAN.md), [LESSONS.md](LESSONS.md),
+  [EVIDENCE.md](EVIDENCE.md), [MILESTONE_A.md](MILESTONE_A.md), [MILESTONE_B.md](MILESTONE_B.md),
+  [POSTMORTEM-2026-11-25.md](POSTMORTEM-2026-11-25.md), [FORWARD-PLAN-2026-12-03.md](FORWARD-PLAN-2026-12-03.md),
+  [DESIGN-large-maps-2026-12-04.md](DESIGN-large-maps-2026-12-04.md), and the older
   [archive/movement-2026-10-05](../archive/movement-2026-10-05/README.md).

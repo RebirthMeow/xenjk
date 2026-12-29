@@ -1,4 +1,8 @@
-# What the archive taught, without the baggage
+# What the archive taught, without the baggage (outdated)
+
+> **OUTDATED, kept for history.** This is what had been learned by September and October 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 Each item says whether it is from code, from measurement, or from the
 owner. Items from the archive's own claims that could not be tied to code or
@@ -307,7 +311,7 @@ timing proof. Current ordering is in [HANDOFF.md](HANDOFF.md).
 
 ## Tools worth keeping
 
-- `bot2_movebench.c` and `tools/strafe_play_smoke.py` as the harness.
+- `bot2_movebench.c` and `tools/movement_bench.py` as the harness.
 - The RCON fixture helpers in `tools/` (replies span packets; collect).
 - The momentum trace at 40 Hz; 4 Hz play telemetry hides sub-250 ms events.
 - The corner-start fixture for exact pose and velocity starts.

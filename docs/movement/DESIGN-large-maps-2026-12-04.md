@@ -1,4 +1,8 @@
-# Bot2 on large maps (design, version 2, 2026-12-04)
+# Bot2 on large maps (design, version 2, 2026-12-04) (outdated)
+
+> **OUTDATED, kept for history.** This is a design from early December 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 The question: how do we get a bot working on a large map such as Beauclair (`w3_city`), playing
 FFA, given that the current approach is (1) too slow, (2) does not strafe enough, and (3) needs a large per-map

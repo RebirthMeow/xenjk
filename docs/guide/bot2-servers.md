@@ -1,8 +1,8 @@
 # Bot2 servers: CTF bot-server options, FFA hunters on large maps, local play
 
-Bot2's movement runner and defenders are described in the [source map](../../codemp/game/ai_bot2_README.md) and the
-[movement records](../movement/README.md); what they decide in a match, and why, is in
-[How the bots think](bots-how-they-think.md). This chapter covers what a server owner sets: the options added for an
+Bot2's movement runner and defenders are described in the [source map](../../codemp/game/ai_bot2_README.md); what they decide in a match, and why, is in
+[How the bots think](bots-how-they-think.md), and how they strafe jump in [its own chapter](bot2-strafe-jumping.md).
+To run them in another mod, see [Adding the bots to another mod](bot2-porting.md). This chapter covers what a server owner sets: the options added for an
 all-bot or mixed CTF server, the free-for-all hunters that play on city-sized maps, and the launchers that start a
 private localhost game against them.
 

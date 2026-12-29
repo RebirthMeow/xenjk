@@ -52,7 +52,7 @@ merely to test this transition.
 ## P2: ownership probe can pass without exercising its phase
 
 Entry points: `phase`, `free` and final verdict in
-[route_ownership_probe.py](../../../tools/route_ownership_probe.py).
+`route_ownership_probe.py` (since removed).
 
 The final verdict requires only a nonempty phase list, no exception and free
 ownership at the end of every phase. That does not establish that arming or

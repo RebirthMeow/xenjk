@@ -1,4 +1,8 @@
-# Bot2 forward plan (final, 2026-12-03)
+# Bot2 forward plan (final, 2026-12-03) (outdated)
+
+> **OUTDATED, kept for history.** This is a plan from early December 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 Nothing in this plan has been launched or built. It rests on three inputs:
 

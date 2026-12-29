@@ -1,4 +1,8 @@
-# Milestone A: the runner fights back (plan, 2026-10-02)
+# Milestone A: the runner fights back (plan, 2026-10-02) (outdated)
+
+> **OUTDATED, kept for history.** This is a finished plan from October 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 **Status (2026-10-02): passed (owner).** Steps 0-2 built. Protect is the runner's default (`bot_runnerProtect 1`): captures
 4.31 → 6.44 and weapon deaths 33 → 21 a world; absorb is off by default (it held the slot protect needs). Self-kill

@@ -1,5 +1,8 @@
 # Fixture defender
 
+> These notes are about the defender as a test enemy, and the bench options for it. What the base defender, chaser and camper
+> do in a match is in [How the bots think](../../../../docs/guide/bots-how-they-think.md).
+
 One enemy bot, `Defender_v2` (`codemp/game/bot2_defender.c`), for the
 one-defender pilot: it holds a post near its own flag stand and pushes or
 pulls the movement runner when its own ballistic sweep says the throw puts

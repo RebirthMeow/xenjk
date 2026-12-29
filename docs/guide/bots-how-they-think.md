@@ -1,9 +1,13 @@
 # How the bots think
 
-A plain-language guide to what goes on in each Bot2 bot's head during a Kejim 4v4, written 2026-12-22 from
-the code and the settings of the recorded matches.
+A plain-language guide to what goes on in each Bot2 bot's head during a Kejim 4v4, up to date with
+the code and the Kejim settings of 2026-12-29.
 
-**[new]** marks behaviour from the bot work of December 21 to 25. The Kejim bot settings turn it on.
+**[new]** marks behaviour from the bot work of December 21 to 29. The Kejim bot settings
+([`kejim.cfg`](../../tools/fixtures/bot2/kejim.cfg)) turn it on.
+
+How they move is only touched on here: [How the bots strafe jump](bot2-strafe-jumping.md) has the map, the angles, choosing
+a jump and not falling. [Adding the bots to another mod](bot2-porting.md) is for taking them elsewhere.
 
 Four settings hold most of the newest rules together: `bot_keepMoving` (never stand in one place), `bot_itemErrands` (how an item is
 fetched and when it is given up), `bot_closeFights` (an enemy right beside the bot) and `bot_moveUnstick` (finding a way on when the
@@ -140,6 +144,7 @@ There is no engage wait on throws. They are the fastest thing a bot does.
   time, not the shortest.
 - Before each strafe jump the bot tries several in its head using the game's real physics, and only takes one that
   lands safely and gains on running. If none does, it runs. This is the usual reason for a stretch with no strafing.
+  [The whole story](bot2-strafe-jumping.md).
 - When it lands fast and no hop straight ahead is safe, it also tries hops that turn left or right, and plans a new route
   from where one lands **[new]**. That keeps the speed from the golan going across mid.
 - Once a jump has started it is normally finished, even if the plan changes in the air.

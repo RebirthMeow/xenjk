@@ -5,6 +5,9 @@ movement runner. It uses a local server on 127.0.0.1, puts you on one team
 and the runner on the other, and runs the runner with the settings the
 movement gates measure. Nothing in the installed game directory is written.
 
+This is the developers' route, for playing a build of your own with the runner alone or with defenders. To play a whole
+4v4 with the tuned settings, see [Bot2 servers](guide/bot2-servers.md).
+
 This guide replaces the 10 September playtest instructions. Those
 instructions described the old runner, which is now frozen with the rest
 of the [pre-rewrite archive](archive/strafe-movement-2026-09-14/README.md).
@@ -16,7 +19,7 @@ of the [pre-rewrite archive](archive/strafe-movement-2026-09-14/README.md).
 - A fixture build of the dedicated server and game DLL, made with
   `tools/strafe_fixture_build.py`. The launcher checks the build's hashes
   before it starts.
-- Map data under `.codex-research/`, which is not in Git:
+- Optionally, prepared map data under `.codex-research/`, which is not in Git:
   - on Kejim, the production graph seed and decision library;
   - on other maps, a prepared seed made by `tools/movement_graph_prepare.py`
     ([map preparation](movement/PLAN.md)).
@@ -52,14 +55,16 @@ game as ping 999.
 
 Run these as rcon or server console commands:
 
-- `adddefender <team>`, then `defenderpost`, adds the scripted defender
-  from the pilot, which pushes and pulls at pit edges. Remove it with
+- `adddefender <team>`, then `defenderpost`, adds a base defender
+  (`adddefender <team> chase` or `camper` for the other roles). Remove it with
   `kick Defender_v2` ([fixture notes](../tools/fixtures/movement/defender/README.md)).
 - `botplayrate 2.5` speeds the whole match up; `botplayrate 1` restores
   normal speed.
 
-When an opponent pins the runner while it carries the flag, it fights back
-with its staff (`bot_carrierMelee`). Otherwise it does not fight.
+When an opponent pins the runner, it fights back with its saber
+(`bot_carrierMelee`). With the settings here it does not fight otherwise; shooting with
+the flag (`bot_carrierFight`) and the rest are in
+[`tools/fixtures/bot2/kejim.cfg`](../tools/fixtures/bot2/kejim.cfg).
 
 ## Localhost only
 

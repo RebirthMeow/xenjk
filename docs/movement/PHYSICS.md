@@ -40,9 +40,18 @@ The archive's "six units per frame" figure is not what the code does; any
 measured loss must carry the conditions it was measured under.
 
 The one-frame model of this law is implemented once, in `MoveControl`, and
-the executor finds the key pair and view yaw whose predicted result is nearest
-a requested velocity. Strafing is therefore an outcome of the request, never
-a separately coded angle law.
+on the ground the executor finds the key pair and view yaw whose predicted result is nearest
+a requested velocity. In a hop's flight it uses the angle above directly: it holds one side's
+forward diagonal and turns the view toward the wish direction whose cosine off the velocity is
+`(wishspeed - accel) / speed`, where `accel` is one Pmove step's budget, at 90 percent of the best
+gain (`bot_moveStrafeSkill`; `bot_moveFlightMode` 2, the default since 2026-09-23). A search could
+not find that angle: every view one frame's turn can reach may add nothing, so a one-frame score
+gives no direction to turn in. How a hop is flown and chosen is in
+[How the bots strafe jump](../guide/bot2-strafe-jumping.md).
+
+The figures in this document are for a 25 ms step. Bots play with 8 ms Pmove steps
+(`bot_pmoveFixed`, `pmove_msec 8`): friction and acceleration act in slices a third as large, and
+the angle is worked out for the slice with `bot_moveFixBM8 1`.
 
 ## Jumps
 
@@ -63,9 +72,10 @@ a separately coded angle law.
 - A saber jump with backward or side input on the ground triggers a flip or
   wall acrobatics. Launches must be forward plus jump; strafing resumes once
   airborne. The executor already enforces this.
-- Gravity is 800 in runner worlds (`addrunner` sets it). Apex height for vertical speed v is `v*v / 1600`; flight
-  time to the same height is `2v / 800`. Play defaults to 750 with `pmove_float 1` since 2026-12-07 (owner),
-  which runner routes have not been re-checked at.
+- Gravity is 800 in test worlds (`addrunner` sets it). Apex height for vertical speed v is `v*v / 1600`; flight
+  time to the same height is `2v / 800`. Play runs at the server's own gravity (`bot_runnerKeepGravity 1`): 750 with
+  `pmove_float 1` by default since 2026-12-07. The graph is built for the gravity at map load and its cache is named
+  after it, so hops learned at 800 are not used at 750.
 
 ## Force as a resource
 

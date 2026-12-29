@@ -8,9 +8,11 @@ OpenJK derivatives and preserve unrelated working changes.
 Use only the context the task needs; a small edit does not require a project tour.
 
 - Everything in flight and the order to integrate it: `docs/INTEGRATION.md` (a local record, not published).
-- Resume movement: [HANDOFF.md](docs/movement/HANDOFF.md) (current state, open and closed items), then [PLAN.md](docs/movement/PLAN.md) for gates.
-- Design or physics question: [ARCHITECTURE.md](docs/movement/ARCHITECTURE.md), [PHYSICS.md](docs/movement/PHYSICS.md).
-- Carried-forward facts and owner decisions: [LESSONS.md](docs/movement/LESSONS.md).
+- What the bots do and how they move: [How the bots think](docs/guide/bots-how-they-think.md),
+  [How the bots strafe jump](docs/guide/bot2-strafe-jumping.md); putting them in another mod: [the porting guide](docs/guide/bot2-porting.md).
+- Physics question: [PHYSICS.md](docs/movement/PHYSICS.md).
+- Outdated, for history or a specific question only: the rest of [docs/movement](docs/movement/README.md)
+  (HANDOFF, PLAN, ARCHITECTURE, LESSONS, milestones).
 - Pre-rewrite history (frozen 2026-09-14): [archive](docs/archive/strafe-movement-2026-09-14/README.md).
 - Locate a controller or kernel: [Bot2 map](codemp/game/ai_bot2_README.md).
 - Convert or upgrade a character model: [the guide](docs/guide/characters-converting.md); the detailed

@@ -1,6 +1,13 @@
-# Plan, gates and acceptance
+# Plan, gates and acceptance (outdated)
 
-The current state and next action are in [HANDOFF.md](HANDOFF.md). This file holds the roadmap, the gates and the
+> **OUTDATED, kept for history.** This is the October 2026 roadmap and test gates, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
+
+> The gates and roadmap below are from October 2026. Bot work since is judged in full
+> matches with `tools/bot_match.py`; see [How the bots think](../guide/bots-how-they-think.md#testing-full-matches-quickly).
+
+The state in October is in [HANDOFF.md](HANDOFF.md). This file holds the roadmap, the gates and the
 comparison rules. The full plan as it stood on 2026-10-05, with every dated work order and the status log, is
 archived at [archive/movement-2026-10-05/PLAN.md](../archive/movement-2026-10-05/PLAN.md); per-step evidence is in
 [EVIDENCE.md](EVIDENCE.md) and `records/`.

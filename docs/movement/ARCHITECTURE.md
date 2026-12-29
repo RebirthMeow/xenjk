@@ -1,4 +1,8 @@
-# Movement architecture
+# Movement architecture (outdated)
+
+> **OUTDATED, kept for history.** This is the September 2026 design, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 One runtime movement owner, with independent movement as the base and prepared
 plans as an optional advantage. Read [PHYSICS.md](PHYSICS.md) first.
@@ -6,7 +10,19 @@ plans as an optional advantage. Read [PHYSICS.md](PHYSICS.md) first.
 Revised 2026-09-19 after the route-playback work and architecture review. This
 document describes the target unless a paragraph explicitly says **Current**.
 It does not claim that the target is implemented or qualified. See
-[HANDOFF.md](HANDOFF.md) for current repair and qualification status.
+[HANDOFF.md](HANDOFF.md) for repair and qualification status up to 2026-12-03.
+
+> The design below was carried out in part and moved on. For how it works
+> now read [How the bots strafe jump](../guide/bot2-strafe-jumping.md). What differs from the "Current" paragraphs here:
+>
+> - Hop searches run for every Bot2 runner, defender and hunter on a dedicated server, without `sv_cheats` and without the
+>   parity harness (`MoveSearchGates`).
+> - A flight holds one strafe side and steers for the hop's line (`bot_moveFlightMode` 2), not a fixed heading.
+> - A hit, a mid-air collision, a landing too fast to stop and a hop flown too far each have a recovery
+>   (`KnockSearch`, `ContactFly`, `LeapSearch`, `LandedPast`); the bot no longer only walks on after a miss.
+> - Climbs, lifts, automatic doors, deep drops and gap crossings are links in the graph.
+> - Prepared plans stayed a tool for study. The bots play without them; learned hops do that job.
+> - Held Force jumps are still not planned.
 
 ```
 preparation     BSP + hints + native trials -> graph proposals and optional prepared plans

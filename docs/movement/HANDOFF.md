@@ -1,4 +1,13 @@
-# Handoff (2026-10-09; replan budget, Open and item 5 updated 2026-11-09)
+# Handoff (2026-10-09; replan budget, Open and item 5 updated 2026-11-09) (outdated)
+
+> **OUTDATED, kept for history.** This is the state of the work from October to early December 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
+
+> This is the state of the movement gates in October to early December 2026.
+> The bot work since then (enemy memory, jobs, mines, aim, other maps, FFA hunters, friendly fire) is in the dated
+> `records/2026-12-*.md` and summed up in [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md). The branches and builds named below may be gone.
 
 Replaced in place each session; keep it to the current state. Roadmap and gates: [PLAN.md](PLAN.md). Detailed
 results go in `records/`, not here. Session history up to 2026-10-05:

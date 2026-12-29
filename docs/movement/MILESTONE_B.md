@@ -1,4 +1,8 @@
-# Milestone B: a full 4v4 (plan, 2026-10-02)
+# Milestone B: a full 4v4 (plan, 2026-10-02) (outdated)
+
+> **OUTDATED, kept for history.** This is a finished plan from October 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 **Status (2026-10-02):** B1a built and measured ([record](records/2026-10-02-camper-b1a.md)): a camper beside the
 runner raises team captures 7.25 → 12.0 a world on Kejim and halves the runner's weapon deaths. Next in B1: a

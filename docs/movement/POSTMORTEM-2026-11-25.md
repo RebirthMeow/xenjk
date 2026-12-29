@@ -1,4 +1,8 @@
-# Bot2 movement rewrite: postmortem and redesign proposal (2026-11-25)
+# Bot2 movement rewrite: postmortem and redesign proposal (2026-11-25) (outdated)
+
+> **OUTDATED, kept for history.** This is a review from November 2026, not how the bots work now. For that, read
+> [How the bots think](../guide/bots-how-they-think.md) and
+> [How the bots strafe jump](../guide/bot2-strafe-jumping.md).
 
 A fresh read of the rewrite's own records, written for the owner. Nothing was built or run for it. Sections 1-5
 report what the records say; sections 6-7 are proposals. Where a number is mine and not a record's, it says so.
