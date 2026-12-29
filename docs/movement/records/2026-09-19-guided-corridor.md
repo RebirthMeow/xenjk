@@ -32,13 +32,13 @@ neither changes the guided-versus-human or guided-versus-unguided times.
 
 | | |
 | --- | --- |
-| Repaired control build | `.codex-research/review-fix-build-d`, 1,117 sources and both binaries verified against the checkout at the start of this work |
-| Diagnostic build | `.codex-research/move-corridor-build-a`, binding the checkout with the corridor change |
+| Repaired control build | `review-fix-build-d`, 1,117 sources and both binaries verified against the checkout at the start of this work |
+| Diagnostic build | `move-corridor-build-a`, binding the checkout with the corridor change |
 | Case | `red_out_L1_stand`, `tools/fixtures/movement/kejim/cases.json`, start `(152,-1160,1924.125)` yaw 90, at rest, **force 0**, spend `walk corner hop tap`, goal the enemy flag |
 | Search fixture | `--edges --parity 256`, planner/straight/state default on, graph seed `move-explore-20260916-b/seed.txt`, timescale 5 |
 | Physics | `sv_fps 40`, `pmove_fixed 1`, `pmove_msec 8`, `pmove_float 1`, `g_speed 250`, `g_gravity 800`, `g_stepSlideFix 1`, enforced by `addrunner` itself |
 | Human reference | `1789686390-1-c0`, 14,800 ms, complete, stationary start `(120.8,-1142.6,1924.125)`, 35.4 units from the case's stand |
-| Corridor | `.codex-research/corridors/red_out_1789686390.txt`: 62 points, radius 192, admitting 2,190 of the graph's 14,249 cells |
+| Corridor | `corridors/red_out_1789686390.txt`: 62 points, radius 192, admitting 2,190 of the graph's 14,249 cells |
 
 **The physics already matched.** [HANDOFF.md](../HANDOFF.md) recorded that the
 route runs used `pmove_fixed 1` and the search figures did not. That is wrong
@@ -318,7 +318,7 @@ different bot, by a mechanism not yet established. Record and print outside it.
 
 ## Regression
 
-`.codex-research/corridor-a-floor-r1`: the standard 36-case floor on the
+`corridor-a-floor-r1`: the standard 36-case floor on the
 diagnostic build with no corridor loaded - **36 of 36 pass, 0 failed,
 0 incomplete, green**, and no deaths. No green case turned red.
 
@@ -333,24 +333,24 @@ diagnostic, and it is guidance for a diagnostic, never a movement policy.
 
 ## Retained
 
-- `.codex-research/guided-control-d-r1..r6` - repaired-control arm, before any
+- `guided-control-d-r1..r6` - repaired-control arm, before any
   source change
-- `.codex-research/corridor-a-control-r1..r3` - unguided arm on the diagnostic
+- `corridor-a-control-r1..r3` - unguided arm on the diagnostic
   build
-- `.codex-research/corridor-a-guided-r1..r3` - guided arm
-- `.codex-research/corridor-a-guided-r96`, `-r384` - the radius arms
-- `.codex-research/corridor-a-guided-replay-r1` - the guided arm with
+- `corridor-a-guided-r1..r3` - guided arm
+- `corridor-a-guided-r96`, `-r384` - the radius arms
+- `corridor-a-guided-replay-r1` - the guided arm with
   `bot_moveReplay=1`
-- `.codex-research/corridor-a-guided-trig-r1` - the same with
+- `corridor-a-guided-trig-r1` - the same with
   `bot_forecastTriggerLog=1`, which carries the refusal classification,
   the trigger identities and the coverage audit above
-- `.codex-research/corridor-a-floor-r1` - the floor regression
-- `.codex-research/corridors/red_out_1789686390.txt` - the corridor, naming its
+- `corridor-a-floor-r1` - the floor regression
+- `corridors/red_out_1789686390.txt` - the corridor, naming its
   source asset by hash
-- `.codex-research/move-corridor-build-a` - the build and its source manifest
-- `.codex-research/move-reroute-fix-build-a` - the build carrying the two
+- `move-corridor-build-a` - the build and its source manifest
+- `move-reroute-fix-build-a` - the build carrying the two
   reroute corrections, and its source manifest
-- `.codex-research/reroute-fix-floor-r1` - the 36-case floor on that build,
+- `reroute-fix-floor-r1` - the 36-case floor on that build,
   36/36 green
 
 ## The directed experiment: the selected-path rejection, measured
@@ -435,7 +435,7 @@ defect admitted routes that were never validated, the second refused
 continuations that may have been fine. Both fixes are inert with
 `bot_moveReroute` unset, which is the default; the 36-case floor on the
 corrected build is **36 of 36 green**
-(`.codex-research/reroute-fix-floor-r1`, `move-reroute-fix-build-a`), and it
+(`reroute-fix-floor-r1`, `move-reroute-fix-build-a`), and it
 records 0 parity comparisons against 6,614 refusals, exactly as the
 diagnostic build's floor did. The zero-comparison floor is a harness question
 of its own, now tracked in the plan.
@@ -500,7 +500,7 @@ claim should be treated as unqualified until the metric is defined in code.
 The route times are exactly reproducible: `sq-off-r1..r8` and `sq-rr1-r1..r8`
 are the original arms' worlds and they give the published medians and means.
 
-Retained: `.codex-research/rrfix-off-r1..r9`, `.codex-research/rrfix-1-r1..r9`
+Retained: `rrfix-off-r1..r9`, `rrfix-1-r1..r9`
 (`-r6` is the dropped repetition, kept as it fell).
 
 ## Next

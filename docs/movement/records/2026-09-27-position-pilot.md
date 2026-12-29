@@ -65,7 +65,7 @@ Written before any per-position analysis, to be checked, not defended.
 
 ## Corpus and selection
 
-Labelled local demos (`.codex-research/human-rush/index.csv`): only Kejim
+Labelled local demos (`human-rush/index.csv`): only Kejim
 (Off 34, Bas 24, Cha 295) and Dantooine v3 (Off 45, Bas 28, Cha 247) have
 about 20 per position. The pool is recorder-heavy: on those two maps, chase
 542 demos from 120 players, but one recorder alone 110; base 52 from 26; offense 79
@@ -77,7 +77,7 @@ position.
 Tool `tools/position_pilot.py` (select, extract, report). 60 demos: 10 per
 map and position, at most 3 per recorder, one per match; 1,159 live minutes
 (warmup and pause countdowns excluded). Outputs
-`.codex-research/position-pilot-20260927/` (`extract-v2`, `report.txt`; the
+`position-pilot-20260927/` (`extract-v2`, `report.txt`; the
 first 12 extracts in `extract` predate the instant-power record and are
 kept, unused).
 
@@ -207,7 +207,7 @@ e. Team energize reaches an FC mostly at or near its own base, and the FC
 
 Tool `tools/position_resources.py` over `extract-v3` (the POV's armor,
 weapons, ammo and spawn count added), output
-`.codex-research/position-pilot-20260927/resources.txt`. A selfkill here
+`position-pilot-20260927/resources.txt`. A selfkill here
 is `/kill` (code 39) not credited to an enemy; a pit kill is excluded.
 Baseline: the same position's state at every 20th live sample.
 
@@ -281,7 +281,7 @@ j. A carrier stays farther from pit volumes while a visible enemy is
 ## Open items: findings (same day)
 
 Tool `tools/position_open.py` (`binds`, `chase`, `pits`), outputs
-`.codex-research/position-pilot-20260927/open-*.txt`.
+`position-pilot-20260927/open-*.txt`.
 
 **Binds (f holds).** Every common status bind carries the sender's overlay
 health, armor and Force in that order (first number = health in 93-100%;
@@ -404,7 +404,7 @@ m. In demos, when an offense's own carrier dies in the enemy half, a
 ## The camper's trade: findings (same day)
 
 Tool `tools/position_camper.py`; outputs
-`.codex-research/position-pilot-20260927/camper-*.txt`.
+`position-pilot-20260927/camper-*.txt`.
 
 **Stat sheets** (3,414 sheets whose first table has `Dmg` and `Hold`;
 13,462 offense rows with 5+ minutes not holding). Damage dealt to the enemy

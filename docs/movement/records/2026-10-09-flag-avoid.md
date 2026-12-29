@@ -2,11 +2,11 @@
 
 Branch `defender/flag-avoid-20261009` (worktree `../xenjk-wt-m11`), not merged. Commits: e13de7cd (M9
 removed), 65c21dba (M11 + D10 + fixture), d621b06c, cfd9b265 and 6d1deaed (M11 fixes after each arm). Evidence:
-`.codex-research/m11-20261009-a/` (scripts `run.sh`, `forced3.sh`, `run3.sh`, `run4.sh`, `run5.sh`; analysis `flagbox.py`,
+`m11-20261009-a/` (scripts `run.sh`, `forced3.sh`, `run3.sh`, `run4.sh`, `run5.sh`; analysis `flagbox.py`,
 `permap.py`, `work.py`, `pickups.py`). Builds: `m11-build-20261009-base` (fc1187ba), `-a` (65c21dba), `-b` (d621b06c),
 `-c` (cfd9b265), `-d` (6d1deaed). Native world time about 95 min (65 + 2 + 28 + 28 + 8 worlds). Laps worlds as `nighttests-20261009-a/run.sh` (two-sided, camper, base+chase, 600 game s at x25).
 
-## M9 removed (owner: "remove what lost")
+## M9 removed 
 
 `bot_moveClimbApproach` and its code (`ClimbApproach`, the `PlannedEligible` early return) are taken out; the
 measurement stays in [the Kejim replay record](2026-10-09-kejim-replay.md). Its default was 0. Identity (game log and
@@ -18,7 +18,7 @@ replay fix.
 
 ## M11: the flag keep-out as a forbidden volume
 
-Owner: "Using bodies to decide the route is hacky, find a proper way to have defenders avoid flags."
+Bodies should not decide the route. Defenders need a proper way to avoid flags.
 
 **Design.** The box is the pickup box in hull-origin space (`BG_PlayerTouchesItem` compares the origin with the
 item's: x -50..44, y and z +-36) plus `bot_defenderFlagKeepOutMargin` (40), around the enemy flag a base or chase D

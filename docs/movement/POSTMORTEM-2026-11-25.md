@@ -226,7 +226,7 @@ If M1 cannot reach parity, or M2 finds no chain near 15 s, the direction is wron
 
 ## Not verified
 
-- The total bake time behind the owner's "long bake" remark. The records give worlds per class and one hour for one
+- The total bake time behind the remark about long bakes. The records give worlds per class and one hour for one
   map's re-explore chain; I found no end-to-end figure for all maps.
 - Whether search during flight was added after 2026-09-18 (later findings mention a landing pre-search).
 - The setting count is a token count of the sources.

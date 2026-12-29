@@ -51,7 +51,7 @@ nothing is installed.
 ## Check 1: seeded tapes on v3
 
 **Method.**
-- `.codex-research/v3-feasibility-20260922-a/remap.py` rewrites the four seeded
+- `v3-feasibility-20260922-a/remap.py` rewrites the four seeded
   tapes onto v3:
   - `c75-best`, `c100-best` and `c150-best` from the explorer campaigns;
   - `c125-self` from the decision-tape verification.
@@ -102,8 +102,8 @@ the row-2 median needs that.
     reproduce the v3 record;
   - two repetitions of the hold at each declared class.
 - Both builds and all 20 worlds are retained:
-  - `.codex-research/start-phase-20260922-a/`, the defective hold;
-  - `.codex-research/start-phase-20260922-b/`.
+  - `start-phase-20260922-a/`, the defective hold;
+  - `start-phase-20260922-b/`.
 
 **What the release carries.** Holding the class-125 release to its next
 phase-125 frame costs 200 ms of standing, and the trip then takes 19,350
@@ -131,8 +131,8 @@ removed rather than parked: `Move_StartHoldArm`, `StartHold`, the call in
 ## Reproduce
 
 ```
-python .codex-research/v3-feasibility-20260922-a/remap.py
-# detached: .codex-research/v3-feasibility-20260922-a/run.sh, then rerun.sh
-python .codex-research/v3-feasibility-20260922-a/analyse.py
-# start-phase: .codex-research/start-phase-20260922-b/run.sh on build b; the code is removed from the tree
+python v3-feasibility-20260922-a/remap.py
+# detached: v3-feasibility-20260922-a/run.sh, then rerun.sh
+python v3-feasibility-20260922-a/analyse.py
+# start-phase: start-phase-20260922-b/run.sh on build b; the code is removed from the tree
 ```

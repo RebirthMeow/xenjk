@@ -5,13 +5,13 @@ Owner, 2026-11-10: 30 minutes of an idle machine for the timed runs the 2026-11-
 
 ## Method
 
-Build `.codex-research/review-next-build-20261110-g` (1fb110d0: `claude/bot2-review-next` with the owner's new
+Build `review-next-build-20261110-g` (1fb110d0: `bot2-review-next` with the owner's new
 defaults of 2026-11-10, `bot_movePoolScopes` 1, guidance on). The milestone-B 4v4 (`laps_campaign.COMMON` +
 `--two-sided`), 600 game s at rate 25, frame meter and slow-frame log on (`bot_moveFrameMeterSlow 25000`), one world
 at a time, pinned to CPUs 12 and 14 (two P-cores, as on 2026-10-30; the machine was 18% busy with another session's
 work at the start, those cores idle). Seeds 1-2, one repetition each, 12 worlds in 29 minutes, all exit 0. Arms:
 `ctl` (the defaults), `a` (`bot_movePlanGuideLong 4000`), `ab` (`a` + `bot_movePlanBound 4000`), `p0`
-(`bot_movePoolScopes 0`). Evidence `.codex-research/timing-20261110-a/` (`runtiming.py`, `run.sh`, `summary.py`,
+(`bot_movePoolScopes 0`). Evidence `timing-20261110-a/` (`runtiming.py`, `run.sh`, `summary.py`,
 `summary.txt`, the worlds and their `.load.csv` samples of the sibling threads 13/15).
 
 ## Result (seed 1 / seed 2)

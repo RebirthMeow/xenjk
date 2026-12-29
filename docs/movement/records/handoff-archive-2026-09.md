@@ -11,16 +11,16 @@ Committed: `410124e0` (the fall work). Uncommitted: the scenario fixture — `to
 FILE:NAME` (runner pose/velocity/carrying/Force through `bot_corner_start`, both defenders at posts with
 `bot_defenderPostVelocity` / `bot_chaserPostVelocity`, new in `bot2_defender.c`), and
 `tools/fixtures/movement/defender/scenarios.json` (49 moments 1 s before recorded falls: 33 base D holds, 16 chase D
-own splash; generator `.codex-research/falls3-20260930-a/make_scenarios.py`). Build `falls3-build-20260930-t`.
-Runner: `.codex-research/scen-20260930-a/runscen.py <build> <tag> [reps] [game_s]`. A smoke run placed all three
+own splash; generator `falls3-20260930-a/make_scenarios.py`). Build `falls3-build-20260930-t`.
+Runner: `scen-20260930-a/runscen.py <build> <tag> [reps] [game_s]`. A smoke run placed all three
 correctly. The first baseline died at 62 of 98 worlds when D: filled up (worlds were also ~4 min each); D: was then
 cleaned of world graph snapshots, demos, binary copies and intermediate builds (~15 GB free). Before the next
 baseline: make the harness skip copying `bot2-graph`, `demos` and binaries, and check free space.
 
 Disk clean-up the same day (owner): D: had filled up. Removed per-world graph snapshots, demos and binary copies from
 the falls2/falls3/scen campaigns, intermediate builds `falls3-build-20260930-a..r`, the archived compiler
-intermediates (`.codex-archive/20260930T173729Z-research-intermediates`, `.obj` only), all generated videos, and the
-whole `.codex-research/video-kejim-20260923-a` folder (cited by records/2026-09-23-flight-mode-2.md; gone). Logs,
+intermediates (`20260930T173729Z-research-intermediates`, `.obj` only), all generated videos, and the
+whole `video-kejim-20260923-a` folder (cited by records/2026-09-23-flight-mode-2.md; gone). Logs,
 play samples and game logs are kept. D: 58.8 GB free after.
 
 # Next session: defender falls, after the guest flight trace (2026-09-30)
@@ -75,7 +75,7 @@ Runner floor on build c identical (Kejim classes 150 and 50); the level-1 gate w
 **Owner decisions pending:** whether L4 (`bot_chaserRearmChase`) becomes a default; the ambush posts; whether
 the airborne hold and the goal latch stay. Commit when the owner says so.
 
-Comparing an arm: `.codex-research/falls3-20260930-a/run3.sh` is the template (the `lip` configuration, eight
+Comparing an arm: `falls3-20260930-a/run3.sh` is the template (the `lip` configuration, eight
 worlds, four a wave); `compare.py <tags>`, `fallcause.py <globs>`, `guesthop.py <globs>`. Eight-world arms do not
 resolve falls: `def` met the target and its replicate did not. Use 16.
 
@@ -96,7 +96,7 @@ guard), `tools/fixtures/movement/defender/posts.json` (ambush posts dropped
 from z 1887 to the walkway floor 1808), the gaps record's two correction
 notes, the fixed `flags.py` in `ret-20260930-a` and `goal-20260930-a`. Last
 builds `falls2ctl-build-20260930-a` (HEAD control), `falls2-build-20260930-b`
-(everything); campaign `.codex-research/falls2-20260930-a/`. Runner floor
+(everything); campaign `falls2-20260930-a/`. Runner floor
 identical on both builds (Kejim classes 150 and 50, parity 0); the level-1
 gate was not run.
 
@@ -145,7 +145,7 @@ size; take them one at a time and measure each alone.
    be trusted there. The runner's floor must stay identical (guests only).
 2. **Base D's walk off the walkway steps** (`floor_missing` brake, then a
    hold past the lip). Read its falls from the brake's first frame
-   (`falls2_long.txt` style, `.codex-research/falls-20260930-a/falls2.py`):
+   (`falls2_long.txt` style, `falls-20260930-a/falls2.py`):
    where the walk was heading and why the brake came late. The candidates
    are the walk's brake distance at its speed (a brake that starts 30 u
    from the lip at 385 u/s is late), and the block goal's cell choice on the
@@ -278,20 +278,20 @@ defect or justify changing `ReachableDrop` without new evidence.
 
 **Comparing an arm.**
 - `tools/defense_laps.py`, the gaps ctl configuration exactly as
-  `.codex-research/falls2-20260930-a/run.sh` runs it (`bot_chaserGoal 1`
+  `falls2-20260930-a/run.sh` runs it (`bot_chaserGoal 1`
   passed; `--chaser-ambush` only if the owner keeps it), four worlds a wave,
   **eight worlds an arm**: four-world arms did not resolve anything here.
 - Hash each world's `play-game.log` and check `live/jampgamex86_crash.txt`.
 - `defense_laps.py` reads `posts.json` from the working tree; the release's
   `POST_SNAP` prints go to a discarded rcon reply, so read the `to=-1` counts.
-- Scripts in `.codex-research/falls2-20260930-a/`: `compare.py <tags>`,
+- Scripts in `falls2-20260930-a/`: `compare.py <tags>`,
   `carry.py`, `fallflight.py`, `armed_at_carry.py`; fall context in
-  `.codex-research/falls-20260930-a/`.
+  `falls-20260930-a/`.
 - Fresh unique build per arm; no source edits, comments included, while a
   campaign collects.
 
 **Owner-deferred:** a video of the defaults (recipe in
-`.codex-research/human-20260930-a/video/`).
+`human-20260930-a/video/`).
 
 # Previous: roadmap steps 1 and 2 (owner, 2026-09-27)
 
@@ -416,7 +416,7 @@ milestones.
 
 Owner played CTF against the runner on Kejim with `tools/play_vs_runner.py` (new: private
 localhost server, production settings, runner on the other team; sessions
-`.codex-research/play-vs-runner-20260926T0502*`, `...T0509*`, `...T0514*`). Uncommitted fixes on
+`play-vs-runner-20260926T0502*`, `...T0509*`, `...T0514*`). Uncommitted fixes on
 build `playfix-build-20260926-b` (Kejim class-150 fixture 24/24 identical to the pre-fix arm):
 
 - **Stranded off the graph (fixed):** fast post-pickup/capture flights land on props 56 units above
@@ -437,7 +437,7 @@ build `playfix-build-20260926-b` (Kejim class-150 fixture 24/24 identical to the
   busy (measured with temporary engine write timers: `FS_Write` of 56-195 bytes taking 821-1,548 ms;
   CPU idle during stalls). `tools/play_vs_runner.py` now puts the server and client writable files
   on the SSD (`--home`, default `%LOCALAPPDATA%/xenjk-play`) and copies them to
-  `.codex-research/play-vs-runner-<stamp>/live` on `--stop`; server-only repro: 0 stalls in 3 min
+  `play-vs-runner-<stamp>/live` on `--stop`; server-only repro: 0 stalls in 3 min
   against 4-7 per 2-3 min on D:. `--no-client` runs the server and runner alone. `g_main.c` keeps a
   `[FRAME] slow` line (frame over 200 ms, bot dispatch split out). Build `playfix-build-20260926-b`;
   Kejim class-150 24/24 identical. Note: fixture worlds also write to D: (wall time only).
@@ -463,7 +463,7 @@ Level 1 slows 2-4 s on stands; with Force Speed lap times did not move.
 250 fps client, force presses with it); Bot2 bots step fixed alone (`bot_pmoveFixed`,
 `Bot2_PmoveFixed()`), runner times identical. Young missiles are unseen while a bot decides
 (`bot_threatReactMs`, 850, owner). Strafe skill default 90 (DLL): level-2 gate met,
-library re-explored at 90 (`.codex-research/skill90-chain-20260926-a`); gates re-taken
+library re-explored at 90 (`skill90-chain-20260926-a`); gates re-taken
 (`gate-20260926-c`): every row met (L1 median 13,088, L2 stand 8,225-9,775; cost p99 16.5-17.9 ms on
 re-measurement, after an unexplained 21-30 ms window). sv_fps 30 / gravity 760: owner, not worth chasing.
 **Next, owner's pick:** (1) carrier survival / threat awareness (design decision: the runner is
@@ -553,7 +553,7 @@ Defaults: own flag at its stand does not refuse (`bot_forecastOwnFlag`), circle 
 on (`bot_moveDropSlow` 150, braked late `bot_moveDropBrake` 96), knock recovery on.
 Current build `dropbrake-build-20260925-b` (11687b69, late-braked slow drops; Kejim identical to the
 gate build). Gates were taken on `dropslow-build-20260924-b` (c126d485); production library is now
-`.codex-research/slowdrop-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (red stand,
+`slowdrop-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (red stand,
 levels 1 and 2, re-explored under the circle run-up and slow drops). **Gates re-taken**
 ([record](2026-09-25-gates-slowdrop.md)): level 2 every row met (stand 8,150 / 9,100 /
 9,875 / 9,575 ms); level 1 rows 1, 2, 4, 5 met, row 3 fails strictly at class 75 on one world
@@ -576,7 +576,7 @@ tapes predate the circle, and the gates have not been re-taken with it on.
 
 **Own flag, 2026-09-24** ([record](2026-09-24-own-flag.md)): on by default (owner;
 7049d7ae, with the ctf4 lift down-ride fix). Production library is now
-`.codex-research/ownflag-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (level 1 and
+`ownflag-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (level 1 and
 level 2). Level-2 stand 9,900 / 11,850 / 9,725 / 11,550 ms, level-1 11,650 / 14,750 /
 14,475 / 13,950; floors 36/36 on Kejim, ctf4, Dantooine v3. **Gates re-taken**
 ([record](2026-09-24-gates-retake.md)): level 2 every row met; level 1 rows 1, 2, 4, 5
@@ -587,7 +587,7 @@ classes 100/125 against the build-d library, and the `walked` avoid in the level
 
 **Level-2 library, 2026-09-24** ([record](2026-09-24-level2-library.md)):
 library keys carry the spend (44770bad); combined library
-`.codex-research/explorer-l2-library-20260924-a/library/mp_ctf_kejim_-1301924053`.
+`explorer-l2-library-20260924-a/library/mp_ctf_kejim_-1301924053`.
 Level-2 stand 13,075 / 13,425 / 13,525 / 13,450 ms (gate 13,000 at every class,
 not met); level 1 unchanged; floor 36/36. Next: the explorer's `--route-branch`
 on the level-2 stand, then the search's offers at the ledge drops and the pillar.
@@ -678,20 +678,20 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
   Successor aim was dropped by accident from the build-`k` settings; it is
   mixed with it on. The seed library's first entry misses at three of four
   classes, so the tapes are being re-explored on build `k`
-  (`.codex-research/explorer-k-chain-20260923-a.sh`, classes 125, 100, 150,
+  (`explorer-k-chain-20260923-a.sh`, classes 125, 100, 150,
   75; the explorer resumes from each class's `progress.jsonl`).
 - **Explorer result:** the build-`k` library
-  (`.codex-research/explorer-k-library-20260923-a/library/`) reproduces
+  (`explorer-k-library-20260923-a/library/`) reproduces
   13,625 / 14,125 / 13,400 / 14,075 ms at classes 75 / 100 / 125 / 150,
   selected by the bot, every entry hit; two library floors 36/36.
 - **Production configuration (owner, 2026-09-23), superseding the seed-gate
   one below:** build `k` sources (a8bcd82a) and defaults; research seed
   `g1-98eb1e97c24a4e21`; library
-  `.codex-research/explorer-k-library-20260923-a/library/mp_ctf_kejim_-1301924053`
+  `explorer-k-library-20260923-a/library/mp_ctf_kejim_-1301924053`
   (index sha256 `b9ea9f32...`); harness off; `bot_moveExitSpeed=500
   bot_moveStatePrefer=1 bot_moveReroute=1`, successor aim and heading sweep
   off. The seed-gate tapes are retired. Nothing is installed in the game.
-  Stand-run launcher: `.codex-research/production-arm-20260923.sh <build>
+  Stand-run launcher: `production-arm-20260923.sh <build>
   <outdir> <class>`.
 - **Other maps** ([record](2026-09-23-ctf4-dantooine.md), build
   `maps-build-20260923-l`, uncommitted): Dantooine v3 108/108 over three
@@ -762,14 +762,14 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
   `movement_decision_tree.py` indexes decisions by branch `nth`, so a route
   root no longer shifts the tables. Regression tests were added, and the suite
   is green (893).
-- **Checks** (`.codex-research/review-fix-20260922-b`, build
+- **Checks** (`review-fix-20260922-b`, build
   `review-fix-build-a477ce26`): the six cells pass at build t's times with
   identical decisions (red_ret differs only in one `traces` counter). There
   were zero `cache_stale` events, and the floor passes 36/36. Run `-a` was
   the first round's fixes alone.
 
 **Update, 2026-09-22, final: replay on by default, LAA engine; ready for review.**
-- **Tree:** the sources equal `.codex-research/row5-build-20260922-t`.
+- **Tree:** the sources equal `row5-build-20260922-t`.
 - **Owner rulings:** `bot_forecastReplay` defaults to 1, and the 32-bit
   engines are linked `/LARGEADDRESSAWARE`.
 - **Checks on t with defaults:** the six cells are identical to build p and
@@ -786,7 +786,7 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
 
 **Update, 2026-09-22, earlier: rollout replay measured**
 ([record](2026-09-22-rollout-replay.md)).
-- **Tree:** the sources equal `.codex-research/row5-build-20260922-s`.
+- **Tree:** the sources equal `row5-build-20260922-s`.
   `bot_forecastReplay` is default off (1 replays, 2 verifies), and
   `RunCandidate` takes a 12-slot frame ring (about 12 MB).
 - **Exactness:** 0 mismatches in 24,819 verified steps. The six cells are
@@ -805,8 +805,8 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
 - **Rulings:** row 5 is judged on p99 inside the frame, and it is met.
   `bot_moveSearchBudget` 4 is the engine default (unset reads as 4, 0 turns
   it off).
-- **Build and checks:** build `.codex-research/row5-build-20260922-p`
-  (`.codex-research/budget-default-20260922-a/`). With the cvar unset, the six
+- **Build and checks:** build `row5-build-20260922-p`
+  (`budget-default-20260922-a/`). With the cvar unset, the six
   cells are decision-identical to budget 0 and the floor passes 36/36. Of 16
   searches at class 75, 11 are served in flight.
 - **Cost runner:** `--search-budget` defaults to 4.
@@ -815,12 +815,12 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
   steering policy about 40 percent. Repeated work is the larger lever: 29
   percent of candidate steps are shared prefixes, and 56 percent of reroute
   steps re-fly the root flight
-  (`.codex-research/search-speed-20260922-a/prefix_share.py`).
+  (`search-speed-20260922-a/prefix_share.py`).
 
 **Update, later 2026-09-22: per-cell strafe-edge lists landed**
 ([record](2026-09-22-planstate-lists.md)).
-- **Tree:** the sources now equal build `.codex-research/row5-build-20260922-o`
-  (worlds in `.codex-research/planstate-20260922-a/`).
+- **Tree:** the sources now equal build `row5-build-20260922-o`
+  (worlds in `planstate-20260922-a/`).
 - **Checks:** identity holds on all six cells and the floor passes 36/36.
 - **Planner cost:** 1.17-1.44 us per expansion, down from 1.75, and
   PlanState time falls 20-27%.
@@ -832,12 +832,12 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
   which dominate the tail.
 
 **Where the tree was (build n).**
-- The sources equal build `.codex-research/row5-build-20260922-n`.
+- The sources equal build `row5-build-20260922-n`.
 - It passed identity on the six reference cells:
   - `red_out_L1_stand` at classes 75, 100, 125 and 150;
   - `red_ret_L1_stand` and `blue_out_L1_stand` at class 125;
   - all with the seed, the library under
-    `.codex-research/seed-gate-20260922-a/library/`, and the harness off.
+    `seed-gate-20260922-a/library/`, and the harness off.
 - The floor passes 36/36, and the suite is green (890 tests).
 - No openjkded is running, and nothing is installed.
 
@@ -878,7 +878,7 @@ as a8bcd82a** ([record](2026-09-23-flight-mode-2.md)).
 - **Verification:** each needs identity on the six cells, then the one-bot
   cost pair (`tools/movement_cost_runner.py --bots 1 --search-budget 0|4`,
   keeping only worlds without `MOD_FALLING`), read with
-  `.codex-research/search-speed-20260922-e/analyse_cost.py`.
+  `search-speed-20260922-e/analyse_cost.py`.
 
 **Owner items, since ruled** (see the rulings above): row 5 is judged on
 p99 inside the frame, and `bot_moveSearchBudget` 4 is the default.
@@ -892,7 +892,7 @@ and level 2.
 # Next: the owner rules on row 5; then the gate, the spawn fall, level 2
 
 **One-bot row 5, 2026-09-22** ([record](2026-09-22-row5-planner.md), section 5).
-Build `.codex-research/row5-build-20260922-f`; the sources equal it. It
+Build `row5-build-20260922-f`; the sources equal it. It
 carries, all decision-identical on the six cells:
 - the link-rung removal;
 - the v3 cost columns and budget counters;
@@ -924,7 +924,7 @@ strafe-safety item.
 
 
 **Row 5 on the seed, 2026-09-22** ([record](2026-09-22-row5-planner.md)).
-Final build: `.codex-research/row5-build-20260922-d`. It carries, all
+Final build: `row5-build-20260922-d`. It carries, all
 decision-identical on the six reference cells:
 - the link-rung removal;
 - accounting-v3 cost columns and budget counters;
@@ -941,7 +941,7 @@ Row 5 is not met. With four bots, 37 to 42 frames are over 25 ms at budgets
 - no openjkded running;
 - nothing installed;
 - the sources are build d's (1,117 hashes; verify with
-  `.codex-research/row5-20260922-d/verify_sources.py` after pointing it at
+  `row5-20260922-d/verify_sources.py` after pointing it at
   build d).
 
 **Next action.** In order:
@@ -953,16 +953,16 @@ Row 5 is not met. With four bots, 37 to 42 frames are over 25 ms at budgets
 4. The gap/edge search under the pool.
 
 After each step, check identity on the six cells with
-`.codex-research/row5-20260922-d/identity.py`: `red_out_L1_stand` at classes
+`row5-20260922-d/identity.py`: `red_out_L1_stand` at classes
 75, 100, 125 and 150; `red_ret_L1_stand` and `blue_out_L1_stand` at class 125.
-All use the seed, the library under `.codex-research/seed-gate-20260922-a/library/`,
+All use the seed, the library under `seed-gate-20260922-a/library/`,
 and the harness off. Then run the four-bot cost pair and
-`.codex-research/row5-20260922-a/analyse_cost.py`.
+`row5-20260922-a/analyse_cost.py`.
 
 **The gate on the seed, 2026-09-22** ([record](2026-09-22-seed-gate.md)).
 Production configuration:
 - research seed `g1-98eb1e97c24a4e21`;
-- the four seeded tapes, library under `.codex-research/seed-gate-20260922-a/library/`;
+- the four seeded tapes, library under `seed-gate-20260922-a/library/`;
 - harness off;
 - build `planner-directives-build-20260922-a`.
 
@@ -999,7 +999,7 @@ Ask the owner:
 [PLAN.md](../PLAN.md), "Plan review, 2026-09-22").
 
 **(1) v3 cannot carry the seeded trips.** The four seeded explorer tapes
-were remapped to cache v3 by `.codex-research/v3-feasibility-20260922-a/remap.py`.
+were remapped to cache v3 by `v3-feasibility-20260922-a/remap.py`.
 Results by class:
 
 | Class | Time on v3 | Entries hit |
@@ -1029,7 +1029,7 @@ seed.
 - **If the seed:** run the floor, both seeded regressions and row 4 on the
   seed with the current build, library on. Then bind the four seeded tapes
   to `g1-98eb1e97c24a4e21` and re-take rows 2 and 3, then row 5.
-- **If v3:** launch `.codex-research/decision-explorer-v3-chain-20260922-b.sh`
+- **If v3:** launch `decision-explorer-v3-chain-20260922-b.sh`
   (four declared classes only). Use the pre-launch checks and the detached
   launch below, with `-b` in place of `-a` for the chain's own files; the
   `manifest-before.json` to verify against is still the `-a` one. Read the
@@ -1040,7 +1040,7 @@ Either way, any row-5 change must be decision-identical on the reference cells.
 
 **Deferred save by default, planner directives, cache v3, route branching,
 2026-09-22** ([record](2026-09-22-planner-directives-and-v3.md)). Fresh
-build `.codex-research/planner-directives-build-20260922-a` (1,117 hashes and
+build `planner-directives-build-20260922-a` (1,117 hashes and
 both binaries matched before the first world and after the last world).
 **(1)** `bot_moveGraphSaveDefer` now defaults on (`0` restores immediate
 saves), with a flush at every objective change after the census; the six
@@ -1051,7 +1051,7 @@ ordinary search when unmet, `require_met=` on the plan line) and
 `bot_movePlanGen`, default off and inert on every cell. **(3)** The four
 seeded tapes replay on the seed at 15,950 / 16,725 / 15,975 / 15,925 ms, every
 entry hit; their leg routes fold into **cache v3,
-`.codex-research/production-graph-20260922-c/production-graph.txt`, 3,332
+`production-graph-20260922-c/production-graph.txt`, 3,332
 edges, `g1-9a85d509075ecbc1`**, carrying seed 51453/48185/41945/59480 as
 3312-3315. On v3 (harness and library off): floor **36 of 36**, zero deaths;
 seeded regressions 17,500 / 20,700; respawn4 at class 50 16,625 / 16,625;
@@ -1066,23 +1066,23 @@ v3 chain was not launched, by owner decision.
 
 **Superseded by the plan review above - the former next action: launch the eight-class explorer chain on v3 with route
 branching.** The script is written and has never run:
-`.codex-research/decision-explorer-v3-chain-20260922-a.sh` (classes 75 150 100
+`decision-explorer-v3-chain-20260922-a.sh` (classes 75 150 100
 125 0 25 50 175, beam 3, patience 2, max-depth 0, port 37800, build
 `planner-directives-build-20260922-a`, `--graph` v3, `--route-branch`, and for
 classes 75/100/150/125 `--reference-tape` the seeded explorer tape of that
-class; outputs `.codex-research/decision-explorer-v3-c<class>-20260922-a/`,
-log `.codex-research/decision-explorer-v3-chain-20260922-a.log`, done marker
-`.codex-research/decision-explorer-v3-chain-20260922-a.done`; it re-verifies
+class; outputs `decision-explorer-v3-c<class>-20260922-a/`,
+log `decision-explorer-v3-chain-20260922-a.log`, done marker
+`decision-explorer-v3-chain-20260922-a.done`; it re-verifies
 the sources into `...-chain-20260922-a.manifest-after.json` at the end).
 Before launching, in order: (a) `python
-.codex-research/planner-directives-20260922-a/verify_sources.py
-.codex-research/decision-explorer-v3-chain-20260922-a.manifest-before.json`
+planner-directives-20260922-a/verify_sources.py
+decision-explorer-v3-chain-20260922-a.manifest-before.json`
 must report `mismatched: []`, `missing: []` and both binaries matching; (b) no
 `openjkded.x86.exe` process may be running (`tasklist | findstr openjk`); (c)
 `python -m unittest discover -s tools -p "test_*.py"` from the repo root must
 pass. Then launch detached, never inline: `Start-Process -WindowStyle Hidden
 -FilePath "C:\Program Files\Git\bin\bash.exe" -ArgumentList
-"-l",".codex-research/decision-explorer-v3-chain-20260922-a.sh"
+"-l","decision-explorer-v3-chain-20260922-a.sh"
 -WorkingDirectory "<repo root>"`, and confirm a python process whose
 command line names `movement_decision_explore` within 20 s. Nothing under
 `tools/` or `codemp/` may change until the `.done` marker exists. A route
@@ -1092,8 +1092,8 @@ yet; that is the follow-up once the chain reports.
 **Deferred save, no legacy hand-off, route telemetry, 2026-09-22**
 ([record](2026-09-22-deferred-save-and-floor-safety.md)). The first
 three items of the seed-deaths and row-5 work order landed on fresh build
-`.codex-research/safety-save-build-20260922-a` (1,117 hashes matched before and
-after; worlds under `.codex-research/safety-save-20260922-a/`). **(1)**
+`safety-save-build-20260922-a` (1,117 hashes matched before and
+after; worlds under `safety-save-20260922-a/`). **(1)**
 `bot_moveGraphSaveDefer` (default 0) snapshots the cache at each autosave and
 writes it at shutdown, from `Graph_Autosave` and at map prepare: all six
 reference cells decision-identical between arms and to their reference worlds
@@ -1124,7 +1124,7 @@ index in a retained world against that world's own saved cache and folds the
 records into v1: **12,079 indices across 2,806 worlds, all resolved**, 470
 committed edges new from the seven seeded campaigns plus 2,194 learned edges
 from the v1 explorer worlds' saves. **Cache v2 is
-`.codex-research/production-graph-20260922-b/production-graph.txt`, 3,312
+`production-graph-20260922-b/production-graph.txt`, 3,312
 edges, identity `g1-9631cbeaef2e5ba8`.** On build
 `search-budget-build-20260922-c` (1,117 hashes matched before and after), library
 and harness off: **floor 36 of 36**, zero deaths, owner `move`, no forbidden
@@ -1134,8 +1134,8 @@ ms**, class 75 four of four at **19,450** - which is 225 and 300 ms slower than
 on v1, the ranking taking enriched edges from the first decision. **Running
 now**: the eight-class explorer chain on v2, classes 75 150 100 125 0 25 50
 175, beam 3, patience 2, from
-`.codex-research/decision-explorer-v2-chain-20260922-a.sh`, output
-`.codex-research/decision-explorer-v2-c<class>-20260922-a/`, exit codes in
+`decision-explorer-v2-chain-20260922-a.sh`, output
+`decision-explorer-v2-c<class>-20260922-a/`, exit codes in
 `decision-explorer-v2-chain-20260922-a.log`, done marker
 `decision-explorer-v2-chain-20260922-a.done`. **Sources and `tools/` stay
 frozen until that marker exists.** Next: read each class's best against row 2
@@ -1659,7 +1659,7 @@ Gate row 3 was regenerated on the same worlds under the corrected accounting:
 **993 of 1,834 grounded frames waiting, 54.1 percent**, against the gate's 15
 percent, with 1,374 of 1,885 candidate refusals there carrying the
 trigger-contact bit. Tool: [movement_plan_coverage.py](../../../tools/movement_plan_coverage.py);
-reports in `.codex-research/plan-coverage-20260921-a/`.
+reports in `plan-coverage-20260921-a/`.
 
 The [second-hop fan screen](2026-09-21-successor-fan-screen.md)
 before it stands: the +/-3-degree landing-only offer regressed class 150 by
@@ -1780,7 +1780,7 @@ candidates and admits 12, the rollout list is byte-identical across arms, and
 at weight 1000 the top three score 660.1 / 660.1 / 660.0.
 
 `bot_moveSelectNth` / `bot_moveSelectCand` (default off, build
-`.codex-research/select-override-build-20260920-a`) commit a named admitted
+`select-override-build-20260920-a`) commit a named admitted
 candidate at a named sequence commit and leave every other decision alone.
 With the policy fixed at `bot_moveExitSpeed=2000` in every arm, three
 repetitions each: control 20,100 ms, forcing the ranking's own winner 20,100,
@@ -2403,7 +2403,7 @@ two arms running the same code, so this record's 3,650 and 5,975 ms seeded
 differences are withdrawn as evidence. The stand repetitions with
 non-overlapping run sets, the death and the two stalls are what stand.
 
-Arms: `.codex-research/reroute-campaign-20260918-a`,
+Arms: `reroute-campaign-20260918-a`,
 `reroute-bits-20260918-a`, `reroute-stale-20260918-a`,
 `reroute-prefer-20260918-a`, `onward-bound-20260918-{a,b}`; builds
 `move-build-reroute-20260918-{b,c}`, `move-build-stale-20260918-d`,
@@ -2559,16 +2559,16 @@ stationary no-Force outbound pickups are 19,075 ms (red, offer arm) and
 
 | Purpose | Path |
 |---|---|
-| Current build (offer, `launch_level`, onward diagnostics) | `.codex-research/move-build-offer-20260917T070254469Z` |
-| Default 36-case floor on it | `.codex-research/move-offer-20260917T070254469Z-floor-control` |
-| 12-case seeded arms | `.codex-research/move-offer-20260917T070254469Z-seeded-{control,offer}` |
-| Stand repetitions | `.codex-research/move-offer-20260917T070254469Z-{control,offer}-r1..r3` |
-| Named regressions | `.codex-research/move-offer-20260917T070254469Z-regressions-{control,offer}` |
-| Analyzer v3 over the arm-on runs | `.codex-research/replay-v3-armb-20260917T070026774Z` |
-| Analyzer v3 over the retained corpus | `.codex-research/replay-v3-20260917T065058266Z` |
-| Retained greedy reference | `.codex-research/move-phase3-20260916-speed-f` |
-| Large seed | `.codex-research/move-explore-20260916-b/seed.txt` |
-| Small clean seed | `.codex-research/move-review-20260916-explore-a/seed.txt` |
+| Current build (offer, `launch_level`, onward diagnostics) | `move-build-offer-20260917T070254469Z` |
+| Default 36-case floor on it | `move-offer-20260917T070254469Z-floor-control` |
+| 12-case seeded arms | `move-offer-20260917T070254469Z-seeded-{control,offer}` |
+| Stand repetitions | `move-offer-20260917T070254469Z-{control,offer}-r1..r3` |
+| Named regressions | `move-offer-20260917T070254469Z-regressions-{control,offer}` |
+| Analyzer v3 over the arm-on runs | `replay-v3-armb-20260917T070026774Z` |
+| Analyzer v3 over the retained corpus | `replay-v3-20260917T065058266Z` |
+| Retained greedy reference | `move-phase3-20260916-speed-f` |
+| Large seed | `move-explore-20260916-b/seed.txt` |
+| Small clean seed | `move-review-20260916-explore-a/seed.txt` |
 
 A log from the offer build carries `launch_level` on every launch event, so
 `tools/movement_replay.py` needs no `--launch-confirmation-delay-ms` for it.
@@ -2593,7 +2593,7 @@ correction record's analyzer-v2 results, not the old 3,013/2,800 ms split.
 ## Corrected retained baseline
 
 Analyzer-v2 output is retained at
-`.codex-research/move-replay-correction-20260917T061951996008Z`.
+`move-replay-correction-20260917T061951996008Z`.
 Historical native launch confirmations require the explicit analyzer option
 `--launch-confirmation-delay-ms 25`; do not apply it blindly to a future log
 that already records the command boundary. No new native collection was
@@ -2720,7 +2720,7 @@ Already modified: `bot2_move.c`, `bot2_forecast.c`, `bot2_graph.c/.h`,
 `movement_bench.py`, `movement_campaign_compare.py`,
 `test_movement_bench.py`, and movement docs. `tools/movement_explore.py`
 and `docs/movement/records/` are untracked but required. Other untracked
-files and `.codex-research`, `.codex-archive`, `.claude` are not cleanup
+files and the local research folder, the local research folder, `.claude` are not cleanup
 targets. Inspect status/diffs again because another task may have advanced.
 
 Already fixed and tested; preserve these fixes:
@@ -2756,16 +2756,16 @@ seed bindings. Do not merge evidence across builds without naming them.
 
 | Purpose | Path | Established result |
 |---|---|---|
-| Frozen corrected build | `.codex-research/move-build-review-20260916-a` | Dedicated engine + game DLL; no installed-game changes |
-| Unseeded floor | `.codex-research/move-review-20260916-floor-a` | 36/36, zero mismatches, only `move` ownership |
-| Large-seed level 1 | `.codex-research/move-review-20260916-seeded-b` | 12/12 survive, zero mismatches; two cases include legacy; mean 2.085 s slower than retained greedy arm |
-| Large diagnostic seed | `.codex-research/move-explore-20260916-b/seed.txt` | 94,711 edges; inherited exploration began before its fixture, so not a clean preparation baseline |
-| Correctly bound exploration smoke | `.codex-research/move-review-20260916-explore-a` | Red outbound, radius 32, one round, 549 cells, 5,426 total edges, no overflow; abstract cost 15.006 s |
-| Small clean seed | `.codex-research/move-review-20260916-explore-a/seed.txt` | Use for the first controlled replay experiment |
-| Small-seed native replay | `.codex-research/move-review-20260916-explore-replay-a` | Red outbound 19.775 s, only `move`, zero mismatches |
-| Offline A*/Dijkstra comparison | `.codex-research/move-review-20260916-search-compare-a` | `results.json`, `manifest.json`, and both paths retained |
-| Parser/admission regression | `.codex-research/graph-fixes-20260916-unit/README.md` | Exact extracted functions, bounded lines, capacity and entry checks |
-| Retained greedy reference | `.codex-research/move-phase3-20260916-speed-f` | Comparison reference; do not rebuild/recollect its old sources |
+| Frozen corrected build | `move-build-review-20260916-a` | Dedicated engine + game DLL; no installed-game changes |
+| Unseeded floor | `move-review-20260916-floor-a` | 36/36, zero mismatches, only `move` ownership |
+| Large-seed level 1 | `move-review-20260916-seeded-b` | 12/12 survive, zero mismatches; two cases include legacy; mean 2.085 s slower than retained greedy arm |
+| Large diagnostic seed | `move-explore-20260916-b/seed.txt` | 94,711 edges; inherited exploration began before its fixture, so not a clean preparation baseline |
+| Correctly bound exploration smoke | `move-review-20260916-explore-a` | Red outbound, radius 32, one round, 549 cells, 5,426 total edges, no overflow; abstract cost 15.006 s |
+| Small clean seed | `move-review-20260916-explore-a/seed.txt` | Use for the first controlled replay experiment |
+| Small-seed native replay | `move-review-20260916-explore-replay-a` | Red outbound 19.775 s, only `move`, zero mismatches |
+| Offline A*/Dijkstra comparison | `move-review-20260916-search-compare-a` | `results.json`, `manifest.json`, and both paths retained |
+| Parser/admission regression | `graph-fixes-20260916-unit/README.md` | Exact extracted functions, bounded lines, capacity and entry checks |
+| Retained greedy reference | `move-phase3-20260916-speed-f` | Comparison reference; do not rebuild/recollect its old sources |
 
 Large-seed stationary outbound native times: **red 19.150 s, blue 19.925 s**.
 Unseeded: **red 21.450 s, blue 21.275 s**. Both large-seed outbound cases
@@ -2785,7 +2785,7 @@ search on the live landing frame or claim a sub-13-second bot run.
 
 Named failure evidence to keep:
 
-- `.codex-research/move-explore-20260916-bench-d/blue_out_L1_respawn5/server.log`:
+- `move-explore-20260916-bench-d/blue_out_L1_respawn5/server.log`:
   gap plan 4 lands at level 14000, z1368.1; completes at 14450 already at
   z1287.8; then falls and dies. The former short horizon admitted the fall.
 - Corrected large-seed `red_ret_L1_stand` and `red_ret_L1_respawn4` include
@@ -2976,10 +2976,10 @@ netsh int ipv4 show dynamicport udp
 
 # Define once for this iteration. Every new build/arm needs a fresh output.
 $replayTag = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
-$replayBuild = '.codex-research/move-build-replay-' + $replayTag
-$replayRoot = '.codex-research/move-replay-' + $replayTag
-$replaySmallSeed = '.codex-research/move-review-20260916-explore-a/seed.txt'
-$replayLargeSeed = '.codex-research/move-explore-20260916-b/seed.txt'
+$replayBuild = 'move-build-replay-' + $replayTag
+$replayRoot = 'move-replay-' + $replayTag
+$replaySmallSeed = 'move-review-20260916-explore-a/seed.txt'
+$replayLargeSeed = 'move-explore-20260916-b/seed.txt'
 
 # After source edits, freeze measured sources until collection completes.
 python tools/strafe_fixture_build.py --out $replayBuild
@@ -3000,7 +3000,7 @@ python tools/movement_bench.py --build $replayBuild --out ($replayRoot + '-regre
 python tools/movement_bench.py --build $replayBuild --out ($replayRoot + '-seeded-L1') --level 1 --graph $replayLargeSeed --edges --parity 256 --parallel 1 --port 29912
 python tools/movement_bench.py --build $replayBuild --out ($replayRoot + '-floor') --edges --parity 256 --parallel 1 --port 29928
 
-python tools/movement_campaign_compare.py ($replayRoot + '-seeded-L1') --against review=.codex-research/move-review-20260916-seeded-b --against greedy=.codex-research/move-phase3-20260916-speed-f --no-baseline --cases
+python tools/movement_campaign_compare.py ($replayRoot + '-seeded-L1') --against review=move-review-20260916-seeded-b --against greedy=move-phase3-20260916-speed-f --no-baseline --cases
 ```
 
 The runner returns nonzero for a red campaign, but a green exit code alone

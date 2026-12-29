@@ -1,7 +1,6 @@
 # Map-load images on worker threads (rd-vulkan): audit and design
 
-Branch `claude/threaded-image-decode`, 2026-12-09. The owner's direction: "Decode images on worker threads at load".
-The owner chose "Reads and decoding together", so the worker pool takes both the file reads (DDS and PNG/JPG/TGA)
+2026-12-09. Images are decoded on worker threads at load, reads and decoding together, so the worker pool takes both the file reads (DDS and PNG/JPG/TGA)
 and the PNG/JPG/TGA decoding. The Vulkan work stays on the main thread. This document records what was measured,
 the groundwork now committed, an audit of what needs a finished image, and the design proposed for the deferral.
 **The deferral itself is not implemented yet.**
@@ -10,7 +9,7 @@ Line numbers refer to the branch at 7df4204ce.
 
 ## 1. Where the time goes (measured)
 
-The baseline is in `.codex-research/loadprof/20261209T0635-baseline/` (local, not published).
+The baseline is in `loadprof/20261209T0635-baseline/` (local, not published).
 - Renderer: d4fb93c85.
 - Each map was loaded twice in one process, with `r_loadProfile 1`.
 - It ran inside the exclusive game lock at 1920x1080 windowed.
@@ -49,7 +48,7 @@ The baseline is in `.codex-research/loadprof/20261209T0635-baseline/` (local, no
   decoder per format. `LoadPNGFromBuffer` keeps its own reader, because it is not given a length.
 
 **Test:** every PNG/JPG/TGA in the installed base packs, 14,535 files (7,558 jpg, 5,794 png, 1,183 tga). The list and
-logs are in `.codex-research/loadprof/decodetest/`.
+logs are in `loadprof/decodetest/`.
 - **Before 7df4204ce:** 14,529 identical, 6 refused by both (PNGs that are not 24- or 32-bit), 0 different.
 - **After 7df4204ce:** the same.
 - **Decode speed:** decoding took 141 s of thread time against 157 s for the old loaders. With 8 at a time it took
@@ -258,7 +257,7 @@ Nothing else changes: cgame registration, mid-game loads, warm-ups and the strea
 
 Commits: edd2e10b6 (engine: `FS_LocateEntry`, `FS_ReadEntry`, fs_prefetchApi 4) and 3d20724aa (rd-vulkan:
 `r_imageThreads`, default -1 = min(threads - 2, 6)). These were measured with the worktree's dev engine (not
-installed) and the 3d20724aa DLL. Records are in `.codex-research/loadprof/20261209-thr` and `20261209-time`.
+installed) and the 3d20724aa DLL. Records are in `loadprof/20261209-thr` and `20261209-time`.
 
 **Correctness.** `r_imageHash 1` with `imagehashes` gives every image's name, size, upload size, format, levels and
 an FNV-1a hash of its uploaded bytes. Threads 0 and -1 were identical in these runs:
@@ -322,7 +321,7 @@ On the second load, two streamed character textures (`models/players/eva01`, syn
 the two threads-0 runs and between the two threads-on runs, in the same way. Their hash sums every streamed upload,
 so they vary from run to run on their own.
 
-**Timing** (`.codex-research/loadprof/20261209-time2`). Exclusive lock, no other client or server running (sampled
+**Timing** (`loadprof/20261209-time2`). Exclusive lock, no other client or server running (sampled
 every 30 s), three processes per setting in the order 0, -1, -1, 0, 0, -1, 1920x1080 windowed. Each cell is median
 / min, in ms unless marked s.
 
@@ -343,7 +342,7 @@ the remaining main-thread image cost is the finish (creation and upload, 1.1-1.6
 
 ## 10. Round 3 (2026-12-09): the finish's GPU waits, fewer VRAM drains
 
-Commit 1fe303b80 (rd-vulkan). Evidence is in `.codex-research/loadprof/20261209-prof3*`, `-val3*`, `-life3`,
+Commit 1fe303b80 (rd-vulkan). Evidence is in `loadprof/20261209-prof3*`, `-val3*`, `-life3`,
 `-budget3` and `-time3`.
 
 **Where Beauclair's finish went.** New `r_loadProfile` slots time every image's Vulkan work:
@@ -377,7 +376,7 @@ The 2 MB staging buffer filled every few images, and each full buffer waited for
 - The lifecycle run (vid_restart, a map change, a missing-map ERR_DROP, threads toggled -1/0/2): identical hashes.
 - Beauclair at `r_vramBudgetMB 9000`, where the skips fire and about 1,360 images are still degraded: identical
   hashes on both loads.
-- The owner cut the testing short ("i dont like excessive testing"), so the 2600 MB and normal-budget hash reruns
+- The testing was cut short, so the 2600 MB and normal-budget hash reruns
   were dropped.
 
 **Timing** (`20261209-time3`). One process per setting, alone; the cells are the 1st / 2nd load. The machine was

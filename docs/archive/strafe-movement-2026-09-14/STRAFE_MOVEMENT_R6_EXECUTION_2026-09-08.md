@@ -7,7 +7,7 @@ promotes a build.
 
 ## R6a — the M2 difference is deterministic and has three named sources
 
-Read-only pairing of all 780 frozen cases (`.codex-research/strafe-r6a-m2-pairing-20260908-v1/`,
+Read-only pairing of all 780 frozen cases (`strafe-r6a-m2-pairing-20260908-v1/`,
 `pairing.py`, `pairing.csv`, `summary.json`; input hashes recorded):
 
 | Category | Cases |
@@ -114,7 +114,7 @@ Python suites (run from the repo root with `PYTHONPATH=tools`): all pass.
 
 ## R6d — qualification chain
 
-`.codex-research/strafe-r6d-chain-20260908/chain.sh`, one fresh build
+`strafe-r6d-chain-20260908/chain.sh`, one fresh build
 `strafe-build-r6-freeze-20260908`, stages sequential, four worlds at most, no
 timing arms (owner decision of 2026-09-08 stands). Stages: M0 runtime matrix
 against the frozen 09-04 step-3 reference; M1 26-start qualification; M1

@@ -46,7 +46,7 @@ The first two normal-pacing trials passed all declared gates: red pickups at
 28.500/86.775 and captures at 57.800/115.325. Both remained alive, spent no
 force, submitted no power commands and had no confined 10-second stalls
 (extent <128 units with unchanged objective/carry/capture state). Audit:
-`.codex-research/strafe-supported-live-smoke-audit-20260905/summary.json`.
+`strafe-supported-live-smoke-audit-20260905/summary.json`.
 Build: `strafe-build-supported-d75a0182cb8c477586230d39e158e5b8`.
 
 Next frozen set (before collection): both teams × phases 0/3/6 × initial
@@ -74,7 +74,7 @@ The full 30-case accelerated matrix then passed: 60 native captures, no deaths,
 no force expenditure/power commands, no confined stalls, 144,000 samples.
 All native clocks/settings, loaded module/build hashes and case conditions
 passed the audit in
-`.codex-research/strafe-supported-live-matrix-v2-audit-20260905/summary.json`.
+`strafe-supported-live-matrix-v2-audit-20260905/summary.json`.
 Final controller build: `strafe-build-supported-8f4a05fab7414ae2bb623e817cf7847c`.
 
 No-Speed first pickups span 28.400–29.625 seconds. With 8000 ms remaining
@@ -119,7 +119,7 @@ later MOD_FALLING death (client 10). Retain this failure. Both runs have 800
 movement frames, correct clocks, unchanged sources and exact build bindings.
 Audits: `strafe-supported-cost8-v2-audit-20260905`,
 `strafe-supported-cost16-v2-audit-20260905`, and
-`strafe-supported-cost-provenance-v2-20260905` under `.codex-research/`.
+`strafe-supported-cost-provenance-v2-20260905` under the local research folder.
 The cost schema does not record supported-vs-cached ownership per client;
 this is an enabled mixed workload, not eight guaranteed supported followers
 or continuous-objective cost qualification.
@@ -169,7 +169,7 @@ cases have higher idle and 9 have slower travel. Retain the opt-in mode as a
 shared prepared-path implementation; this does not justify default promotion
 or a claim of substantially better strafing. The unchanged stopping/cutoff
 policy remains a principal efficiency limitation. Paired evidence:
-`.codex-research/strafe-supported-interval-resource-audit-20260906/comparison.json`.
+`strafe-supported-interval-resource-audit-20260906/comparison.json`.
 
 Next observe one 600-game-second 5x defended run per team and arm with two forced
 CHASE/BASE opponents, at most four isolated worlds. This development check
@@ -185,4 +185,4 @@ not distant confinement. These are single runs in divergent native matches,
 not a causal estimate. They do not support default promotion. Retain the
 shared executor as opt-in and continue geometry-validated corner/continuation
 planning before another final qualification attempt. Full retained evidence:
-`.codex-research/strafe-supported-interval-defended-20260906/`.
+`strafe-supported-interval-defended-20260906/`.

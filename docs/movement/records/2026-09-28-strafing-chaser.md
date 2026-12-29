@@ -8,7 +8,7 @@ into the shared graph, measure its per-frame cost, and rerun the return and
 pickup cases against it.
 
 Build `chaser-build-20260928-c`. Worlds and the analysis are in
-`.codex-research/chaser-20260928-a/` (`campaign.sh`, `analyse.py`).
+`chaser-20260928-a/` (`campaign.sh`, `analyse.py`).
 
 ## What changed
 
@@ -169,7 +169,7 @@ Microseconds per game frame from the frame meter:
 ## With Speed (owner, same day)
 
 Owner: give the chaser Speed. Build `chaser-build-20260928-e`; worlds and
-the analysis are in `.codex-research/chaser-20260928-b/`.
+the analysis are in `chaser-20260928-b/`.
 
 **What changed.**
 

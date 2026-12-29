@@ -87,8 +87,8 @@ first handoff candidate. M3a is not complete.
 
 ## Baseline collected 2026-09-05
 
-Evidence: `.codex-research/strafe-continuous-baseline-20260905/` and
-`.codex-research/strafe-continuous-baseline-audit-20260905/summary.json`.
+Evidence: `strafe-continuous-baseline-20260905/` and
+`strafe-continuous-baseline-audit-20260905/summary.json`.
 Build: `strafe-build-continuous-baseline-v2-20260905`. All six trials ran
 120 native game seconds at normal pacing: 28,800 recorded command frames.
 

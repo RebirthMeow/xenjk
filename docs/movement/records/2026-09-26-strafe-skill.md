@@ -14,16 +14,16 @@ perfect to about 75%.
   held-side intents in `bot2_move.c`, so forecasts and execution use the same value.
 - Default: first 100 with play at 81; then **90 as the DLL default** (owner, 2026-09-26, after
   playing 90 and 80; build `skill90-build-20260926-a`), so play, fixtures and gates all run 90.
-  Gates re-taken on it: `.codex-research/gate-20260926-b`.
+  Gates re-taken on it: `gate-20260926-b`.
 
-Build `.codex-research/strafeskill-build-20260926-a`.
+Build `strafeskill-build-20260926-a`.
 
 ## Calibration
 
 Runner alone on Kejim (`play_vs_runner.py --no-client`, production settings, about 7 min
 each), scored over the whole server POV demo with `human_rush_study.air_strafe` (same
 accounting as the human study; the trip extractor needs respawns, which a runner with no
-opponent never has). Sessions `.codex-research/play-vs-runner-20260926T0944*`/`T0953*`.
+opponent never has). Sessions `play-vs-runner-20260926T0944*`/`T0953*`.
 
 | bot_moveStrafeSkill | Efficiency (25 ms) | Median 300 ms+ segment | Pickups | Pickup cycle median | Speed median |
 |---:|---:|---:|---:|---:|---:|
@@ -34,7 +34,7 @@ opponent never has). Sessions `.codex-research/play-vs-runner-20260926T0944*`/`T
 | 75 | 70.3% | 71.2% | 16 | 25.8 s | 581 |
 
 The Kejim fixture at `--corner-class 150 --skip-twins --parity 256`
-(`.codex-research/strafeskill-20260926/bench`): 24/24 pass in both arms, **0 parity
+(`strafeskill-20260926/bench`): 24/24 pass in both arms, **0 parity
 mismatches** at 81. Level 1 (no Force) slows: stands +2.3 to +3.9 s (16,500 to 20,375 ms),
 respawns +0.2 to +1.35 s. Levels 2 and 3 are unchanged within the quantisation (-0.7 to
 +0.55 s). Sum 313.1 s to 326.6 s.
@@ -42,11 +42,11 @@ respawns +0.2 to +1.35 s. Levels 2 and 3 are unchanged within the quantisation (
 ## Level-2 sweep (Kejim, class 150, `--skip-twins`, 8 cases)
 
 Totals 100: 91.92 s, 98: 95.03, 95: 90.47, 92: 88.97, 90: 95.95, 88: 92.83, 85: 96.53,
-82: 97.95, 80: 91.88 (`.codex-research/strafeskill-20260926/sweep-l2`). No trend: small
+82: 97.95, 80: 91.88 (`strafeskill-20260926/sweep-l2`). No trend: small
 skill changes move where hops land and so which line the planner takes; each value is
 deterministic per start.
 
-## Gates at the 90 default (`.codex-research/gate-20260926-b`, 08:36-09:07)
+## Gates at the 90 default (`gate-20260926-b`, 08:36-09:07)
 
 Build `skill90-build-20260926-a` (also bots-only fixed step, threat hiding, probes off);
 sources verified before and after; library `slowdrop-chain-20260924-a` **not re-explored**.
@@ -62,9 +62,9 @@ sources verified before and after; library `slowdrop-chain-20260924-a` **not re-
   explored at skill 100. Row 3 fails narrowly at class 100 (52.5 against 52.2 percent).
   Rows 1 (36/36, zero mismatches), 4 (coverage, no deaths) and 5 (cost) met.
 
-## Library re-explored at 90; gates re-taken (`.codex-research/gate-20260926-c`, 13:04-13:32)
+## Library re-explored at 90; gates re-taken (`gate-20260926-c`, 13:04-13:32)
 
-Re-explore `.codex-research/skill90-chain-20260926-a` (11:55-13:04; `skill90-chain-20260926-a.sh`,
+Re-explore `skill90-chain-20260926-a` (11:55-13:04; `skill90-chain-20260926-a.sh`,
 explorer as before, beam 3, patience 2). Best confirmed, class 75/100/125/150: level 1
 14,550 / 12,100 / 13,875 / 12,300 ms, level 2 9,025 / 8,925 / 8,225 / 9,775 ms; the library
 reproduced every one twice; Kejim floor with it 36/36.

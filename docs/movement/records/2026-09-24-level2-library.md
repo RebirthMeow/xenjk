@@ -7,10 +7,10 @@ as at level 1. Follows the [level-2 baseline](2026-09-24-level2-baseline.md).
 | --- | --- |
 | Build | `l2lib-build-20260924-a` (commit 44770bad) |
 | Change | library keys carry the leg's spend policy (`t1e83s1` for the Speed leg; no-spend legs keep `t1e83`); `movement_decision_explore.py --case` |
-| Graph | research seed `.codex-research/move-explore-20260916-b/seed.txt`, `g1-98eb1e97c24a4e21` |
-| Explorer | `.codex-research/explorer-l2-chain-20260924-a.sh`: `--case red_out_L2_stand`, beam 3, patience 2, `bot_moveSuccessorAim=0`, classes 125, 100, 150, 75 (the build-`k` settings) |
-| Library | `.codex-research/explorer-l2-library-20260924-a/library/mp_ctf_kejim_-1301924053`: the four build-`k` level-1 tapes and the four level-2 tapes (staged as `l2-c*-best.tape` in `.codex-research/explorer-l2-tapes-20260924-a/`, since both sets are named `c*-best.tape`) |
-| Measurement | `.codex-research/explorer-l2-chain-20260924-b.sh`, production settings (`bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1`, harness off) |
+| Graph | research seed `move-explore-20260916-b/seed.txt`, `g1-98eb1e97c24a4e21` |
+| Explorer | `explorer-l2-chain-20260924-a.sh`: `--case red_out_L2_stand`, beam 3, patience 2, `bot_moveSuccessorAim=0`, classes 125, 100, 150, 75 (the build-`k` settings) |
+| Library | `explorer-l2-library-20260924-a/library/mp_ctf_kejim_-1301924053`: the four build-`k` level-1 tapes and the four level-2 tapes (staged as `l2-c*-best.tape` in `explorer-l2-tapes-20260924-a/`, since both sets are named `c*-best.tape`) |
+| Measurement | `explorer-l2-chain-20260924-b.sh`, production settings (`bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1`, harness off) |
 
 The first chain's library step failed on the duplicate tape names; the
 second chain repeats only the library and the measurement.

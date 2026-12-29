@@ -30,7 +30,7 @@ changes.
 ## Native checks
 
 Build `reviewfix-build-20260924-a`, production settings, recovery at its
-default (on), `.codex-research/reviewfix-20260924-a/` (`reviewfix-20260924-a.sh`):
+default (on), `reviewfix-20260924-a/` (`reviewfix-20260924-a.sh`):
 
 | Arm | Result |
 | --- | --- |

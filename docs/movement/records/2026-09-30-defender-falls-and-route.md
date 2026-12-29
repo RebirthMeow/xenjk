@@ -1,16 +1,15 @@
 # Defender falls, route stops and the pit re-take (2026-09-30)
 
-Owner: "review code and plan how to tackle these: (1) chase D still falls
-about 1.5 times per world, (2) almost all kills are at the stand, (3) the
-runner follows a dropped flag into the lethal chasm pit". This record is the
+Three problems: (1) chase D still falls about 1.5 times per world, (2) almost all kills are at the stand, (3) the runner follows a dropped flag into the lethal
+chasm pit. This record is the
 review of the retained worlds and the plan. It follows
 [defender gaps](2026-09-29-defender-gaps.md). Everything below was read from
 retained evidence; no native run was made for it.
 
-Worlds read: `.codex-research/goal-20260930-a/` (`stand-1..8`, `ctl-5..8`),
-`.codex-research/def-20260930-a/` (`def-1..4`) and
-`.codex-research/ret-20260930-a/` (`ret-1..4`). Scripts:
-`.codex-research/falls-20260930-a/` (`falls2.py`, `falls3.py`, `retake.py`,
+Worlds read: `goal-20260930-a/` (`stand-1..8`, `ctl-5..8`),
+`def-20260930-a/` (`def-1..4`) and
+`ret-20260930-a/` (`ret-1..4`). Scripts:
+`falls-20260930-a/` (`falls2.py`, `falls3.py`, `retake.py`,
 copied from the session scratchpad).
 
 ## 3. The pit re-take is a measurement artifact, not a runner fault
@@ -119,7 +118,7 @@ route work is measured after them.
 non-carrying sample after the kill before the carrying one. Re-run it over
 the ret and stand worlds and correct the gaps record with a dated note (keep
 the old text; do not delete evidence). Copy the three scripts into
-`.codex-research/falls-20260930-a/`.
+`falls-20260930-a/`.
 
 **Step 1, posts on the graph** (`bot2_defender.c`, `posts.json`). At the
 release (and whenever a post list cvar changes) map every post, ambush post,
@@ -189,7 +188,7 @@ Do not push. Leave the work uncommitted for the owner unless told otherwise.
 
 Builds: `falls2ctl-build-20260930-a` (HEAD `2f08678d`, built before any edit), `falls2-build-20260930-a`
 (steps 1-3 and the carry log) and `falls2-build-20260930-b` (+ the guest lip guard and L4). Campaign
-`.codex-research/falls2-20260930-a/` (`run.sh` to `run7.sh`, `run.log`); scripts `compare.py` (extended from
+`falls2-20260930-a/` (`run.sh` to `run7.sh`, `run.log`); scripts `compare.py` (extended from
 goal-20260930-a), `carry.py`, `fallflight.py`, `armed_at_carry.py`. Every arm uses the gaps ctl configuration
 exactly as the goal-20260930-a stand arm ran it (`bot_chaserGoal 1` passed, `--chaser-ambush` unless the arm
 says "no ambush"), 10 game minutes a world, four worlds a wave. Every world's `play-game.log` is distinct, and
@@ -331,7 +330,7 @@ captures twice: once when it dies, and again at the next grab, which it meets un
 
 Builds: `falls3-build-20260930-a` (falls2 b + inert diagnostics), `-b` (+ a self-splash hold and the backpedal
 clamp), `-c` (the hold replaced by a brace; + `bot_baseRearmChase`), `-d` (+ a knock-safety hold, measured and
-reverted). Campaign `.codex-research/falls3-20260930-a/` (`run.sh` to `run5.sh`, `run.log`); scripts
+reverted). Campaign `falls3-20260930-a/` (`run.sh` to `run5.sh`, `run.log`); scripts
 `fallcause.py` (per fall: knocks, own splash shots, throws, the last guest hop, the last `floor_missing`),
 `guesthop.py` (guest hops against their rollout), and copies of `compare.py` and `carry.py`. Every arm is the `lip`
 configuration (no ambush, `bot_chaserGoal 1`, `bot_defenderCarryLog 1`), 10 game minutes, eight worlds, four a wave.
@@ -413,10 +412,10 @@ chase D's are mostly `ammo` (120 of 253).
 
 ## Owner decisions round (2026-09-30)
 
-Owner: L4 on by default, ambush posts on in the laps configuration ("max falls, now we can't hide"), the airborne
+L4 on by default, ambush posts on in the laps configuration, the airborne
 hold and the goal latch removed; fall fixes must keep the defender's abilities (no holding close splash shots, no
 "stop aiming in the air"; those serve as diagnostics only). Builds `falls3-build-20260930-e` to `-i`, campaign
-`.codex-research/falls3-20260930-a/` (`run6.sh` to `run9.sh`); `worldfalls.py` gives per-world falls, the median
+`falls3-20260930-a/` (`run6.sh` to `run9.sh`); `worldfalls.py` gives per-world falls, the median
 world, loop worlds and respawn deaths. Every arm: the full configuration (ambush on), 16 worlds.
 
 | Arm | Build | Chase D / base D falls | Median world | Captures | Route stops |

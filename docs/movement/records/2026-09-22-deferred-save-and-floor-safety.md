@@ -83,10 +83,10 @@ build and one sequential collection.
 > reads all 447 lines with none incomplete: 4,909 edge indices, each bound to
 > its graph identity.
 >
-> Build `.codex-research/safety-save-build-20260922-a`. Before the first world
+> Build `safety-save-build-20260922-a`. Before the first world
 > and after the last, 1,117 source hashes and both binaries matched. There
 > were 54 bench worlds, run one per call and sequentially, and 4 cost worlds.
-> All are retained under `.codex-research/safety-save-20260922-a/`.
+> All are retained under `safety-save-20260922-a/`.
 
 ## What was asked
 
@@ -115,7 +115,7 @@ Then:
 
 | Item | Value |
 | --- | --- |
-| Build | `.codex-research/safety-save-build-20260922-a`, manifest `20260922T185245765249Z.sources.json` sha256 `3cfb6779702e9ea3dfb8c565c368f03c29f34465ec72be194f8e65ea3b0961ca`; `openjkded.x86.exe` `aa768f6f344c70d1...`, `jampgamex86.dll` `ea9ea1e11cac0b92...` |
+| Build | `safety-save-build-20260922-a`, manifest `20260922T185245765249Z.sources.json` sha256 `3cfb6779702e9ea3dfb8c565c368f03c29f34465ec72be194f8e65ea3b0961ca`; `openjkded.x86.exe` `aa768f6f344c70d1...`, `jampgamex86.dll` `ea9ea1e11cac0b92...` |
 | Sources | 1,117 hashes and both binaries matched before the first world (`manifest-before.json`) and after the last (`manifest-after.json`); the two reports are byte-identical, sha256 `b39b350980ecab6f...` |
 | Changed sources | `bot2_graph.c` `d0541780be27453e...`, `bot2_graph.h` `18d4213449e4cfbd...`, `bot2_move.c` `876f9feb7950563a...`, `bot2_move.h` `46d6f672563cb7a6...`, `g_main.c` `af16c079bc07f8a3...` |
 | Graphs | research seed `g1-98eb1e97c24a4e21`, cache v1 `g1-0e5af7aba9b5e908`, cache v2 `g1-9631cbeaef2e5ba8`, read from `[GRAPH] map_load` in every world |
@@ -427,9 +427,9 @@ Tests:
 From the repo root:
 
 ```
-python tools/strafe_fixture_build.py --out .codex-research/safety-save-build-20260922-a
-python .codex-research/safety-save-20260922-a/verify_sources.py .codex-research/safety-save-20260922-a/manifest-before.json
-# detached: Start-Process "C:\Program Files\Git\bin\bash.exe" -l .codex-research/safety-save-20260922-a/run.sh
-python .codex-research/safety-save-20260922-a/analyse.py
+python tools/strafe_fixture_build.py --out safety-save-build-20260922-a
+python safety-save-20260922-a/verify_sources.py safety-save-20260922-a/manifest-before.json
+# detached: Start-Process "C:\Program Files\Git\bin\bash.exe" -l safety-save-20260922-a/run.sh
+python safety-save-20260922-a/analyse.py
 python -m unittest discover -s tools -p "test_*.py"
 ```

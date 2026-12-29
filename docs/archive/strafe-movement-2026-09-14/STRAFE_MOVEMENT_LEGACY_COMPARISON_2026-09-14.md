@@ -23,7 +23,7 @@ completion for outbound cases or population-level reliability.
 
 Twelve selected residual episodes come from the latest eight Speed-candidate
 recordings. The local evidence root is
-`.codex-research/legacy-comparison-20260914-a/`:
+`legacy-comparison-20260914-a/`:
 
 - `episode-pool.json`: all extracted walking/idle episodes, with source rows.
 - `cases.json`: twelve case declarations, original episode IDs, exact CSV paths,
@@ -37,7 +37,7 @@ recordings. The local evidence root is
 - Each world retains summary, provenance, native fixture acknowledgement,
   server log, CSV, demo and staged binary hashes.
 
-Fresh build: `.codex-research/strafe-build-legacy-compare-20260914-a`, manifest
+Fresh build: `strafe-build-legacy-compare-20260914-a`, manifest
 `20260914T084058017031Z.sources.json`. Dedicated localhost, 40 Hz, 1x,
 no enemies, at most four worlds concurrently, decision seed 2026091401.
 Each arm requests 12 game seconds after the harness observation anchor;

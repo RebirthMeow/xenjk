@@ -18,7 +18,7 @@ reading the real view where the rollout reads its own previous command yaw) do n
   (`GuestTraceRecord`, called before `Reissue` in `StraightCommit`) cannot corrupt the live state Reissue then reads.
   Frame 0 (the commit frame itself) never mismatches in the retained worlds, consistent with both sides starting
   from the same `before` executor and the same real `ps`.
-- Re-running `followup.py` against the retained worlds (`.codex-research/hopmiss-20261001-a/trace-1..8`) with the
+- Re-running `followup.py` against the retained worlds (`hopmiss-20261001-a/trace-1..8`) with the
   existing `ex_walking`/`pred_ex_walking` fields shows `walking 1/1` in all 19 ground/stage-0/ex_yaw-differs cases:
   the live executor never clears `walking` and never hits the view reseed. The walking-continuity hypothesis is
   refuted by the diagnostic's own retained output; no rebuild was needed to settle it.
@@ -34,7 +34,7 @@ reading the real view where the rollout reads its own previous command yaw) do n
 grid of candidate angles and 9 move keys and picking the minimum-error candidate; nothing about the choice is
 carried from the previous frame except the turn-rate clamp. The "Defender view jitter" section of
 [2026-10-01-golan-refit-mines-jitter.md](2026-10-01-golan-refit-mines-jitter.md) already measured this directly
-(`.codex-research/aimjitter-20261001-a/`): with a small intent velocity, the +9 and -9 degree turn-limited views tie
+(`aimjitter-20261001-a/`): with a small intent velocity, the +9 and -9 degree turn-limited views tie
 and the controller alternates between them frame to frame, independent of any aim/view writer - "the movement alone
 wrote the view... the same writer on both frames" for about three of four flips. The owner measured several
 mitigations (hold-last-view, view-along-velocity) and declined the controller-level fix: "What is left is the

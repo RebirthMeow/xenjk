@@ -135,8 +135,8 @@ No failure is reclassified as a pass based on process exit status.
 
 ## Verification and evidence
 
-Root: `.codex-research/dynamic-recovery-20260914-a/`.
-Native builds: `.codex-research/strafe-build-dynamic-recovery-20260914-{a,b,c}/`.
+Root: `dynamic-recovery-20260914-a/`.
+Native builds: `strafe-build-dynamic-recovery-20260914-{a,b,c}/`.
 Final C source manifest: `20260914T202824770710Z.sources.json`.
 
 - `before-source/`, `candidate-a/`, `candidate-b/`: retained source variants.

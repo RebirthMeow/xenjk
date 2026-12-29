@@ -12,9 +12,9 @@
 
 Recorded 2026-09-20. **No source change, no rebuild** - `bot_moveExitSpeed` is
 a cvar and every run is on the frozen reference build
-`.codex-research/successor-aim-build-20260920-a`. Screening in
-`.codex-research/exit-speed-20260920-a`, confirmation in `-b`, floors in
-`.codex-research/exit-speed-floor-20260920-a`.
+`successor-aim-build-20260920-a`. Screening in
+`exit-speed-20260920-a`, confirmation in `-b`, floors in
+`exit-speed-floor-20260920-a`.
 
 ## Why this was tried
 

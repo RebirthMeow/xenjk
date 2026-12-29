@@ -34,7 +34,7 @@ symmetric, now in the table; [twin audit](2026-09-29-twin-audit.md).)
 
 `--edges --parity 256 --linger 4`, pinned classes 150 and 50 with the mesh not
 loaded (`bot_navmeshOff 1`, the runner's production), class 150 with it loaded
-(`.codex-research/maps8-20260927-a/`, `maps8-20260927-a.sh`).
+(`maps8-20260927-a/`, `maps8-20260927-a.sh`).
 
 **Every case completes on every map in every arm: 828 of 828 trips, zero
 deaths on the trip, zero deaths after the objective, owner `move`** (plus the
@@ -70,7 +70,7 @@ landing (`fell`); on Talravin 38% of plans find no run-up line at all, and the
 rest are refused for `no_onward`, `miss`, forecast refusals and `off_graph`.
 
 **The mesh's drops are much better here**
-(`.codex-research/maps8-meshedges-20260927-a/`, `bot_moveNativeEdges 0`, class
+(`maps8-meshedges-20260927-a/`, `bot_moveNativeEdges 0`, class
 150): Talravin 9 failed drops a case and 9.3 s a case faster than native
 without a mesh (1.7 s faster than native with one loaded); Talay 3 and 2.1 s.
 Both 36/36, zero deaths.
@@ -111,7 +111,7 @@ Tried (owner): a native drop kept only when an arc flown with the hull from
 the open column past the ledge, at the run speed or 150 u/s and air-strafing
 at the landing, comes down on the landing's floor, as pads are checked
 (`bot_moveDropArc`, build `native-build-20260927-l`,
-`.codex-research/droparc-20260927-a/`, mesh not loaded, class 150).
+`droparc-20260927-a/`, mesh not loaded, class 150).
 
 | Map | Drops refused | Failed drops a case | Against build `k` |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ apart from `validated` (checked on all 72 worlds of each map; their costs
 never change in play), so the seed differs from an unseeded run only by the
 drops it leaves out. Input: the class-150 and class-50 no-mesh worlds above;
 judged out of sample at class 100, build `k`, mesh not loaded, `--linger 4`
-(`.codex-research/dropseed-20260927-a/`, `dropseed-20260927-a.sh`).
+(`dropseed-20260927-a/`, `dropseed-20260927-a.sh`).
 
 | Map | Drops left out | Failed drops a case | Pruned against the control seed |
 | --- | --- | --- | --- |
@@ -180,7 +180,7 @@ can hold pits, but those are refused by their `trigger_hurt`, not by the
 water. `ForecastTrace` no longer refuses the five materials, and
 `ForecastContents` refuses only slime and lava (`BOT2_FORECAST_LIQUID`);
 `BOT2_FORECAST_MATERIAL` is no longer set. Build `native-build-20260927-m`,
-mesh not loaded, `--linger 4` (`.codex-research/material-20260927-a/`,
+mesh not loaded, `--linger 4` (`material-20260927-a/`,
 `material-20260927-a.sh`).
 
 | Talravin, class 100 | Stand family | Respawn-4 family | Failed drops a case | Parity |
@@ -215,7 +215,7 @@ climbs - that failed somewhere and succeeded nowhere; lift rides are kept
 when its type matches the edge at that index. Seeds for all twelve maps,
 from the retained no-seed worlds of `maps8-20260927-a`,
 `material-20260927-a` and `native-default-20260927-{j,k}` (72 to 145 worlds
-a map, class 100 excluded): `.codex-research/mapprep-20260927-a/seeds/<map>/`.
+a map, class 100 excluded): `mapprep-20260927-a/seeds/<map>/`.
 
 | Map | Left out | Seeded against unseeded, class 100 |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ a map, class 100 excluded): `.codex-research/mapprep-20260927-a/seeds/<map>/`.
 | Telti, Kharzet v3, Nelvaan, Illimiran v2, Kejim, Dantooine v3, Metalorn v2 | nothing | identical |
 
 Build `m`, mesh not loaded, `--linger 4`, parity 256, twins skipped on the
-first four maps (`.codex-research/mapprep-20260927-a/`,
+first four maps (`mapprep-20260927-a/`,
 `mapprep-20260927-a.sh`): all 22 arms pass every case, zero deaths on the
 trip or after the objective, parity 0. Talay's seed leaves out 19 drops
 where the drops-only seed left 24 (the added worlds flew five of them) and

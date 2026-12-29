@@ -1,6 +1,6 @@
 # 2026-11-09: one dropped-flag reach test, and an edge test on the defenders' last few units (review BA-2 with BA-9)
 
-Branch `claude/bot2-review-next`, 5f4bc099. Review items BA-2 and BA-9 in
+Branch `bot2-review-next`, 5f4bc099. Review items BA-2 and BA-9 in
 [docs/review/2026-11-09-bot2.md](../../review/2026-11-09-bot2.md) (lane report [ai.md](../../review/2026-11-09/bot2/ai.md)).
 
 ## What was wrong
@@ -39,7 +39,7 @@ reports `RETURN_SKIP` and `REACH_EDGE` counts and defender falls.
 
 ## Measurement
 
-Build `.codex-research/review-next-build-20261109-b` (5f4bc099). Evidence `.codex-research/baarms-20261109-a/`, arm
+Build `review-next-build-20261109-b` (5f4bc099). Evidence `baarms-20261109-a/`, arm
 `reach` (`bot_defenderDropReach=1`, `bot_defenderReachEdge=1`), seeds and control as in
 [2026-11-09-carrier-sk-guard.md](2026-11-09-carrier-sk-guard.md).
 
@@ -72,6 +72,6 @@ an hour), or the two parts apart.
 
 ## Default (owner, 2026-11-10)
 
-`bot_defenderDropReach` and `bot_defenderReachEdge` are 1 by default since 1fb110d0 (owner: "Default it on now", on
+`bot_defenderDropReach` and `bot_defenderReachEdge` are 1 by default since 1fb110d0 (on
 the third arm's reading, undecided). 0 turns either off. Watch Dantooine runners' falls (+1.36 +- 0.96 in the arm)
 and Kejim captures in the next outcome runs; controls for later arms must be on a build with these defaults.

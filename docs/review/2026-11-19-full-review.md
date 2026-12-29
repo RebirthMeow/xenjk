@@ -1,7 +1,6 @@
 # Full review before publishing (2026-11-19)
 
-Owner, 2026-11-19: "full code review by fable 5.2 medium, we are going to publish and want everything clean", with
-"make the code easier to lift where it's tangled" and the guide from OpenJK to xenjk ([docs/guide/](../guide/README.md)).
+A full code review before publishing (2026-11-19), to have everything clean and the code easier to lift where it is tangled, and the guide from OpenJK to xenjk ([docs/guide/](../guide/README.md)).
 
 ## What was done
 
@@ -79,7 +78,7 @@ input queue (RE-1), the bike and the crossings with their new content files.
 
 ## Installed game
 
-Install 95 (2026-11-20, renderer-vulkan-in-xenjk.md) runs this master, both clients,
+The install of 2026-11-20 ( renderer-vulkan-in-xenjk.md) runs this master, both clients,
 with the content it needs: the bike pack carries `ct3x.bike` (and bike v3's `VH_BIKE` vehicle, model and sounds,
 never installed before), the characters pack has the tabs' order and long names, and Kabuki's `.signals` names its
 four crossing sounds. Night City's kit keeps its own binaries and has no `.signals` (only Kabuki has traffic signals).

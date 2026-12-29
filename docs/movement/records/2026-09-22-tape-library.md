@@ -46,8 +46,8 @@ Two builds, both fresh, both with `strafe_fixture_build.py`:
 
 | Build | manifest | sha256 | Used for |
 | --- | --- | --- | --- |
-| `.codex-research/tape-library-build-20260922-a` | `20260922T081309722595Z.sources.json` | `425ce0174fc3c7ee7751ea0bb7dcc07220bb1ae6e68367c901ffdf1aea09a695` | the first probe only, retained under `build-a-probe/` |
-| `.codex-research/tape-library-build-20260922-b` | `20260922T081924845983Z.sources.json` | `663852e1ca365af4dfda76d7627a7d595ea079f7a3044c95a319426ab9b32a43` | **every world reported below** |
+| `tape-library-build-20260922-a` | `20260922T081309722595Z.sources.json` | `425ce0174fc3c7ee7751ea0bb7dcc07220bb1ae6e68367c901ffdf1aea09a695` | the first probe only, retained under `build-a-probe/` |
+| `tape-library-build-20260922-b` | `20260922T081924845983Z.sources.json` | `663852e1ca365af4dfda76d7627a7d595ea079f7a3044c95a319426ab9b32a43` | **every world reported below** |
 
 Build -b: `openjkded.x86.exe` sha256
 `34b98e1fd2a3ca471dbff018713adb77a752659846e1299f7a2966d288b71455`,
@@ -60,17 +60,17 @@ Tapes, copied into the campaign and indexed from there:
 
 | Tape | sha256 | From |
 | --- | --- | --- |
-| `c75-best.tape`, 11 entries | `401cdce9acfc3847cd50353b1c8ad1b55dd83c8132044782b3e331fa0a52e066` | `.codex-research/decision-explorer-c75-20260922-a/tapes/` |
-| `c125-self.tape`, 11 entries | `f51fa0f15cf40d3fee6f12195102abda25a78ee4893a87e69d9e31aa9412e459` | `.codex-research/decision-tape-verify-20260922-g/tapes/` |
+| `c75-best.tape`, 11 entries | `401cdce9acfc3847cd50353b1c8ad1b55dd83c8132044782b3e331fa0a52e066` | `decision-explorer-c75-20260922-a/tapes/` |
+| `c125-self.tape`, 11 entries | `f51fa0f15cf40d3fee6f12195102abda25a78ee4893a87e69d9e31aa9412e459` | `decision-tape-verify-20260922-g/tapes/` |
 
-Library `.codex-research/tape-library-20260922-a/library/mp_ctf_kejim_-1301924053/`,
+Library `tape-library-20260922-a/library/mp_ctf_kejim_-1301924053/`,
 `index.txt` sha256 `242fe9b1ea3c4fb9ed8893034d4e137ee2c4934a465e499d982a5dfc8365e331`:
 
     decisionindex 1 map=mp/ctf_kejim checksum=-1301924053 keys=2
     key t1e83 0 75 c75-best.tape
     key t1e83 0 125 c125-self.tape
 
-Worlds under `.codex-research/tape-library-20260922-a/`, every one retained,
+Worlds under `tape-library-20260922-a/`, every one retained,
 one world per bench call, sequential, each phase launched detached with its own
 progress file (`run_library.py`, `run_phase.sh`, `progress.jsonl`,
 `probe|select|fallback.out.txt`). Every world runs the decision-tape record's

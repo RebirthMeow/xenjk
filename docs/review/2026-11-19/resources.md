@@ -184,8 +184,7 @@ No absolute local paths, user names, handles, URLs or credentials in the lane's 
   tree. Fix: state the defaults and point to docs/renderer-vulkan-in-xenjk.md only.
 - codemp/rd-vulkan/tr_world.cpp:1431: comment cites a local research folder ("look/cp77ref-20261104
   runs/stutter_a-d"). Fix: drop the path, keep the measurement.
-- codemp/rd-vulkan/vk_image.cpp:1505-1506 ("the owner's playtest, 2026-11-01"), :2706 (owner quote "ok lossless
-  dds"), :1824 ("crash 2, 2026-11-05"); codemp/rd-vulkan/vk_mesh_jobs.cpp:292 and
+- codemp/rd-vulkan/vk_image.cpp:1505-1506 ("the owner's playtest, 2026-11-01"), :2706 (an owner quote), :1824 ("crash 2, 2026-11-05"); codemp/rd-vulkan/vk_mesh_jobs.cpp:292 and
   codemp/rd-vulkan/vk_pipeline_async.cpp:200 ("2026-11-01 P2: ... cause not found"). Fix: reword as plain reasons.
 - "independent review F2 / F9 / F11" (codemp/rd-vulkan/vk_stream.cpp:1240, codemp/rd-vulkan/vk_image.cpp:2835,
   codemp/rd-vulkan/vk_frame.cpp:500, codemp/rd-vulkan/vk_init.cpp:798): those IDs resolve only through

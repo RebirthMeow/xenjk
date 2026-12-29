@@ -30,9 +30,9 @@ repairs query latency after a miss, not the stale descent prefix itself.
 
 ## Solo results
 
-Baseline: `.codex-research/takeover-a3fa9a86cffa4f16b928d6bb3af25c63`.
-Candidate: `.codex-research/landing-requery-b64a15afc09445b6b2cbfbb678c67896`.
-Build: `.codex-research/strafe-build-landing-f8ed5f304a5a4ea88885af99bee31542`.
+Baseline: `takeover-a3fa9a86cffa4f16b928d6bb3af25c63`.
+Candidate: `landing-requery-b64a15afc09445b6b2cbfbb678c67896`.
+Build: `strafe-build-landing-f8ed5f304a5a4ea88885af99bee31542`.
 The same twenty declared cases, three repetitions, assets, settings and audits
 are retained. These are case comparisons, not deterministic paired trajectories.
 

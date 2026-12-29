@@ -4,12 +4,12 @@ Nothing in this plan has been launched or built. It rests on three inputs:
 
 - the postmortem: [POSTMORTEM-2026-11-25.md](POSTMORTEM-2026-11-25.md);
 - two independent read-only reviews of it, written from the same brief, neither reading the other:
-  - Fable 5.2, high effort: `.codex-research/postmortem-review-20261203/FABLE_REPORT.md`
-  - Codex Astra 6.2, high effort: `.codex-research/postmortem-review-20261203/CODEX_ASTRA_REPORT.md`
-  - the brief: `.codex-research/postmortem-review-20261203/BRIEF.md`;
+  - Fable 5.2, high effort: `postmortem-review-20261203/FABLE_REPORT.md`
+  - Codex Astra 6.2, high effort: `postmortem-review-20261203/CODEX_ASTRA_REPORT.md`
+  - the brief: `postmortem-review-20261203/BRIEF.md`;
 - the owner's answer of 2026-12-03, quoted in section 2;
 - a third review of this plan, which the owner passed on as a perspective, not a ruling. It is summarised in
-  `.codex-research/postmortem-review-20261203/THIRD_REVIEW.md`. What I checked and took from it is in section 5.
+  `postmortem-review-20261203/THIRD_REVIEW.md`. What I checked and took from it is in section 5.
 
 ## 1. What the reviews found
 
@@ -19,7 +19,7 @@ Nothing in this plan has been launched or built. It rests on three inputs:
   - `MoveSearchGates` returns `dedicated.integer && ...` (`codemp/game/bot2_move.c:3643`).
   - When that gate fails, the Pmove-boundary hook returns before any discovery (`bot2_move.c:8235`).
   - Every installed `Play_*.bat`, and `launch_ctf_kejim.bat`, starts a listen server (`+devmap` in the client, `dedicated 0`). Bots added in the owner's own game therefore walk their routes and never strafe-hop.
-  - The only local mode in which they hop is `tools/play_vs_runner.py`. It runs the bots in a separate `openjkded` on 127.0.0.1 (`tools/play_vs_runner.py:145`) from a research fixture build, with map data from `.codex-research/`.
+  - The only local mode in which they hop is `tools/play_vs_runner.py`. It runs the bots in a separate `openjkded` on 127.0.0.1 (`tools/play_vs_runner.py:145`) from a research fixture build, with map data from the local research folder.
   - The postmortem misses this. Its M0 ("0 against 7 bots") would have measured walking bots.
 - **Independent search came close to 15 s.**
   - At skill 100 with the library off, the four pinned classes ran 11,650 / 15,925 / 14,325 / 16,175 ms, a median of about 15,125 (`records/2026-09-26-gates-current-defaults.md:36`).
@@ -70,10 +70,10 @@ Nothing in this plan has been launched or built. It rests on three inputs:
 
 ## 2. Owner decisions and tie-break rulings
 
-**Owner, 2026-12-03, launch mode:** "side process is fine, i think the first goal is for this to be able to be run locally, so whether its listen server or hidden process either way is fine."
+**Launch mode (2026-12-03):** the first goal is that it runs locally; a listen server or a hidden side process are both fine.
 
 **Owner, 2026-12-03:** Fable's final review is the tie-breaker and overrules the other reviewers
-(`.codex-research/postmortem-review-20261203/FABLE_FINAL.md`). Its rulings, as now applied to this plan:
+(`postmortem-review-20261203/FABLE_FINAL.md`). Its rulings, as now applied to this plan:
 
 | Point | Ruling |
 | --- | --- |
@@ -98,8 +98,8 @@ Nothing in this plan has been launched or built. It rests on three inputs:
 
 | Step | What | Pass | Kill / branch | Cost |
 | --- | --- | --- | --- | --- |
-| 0 | **Rescue the inputs. Done 2026-12-03.** Copied from play staging to `.codex-research/bot2-play-inputs-20261203/` (NOTES.md): the Kejim seed (sha256 3e5b1a9dda53..., matching `records/2026-09-22-seed-deaths-and-planner-reach.md:105`), its guide (identical to the repo fixture), the 2026-10-14 library, the Dantooine seed, bot files and the 4v4 `play_start.cfg`. `KEEP.txt` repaired. | Hash matches | - | done |
-| 1 | **Launcher. Done: Install 171 (2026-12-04)** ([record](records/2026-12-03-local-launcher-smoke.md)). Build only the `openjkded.x86_64` target from master (`CMakeLists.txt:40, 180`; `codemp/CMakeLists.txt:674-766`); it was last built 2026-11-06 and may need fixes. Server home inside GameData (e.g. `GameData\bot2-server\base\`) with the seed, guide, bot files and cfg; `fs_basepath` on GameData so it loads the installed game DLL. Cfg from the retained `play_start.cfg`: no `g_randomSeed`, no `botplayrate`, `bot_moveTapeLibrary 0`, `sv_maxclients 8`, seven `botat` adds. The `.bat` copies the pristine seed in at every start, starts the server hidden, opens `bin64\xenjk.x86_64.exe +connect 127.0.0.1`, and ends the server when the client exits. **Smoke before the owner plays:** (a) one discarded warm-up world, then bot-only 8-bot worlds of 600 game seconds at `botplayrate 25`, two seeds each run twice. Declared beforehand: zero stalls and zero `setup_late_commands`; `[MOVE]` commits and hops nonzero for both runners; each seed's two runs identical by `tools/laps_identity.py`; captures within 4-12 a world; runner falls at most twice the 7-9 on record. (b) A client joins with a hero model and plays two minutes. Installing needs the owner's yes. | Smoke (a) and (b) pass; `base\` and `openjk.cfg` untouched | The server target does not compile: fix, capped at one session, then the Win32 fallback. A stall, or falls over the bound on both seeds, or non-identity that survives a rerun, that one session does not fix: Win32 server and game from a205683cc via `strafe_fixture_build.py` | 1 session; about 30 min of machine |
+| 0 | **Rescue the inputs. Done 2026-12-03.** Copied from play staging to `bot2-play-inputs-20261203/` (NOTES.md): the Kejim seed (sha256 3e5b1a9dda53..., matching `records/2026-09-22-seed-deaths-and-planner-reach.md:105`), its guide (identical to the repo fixture), the 2026-10-14 library, the Dantooine seed, bot files and the 4v4 `play_start.cfg`. `KEEP.txt` repaired. | Hash matches | - | done |
+| 1 | **Launcher. Done, installed 2026-12-04** ([record](records/2026-12-03-local-launcher-smoke.md)). Build only the `openjkded.x86_64` target from master (`CMakeLists.txt:40, 180`; `codemp/CMakeLists.txt:674-766`); it was last built 2026-11-06 and may need fixes. Server home inside GameData (e.g. `GameData\bot2-server\base\`) with the seed, guide, bot files and cfg; `fs_basepath` on GameData so it loads the installed game DLL. Cfg from the retained `play_start.cfg`: no `g_randomSeed`, no `botplayrate`, `bot_moveTapeLibrary 0`, `sv_maxclients 8`, seven `botat` adds. The `.bat` copies the pristine seed in at every start, starts the server hidden, opens `bin64\xenjk.x86_64.exe +connect 127.0.0.1`, and ends the server when the client exits. **Smoke before the owner plays:** (a) one discarded warm-up world, then bot-only 8-bot worlds of 600 game seconds at `botplayrate 25`, two seeds each run twice. Declared beforehand: zero stalls and zero `setup_late_commands`; `[MOVE]` commits and hops nonzero for both runners; each seed's two runs identical by `tools/laps_identity.py`; captures within 4-12 a world; runner falls at most twice the 7-9 on record. (b) A client joins with a hero model and plays two minutes. Installing needs the owner's yes. | Smoke (a) and (b) pass; `base\` and `openjk.cfg` untouched | The server target does not compile: fix, capped at one session, then the Win32 fallback. A stall, or falls over the bound on both seeds, or non-identity that survives a rerun, that one session does not fix: Win32 server and game from a205683cc via `strafe_fixture_build.py` | 1 session; about 30 min of machine |
 | 2 | **Short check, side process only. Done 2026-12-04 as a 10-minute check (owner): client frames unchanged by 7 bots; server p99 14-15 ms, max 90 ms (same record).** Stock `mp/ctf_kejim`, 0 bots against 7, three interleaved 5-minute repeats from a fixed view. Record server tick p99 and ticks over 50 and 100 ms, and client p50 / p99 / 1% low. The client instrument is still to be chosen. | Server ticks over 100 ms at most 2-4 per 5 minutes; client 1% low inside a tripwire set from the 0-bot repeats' spread | Outside the tripwire: tell the owner before step 3; it does not block the play check | 45 min of machine |
 | 3 | **The owner plays** 20-30 minutes on the launcher. | Satisfied: add the Dantooine cfg, then check Kejim X | Warps: step 4. Runner too slow: step 5. Nothing flagged: stop | 20-30 min of the owner |
 | 4 | **Only if the owner sees warps:** a sampling profile of one Kejim world, then the fold cap (`bot_movePlanGuideFoldCap`), then the split | Ticks over 100 ms at 0-1 a world; no new deaths or stalls; hops and stand times inside the control's spread | No drop after the fold cap: leave it off and accept rare warps | 1-2 sessions, 3 h |
@@ -143,7 +143,7 @@ All of the third review's points were taken. What I checked myself:
 - **`play_vs_runner.py`'s client is the 32-bit `openjk.x86.exe`** (`tools/play_vs_runner.py:132, 204`), its three
   research inputs are absent, and it sets `sv_maxclients` 4. True.
 - **Dedicated-server dates and the 64-bit install.** True, as listed above.
-- **The Kejim seed is missing** from `.codex-research/` and the trash. True, but the final review found intact copies in
+- **The Kejim seed is missing** from the local research folder and the trash. True, but the final review found intact copies in
   play staging; they are now kept (step 0).
 - **Roster files and defender defaults.** True.
 - **`bot_movePlanSplit` was tried and does not replay.** The 2026-10-07 record says worlds diverge once routes

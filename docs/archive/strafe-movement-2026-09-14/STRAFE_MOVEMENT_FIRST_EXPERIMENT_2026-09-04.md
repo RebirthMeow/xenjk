@@ -38,7 +38,7 @@ proposals pending that analysis.
   Output directories must be new. No input inference or learning is performed.
 - Audited three median-sized demos from the ctf4, Kejim, and Kothis folders.
 - Ran one short dedicated-server smoke episode on `mp/ctf4`, preserving log,
-  result CSV, and crash dump under `.codex-research/strafe-20260904-smoke`.
+  result CSV, and crash dump under `strafe-20260904-smoke`.
 - Fixed the runner's classification of an unlogged nonzero process exit. Future
   such exits are `ERROR_EXIT`; cleanup termination cannot masquerade as a crash.
 - Seven in-memory/framing and runner-result tests pass. No gameplay C/C++ changed;
@@ -76,7 +76,7 @@ SHA-256 identifies 4,409 unique contents: 17 redundant copies. All 4,426 use
 the `.dm_26` extension; only the sampled headers were decoded to verify protocol.
 There are 4,229 readable metadata sidecars and 197 demos without sidecars.
 The full read-only inventory took 587.9 seconds on this machine.
-See `.codex-research/strafe-20260904-audit/summary.json` and `inventory.json`
+See `strafe-20260904-audit/summary.json` and `inventory.json`
 for content deduplication and sidecar coverage; independent session count remains
 unknown. Byte-distinct files can still be overlapping recordings of one match.
 
@@ -93,7 +93,7 @@ trailing RMG short. The local adapter consumes that field, accepting only zero
 whose message number differs from the message currently being parsed.
 
 Authoritative corrected prefix results are in
-`.codex-research/strafe-20260904-prefixes-rmg/summary.json` and its three JSONL
+`strafe-20260904-prefixes-rmg/summary.json` and its three JSONL
 files. Earlier rejected results remain preserved in `strafe-20260904-prefixes`.
 The original long-running inventory process began before the adapter fix;
 its sample errors are superseded by the corrected prefix run, not corpus defects.
@@ -180,7 +180,7 @@ exact commands/full state, or the seed-free fixture, for the first experiment.
 Preserve excluded segments with reason/provenance for a later disturbance and
 recovery evaluation. They must remain separate from clean strafe-control data.
 The new bounded re-extraction and screen are stored under
-`.codex-research/strafe-20260904-interactions`; earlier artifacts remain intact.
+`strafe-20260904-interactions`; earlier artifacts remain intact.
 The authoritative `sample-*-screen-v2.json` files account for possible passive
 decay: **5 suspect and 6 unknown** across the 11 proposals, with **zero approved
 control-fitting examples**. The initial screen/summary in that directory
@@ -302,7 +302,7 @@ automatic placement on held-out geometry or expand demo processing.
 ## Reproduction
 
 ```powershell
-python -B tools/strafe_demo_audit.py --root '<demo folder>\a copy of a all demos' --out '.codex-research/strafe-audit-NEW' --extractor '<demo folder>\JkDemoExtract' --sample-folder ctf4 --sample-folder kejim --sample-folder kothis --blocks 1200
+python -B tools/strafe_demo_audit.py --root '<demo folder>\a copy of a all demos' --out 'strafe-audit-NEW' --extractor '<demo folder>\JkDemoExtract' --sample-folder ctf4 --sample-folder kejim --sample-folder kothis --blocks 1200
 python -B -m unittest discover -s tools -p 'test_*.py' -v
 ```
 

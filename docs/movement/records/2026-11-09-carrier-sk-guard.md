@@ -1,6 +1,6 @@
 # 2026-11-09: a carrier declines a self-kill request near a capture (`bot_carrierSkHomeMs`, review BA-1)
 
-Branch `claude/bot2-review-next`, 5f4bc099. Review item BA-1 in [docs/review/2026-11-09-bot2.md](../../review/2026-11-09-bot2.md)
+Branch `bot2-review-next`, 5f4bc099. Review item BA-1 in [docs/review/2026-11-09-bot2.md](../../review/2026-11-09-bot2.md)
 (lane report [ai.md](../../review/2026-11-09/bot2/ai.md)).
 
 ## What was wrong
@@ -35,7 +35,7 @@ captures cannot move by a decidable amount at 16-24 worlds; what the pair can sh
 
 ## Measurement
 
-Build `.codex-research/review-next-build-20261109-b` (5f4bc099). Evidence `.codex-research/baarms-20261109-a/`
+Build `review-next-build-20261109-b` (5f4bc099). Evidence `baarms-20261109-a/`
 (`runarms.py`, `run.sh`, `chain.log`, `worlds/`, `compare-*.txt`). Arm `sk` (`bot_carrierSkHomeMs=5000`), Kejim seeds
 35-50 and Dantooine 35-42, the milestone-B 4v4 at rate 25 with the frame meter, paired by seed against the guide
 campaign's control worlds (`guidelong-20261109-a/worlds/ctl-*`, build -a, the reused control; this build's defaults
@@ -56,5 +56,5 @@ fire. Owner's call: leave it at 0, or turn it on as a correctness guard (5,000 m
 
 ## Default (owner, 2026-11-10)
 
-`bot_carrierSkHomeMs` is 5000 by default since 1fb110d0 (owner: "Default on at 5000 ms"), as a correctness guard;
+`bot_carrierSkHomeMs` is 5000 by default since 1fb110d0, as a correctness guard;
 0 turns it off. No measured effect: it fired in none of the 24 paired worlds.

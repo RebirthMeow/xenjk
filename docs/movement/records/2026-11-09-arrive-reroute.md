@@ -1,7 +1,7 @@
 # 2026-11-09: the arrival safety check rolls a rerouted arrival as flown (`bot_moveArriveReroute`, review BX-1)
 
-Branch `claude/bot2-exec-deep-bab45d`, ae6fbe2f (on the BM-3 commits). Review item BX-1 in
-`.codex-research/review-bot2-20261109/exec-deep.md`. Owner, 2026-11-09: "Yes, fix BX-1", behind a cvar, default 0.
+Branch `bot2-exec-deep`, ae6fbe2f (on the BM-3 commits). Review item BX-1 in
+`review-bot2-20261109/exec-deep.md`. Fixed 2026-11-09, behind a cvar, default 0.
 
 ## What was wrong
 
@@ -22,7 +22,7 @@ on). Off, the code path and every line are today's.
 
 ## Measurement
 
-Build `.codex-research/arrivereroute-build-20261109-a` (ae6fbe2f). Campaign `.codex-research/arrivereroute-20261109-a/`
+Build `arrivereroute-build-20261109-a` (ae6fbe2f). Campaign `arrivereroute-20261109-a/`
 (`runarms.py`, `run.sh`, `work.py`, `analyse.sh`, `identity.txt`, `work.txt`, `compare-*.txt`, `arrive-after-*.txt`):
 the milestone-B 4v4, 600 game s at rate 25, frame meter on, as the BM-3 pair ran it. Control reused (PLAN.md, cheap
 comparisons, rule 3): the 40 `ctl` worlds of `chargeflown-20261109-b` (build 1d2e7dea, the same defaults). Check

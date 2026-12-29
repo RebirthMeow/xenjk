@@ -21,7 +21,7 @@ native changes are diagnostic hooks and fixture validity, not a controller fix.
 
 ## Frozen evidence
 
-Local root `.codex-research/hop-body-20260914-a/` contains declarations, collection
+Local root `hop-body-20260914-a/` contains declarations, collection
 scripts, server logs, CSV, demos, summaries, provenance, source checks and hashes.
 `analyze.py` produces `results.json`; `remaining-obstructions.json` records all
 retained pursuit/current clear-body confinement episodes; `retained-route-failures.json`

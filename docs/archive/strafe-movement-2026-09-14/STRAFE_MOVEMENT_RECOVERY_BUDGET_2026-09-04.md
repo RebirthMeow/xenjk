@@ -65,14 +65,14 @@ bounded mode by default.
 
 ## Early trials retained
 
-- `.codex-research/strafe-recovery-bounded-20260904`: half-sized budgets
+- `strafe-recovery-bounded-20260904`: half-sized budgets
   (512 / 1,024 / 2,048). Worst movement decision 3.701 ms, but the bot died
   at 19.725 s. Rejected.
-- `.codex-research/strafe-recovery-exhaustive-20260904`: instrumented full
+- `strafe-recovery-exhaustive-20260904`: instrumented full
   search reached 25,723 phantom physics calls in one dispatch. Native pickup
   at 15.150 s; worst movement decision 66.487 ms. This supports attributing
   the earlier approximately 65 ms spike to the prediction search.
-- `.codex-research/strafe-recovery-bounded2-20260904`: doubled budgets restored
+- `strafe-recovery-bounded2-20260904`: doubled budgets restored
   pickup in the initial 2.5-second handoff trial at 17.275 s, worst decision
   9.020 ms. Broader validation is required before accepting this tradeoff.
 
@@ -86,7 +86,7 @@ in the existing native fixture. Failed trial artifacts remain unchanged.
 ## Interpretation
 
 The paired matrix is preserved at
-`.codex-research/strafe-recovery-matrix-20260904`, including frozen source,
+`strafe-recovery-matrix-20260904`, including frozen source,
 native module hashes, complete CSV traces, and individual server logs.
 
 | Handoff case | Exhaustive result | Bounded result | Worst decision, exhaustive / bounded |
@@ -129,8 +129,8 @@ Increasing the cap until a nominal example works is not sufficient evidence.
 ## Reproduction
 
 ```powershell
-python -B tools/strafe_plan_budget_check.py --out .codex-research/plancheck-NEW
-python -B tools/strafe_recovery_matrix.py --build .codex-research/strafe-build-recovery-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/recovery-NEW --port 29810
+python -B tools/strafe_plan_budget_check.py --out plancheck-NEW
+python -B tools/strafe_recovery_matrix.py --build strafe-build-recovery-20260904 --assets 'game_directory/Jedi Academy/GameData' --out recovery-NEW --port 29810
 ```
 
 The standalone C check compiles the actual budget source with only its engine
@@ -141,17 +141,17 @@ does not simulate 32 live players or validate landing safety.
 ## Final verification
 
 - Clean native engine/game build:
-  `.codex-research/strafe-build-recovery-final-20260904`.
+  `strafe-build-recovery-final-20260904`.
 - 36 existing Python tests pass. The final production scheduler source also
   passes the standalone C check at
-  `.codex-research/strafe-recovery-scheduler-final-20260904`.
+  `strafe-recovery-scheduler-final-20260904`.
 - All 12 clean-route cases still pick up with exactly the frozen commands,
   positions, velocities, and clocks across 3,248 checkpoints. No case releases
   the route. Nominal remains 6.700 s against the 6.600 s native planned sequence.
-  Artifact: `.codex-research/strafe-recovery-clean-route-matrix-20260904`.
+  Artifact: `strafe-recovery-clean-route-matrix-20260904`.
 - The native simulator regression passes 122 movement checkpoints at 30 Hz,
   fixed 8 ms floating movement:
-  `.codex-research/strafe-recovery-native-regression-20260904`. Its existing
+  `strafe-recovery-native-regression-20260904`. Its existing
   full-state forecast/feedback exclusions (`fd.forcePowerRegenDebounceTime`
   and `entityEventSequence`) remain; no new full-state parity claim is made.
 - `tools/strafe_recovery_report.py` independently verifies raw outcomes,

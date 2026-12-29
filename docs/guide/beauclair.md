@@ -7,9 +7,9 @@ second half covers the renderer work that is specific to the Witcher 3: the scen
 texture-array blend materials and their `.xw3b` sidecar, the terrain shader, the neutral ambient reflection,
 the day sun, coarse shading of far surfaces, and SpeedTree billboards.
 
-**Status.** The renderer side is in `master` and in the installed game: since Install 94 both Beauclair launchers
+**Status.** The renderer side is in `master` and in the installed game: both Beauclair launchers
 load the installed `rd-vulkan` and no longer need a kit renderer. Two maps have been built: the castle pilot (`w3_castle`,
-Install 85) and the whole city (`w3_city`, Install 91, coarse shading on since 2026-11-19). The converter is in
+2026-11-17) and the whole city (`w3_city`, coarse shading on since 2026-11-19). The converter is in
 `master` under `tools/levelport/w3*.py`. Parts of the chain still depend on files that are not in the repo (see
 [Limits](#limits-and-open-issues)).
 
@@ -270,7 +270,7 @@ A layer list is a text file with one `.w2l` path a line, relative to
   ```
 
   `--gate` fails when a `city_of_beauclair` layer with meshes in the box is neither dumped nor dropped. The first
-  city (Install 98) failed it: the "leave out blockout" rule of this guide's earlier version had dropped 178 layers
+  city failed it: the "leave out blockout" rule of this guide's earlier version had dropped 178 layers
   and 37,348 meshes, a third of the city.
 
 ### 2. Dump the layers (Blender)

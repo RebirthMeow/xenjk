@@ -78,8 +78,8 @@ regressions on the production configuration.
 
 Read-only over the retained worlds of
 [the graph-binding campaign](2026-09-22-graph-binding-and-decoupling.md)
-(`.codex-research/graph-binding-20260922-b/`) and of
-[the gate campaign](2026-09-22-gate-l1.md) (`.codex-research/gate-l1-20260922-a/`).
+(`graph-binding-20260922-b/`) and of
+[the gate campaign](2026-09-22-gate-l1.md) (`gate-l1-20260922-a/`).
 
 Ten worlds there completed `red_out_L1_stand` unseeded with the corner start
 landing on level **3,125**: eight of them pinned to that exact level (`R-*` and
@@ -148,7 +148,7 @@ Built with `tools/movement_graph_merge.py` from the bot's own runs, which is
 what "automatic preparation" means in the owner's standing direction: no
 synthetic corridor states, no offline explorer seed, nothing hand-authored.
 
-Inputs, all from `.codex-research/gate-l1-20260922-a`, **unseeded arms only**:
+Inputs, all from `gate-l1-20260922-a`, **unseeded arms only**:
 the 72 `u-*` row-4 worlds (twelve level-1 cases, three repetitions, library and
 control) and the two 36-case floors `floor-off` and `floor-on`. The seeded arms
 are excluded: their edges are indices into the 2026-09-16 seed's graph and
@@ -165,7 +165,7 @@ launch cell, landing cell, tap flag and entry-speed band, the lowest cost kept.
 | **the production cache** | 14,249 | 1,398 | **676** | 16 | 10 | **650** | **`g1-0e5af7aba9b5e908`** |
 | the 2026-09-16 research seed | 14,249 | 1,398 | 94,711 | - | - | - | `g1-98eb1e97c24a4e21` |
 
-`.codex-research/production-graph-20260922-a/production-graph.txt`, sha256
+`production-graph-20260922-a/production-graph.txt`, sha256
 `c1c0765ff184f53d1f9c10fc7e9ffe107071948ac02af3ac55a33c5c7f59a92a`, 895,575
 bytes. The identity is the engine's own, read from the `[GRAPH] map_load` line
 of every world that loaded it (`cached=1`, `edges=676`), not computed by a tool.
@@ -262,7 +262,7 @@ the native measurement below.
 
 ## 4. Determinism on the production configuration
 
-Build `.codex-research/production-graph-build-20260922-a`, manifest
+Build `production-graph-build-20260922-a`, manifest
 `20260922T123022581163Z.sources.json` sha256
 `ce91323553e020a461a7caea4709492fe0ee7a1fef7058228cf40fa9ae93f6cc`,
 `openjkded.x86.exe` sha256
@@ -272,7 +272,7 @@ Build `.codex-research/production-graph-build-20260922-a`, manifest
 source hashes matched the working tree before the first world and again after
 the last** (`verify_sources.py`, `manifest-before.json`, `manifest-after.json`).
 
-Worlds under `.codex-research/production-graph-20260922-a/`, one bench call
+Worlds under `production-graph-20260922-a/`, one bench call
 each, sequential, launched detached from a script, every world retained
 including the six that missed their class pin. 26 bench calls, 589.5 seconds.
 Every world runs the decision-tape record's own
@@ -386,18 +386,18 @@ by itself decides the leg.
 ## Reproduce
 
 ```powershell
-python .codex-research/production-graph-20260922-a/verify_sources.py `
-  .codex-research/production-graph-20260922-a/manifest-before.json
-python .codex-research/production-graph-20260922-a/stage_caches.py `
-  .codex-research/gate-l1-20260922-a `
-  .codex-research/production-graph-20260922-a/cache-sources
+python production-graph-20260922-a/verify_sources.py `
+  production-graph-20260922-a/manifest-before.json
+python production-graph-20260922-a/stage_caches.py `
+  gate-l1-20260922-a `
+  production-graph-20260922-a/cache-sources
 python tools/movement_graph_merge.py `
-  .codex-research/production-graph-20260922-a/cache-sources `
-  --out .codex-research/production-graph-20260922-a/production-graph.txt
+  production-graph-20260922-a/cache-sources `
+  --out production-graph-20260922-a/production-graph.txt
 # then, detached, from a script and not an inline command: run.sh
-python .codex-research/production-graph-20260922-a/analyse.py
-python .codex-research/production-graph-20260922-a/verify_sources.py `
-  .codex-research/production-graph-20260922-a/manifest-after.json
+python production-graph-20260922-a/analyse.py
+python production-graph-20260922-a/verify_sources.py `
+  production-graph-20260922-a/manifest-after.json
 ```
 
 ## Tools and files

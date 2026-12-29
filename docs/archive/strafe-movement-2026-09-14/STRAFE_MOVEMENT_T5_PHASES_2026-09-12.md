@@ -39,7 +39,7 @@ labels, not acceptance changes. **Proximity does not prove maneuver execution**:
 the red stopped vertex is near an accepted pass, and part of its time lands in
 `published_curve_near`. Event/node inspection supplies the mechanism below.
 
-Current outputs: `.codex-research/t5-phases-20260912/v2/`, with per-interval ledgers,
+Current outputs: `t5-phases-20260912/v2/`, with per-interval ledgers,
 `manifest-v2.json`, `summary.json` and `corrected-window-summaries.json`.
 The top-level first pass is retained: it inferred readiness from absence of
 preparation; v2 requires explicit ready state. An initial declaration used the

@@ -45,7 +45,7 @@ source change, no other class's campaign, no rewrite of the work order.
 
 ## Binding
 
-Build `.codex-research/decision-tape-build-20260922-f`, manifest
+Build `decision-tape-build-20260922-f`, manifest
 `20260922T061108642831Z.sources.json`, sha256
 `13eb3d832786aeed982c9fb65d258666dc3726a24105b077a0bc53d9f87aac35`. All
 **1,117 source hashes matched the working tree before and after collection**, so
@@ -60,10 +60,10 @@ Tapes, copied and retained beside the worlds that ran them:
 
 | Tape | sha256 | From |
 | --- | --- | --- |
-| `c75-best.tape`, 11 entries | `401cdce9acfc3847cd50353b1c8ad1b55dd83c8132044782b3e331fa0a52e066` | `.codex-research/decision-explorer-c75-20260922-a/tapes/`, written from `control-a2-d1c1-d2c3-d3c4` |
-| `c125-self.tape`, 11 entries | `f51fa0f15cf40d3fee6f12195102abda25a78ee4893a87e69d9e31aa9412e459` | `.codex-research/decision-tape-verify-20260922-g/tapes/` |
+| `c75-best.tape`, 11 entries | `401cdce9acfc3847cd50353b1c8ad1b55dd83c8132044782b3e331fa0a52e066` | `decision-explorer-c75-20260922-a/tapes/`, written from `control-a2-d1c1-d2c3-d3c4` |
+| `c125-self.tape`, 11 entries | `f51fa0f15cf40d3fee6f12195102abda25a78ee4893a87e69d9e31aa9412e459` | `decision-tape-verify-20260922-g/tapes/` |
 
-Worlds under `.codex-research/decision-explorer-c75-verify-20260922-a/`
+Worlds under `decision-explorer-c75-verify-20260922-a/`
 (`run_verify.py`, `progress.jsonl`, `campaign.out.txt`, `budget/`,
 `tree-c75.json`), every world retained. Every world runs the decision-tape
 record's own
@@ -71,7 +71,7 @@ record's own
 case `red_out_L1_stand`, the 2026-09-16 seeded graph, `--edges --parity 256`,
 `--momentum-trace`, one world per bench call, sequential, launched detached with
 a progress file. The campaign it checks is
-`.codex-research/decision-explorer-c75-20260922-a/` - beam 3, patience 2, **175
+`decision-explorer-c75-20260922-a/` - beam 3, patience 2, **175
 worlds, 166 of them passing and 163 usable to carry the beam, 49 minutes of
 wall clock**, stopped after depths 4 and 5 did not improve on depth 3's
 15,950 ms.
@@ -121,7 +121,7 @@ parity sampler and not about the trip.
 ## 2. Row 3 on the fast trips
 
 `tools/movement_leg_budget.py`, LEG_BUDGET2, one report per arm, reports at
-`.codex-research/decision-explorer-c75-verify-20260922-a/budget/`. **Waiting is
+`decision-explorer-c75-verify-20260922-a/budget/`. **Waiting is
 `precommit_grounded` plus `uncommitted_grounded`**, the two owners the
 [plan-coverage record](2026-09-21-plan-coverage.md) and gate row 3 sum, as a
 share of that leg's grounded frames. Nothing else is counted as waiting:
@@ -171,7 +171,7 @@ seven worlds, which is what the owner label means.
 `tools/movement_decision_tree.py`, with `tools/test_movement_decision_tree.py`
 (22 cases on a hand-built campaign: its progress file, its worlds and their
 logs are written by the test). Output
-`.codex-research/decision-explorer-c75-verify-20260922-a/tree-c75.json`. No
+`decision-explorer-c75-verify-20260922-a/tree-c75.json`. No
 game code and no native run: every input is a retained world of the stage-2
 campaign.
 

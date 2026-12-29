@@ -13,9 +13,9 @@
 Recorded 2026-09-20. **Tool change only**: `tools/movement_bench.py` and
 `tools/movement_bench_lib.py`. No native source change, no rebuild; every
 world below is the frozen reference build
-`.codex-research/successor-aim-build-20260920-a`, whose 1,117 manifest sources
+`successor-aim-build-20260920-a`, whose 1,117 manifest sources
 the runner re-verified against the checkout on every run. Evidence in
-`.codex-research/pin-check-20260920-a/` and `.codex-research/pin-calib-20260920-a/`.
+`pin-check-20260920-a/` and `pin-calib-20260920-a/`.
 
 [The start-level record](2026-09-20-start-level-determines-the-leg.md) is the
 reason for this change: `corner_level` decides the leg, and nothing was
@@ -108,10 +108,10 @@ between waiting, sending and giving the world up. The movement Python suite is
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/successor-aim-build-20260920-a `
+  --build successor-aim-build-20260920-a `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 32700 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=2000 --set bot_moveSuccessorAim=1 `

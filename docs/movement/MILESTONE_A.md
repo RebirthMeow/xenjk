@@ -59,7 +59,7 @@ Kejim, Runner_v2 alone (blue) against base D and chase D (red) on the current de
 ## Where the runner stands (baseline)
 
 New defender defaults, errands hopped, `bot_defender 2`, 16 laps worlds of ten game minutes
-(`.codex-research/sk-20261002-a/sk0-*`):
+(`sk-20261002-a/sk0-*`):
 
 - **Captures 2.81** per ten minutes (the owner allowed 1 in 3.6 minutes, i.e. 2.78). **Runner deaths 39.8**.
 - **Deaths by cause:** repeater alt splash 29%, trip mine 17%, rocket 16%, repeater alt 14%, flechette alt splash 12%,

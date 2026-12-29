@@ -5,7 +5,7 @@ merged, default 0): raise protect under perceived fire (a visible enemy missile 
 an armed enemy within 1,200 u in the last 300 ms, or splash reach of a trip mine it has seen), only when absorb is not
 up and absorb's pit exposure is not set; at least 10 Force; activation only, one press per 300 ms.
 
-16 laps worlds an arm, current defaults with absorb mode 1 on in both (`.codex-research/protect-20261002-a/`):
+16 laps worlds an arm, current defaults with absorb mode 1 on in both (`protect-20261002-a/`):
 
 | arm | captures (se) | runner deaths | rocket | trip mine | flechette alt splash | protect presses | protect up | deferred to absorb |
 |---|---|---|---|---|---|---|---|---|
@@ -26,7 +26,7 @@ in a fight (enemies with ranged weapons in view) rather than after the first hit
 
 ## Absorb off, protect on (owner, same day)
 
-Same build, 16 laps worlds an arm, the four combinations (`.codex-research/protect-20261002-a/`, `run.sh`, `run2.sh`):
+Same build, 16 laps worlds an arm, the four combinations (`protect-20261002-a/`, `run.sh`, `run2.sh`):
 
 | arm | captures (se) | runner deaths | weapon deaths | runner self-kills | throw → pit | protect up | absorb up | carrying without Speed |
 |---|---|---|---|---|---|---|---|---|

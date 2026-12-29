@@ -66,7 +66,7 @@ Files with no findings: `hair/hc_eval.c`, `hc_eval.py`, `hcd_to_hcr.py`, `hc_rep
 - Where: `tools/characters/pack_texture_dedupe.py:185-186` (`tex.setdefault(base(n), i)`: the first entry of a
   base name, any extension), `:199-200`, `:203-212` (groups), `:345-346` (the proof's CRC), `:355` (a dropped base
   drops every extension).
-- Scenario: a pack that went through `pack_dds_convert.py` (Install 78: every `X.png` has `X.dds` beside it, added
+- Scenario: a pack that went through `pack_dds_convert.py` (every `X.png` has `X.dds` beside it, added
   at the end of the zip) is deduplicated again. `tex` holds the PNG entries only. `a.png` and `b.png` are
   byte-identical, so `b` redirects to `a`; but the renderer loads `<name>.dds` first, and `a.dds` / `b.dds` need not
   be equal (`pack_dds_convert.py:79-89` picks BC1 or BC7 by the roles each name is read in). The drawn image changes
@@ -74,7 +74,7 @@ Files with no findings: `hair/hc_eval.c`, `hc_eval.py`, `hcd_to_hcr.py`, `hc_rep
   PNG fallbacks are never compared.
 - Fix: key identity on the entry the renderer resolves (DDS first, then the image), and require every extension of
   a base name to match before a redirect.
-- Confidence: confirmed by reading; the installed order so far was dedupe (Install 72) before convert (Install 78),
+- Confidence: confirmed by reading; the installed order so far was dedupe before convert,
   so no installed pack is known to be affected.
 - Status: fixed (34cdcc9): grouped by the entry the renderer loads (DDS first), redirected only when every extension matches; a synthetic pack with equal PNGs and different DDS keeps both
 
@@ -230,7 +230,7 @@ Files with no findings: `hair/hc_eval.c`, `hc_eval.py`, `hcd_to_hcr.py`, `hc_rep
 ### RT-39 P3 `cook_tangents.py` leaves its build folder and cooks with the 32-bit compiler only
 - Where: `tools/characters/cook_tangents.py:196` (`tempfile.mkdtemp`, never removed: `cook.exe`, objects and the
   last GLM stay in `%TEMP%` per run); `:9`, `:31-32`, `:136` (vcvars32, `/arch:SSE2`).
-- Scenario: the installed client is the 64-bit one since Install 94; the cooked files are keyed by GLM, so the game
+- Scenario: the installed client is the 64-bit one; the cooked files are keyed by GLM, so the game
   loads them whatever built them. Whether the 32-bit cooker's bytes equal what the 64-bit renderer computes is only
   shown by `--compare` against files a 64-bit game wrote, which the docstring does not ask for.
 - Fix: remove the folder at exit; build the cooker for the architecture of the client it serves (or say that

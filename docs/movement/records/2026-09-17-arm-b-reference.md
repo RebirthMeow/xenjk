@@ -44,7 +44,7 @@ are listed in the report, and `arm_isolation` checks that the observe-only arm
 cannot reach the control's verdict. Every new field is optional, so a v1/v2 log
 still analyses; re-running v3 over the retained corpus reproduces v2's verdicts
 exactly (44/2, 52/2, 44/1 pairs/censored) at
-`.codex-research/replay-v3-20260917T065058266Z`.
+`replay-v3-20260917T065058266Z`.
 
 `tools/test_movement_replay.py` is 32 tests, all passing, including the new
 hop-1 delta, wrapping, optional fields and the five isolation faults.
@@ -53,10 +53,10 @@ hop-1 delta, wrapping, optional fields and the five isolation faults.
 
 | Purpose | Path |
 |---|---|
-| Diagnostics + arm-B reference build | `.codex-research/move-build-replay-20260917T065141062Z` |
-| Offer build (adds `launch_level`, `bot_moveHeadingOffer`) | `.codex-research/move-build-offer-20260917T070254469Z` |
-| Native runs | `.codex-research/move-replay-20260917T065231423Z-*` |
-| Analyzer v3 over the arm-on runs | `.codex-research/replay-v3-armb-20260917T070026774Z` |
+| Diagnostics + arm-B reference build | `move-build-replay-20260917T065141062Z` |
+| Offer build (adds `launch_level`, `bot_moveHeadingOffer`) | `move-build-offer-20260917T070254469Z` |
+| Native runs | `move-replay-20260917T065231423Z-*` |
+| Analyzer v3 over the arm-on runs | `replay-v3-armb-20260917T070026774Z` |
 
 Both builds compile `bot2_move.c` with no new warnings. Every run below
 passed, completed, reached the objective with **`move` the only owner**, zero
@@ -200,11 +200,11 @@ in this record. Nothing here claims the offer is an improvement.
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'
 python -m unittest discover -s tools -p test_movement_replay.py
-$out = '.codex-research/replay-v3-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+$out = 'replay-v3-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
 python tools/movement_replay.py `
-  .codex-research/move-replay-20260917T065231423Z-armon/red_out_L1_stand `
-  .codex-research/move-replay-20260917T065231423Z-stands-armon/red_out_L1_stand `
-  .codex-research/move-replay-20260917T065231423Z-stands-armon/blue_out_L1_stand `
+  move-replay-20260917T065231423Z-armon/red_out_L1_stand `
+  move-replay-20260917T065231423Z-stands-armon/red_out_L1_stand `
+  move-replay-20260917T065231423Z-stands-armon/blue_out_L1_stand `
   --launch-confirmation-delay-ms 25 --out $out
 ```
 

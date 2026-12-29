@@ -3,7 +3,7 @@
 A second outside review (Fable) proposed eight exact speed-ups with estimated gains; the first batch of estimated
 items ([review fixes](2026-10-04-review-fixes.md)) measured as nothing. Owner: measure first. One build adds counters
 for each candidate and the snapshot-skip verify mode; nothing is changed until the numbers say so.
-Research directory: `.codex-research/perfctr-20261004-a/` (`perfctr.py`, `stepcost.py`, worlds, scripts).
+Research directory: `perfctr-20261004-a/` (`perfctr.py`, `stepcost.py`, worlds, scripts).
 
 ## The build (`perfctr-build-20261004-a`)
 

@@ -101,11 +101,11 @@ Current milestone status belongs in the active plan and progress scorecard.
 
 ## Result: better selected clearance, region hypothesis still rejected
 
-Fresh native build: `.codex-research/strafe-build-region-profile-20260906`,
+Fresh native build: `strafe-build-region-profile-20260906`,
 log `20260906T121348282520Z.log`. Frozen campaign:
-`.codex-research/strafe-region-preparation-v2-20260906`; audit:
-`.codex-research/strafe-region-preparation-audit-20260906.json`.
-The earlier `.codex-research/strafe-region-preparation-20260906` retains a
+`strafe-region-preparation-v2-20260906`; audit:
+`strafe-region-preparation-audit-20260906.json`.
+The earlier `strafe-region-preparation-20260906` retains a
 launcher-format failure: velocity arguments such as `-50.0` were rejected by
 the integer CLI parser before any native simulation. The correction serializes
 the same exact integral velocities as integers; no state or case was removed.
@@ -124,7 +124,7 @@ the automatically measured [-33,-32] envelope. Uniform midpoint enrichment did
 not observe that interior physics/policy outcome. The full 48-state hypothesis
 therefore fails; the new unseen successes cannot erase the retained failures.
 
-Independent raw analysis in `.codex-research/strafe-region-analysis-20260906.json`
+Independent raw analysis in `strafe-region-analysis-20260906.json`
 finds at least 8.865570 units of actual second-platform clearance slack across
 all 40 executed selections. The old failing root x=-9,y=-12,vy=37 now chooses
 candidate 5 and has 10.386475 units of slack. All sixteen refused candidate
@@ -150,7 +150,7 @@ because refused cases have no live movement. Four-second recordings do not
 qualify distant confinement.
 
 The campaign has 34,880 matched live native steps. The separate
-`.codex-research/strafe-region-v6-regression-20260906` retains the +100 Y airborne
+`strafe-region-v6-regression-20260906` retains the +100 Y airborne
 impulse/reuse result: 160 matched steps, useful finish at 2.975 s, one actual-state
 replacement and two reuse hits. Total on this build: 35,040 matched live steps.
 

@@ -1,6 +1,6 @@
 # New-defaults control (2026-11-10)
 
-Owner, 2026-11-10: "Do 1 then 2". Item 1 of HANDOFF "Next action (2026-11-10)": a control on the defaults the owner
+2026-11-10. Item 1 of HANDOFF "Next action (2026-11-10)": a control on the defaults the owner
 turned on that day (1fb110d0: `bot_carrierSkHomeMs` 5000, `bot_defenderDropReach` + `bot_defenderReachEdge` 1,
 `bot_moveAvoidFull` 1, with the latent and lossless fixes), which later arms pair against, and the check HANDOFF asked
 for on Kejim captures and Dantooine runners' falls.
@@ -12,7 +12,7 @@ for on Kejim captures and Dantooine runners' falls.
   `guidelong-20261109-a/worlds/ctl-*` (build -a, the defaults before 1fb110d0).
 - The milestone-B 4v4 (`laps_campaign.COMMON` + `--two-sided`), 600 game s at rate 25, frame meter on, four worlds at
   a time. Not timed.
-- Evidence: `.codex-research/ndctl-20261110-a/` (runner `runarms.py`, `runarms.log`, `compare-kej.txt`,
+- Evidence: `ndctl-20261110-a/` (runner `runarms.py`, `runarms.log`, `compare-kej.txt`,
   `compare-dan.txt`, `worlds/nd-*`). 64 worlds, none failed, all distinct.
 
 ## Results (new defaults minus old, per 600 game s)

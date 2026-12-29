@@ -3,7 +3,7 @@
 Recorded 2026-09-22. The owner asked for faster whole searches without losing
 quality; the first choice is exact changes, which leave every decision the same.
 All worlds use the seed and the library, with one bot. Worlds are under
-`.codex-research/search-speed-20260922-a/` and `.codex-research/trace-cache-20260922-{a,b}/`.
+`search-speed-20260922-a/` and `trace-cache-20260922-{a,b}/`.
 
 > **1. Repeated work.** Over 47 retained worlds (1,259 searches),
 > `prefix_share.py` finds that 28.8 percent of candidate-loop steps are shared
@@ -46,7 +46,7 @@ All worlds use the seed and the library, with one bot. Worlds are under
 The owner asked whether our own trace and Pmove would pay. Two profiling
 builds answer it. `bg_pmove.c` got phase marks that are inert unless a
 profiled rollout runs. The corridor test and the executor are timed inside
-rollouts. Worlds are under `.codex-research/search-speed-20260922-b/`, read by
+rollouts. Worlds are under `search-speed-20260922-b/`, read by
 `profile.py`.
 
 | Part of a rollout | Share of forecast time |
@@ -148,7 +148,7 @@ corridor memo and the trace cache are now unconditional. Their cvars
 `bot_forecastTraceCache`), verify mode and the runner's `--trace-cache` are
 removed. The runner keeps a generic `--set CVAR=VALUE`.
 
-The check on build `row5-build-20260922-n` (`.codex-research/search-speed-20260922-e/`):
+The check on build `row5-build-20260922-n` (`search-speed-20260922-e/`):
 - **Identity.** The six cells are identical to the seed gate's worlds,
   commit for commit.
 - **Floor.** 36 of 36, zero deaths. Owners are `move`, plus the accepted

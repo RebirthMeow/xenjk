@@ -5,7 +5,7 @@ BA-18 (`bot2_defender.c` split), BM-19 (executor ownership and size), BA-20 and 
 BM-18's dead state. Nothing here is built. Each step is meant to replay the worlds before it exactly
 (`tools/laps_identity.py` on Kejim and Dantooine seed 3, plus one standoff world, Dantooine seed 4), so it can run
 between outcome campaigns without a laps pair. Line numbers are from 6fe7bb2f; the 2026-11-09 follow-up branch
-(`claude/bot2-review-next`) has already moved some of the code named below.
+(`bot2-review-next`) has already moved some of the code named below.
 
 ## Why between campaigns
 

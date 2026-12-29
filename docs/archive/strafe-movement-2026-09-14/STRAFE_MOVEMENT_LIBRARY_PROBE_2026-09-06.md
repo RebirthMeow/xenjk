@@ -35,11 +35,11 @@ Held-out comparisons pair only arms with the exact same declared and observed ro
 This probe covers nearest-root retrieval on one known static map. It does not qualify interpolation, approximate state reuse, dynamic obstacles, changing resources, map-general retrieval, runtime cost, or production integration.
 
 The bad-shortlist control also has an independent raw-capture audit at
-`.codex-research/strafe-library-bad-shortlist-control-20260906/audit-independent.json`.
+`strafe-library-bad-shortlist-control-20260906/audit-independent.json`.
 Both exported candidates match the logged actual-root full-state hash and the
 declared origin/velocity; independent scoring finds both unusable. The v6
 airborne +100 impulse/reuse regression passes another 160 native steps in
-`.codex-research/strafe-library-v6-regression-20260906`. Together with the nine
+`strafe-library-v6-regression-20260906`. Together with the nine
 training and sixteen held-out worlds, the final build has 4,160 matched live
 steps. Neither the refused controls nor their offline rollouts add live steps.
 
@@ -49,7 +49,7 @@ The retained v2 training capture passed its native movement gates, but its bake 
 
 The campaign history retains two setup failures before the completed measurement. The first campaign used `+` in generated case directory names; the engine command parser could not execute the resulting configuration path, so those launch failures remain recorded. The v2 campaign completed all nine training worlds but then failed the bake on the incorrect stored-`ENTITYNUM_WORLD` assumption described above. Neither failure was removed from the evidence chain.
 
-The corrected v3 campaign is retained at `.codex-research/strafe-library-campaign-v3-20260906`, with its independent audit at `.codex-research/strafe-library-campaign-v3-audit-20260906.json`. All sixteen held-out worlds passed provenance, raw decoding, actual-root/contact, 160 native movement steps, four movement parity gates, native candidate validation, and library binding. This accounts for 2,560 audited held-out movement steps.
+The corrected v3 campaign is retained at `strafe-library-campaign-v3-20260906`, with its independent audit at `strafe-library-campaign-v3-audit-20260906.json`. All sixteen held-out worlds passed provenance, raw decoding, actual-root/contact, 160 native movement steps, four movement parity gates, native candidate validation, and library binding. This accounts for 2,560 audited held-out movement steps.
 
 The nine training worlds took 25.639 seconds as a stage with up to four concurrent worlds. Baking took 0.974 seconds. The resulting library contains nine entries derived from 65 successful training outcomes; its library JSON is 153,833 bytes and its encoded native payload is 445 bytes. These values measure experiment preparation and storage. Concurrent training duration is not a per-world or production cost measurement.
 
@@ -57,6 +57,6 @@ Both arms reached a useful exit from all eight held-out roots. Five library/refe
 
 Full search used 1,280 candidate pmove calls per held-out root. The two-proposal library used 320, a 75% reduction in candidate-search work. Both arms retained the same 160 selected diagnostic-forecast calls, so total guarded forecast work fell from 1,440 to 480 calls, a 66.7% reduction. These are deterministic native forecast-call counts. The outcome campaign does not measure runtime CPU cost, and every accepted proposal still receives a full four-second native lookahead.
 
-Two retained negative-control suites exercise fail-closed binding. `.codex-research/strafe-library-binding-controls-v2-20260906/audit.json` passes both malformed-header cases with zero candidate pmove calls. `.codex-research/strafe-library-bad-shortlist-control-20260906/audit.json` passes after 320 candidate steps but before any live movement and does not expand the invalid shortlist into a full search. These controls show rejection at the declared boundaries; they do not qualify recovery policy after a rejected library proposal.
+Two retained negative-control suites exercise fail-closed binding. `strafe-library-binding-controls-v2-20260906/audit.json` passes both malformed-header cases with zero candidate pmove calls. `strafe-library-bad-shortlist-control-20260906/audit.json` passes after 320 candidate steps but before any live movement and does not expand the invalid shortlist into a full search. These controls show rejection at the declared boundaries; they do not qualify recovery policy after a rejected library proposal.
 
 The stored library is a proposal index over existing feedback-policy candidates. It is not a full-map trajectory graph, a final short-range connector, or a faster movement controller. Dynamic obstacles, resources, approximate retrieval, other maps, live affordability, and production dispatch remain outside this result.

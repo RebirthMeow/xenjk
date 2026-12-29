@@ -1,10 +1,10 @@
 # At the fast start class the ranking already picks the best, three frames of three
 
 Recorded 2026-09-20. **No native source change, no rebuild** - every world is
-the frozen diagnostic build `.codex-research/select-override-build-20260920-a`
+the frozen diagnostic build `select-override-build-20260920-a`
 and every treatment is a cvar. Protocol declared before the forced arms were
 collected, driver, analyser and evidence in
-`.codex-research/select-override-class150-20260920-a/`; the summary quoted
+`select-override-class150-20260920-a/`; the summary quoted
 here is `summary-arms-1.json`.
 
 [The frame survey](2026-09-20-selection-across-frames.md) measured four frames
@@ -115,7 +115,7 @@ Analysis only, from retained worlds; writes a fresh output and refuses to
 overwrite:
 
 ```powershell
-python .codex-research/select-override-class150-20260920-a/analyse-arms.py --out <new unique output.json>
+python select-override-class150-20260920-a/analyse-arms.py --out <new unique output.json>
 ```
 
 One world of one arm, from the workspace root, on an unused port - here
@@ -123,10 +123,10 @@ commit 5, candidate 9:
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/select-override-build-20260920-a `
+  --build select-override-build-20260920-a `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 46600 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=500 --set bot_moveSuccessorAim=1 `

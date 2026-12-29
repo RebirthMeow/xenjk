@@ -9,11 +9,11 @@ deferral (4594-4813, 7276-7367), the walk deferral with the 2026-10-09 ground gu
 `Replan`, `HopStep` and `WalkStep` as callers. All `file:line` references are at 011e4501.
 
 How each finding was checked is stated with it: a trace through the code named, and where a retained world could
-count it, a count. Retained worlds: `.codex-research/hoproom-20261030-a` (build 97c25de3, the 4v4, guide on and off,
+count it, a count. Retained worlds: `hoproom-20261030-a` (build 97c25de3, the 4v4, guide on and off,
 Kejim seeds 3-10 in `worlds/`, Dantooine seeds 3-10 in `dantooine/`; 32 worlds). New worlds: the BM-3 pair,
-`.codex-research/chargeflown-20261109-b` (build 1d2e7dea, this branch; 20 seeds an arm a map; its 40 control worlds
+`chargeflown-20261109-b` (build 1d2e7dea, this branch; 20 seeds an arm a map; its 40 control worlds
 are the defaults), which also carries one diagnostic tally for BX-2. Scripts:
-`.codex-research/review-bot2-20261109/bx-scratch/` and the campaign folder.
+`review-bot2-20261109/bx-scratch/` and the campaign folder.
 
 Counts: 10 findings. No P0 or P1. P2: 1 (BX-1). P3: 9. Not repeated here: `docs/review/FINDINGS.md`, `move.md`
 (BM-1..19), `plan.md` (BP-9 covers the pre-search's simulated clock reaching `OffExpire`, which this read met again

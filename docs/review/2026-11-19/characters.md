@@ -230,7 +230,7 @@ Counts: P0 0, P1 1, P2 2, P3 13.
 - Internal decision notes in user-visible cvar help: `tr_hair.cpp:1117`, `:1118`, `:1120`, `tr_cloth.cpp:1354`
   ("(owner 2026-11-10: on, 12) Review HR-6: ..."), `vk_hair.cpp:285`, `vk_cloth.cpp:1371`; `tr_init.cpp:1347-1349`,
   `:1393` and 17 more "owner 20.." strings in `tr_init.cpp`. Rewrite as plain descriptions.
-- Status: fixed in this lane's files (ed9cd5eb4): `tr_hair.cpp`, `tr_cloth.cpp`, `vk_hair.cpp`, `vk_cloth.cpp` (also the r_sim* "as before 2026-11-09" and r_hairFlow "Install 20" notes). deferred: `tr_init.cpp` is shared with the shading and textures lanes; its strings are left to one owner of that file.
+- Status: fixed in this lane's files (ed9cd5eb4): `tr_hair.cpp`, `tr_cloth.cpp`, `vk_hair.cpp`, `vk_cloth.cpp` (also the r_sim* "as before 2026-11-09" and r_hairFlow install notes). deferred: `tr_init.cpp` is shared with the shading and textures lanes; its strings are left to one owner of that file.
 - Review IDs as comments ("review SK-3", "independent review F7"): 288 lines across `codemp`. They point at
   `docs/review/`, which is fine if those documents are published; otherwise reword to say what the code does.
 - Status: deferred: the separate comment sweep (fix contract).

@@ -1,7 +1,7 @@
 # Review fixes for 3700dbdd: identity checker, lossless batch, theft goal (2026-10-04)
 
 An outside review of 3700dbdd (three issues, four performance items); owner: do all three of the proposed steps.
-Research directories: `.codex-research/perf-20261004-a/` (identity and timing), `.codex-research/theft-20261004-a/`
+Research directories: `perf-20261004-a/` (identity and timing), `theft-20261004-a/`
 (theft goal arms, `theftgoal.py`, `compare.txt`).
 
 ## Identity checker (`tools/laps_identity.py`)

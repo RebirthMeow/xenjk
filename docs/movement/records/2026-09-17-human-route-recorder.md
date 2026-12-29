@@ -16,12 +16,12 @@ Human route geometry is diagnostic evidence, not authored bot navigation.
 
 ## Verification
 
-- Fresh final native build: `.codex-research/move-build-human-route-20260917-b`.
+- Fresh final native build: `move-build-human-route-20260917-b`.
   Source and binary hashes are in its `20260917T230009711368Z.sources.json`.
 - Fourteen report tests pass with `python -B -m unittest discover -s tools
   -p test_human_route_report.py`.
 - Real client lifecycle smoke:
-  `.codex-research/human-route-20260917T230054873654Z`.
+  `human-route-20260917T230054873654Z`.
   Three unique captures close as `manual_stop`, `enemy_flag_pickup`, and
   `disconnect`. The pickup capture has 83 rows, elapsed 675 ms, stationary
   native root, real final flag possession, and observed peak speed 250.
@@ -29,7 +29,7 @@ Human route geometry is diagnostic evidence, not authored bot navigation.
   arming. It is not a flag-to-flag run or human performance evidence.
   Its report is retained beside `1789686077-1-c0.csv`.
 - Recorder-disabled final-build regression:
-  `.codex-research/human-route-disabled-bench-20260917-b/result.json`.
+  `human-route-disabled-bench-20260917-b/result.json`.
   `red_out_L1_stand`, timescale 1, edges on, parity 256: pass, 21.100 s,
   rewrite ownership throughout, zero parity mismatches. This is one affected
   check, not a new full qualification campaign. It matches build A's check.

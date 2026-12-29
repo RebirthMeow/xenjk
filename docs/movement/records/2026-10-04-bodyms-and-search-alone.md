@@ -12,7 +12,7 @@ can stop on one, so P1 cannot act there, and P2 acts only with another live play
 that stops on another player is traced again with every player's body contents cleared (restored at once; the trace
 cache keys it apart). It still stops on the world, movers and any other body. Unset or negative: off.
 
-Research directory `.codex-research/bodyms-20261004-a/` (`run.sh`, `bodyms.py`, `compare.txt`): off / 0 / 250 /
+Research directory `bodyms-20261004-a/` (`run.sh`, `bodyms.py`, `compare.txt`): off / 0 / 250 /
 500 ms, Dantooine and Kejim seeds 1-16 paired, 128 worlds of 600 game s, four at a time, frame meter on.
 
 | map, arm | rollouts a world | refused on a body | in-flight body contacts | simulated steps | team caps | runners' falls |
@@ -47,7 +47,7 @@ but the one that is not is the one that matters there. P1 stays off (default uns
 search stands down (a pre-search in progress is abandoned) and the search runs whole at the boundary. `[BUDGET]`
 `notready` lines gain `skipped_near` (frames stood down). Unset or 0: off.
 
-Timing, `.codex-research/alone-20261004-a/` (`timing.sh`, `timing.py`, `timing.txt`): Dantooine seeds 1 and 2, one
+Timing, `alone-20261004-a/` (`timing.sh`, `timing.py`, `timing.txt`): Dantooine seeds 1 and 2, one
 world at a time.
 
 | arm | mean ms (s1 / s2) | p50 | p99 | over 25 ms | steps (M) | early-search hits |
@@ -107,7 +107,7 @@ The tail (p99 about 52-56 ms) needs whole searches finished outside their frame 
 ## Owner decision and confirmation (2026-10-04)
 
 Owner: P1 makes things worse, use P2. `bot_moveSearchAlone` now defaults to 2048 (0 turns it off); build
-`alone-build-20261004-b`, `.codex-research/alone-20261004-b/` (`run.sh`, `compare.txt`). With it set to 0 the build
+`alone-build-20261004-b`, `alone-20261004-b/` (`run.sh`, `compare.txt`). With it set to 0 the build
 replays `bodyms-20261004-a/off/dan-1` exactly (game log and 258,503 decision lines). The default against the off worlds,
 16 paired seeds a map:
 

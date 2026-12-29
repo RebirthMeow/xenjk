@@ -25,8 +25,8 @@ command or coast owns the frame. Preparation remains live. Ordinary dispatch
 then tries its existing route/local navigation/fallback owners; this does not
 create a new validated corridor or waive an existing native check.
 
-Build: `.codex-research/strafe-build-prepare-fallback-0fbf7555d0e34c57bfed374045c00444`.
-Evidence: `.codex-research/prepare-fallback-0fbf7555d0e34c57bfed374045c00444`.
+Build: `strafe-build-prepare-fallback-0fbf7555d0e34c57bfed374045c00444`.
+Evidence: `prepare-fallback-0fbf7555d0e34c57bfed374045c00444`.
 
 The four complete ordinary-goal fixture trips capture alive, health floor 90:
 
@@ -57,7 +57,7 @@ stationary startup and airborne preparation keep existing behavior. This
 avoids the broad trial's unconditional preparation handoff. The helper exposes
 `--supported-prepare-fallback`; default is zero.
 
-Build: `.codex-research/strafe-build-coast-expiry-0fbf7555d0e34c57bfed374045c00444`.
+Build: `strafe-build-coast-expiry-0fbf7555d0e34c57bfed374045c00444`.
 Evidence: the `expired/` subdirectory of the evidence root.
 
 All four ordinary-goal worlds start at level 3350 and capture alive, health

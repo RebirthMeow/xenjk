@@ -991,8 +991,8 @@ static float CG_ThirdPersonStepOffset( void )
 /*
 xenjk (cg_thirdPersonVertSpring, cg_thirdPersonHopFollow): the camera's height bounced at the bottom of each hop. The
 player's height turns from falling to a full jump in one frame, and the damping above eases positions, not speeds, so
-the camera's vertical speed flipped within a frame or two (owner 2026-11-21: landing into the next jump "still feels
-non-fluid but responsive"). The focus height now follows through a critically damped spring of cg_thirdPersonVertSpring
+the camera's vertical speed flipped within a frame or two (landing into the next jump felt responsive
+but not fluid). The focus height now follows through a critically damped spring of cg_thirdPersonVertSpring
 ms, which eases the speed too: the V at the bottom of a hop becomes a U. cg_thirdPersonHopFollow below 1 also takes
 only that part of a jump's rise above the last ground height, for the first HOP_FOLLOW_CAP units (a hop is about 45);
 higher rises (force jumps) and drops below the ground height are followed in full.

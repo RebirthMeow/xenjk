@@ -42,9 +42,9 @@ relabelled. Time benchmarks run alone, and failed evidence is retained.
 
 ## Fresh-build result
 
-Build `.codex-research/strafe-build-native-core-projection-20260906` passes the
+Build `strafe-build-native-core-projection-20260906` passes the
 declared checks. Evidence is under
-`.codex-research/strafe-native-core-regression-20260906`; `summary.json` records
+`strafe-native-core-regression-20260906`; `summary.json` records
 all eleven passing cases and 1,440 live steps. Both mismatch controls preserve
 exactly one failed candidate (160 or 12 frames), zero live records, no selected
 forecast, restored state and the required native reason. The impulse-reuse

@@ -24,9 +24,9 @@ They are recorded because the last row of the order's reading table exists for
 exactly this, and because most of them are mistakes an instrument like this
 invites. The sixth was found by the census itself on its first working run.
 
-Builds `.codex-research/decision-tape-build-20260922-{a,b,c,d,e,f}`; worlds
-under `.codex-research/decision-tape-verify-20260922-{a,b,c,d,e,f,g}/` and the
-first collection under `.codex-research/decision-tape-transfer-20260922-a/`,
+Builds `decision-tape-build-20260922-{a,b,c,d,e,f}`; worlds
+under `decision-tape-verify-20260922-{a,b,c,d,e,f,g}/` and the
+first collection under `decision-tape-transfer-20260922-a/`,
 all retained.
 
 ## What a decision tape is
@@ -155,7 +155,7 @@ off, the 2026-09-16 seeded graph, `--edges --parity 256`.
 
 The first collection, run under an earlier rule, returned zero hits at every
 class and is retained at
-`.codex-research/decision-tape-transfer-20260922-a/`. It is **not** read as a
+`decision-tape-transfer-20260922-a/`. It is **not** read as a
 result: the rule compared the printed aim for equality, and an aim is derived
 from the live root and path, so a different start class perturbs it by
 construction. Entry 0 at classes 75 and 100 was the same decision as the
@@ -239,12 +239,12 @@ is loaded; the tape world reproducing it with every entry a hit is the
 closed-loop self-control the order required. The world makes 13 commits and the
 leg has 11 decisions: the other two are the return.
 
-Build `.codex-research/decision-tape-build-20260922-f`, worlds under
-`.codex-research/decision-tape-verify-20260922-g/`.
+Build `decision-tape-build-20260922-f`, worlds under
+`decision-tape-verify-20260922-g/`.
 
 ## The transfer collection
 
-`.codex-research/decision-tape-transfer-20260922-b/`, build
+`decision-tape-transfer-20260922-b/`, build
 `decision-tape-build-20260922-f`, the 11-entry class-125 leg tape from
 `decision-tape-verify-20260922-g`. Three worlds per class with the tape on,
 alternated in sequence with a tape-off control per class, never in parallel

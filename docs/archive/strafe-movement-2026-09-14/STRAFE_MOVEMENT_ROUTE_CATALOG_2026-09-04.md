@@ -36,8 +36,8 @@ These are solo native route-selection trials. They do not establish M3's
 8-bot cost budget, interactions between live players, new spawn coverage,
 or fast flagstand traversal. Aiming remains paused.
 
-Catalog candidate: `.codex-research/strafe-catalog-candidate-20260904`.
-Clean build: `.codex-research/strafe-build-catalog-20260904`.
+Catalog candidate: `strafe-catalog-candidate-20260904`.
+Clean build: `strafe-build-catalog-20260904`.
 
 ## Results
 
@@ -73,15 +73,15 @@ invalidation; 11 malformed inputs; and standalone compatibility. It uses a
 stub engine API and does not replace the native collision/movement runs.
 All 42 Python tests pass, and a clean dedicated engine/game build succeeded.
 
-Audit: `.codex-research/strafe-catalog-evaluation-20260904/summary.json`.
+Audit: `strafe-catalog-evaluation-20260904/summary.json`.
 It checks **34 native trials and 712 source/staged-artifact hashes**, including
 one game module across all trials. Batch artifacts:
 
-- `.codex-research/strafe-catalog-red-regression-20260904`
-- `.codex-research/strafe-catalog-blue-qualification-20260904`
-- `.codex-research/strafe-catalog-red-qualification-20260904`
-- `.codex-research/strafe-catalog-probes-20260904`
-- `.codex-research/strafe-catalog-check-20260904`
+- `strafe-catalog-red-regression-20260904`
+- `strafe-catalog-blue-qualification-20260904`
+- `strafe-catalog-red-qualification-20260904`
+- `strafe-catalog-probes-20260904`
+- `strafe-catalog-check-20260904`
 
 The guide cache reserves 2,490,832 bytes plus a 512,000-byte input buffer;
 loading/preprocessing happens on first eligible dispatch after map/config

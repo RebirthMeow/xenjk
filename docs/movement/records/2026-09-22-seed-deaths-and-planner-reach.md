@@ -102,11 +102,11 @@ The graphs:
 
 | Graph | Path | sha256 | Edges |
 | --- | --- | --- | ---: |
-| 2026-09-16 research seed | `.codex-research/move-explore-20260916-b/seed.txt` | `3e5b1a9dda5338542560a17bc64ebf32a3bf260c320c7541aad8020ede1306fa` | 94,711 |
-| cache v1 | `.codex-research/production-graph-20260922-a/production-graph.txt` | `c1c0765ff184f53d1f9c10fc7e9ffe107071948ac02af3ac55a33c5c7f59a92a` | 676 |
-| cache v2 | `.codex-research/production-graph-20260922-b/production-graph.txt` | `e37ca150a97427800b59ee332e8c93a0e9ace38b1e9494e8a1dc0674aa34a6d4` | 3,312 |
+| 2026-09-16 research seed | `move-explore-20260916-b/seed.txt` | `3e5b1a9dda5338542560a17bc64ebf32a3bf260c320c7541aad8020ede1306fa` | 94,711 |
+| cache v1 | `production-graph-20260922-a/production-graph.txt` | `c1c0765ff184f53d1f9c10fc7e9ffe107071948ac02af3ac55a33c5c7f59a92a` | 676 |
+| cache v2 | `production-graph-20260922-b/production-graph.txt` | `e37ca150a97427800b59ee332e8c93a0e9ace38b1e9494e8a1dc0674aa34a6d4` | 3,312 |
 
-**The death worlds.** All eleven are under `.codex-research/gate-l1-20260922-a/`
+**The death worlds.** All eleven are under `gate-l1-20260922-a/`
 and ran on build `tie-break-build-20260922-a`, as bound in the gate record.
 Every world saved a **byte-identical** cache,
 `base/bot2-graph/mp_ctf_kejim_-1301924053.txt`, with sha256
@@ -139,7 +139,7 @@ digits of each hash.
   and the v2 floor (`production-graph-20260922-b/F-*`).
 
 **The seeded fast trip** is class-75 world
-`.codex-research/decision-explorer-c75-20260922-a/control-a2-d1c1-d2c3-d3c4/`,
+`decision-explorer-c75-20260922-a/control-a2-d1c1-d2c3-d3c4/`,
 whose `server.log` has sha256
 `1c4716bb2277eb6fdf33817585362d832e08c8691fbebc737c59f46c13cab899`. It was
 written out as tape `tapes/c75-best.tape`, sha256
@@ -147,7 +147,7 @@ written out as tape `tapes/c75-best.tape`, sha256
 world's own saved cache has sha256
 `c935a6eb7e99bf7aca1ad6bfd47d3ec800a20e3217277061e750eefd69415bfa`.
 
-**The v2 class-75 explorer** is `.codex-research/decision-explorer-v2-c75-20260922-a/`
+**The v2 class-75 explorer** is `decision-explorer-v2-c75-20260922-a/`
 on build `search-budget-build-20260922-c`. It ran 141 worlds and confirmed
 17,850 ms. Its hashes:
 

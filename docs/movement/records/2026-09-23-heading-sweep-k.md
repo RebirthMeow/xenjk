@@ -7,7 +7,7 @@ stall on floors; both failures predate two build-`k` repairs (the 8-unit
 arrival margin fixed the `blue_ret_L2_respawn4` flag-ledge stall, the longer
 walk chord fixed the `blue_out_L2_respawn5` fall "with the heading fan").
 
-Worlds: `.codex-research/hs-k-20260923-a/` (`campaign.sh`, `followup.sh`,
+Worlds: `hs-k-20260923-a/` (`campaign.sh`, `followup.sh`,
 `followup2.sh`, `progress.txt`). Settings as the flight mode 2 record's
 production arm (`arm.sh`): seed graph, seed-gate library, exit speed 500,
 state prefer, reroute, harness off.
@@ -53,7 +53,7 @@ larger than the difference between arms.
   class 100; entry 0 precedes any flight, so this is not only flight mode 2.
   The Kejim times above are the ranking's own. The tapes are re-explored on
   build `k` with the approved settings (successor aim off, sweep off):
-  `.codex-research/explorer-k-chain-20260923-a.sh`.
+  `explorer-k-chain-20260923-a.sh`.
 
 ## Tool change
 
@@ -63,7 +63,7 @@ for that cvar (BASE forces successor aim on and the sweep off); regression in
 
 ## The build-k explorer and library
 
-Chain `.codex-research/explorer-k-chain-20260923-a.sh`: the decision explorer
+Chain `explorer-k-chain-20260923-a.sh`: the decision explorer
 on build `k`, seed graph, `--set bot_moveSuccessorAim=0` (sweep off from
 BASE), beam 3, patience 2, one class at a time; 487 worlds, 08:25-10:43.
 Every class's control reproduced its production time, so the harness-on
@@ -76,9 +76,9 @@ explorer runs the production decisions.
 | 125 | 16,900 | **13,400** | 140 |
 | 150 | 16,050 | **14,075** | 101 |
 
-Library `.codex-research/explorer-k-library-20260923-a/library/`, bound to
+Library `explorer-k-library-20260923-a/library/`, bound to
 `g1-98eb1e97c24a4e21`, index sha256 `b9ea9f32...`; measured by
-`.codex-research/explorer-k-library-20260923-a.sh` with the production
+`explorer-k-library-20260923-a.sh` with the production
 settings and `--decision-library`, the bench naming no tape:
 
 - **Stand, two worlds a class:** 13,625 / 14,125 / 13,400 / 14,075 ms,

@@ -3,8 +3,8 @@
 Recorded 2026-09-21. Implementation and screen of the
 [library-rescue arm](../../archive/movement-2026-10-05/PLAN.md#next-work-order-2026-09-21-the-library-rescue-arm),
 the work order the [plan-coverage diagnostic](2026-09-21-plan-coverage.md)
-picked. Build `.codex-research/library-rescue-build-20260921-b`; screen in
-`.codex-research/library-rescue-screen-20260921-a/`.
+picked. Build `library-rescue-build-20260921-b`; screen in
+`library-rescue-screen-20260921-a/`.
 
 > **Result: not accepted.** Row 2 worsens by 1,988.7 ms at declared weight
 > and row 3 falls 2.0 points, far short of the gate. The switch stays
@@ -50,7 +50,7 @@ before the screen.
 ## The smoke world
 
 One world, class 150, rescue on
-(`.codex-research/rescue-smoke-20260921-b/on-r1`): **pass at 19,575 ms**,
+(`rescue-smoke-20260921-b/on-r1`): **pass at 19,575 ms**,
 zero deaths, movement owner throughout, 833 parity comparisons with zero
 mismatches and zero refusals. The rescue fired 11 times and offered 5 to 8
 edges each time; two of those searches committed a library edge. The
@@ -69,7 +69,7 @@ bot_moveStatePrefer=1 bot_moveSuccessorFan=0 bot_forecastItems=0
 bot_forecastTriggerShadow=0`, playback and heading sweep off, the
 2026-09-16 seeded graph, `--edges --parity 256`.
 
-Driver: `.codex-research/library-rescue-screen-20260921-a/run_screen.py`,
+Driver: `library-rescue-screen-20260921-a/run_screen.py`,
 one world per bench call with its own output directory, progress appended to
 `progress.jsonl`.
 

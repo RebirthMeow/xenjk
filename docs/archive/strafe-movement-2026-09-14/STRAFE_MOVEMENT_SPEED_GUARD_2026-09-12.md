@@ -36,7 +36,7 @@ gate that implemented it could not ask the question.
 Review compiled the unchanged production executor with the release check plus
 one state and got `result=CONTINUE index=2` where a 362 u/s pass vertex tolerates
 402 and the runner crossed at 438, ten units wide of a four-unit excursion:
-`.codex-research/review-release-e3e0876b81a14a1d9cc2f8f39bdbbc61/{main.c,check.log}`.
+`review-release-e3e0876b81a14a1d9cc2f8f39bdbbc61/{main.c,check.log}`.
 
 ## What the repair had to reconcile
 
@@ -86,9 +86,9 @@ of the same 300 u/s vertex four ways and the reviewed pass vertex twice:
 The releases also assert the vertex index, its own limit, the measured speed and
 the measured offset, so a refusal that named speed for the wrong vertex would
 fail. The whole check passes at four rotations, mirrored:
-`.codex-research/speed-guard-20260912/release-check/`.
+`speed-guard-20260912/release-check/`.
 
-`.codex-research/speed-guard-20260912/counterfactual.py` reverts each half of the
+`speed-guard-20260912/counterfactual.py` reverts each half of the
 rule alone and requires the check to fail, refusing if the text it reverts has
 moved:
 
@@ -98,24 +98,24 @@ moved:
 | the ceiling is asked without the floor terms | the seeded descent's overflown vertex is released again |
 
 The degrade cycle's own counterfactual still reverts all four of its corrections
-and still fails on each: `.codex-research/speed-guard-20260912/degrade-cf/`. Its
+and still fails on each: `speed-guard-20260912/degrade-cf/`. Its
 `speedmiss` variant was updated to the rewritten gate text, which is the same
 correction asked a second way.
 
 Unchanged and re-run on these sources: seam, corner tracking, corner span,
 supported wait, fast return. All pass. Every check's recorded source hashes match
 both the measured build's manifest and the working checkout
-(`.codex-research/speed-guard-20260912/checks.json`), so the checks cover the
+(`speed-guard-20260912/checks.json`), so the checks cover the
 binary the arm was collected on and not merely the sources at some earlier
 moment. The full Python suite passes: 468 tests.
 
 ## Frozen comparison
 
-- Build: `.codex-research/strafe-build-speedguard-20260913`.
-- Declaration, drivers, worlds and audits: `.codex-research/speed-guard-20260912/v1`.
-- Baseline: `.codex-research/degrade-release-20260912/v2/candidate-r{1,2,3}`,
+- Build: `strafe-build-speedguard-20260913`.
+- Declaration, drivers, worlds and audits: `speed-guard-20260912/v1`.
+- Baseline: `degrade-release-20260912/v2/candidate-r{1,2,3}`,
   unchanged and re-read from its retained worlds by `v1/compare.py`.
-- Unchanged thirty-route assets: `.codex-research/pkgD-step3-20260911/assets`.
+- Unchanged thirty-route assets: `pkgD-step3-20260911/assets`.
 - Same twenty cases, three repetitions, timescale 5, 55-second observation, at
   most four isolated native worlds. All 1104 measured sources and both binaries
   match the build manifest (`v1/verification.json`); nothing changed during

@@ -63,7 +63,7 @@ Builds:
   fix.
 - b: `strafe-build-11fdd16756b0464b906bf7f792da24eb`, with the fix.
 
-Worlds are under `.codex-research/knock-recover-20260924-a/` and
+Worlds are under `knock-recover-20260924-a/` and
 `-b/`, with pairings in `<arm>.report.json`. Kicks and settings are as in the
 fixture record. Extra time is paired against a control, one world per case.
 

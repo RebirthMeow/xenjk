@@ -10,7 +10,7 @@ not supersede this direction.
 
 ## 1. Reproduce and repair the defended flight failure
 
-Start from `.codex-research/landing-requery-b64a15afc09445b6b2cbfbb678c67896/defended`:
+Start from `landing-requery-b64a15afc09445b6b2cbfbb678c67896/defended`:
 `departure-attribution.json`, `blue-departure-rows.json`, and
 `blue-1x-r1/server.log`, its CSV and demo. Read the
 [defended record](STRAFE_MOVEMENT_LANDING_REQUERY_2026-09-13.md#defended-discovery)
@@ -42,7 +42,7 @@ not a confirmed cause. Speed expiry coincided with entry but is not proved causa
 
 Three existing fresh-path solo approximations captured without falling. They
 omit cached state and combat and are not replays. Their declarations and limits
-are in `.codex-research/landing-background-1c665f0490dc44cf971d32c0cb37b4ab/departure-scope.txt`.
+are in `landing-background-1c665f0490dc44cf971d32c0cb37b4ab/departure-scope.txt`.
 Do not repeat them unchanged as proof of a fix.
 
 ## 2. Diagnose and reduce supported outbound walking

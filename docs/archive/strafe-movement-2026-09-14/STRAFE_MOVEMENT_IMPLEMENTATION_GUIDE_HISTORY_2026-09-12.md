@@ -87,7 +87,7 @@ uncommitted.** The last commit is `272f3bc1`, from before step 1. `git status
 including the Bot2 README, six `tools/` checks, three `docs/`) and **29
 untracked** entries, of which twelve are the dated `docs/` records and the branch
 plan and twelve are new `tools/` modules and their pure checks; the rest are
-`.claude/`, `.codex-archive/`, `.codex-research/`, `navmesh_crash.log` and
+`.claude/`, the local research folder, the local research folder, `navmesh_crash.log` and
 `newmoduserdata`.
 
 Of that, the **tap repair** is one production file — `codemp/game/ai_bot2_route.c`
@@ -96,33 +96,33 @@ Of that, the **tap repair** is one production file — `codemp/game/ai_bot2_rout
 `docs/STRAFE_MOVEMENT_TAP_REPAIR_2026-09-12.md`. Everything else is steps 1-4.
 
 **None of this is stray work.** Do not reset, stash or "clean up" any of it, and
-do not install anything. Every evidence directory under `.codex-research/` stays
+do not install anything. Every evidence directory under the local research folder stays
 untracked by convention; the sources, tools and docs are what a commit would
 take.
 
 **The build that matches this tree** is
-`.codex-research/strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`;
+`strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`;
 `ai_bot2_route.c` hashes
 `8a03f087fcb804b915a6d548f5cdf5e99ed80426cc3ef1ae76c6d889002ea0d7` and the three
-source-bound pure checks under `.codex-research/pkgD-tap-checks/` are bound to
+source-bound pure checks under `pkgD-tap-checks/` are bound to
 that hash. The step-4 build `strafe-build-brb3-680c73cce06841b89886aabe6bd6ec63`
 no longer matches the checkout; its worlds are retained evidence.
 
 `strafe_play_smoke.py` refuses a build whose sources moved, and it means it:
 rewrapping **one comment line** while a collection was running cost sixteen of
 repetition 3's twenty worlds on 2026-09-12 (retained at
-`.codex-research/pkgD-tapfix-20260912/candidate-r3-sourcedrift/`). Do not touch a
+`pkgD-tapfix-20260912/candidate-r3-sourcedrift/`). Do not touch a
 source file, comments included, while any `openjkded` is alive.
 
 Verify before doing anything native:
 
 ```bash
-python .codex-research/pkgD-tapfix-20260912/verify_hashes.py
+python pkgD-tapfix-20260912/verify_hashes.py
 ```
 
 It prints each current pure check with the codemp hashes it was built from and
 ends with `STALE: none` while the tree is unchanged. The older
-`.codex-research/pkgD-step4-20260911/verify_hashes.py` still runs and now reports
+`pkgD-step4-20260911/verify_hashes.py` still runs and now reports
 `ai_bot2_route.c` stale for its three route-bound checks, which is correct and
 expected: those results belong to the pre-repair source.
 
@@ -179,7 +179,7 @@ history remains valid within its recorded scope.
 | Published envelope | `BOT2_BRANCH_*` and `BOT2_TAP_GUIDE_OFFSET` in `ai_bot2_route.c`. The pure checks extract these from the source; never restate them in a test |
 | Intermediate terminal semantics | `bot2_strafe.{c,h}`: one `intermediate` flag gating the four final-approach rules |
 | Telemetry the audit already reads | `[FASTRETURN] branch … instance=… event=select\|entry\|progress\|exit\|abandon\|end`, `[FASTRETURN] admission …` (the route it judged, plus `tap_chain`, `aligned`, `guide_offset`, `latch`, `latch_fresh`, `authored`, `low_jump`, `proj_force`, `proj_speed_ms`), `[FASTRETURN] group …`, `[FASTRETURN] prepared …`, `[FASTRETURN] branch_sidecar …`, `[MOMENTUM] … route= branch= lane=` |
-| Authoring | `tools/strafe_branch_author.py --branch bra|brb` (grounded-only stations, refusal gate, tap straightness, a per-candidate tap report), `tools/strafe_branch_sidecar.py` (bundle, hash, validate). The BR-B station fit is `.codex-research/pkgD-step3-20260911/connector_stations.py` |
+| Authoring | `tools/strafe_branch_author.py --branch bra|brb` (grounded-only stations, refusal gate, tap straightness, a per-candidate tap report), `tools/strafe_branch_sidecar.py` (bundle, hash, validate). The BR-B station fit is `pkgD-step3-20260911/connector_stations.py` |
 | Collection and accounting | `tools/strafe_branch_manifest.py` (manifest, windows, window rules, staged assets), `tools/strafe_momentum_audit.py`, `tools/strafe_branch_report.py`, `tools/test_strafe_branch_report.py` |
 | Per-window T2/T2-branch/T3/T4/T5 evaluation | `tools/strafe_branch_windows.py` with `tools/test_strafe_branch_windows.py`. It joins the 4 Hz positions to the 40 Hz trace by cubic Hermite and reports that join's own leave-one-out residual; it refuses to score a window nobody entered, or a branch window whose event did not occur |
 | Branch checks | `tools/strafe_catalog_check.py` (sidecar), `tools/strafe_fast_return_check.py` (owner), `tools/strafe_intermediate_tail_check.py` (kernel) |
@@ -188,21 +188,21 @@ history remains valid within its recorded scope.
 
 | What | Path |
 |---|---|
-| Build matching the working tree | `.codex-research/strafe-build-tapfix2-14294c8f4dd44cd09670e393de98bc41`. The step-4 build `strafe-build-brb3-680c73cc…` and the BR-A build `strafe-build-bra4-31a4ef26…` no longer match the checkout; their worlds are retained evidence only |
-| **Tap repair: declaration, three repetitions, scored comparison** | `.codex-research/pkgD-tapfix-20260912` (`manifest.json`, `candidate-r{1,2,3}/`, `report-tapfix.json`, the step-4 arm re-read as `step4-candidate-r*`, `verify_hashes.py`, and the retained failed `candidate-r3-sourcedrift/`); regressions `.codex-research/pkgD-tapfix-regression`; checks `.codex-research/pkgD-tap-checks` |
-| Current assets (catalog 30/32 routes, four declarations) | `.codex-research/pkgD-step3-20260911/assets` |
-| BR-A-only assets (catalog 28/32), retained | `.codex-research/pkgD-bra-20260911/assets4` |
-| BR-A authoring report | `.codex-research/pkgD-bra-20260911/author6/author.json` |
-| BR-A native worlds | `.codex-research/pkgD-bra-native5-20260911` |
-| Frozen control declaration and its three arms | `.codex-research/pkgD-control-20260911` (`manifest-v2.json`, `r1..r3`, `control-report.json`) |
-| Flight artifact every world stages | `.codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt` |
-| Step-3 manifest, cases, station fit, arms, report | `.codex-research/pkgD-step3-20260911` |
-| **Step-4 manifest, three arms, reports, window evaluations, transition and outcome analyses** | `.codex-research/pkgD-step4-20260911` |
-| **Step-4 defended campaign** (declaration, source snapshot, twelve worlds, aggregate) | `.codex-research/pkgD-step4-defended` |
-| **Fall attribution reanalysis** (per-death windows, plunge scan over 192 worlds, impulse alignment, edge traffic) | `.codex-research/pkgD-fallattrib-20260911` |
-| **Corrected-contract reanalysis** (nine audits, nine window evaluations, three reports, the frozen-versus-corrected delta) | `.codex-research/pkgD-contracts-20260911` |
-| Regressions on the current build | `.codex-research/pkgD-step4-regression` (26/26 and 30/30); `pkgD-step3-regression` and `pkgD-regression-20260911` retained |
-| Pure checks bound to these sources | `.codex-research/pkgD-tap-checks`, with `pkgD-tapfix-20260912/verify_hashes.py`. `pkgD-step4-checks` is retained and now reports `ai_bot2_route.c` stale, correctly |
+| Build matching the working tree | `strafe-build-tapfix2-14294c8f4dd44cd09670e393de98bc41`. The step-4 build `strafe-build-brb3-680c73cc…` and the BR-A build `strafe-build-bra4-31a4ef26…` no longer match the checkout; their worlds are retained evidence only |
+| **Tap repair: declaration, three repetitions, scored comparison** | `pkgD-tapfix-20260912` (`manifest.json`, `candidate-r{1,2,3}/`, `report-tapfix.json`, the step-4 arm re-read as `step4-candidate-r*`, `verify_hashes.py`, and the retained failed `candidate-r3-sourcedrift/`); regressions `pkgD-tapfix-regression`; checks `pkgD-tap-checks` |
+| Current assets (catalog 30/32 routes, four declarations) | `pkgD-step3-20260911/assets` |
+| BR-A-only assets (catalog 28/32), retained | `pkgD-bra-20260911/assets4` |
+| BR-A authoring report | `pkgD-bra-20260911/author6/author.json` |
+| BR-A native worlds | `pkgD-bra-native5-20260911` |
+| Frozen control declaration and its three arms | `pkgD-control-20260911` (`manifest-v2.json`, `r1..r3`, `control-report.json`) |
+| Flight artifact every world stages | `strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt` |
+| Step-3 manifest, cases, station fit, arms, report | `pkgD-step3-20260911` |
+| **Step-4 manifest, three arms, reports, window evaluations, transition and outcome analyses** | `pkgD-step4-20260911` |
+| **Step-4 defended campaign** (declaration, source snapshot, twelve worlds, aggregate) | `pkgD-step4-defended` |
+| **Fall attribution reanalysis** (per-death windows, plunge scan over 192 worlds, impulse alignment, edge traffic) | `pkgD-fallattrib-20260911` |
+| **Corrected-contract reanalysis** (nine audits, nine window evaluations, three reports, the frozen-versus-corrected delta) | `pkgD-contracts-20260911` |
+| Regressions on the current build | `pkgD-step4-regression` (26/26 and 30/30); `pkgD-step3-regression` and `pkgD-regression-20260911` retained |
+| Pure checks bound to these sources | `pkgD-tap-checks`, with `pkgD-tapfix-20260912/verify_hashes.py`. `pkgD-step4-checks` is retained and now reports `ai_bot2_route.c` stale, correctly |
 
 #### Running and reading a branch world
 
@@ -211,8 +211,8 @@ python tools/strafe_play_smoke.py --build <build> --out <dir> --port <p> --team 
   --seconds 150 --timescale 5 --game-seconds 55 --supported-corners 2 --supported-trace \
   --flight-artifact <artifact> --flight-adapter --forecast-guard --carrier-melee \
   --fast-return --momentum-trace --momentum-tap \
-  --catalog .codex-research/pkgD-step3-20260911/assets/catalog.txt \
-  --branches .codex-research/pkgD-step3-20260911/assets/branches.txt \
+  --catalog pkgD-step3-20260911/assets/catalog.txt \
+  --branches pkgD-step3-20260911/assets/branches.txt \
   --corner 2472 4904 1914.5 12 1 --corner-yaw -90 --corner-speed-expiry 13300 \
   --corner-velocity 0 -800 0
 ```
@@ -220,11 +220,11 @@ python tools/strafe_play_smoke.py --build <build> --out <dir> --port <p> --team 
 Blue is `--team blue --corner 152 -744 1914.5 … --corner-yaw 90 --corner-velocity 0 800 0`.
 That exact red command has been run three times as a recipe check and works as
 written: before the tap-repair collection
-(`.codex-research/pkgD-tapfix-20260912/preflight` — sidecar loaded with four
+(`pkgD-tapfix-20260912/preflight` — sidecar loaded with four
 declarations, two branches entered and exited at lane 44, a third censored by the
 capture, world captured), before the step-4 collection
-(`.codex-research/pkgD-step4-20260911/preflight`), and when the step-3 handoff was
-written (`.codex-research/pkgD-handoff-verify-20260911`).
+(`pkgD-step4-20260911/preflight`), and when the step-3 handoff was
+written (`pkgD-handoff-verify-20260911`).
 
 One caveat on the first of those: it ran on
 `strafe-build-tapfix-707c807912164e4094ff121ce124400b`, the first tap-repair
@@ -242,7 +242,7 @@ objective and owner change and the disconnect. Pair by `instance=`, not by nesti
 The only entries left open are worlds whose capture ended mid-branch, which is
 censoring and not a missing record. On the **pre-repair arms** (step 4 and
 earlier) no such record exists, so
-`.codex-research/pkgD-step4-20260911/branch_outcomes.py` is still the way to see
+`pkgD-step4-20260911/branch_outcomes.py` is still the way to see
 what ended every entry there.
 
 For the declared windows, run `tools/strafe_branch_windows.py --manifest
@@ -321,11 +321,11 @@ is not, the runner did. That single reading picks between repairs 1 and 2 below,
 and only then is a native floor probe worth running.
 
 Evidence, no new collection needed:
-`.codex-research/pkgD-tapfix-20260912/candidate-r{1,2,3}/R{4,6b}-{red,blue}/server.log`
+`pkgD-tapfix-20260912/candidate-r{1,2,3}/R{4,6b}-{red,blue}/server.log`
 for the `[MOMENTUM]` owner timelines and the releases, the `bot2-play/*.csv`
 beside each for height, and `report-tapfix.json` for the scored aggregates. The
 branch's authored samples are in
-`.codex-research/pkgD-step3-20260911/assets/catalog.txt`, routes 26 (red) and
+`pkgD-step3-20260911/assets/catalog.txt`, routes 26 (red) and
 27 (blue).
 
 Also open from the repair, both smaller: the **branch-end rejoin** now refuses
@@ -460,7 +460,7 @@ its entry window is 18/20..26/28 met with a worst visit minimum of 136..141
 - **A comment is a source edit.** The hash does not care what the bytes mean.
   Rewrapping one over-long comment line in `ai_bot2_route.c` while a collection
   was running cost sixteen of repetition 3's twenty worlds on September 12
-  (retained at `.codex-research/pkgD-tapfix-20260912/candidate-r3-sourcedrift/`).
+  (retained at `pkgD-tapfix-20260912/candidate-r3-sourcedrift/`).
   Keep every source file untouched until `Get-Process openjkded*` is empty.
 - **Re-read the arm you are comparing against with today's tools.** The step-4
   audits were written before the reconciliation and terminal-event fields
@@ -573,7 +573,7 @@ sample at 21 and roughly 425-500 u/s through the ground turn. The follower
 uses max(425, reference horizontal speed), so zero reference does not itself
 command a stop; the low-speed reference turn is nevertheless a suspect.
 
-`.codex-research/reviewready-20260910-b/natural-force-speed-audit.json` binds
+`reviewready-20260910-b/natural-force-speed-audit.json` binds
 the same eight return episodes: the two defining the 12.0625 s median have
 10.55/10.575 s of Speed and 1.5 s without. The 24.1 s red episode has Speed
 for 11.25 s. Telemetry is approximately 4 Hz; active-power time is not a
@@ -766,7 +766,7 @@ run on v3 or v4.
    resident and several GB free. Never kill the owner's ComfyUI; report and
    wait. Then check `tasklist | grep openjkded` is zero.
 3. Run the v4 bench detached (Git Bash path, see memory):
-   `.codex-research/strafe-q3-repair-v4-bench.sh` (shadow eight, traced red 5x
+   `strafe-q3-repair-v4-bench.sh` (shadow eight, traced red 5x
    with melee on, Q1 regressions; about eight minutes; stage log
    `strafe-q3-repair-v4-20260910.chain.log`). Compare the shadow summary with
    `strafe-q1-analysis-20260909/shadow-summary-final5.json` and
@@ -774,7 +774,7 @@ run on v3 or v4.
    client, so this stays a pure movement bench); require 26/26 body and
    30/30 resources; read the traced worlds' `[MELEE] swing` prints and their
    opposition audit.
-4. If the bench holds, run `.codex-research/strafe-q3-repair-v4-chain.sh`
+4. If the bench holds, run `strafe-q3-repair-v4-chain.sh`
    (Q2 batches with the pair-report gate, then Q3 `-c`: both arms frozen on
    ports 43500..43531, about seventy minutes). Do not edit anything in the
    build's source manifest while it runs. Judge `-c` with
@@ -825,14 +825,14 @@ regressions and the sustained-pursuit confinement are in that record. Continue w
    and the R7 record's reference design. Declare the loader format, selection
    rules and the 30 candidate/reference pairs in a plan before any native world.
 3. The final Q1 build
-   `.codex-research/strafe-build-q1-final-e8f1a2b3c4d54e6f7a8b9c0d1e2f3a49`
+   `strafe-build-q1-final-e8f1a2b3c4d54e6f7a8b9c0d1e2f3a49`
    matches `f9bdd662`; after any native change, build anew and freeze sources.
 4. Carry two Q1 observations into Q3, not Q2: sustained pursuit by a body that
    always stands in front produces 6..13 s confinements in some runs, and ground
    fallback once walked 800 units to a dead end and stood 17 s when the route was
    unavailable (`strafe-q1-regression-20260909-c`, `blue_respawn_4`). Neither is
    a reason to rerun Q1 protocols.
-5. Q1's launchers (`.codex-research/strafe-q1-shadow-final5-launch.py`,
+5. Q1's launchers (`strafe-q1-shadow-final5-launch.py`,
    `strafe-q1-regression-launch-e.py`, the `plan-5.json` trace command) are the
    repeatable regression set for any later route or recovery change; run the
    26 temporary-body cases before believing any new follower refusal.
@@ -864,7 +864,7 @@ first, then optimize cost, then qualify the final integrated revision.
    Read the plan, scorecard and Bot2 README before editing. Do not reset the
    checkout to a historical build or install anything into GameData.
 2. The last measured build is the Q2 revision
-   `.codex-research/strafe-build-q2-refpath-38e5638bd38c48ac9b04e210a79f5973`
+   `strafe-build-q2-refpath-38e5638bd38c48ac9b04e210a79f5973`
    (1104 source inputs; hashes in its `*.sources.json` and the Q2 record). The
    Q1 final build `strafe-build-q1-final-e8f1a2b3c4d54e6f7a8b9c0d1e2f3a49`, the
    earlier Q1 builds and the R9 build
@@ -872,12 +872,12 @@ first, then optimize cost, then qualify the final integrated revision.
    native source changes, create a unique build and freeze sources during collection:
 
    ```powershell
-   $handoffBuild = '.codex-research/strafe-build-' + [guid]::NewGuid().ToString('N')
+   $handoffBuild = 'strafe-build-' + [guid]::NewGuid().ToString('N')
    python tools/strafe_fixture_build.py --out $handoffBuild
    ```
 
 3. Keep the current artifact unless evidence requires rebaking:
-   `.codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt`.
+   `strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt`.
    Candidate uses supported hop 2, corners 2, flight adapter and scoped guard.
    Runner flags differ by tool; inspect `--help` before freezing commands.
 4. Run at most four isolated outcome worlds total across all tasks. Timing
@@ -897,7 +897,7 @@ no capture in the window): retained as a measured limit, not a Q3 stall
 classification; a ground-fallback dead end seen while the route was unavailable
 is noted for Q3. The fall work found and
 corrected a route rejoin defect (rest rejoin at a 1170 u/s gap takeoff) and left
-the R8 death unclassified with a documented candidate mechanism. A first momentum-only gate broke 17/26 temporary-body cases and three later variants two more each (all retained as failed collections; one exposed a ground-fallback dead end when the route is unavailable, noted for Q3); the catalog's own takeoffs are mostly 850..1173 u/s and complete from rest over flat floor, so the gate had to be geometry-aware, with floor samples rather than step indices deciding whether a rejoin crosses missing floor. Regression status: resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`.codex-research/strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced. The numbered instructions below are retained as
+the R8 death unclassified with a documented candidate mechanism. A first momentum-only gate broke 17/26 temporary-body cases and three later variants two more each (all retained as failed collections; one exposed a ground-fallback dead end when the route is unavailable, noted for Q3); the catalog's own takeoffs are mostly 850..1173 u/s and complete from rest over flat floor, so the gate had to be geometry-aware, with floor samples rather than step indices deciding whether a rejoin crosses missing floor. Regression status: resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced. The numbered instructions below are retained as
 executed provenance; do not rerun them without a new hypothesis.
 
 **Pressure implementation ownership:** `codemp/game/ai_bot2_localnav.c`,
@@ -905,9 +905,9 @@ executed provenance; do not rerun them without a new hypothesis.
 `tools/strafe_recovery_episode_check.py`. Keep subsystem policy in Bot2 files.
 
 1. Use R9's input-bound evidence first:
-   `.codex-research/strafe-r9-outcomes-fixed-20260909/pressure-audit.json`,
+   `strafe-r9-outcomes-fixed-20260909/pressure-audit.json`,
    `corner-progress.json`, and
-   `.codex-research/strafe-r9-analysis-20260909/defended-continuation-review.json`.
+   `strafe-r9-analysis-20260909/defended-continuation-review.json`.
    The four former-stall cases have no distant confinement; none executes
    `corner_continue`. The ten static probes also do not cover that branch.
    Do not repeat identical probes or expand an arbitrary static-placement grid.
@@ -937,9 +937,9 @@ This work can be independently reviewed while pressure work progresses, but
 coordinate edits and all source freezes/native world slots.
 
 5. Keep the original death:
-   `.codex-research/strafe-r8-cost-20260908/adapter-s4/`, client 1, level 28400,
+   `strafe-r8-cost-20260908/adapter-s4/`, client 1, level 28400,
    elapsed 14400, `MOD_FALLING`. The four R9 diagnostic trajectories in
-   `.codex-research/strafe-r9-fall-traces-20260909/` are physically identical and
+   `strafe-r9-fall-traces-20260909/` are physically identical and
    survive; repeating them is not useful evidence. The fixture's declared +150 Y
    impulse at elapsed 2525 is relevant; there is no demonstrated rocket attack.
 6. Add bounded diagnostic-only pre/post ownership and `fallingToDeath` state to
@@ -1039,7 +1039,7 @@ from its legacy raw exact-trace false result; never report that raw flag as true
 
 Timing is **measured failed, not deferred**. The owner closed ComfyUI and
 explicitly resumed collection. Evidence:
-`.codex-research/strafe-r8-cost-20260908/qualification.json`; adapter-s3's worst
+`strafe-r8-cost-20260908/qualification.json`; adapter-s3's worst
 frame is six forecasts/226 steps, 5.3558 ms forecast, 5.5224 ms total movement.
 No cold file load occurs on that frame. Adapter-s4 is invalid after the fall.
 
@@ -1105,13 +1105,13 @@ supported preparation/prefix waits now expire at 3 s; final arrival permits
 airborne commands retain ownership.
 
 The new frozen build is
-`.codex-research/strafe-build-r7-waits-a4a18cf49d5e4abe97faf39a578bd1da`.
+`strafe-build-r7-waits-a4a18cf49d5e4abe97faf39a578bd1da`.
 Pure checks and direct ownership/seed harnesses pass; ten admissible corner
 cases finish without death and every carrying case captures. The two old blue
 solid-pose refusals are retained alongside the handoff's replacement poses.
 The 12-case M2 reproduction matches R6 exactly (nine passes, two known deaths,
 one preempted/invalid impulse). The full chain completed at 13:39 UTC:
-`.codex-research/strafe-r7-chain-20260908/chain.sh`. All 36 defended cases are
+`strafe-r7-chain-20260908/chain.sh`. All 36 defended cases are
 valid with confirmed seeds and distinct tapes. Candidate idle improves in every
 cell; red 1x walking regresses 0.2920 points. Candidate and baseline each retain
 four distant stalls. The scorecard owns the complete regression and ablation
@@ -1119,7 +1119,7 @@ results. Three invalid M2 startups have a valid separate four-offset recollectio
 the original full audit remains unchanged and false. No timing arms ran.
 
 The four follow-up traces in
-`.codex-research/strafe-r7-pressure-trace-20260908/` are also complete. They prove
+`strafe-r7-pressure-trace-20260908/` are also complete. They prove
 one native 250 ms endpoint expiry within the declared window and retain an
 eight-second blue pressure stall with `floor_startsolid`/preparation refusals.
 The opposing bot's native self-kill removes the pressure before useful travel
@@ -1151,7 +1151,7 @@ Facts to build against, all measured on `strafe-build-r6-freeze-20260908b`:
 - The frozen M2 v2 suite's blue_respawn_5 approach impulses fire at 9,800 ms;
   this controller reaches the flag at 9,775 ms, so those eight cases are
   invalid on any faster build. The v3 suite
-  (`.codex-research/strafe-m2-v3-frozen-suite-20260908b`) was frozen from
+  (`strafe-m2-v3-frozen-suite-20260908b`) was frozen from
   the freeze-2 M1 traces with `strafe_disturbance_suite.py --references
   <m1-qualification>/*/summary.json`; its audit uses the freeze-2 M0/M1
   outputs and the same build as `--m1-build`.
@@ -1214,7 +1214,7 @@ First actions, in order:
 ### First actions
 
 The current native source reference is the K07 freeze
-`.codex-research/strafe-build-k07-freeze-20260907` (1,102 sources; every K07
+`strafe-build-k07-freeze-20260907` (1,102 sources; every K07
 arm is bound to it). It differs from the R4 contention build
 (`strafe-build-r4-lifecycle-a5a81bcd…`) only by the rendezvous fixture in
 `ai_bot2_flight.c`. The R4, R3 (`strafe-build-r3-oracle-7851ea40…`), R2 and R1
@@ -1227,7 +1227,7 @@ section's R4 record for the contracts the integrated revision must keep. The
 adapter's lifecycle paths are `Handoff`, `BeginRecover`, `Recover`,
 `Bot2_FlightAdapterBeforePmove` (owner-lost and admission) and
 `ClaimPreparation` in `ai_bot2_flight.c`. The raw review and reproducible
-calculation are retained at `.codex-research/strafe-direction-review-20260907-v1/`.
+calculation are retained at `strafe-direction-review-20260907-v1/`.
 Focused tests and fresh builds follow actual code changes. Old native
 directions below are reproduction history where marked complete.
 
@@ -1236,7 +1236,7 @@ dated protocols only for the package being executed. Do not load the entire
 historical scorecard, rescan UnrealJKA, rerun successful evidence, or launch a
 new research branch just to reconstruct context.
 
-This handoff is local: builds, captures and snapshots under `.codex-research/`
+This handoff is local: builds, captures and snapshots under the local research folder
 are retained here and excluded from broad searches. They may not exist in a
 fresh clone. If moving machines, copy and hash-bind the required artifacts or
 reconstruct them from the declared protocols; missing local evidence is not a
@@ -1315,9 +1315,9 @@ confirm no other native collection/timing run owns the source freeze or ports.
 Use these exact retained inputs:
 
 ```powershell
-$movementBuild = '.codex-research/strafe-build-window-seed-v2-20260907'
-$movementFocus = '.codex-research/strafe-chain2-focus-v1-20260907/campaign'
-$movementProposals = '.codex-research/strafe-window-seed-proposals-v1-20260907/proposals.json'
+$movementBuild = 'strafe-build-window-seed-v2-20260907'
+$movementFocus = 'strafe-chain2-focus-v1-20260907/campaign'
+$movementProposals = 'strafe-window-seed-proposals-v1-20260907/proposals.json'
 ```
 
 Before launching, validate both the frozen campaign and native source hashes:
@@ -1328,7 +1328,7 @@ import hashlib,json,sys
 from pathlib import Path
 sys.path.insert(0,'tools')
 from strafe_window_seed_chain_campaign import validate_frozen
-p=validate_frozen('.codex-research/strafe-chain2-focus-v1-20260907/campaign')
+p=validate_frozen('strafe-chain2-focus-v1-20260907/campaign')
 m=json.loads(Path(p['build_manifest']['path']).read_text())
 bad=[name for name,h in m['sources'].items()
      if hashlib.sha256(Path(name).read_bytes()).hexdigest()!=h]
@@ -1341,8 +1341,8 @@ print('Frozen six-case focus and native sources match; nothing launched.')
 The plan binds six phase-0 runs, ports 31300–31305, at most four worlds:
 red/blue mixed legs, red return-only waiting, blue retained NO_ROOT followed by
 return, and red/blue inactive controls. Proposals and declaration script are
-under `.codex-research/strafe-chain2-focus-v1-20260907/` and
-`.codex-research/strafe-chain2-focus-declaration-v1-20260907/prepare_focus.py`.
+under `strafe-chain2-focus-v1-20260907/` and
+`strafe-chain2-focus-declaration-v1-20260907/prepare_focus.py`.
 
 ```powershell
 python -B tools/strafe_window_seed_chain_campaign.py --action run --out $movementFocus
@@ -1428,7 +1428,7 @@ flight policy. Use all 21 generated schedules from the valid 88-seed report;
 each has six stages. Freeze all 23 phase-0 runs, including two inactive controls:
 
 ```powershell
-$movementDevelopment = '.codex-research/strafe-chain2-development-' + [guid]::NewGuid().ToString('N')
+$movementDevelopment = 'strafe-chain2-development-' + [guid]::NewGuid().ToString('N')
 python -B tools/strafe_window_seed_chain_campaign.py --action freeze --proposals $movementProposals --build $movementBuild --out $movementDevelopment --first-port 31400 --workers 4
 python -B tools/strafe_window_seed_chain_campaign.py --action run --out $movementDevelopment
 ```
@@ -1467,7 +1467,7 @@ the inactive-fallback path, incomplete trips and reordered valid inputs. The
 remainder of this section is the contract it satisfies, retained for reuse.
 
 Reuse existing binding helpers and the schema example
-`.codex-research/strafe-takeoff-chain-v1-20260907/selection.json`.
+`strafe-takeoff-chain-v1-20260907/selection.json`.
 
 The helper must:
 
@@ -1486,7 +1486,7 @@ Do not select again after seeing phase-gate results. Freeze the output before
 collection. With both selected schedule names in variables:
 
 ```powershell
-$movementPhaseGate = '.codex-research/strafe-chain2-phasegate-' + [guid]::NewGuid().ToString('N')
+$movementPhaseGate = 'strafe-chain2-phasegate-' + [guid]::NewGuid().ToString('N')
 # Set $movementSelectionPath to the new frozen selection.json, then:
 $movementSelection = Get-Content -LiteralPath $movementSelectionPath -Raw | ConvertFrom-Json
 $movementRed = $movementSelection.selected.red
@@ -1557,7 +1557,7 @@ by default and the installed game is unchanged.
 Keep the [artifact implementation constraints](STRAFE_MOVEMENT_FLIGHT_ARTIFACT_2026-09-07.md)
 and [native experiment history](STRAFE_MOVEMENT_FLIGHT_NATIVE_2026-09-07.md) as
 references. Previous detailed K05 handoff text is preserved in the
-[review archive](../.codex-archive/20260907T194324685Z/docs/STRAFE_MOVEMENT_IMPLEMENTATION_GUIDE.md).
+review archive.
 Its guard batching and cost qualification claims are superseded.
 
 Current evidence: 79 entered windows, 53 resumed exits, six adapter runs with
@@ -1799,7 +1799,7 @@ Facts the R4 cases must be built against, all measured this session:
 Commands, exactly as used this session (PowerShell or bash from the root):
 
 ```bash
-python tools/strafe_flight_native_campaign.py --action freeze --build .codex-research/strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464 --artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh-dir> --first-port <port> --phases 1 4 7 --runner-args=--forecast-guard
+python tools/strafe_flight_native_campaign.py --action freeze --build strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464 --artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh-dir> --first-port <port> --phases 1 4 7 --runner-args=--forecast-guard
 ```
 
 ```bash
@@ -1811,7 +1811,7 @@ python tools/strafe_flight_native_report.py --campaign .codex-research/<fresh-di
 ```
 
 ```bash
-python tools/strafe_cost_runner.py --build .codex-research/strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464 --assets "game_directory/Jedi Academy/GameData" --catalog tools/fixtures/strafe_flag/kejim_m1_20260905/catalog.txt --bots 8 --supported-hop 2 --supported-corners 2 --flight-artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh-dir> --port <port> --flight-adapter --forecast-guard
+python tools/strafe_cost_runner.py --build strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464 --assets "game_directory/Jedi Academy/GameData" --catalog tools/fixtures/strafe_flag/kejim_m1_20260905/catalog.txt --bots 8 --supported-hop 2 --supported-corners 2 --flight-artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh-dir> --port <port> --flight-adapter --forecast-guard
 ```
 
 `--runner-args` takes one string; a single dashed flag needs the `=` form
@@ -1863,7 +1863,7 @@ Facts the K07 freeze must be built against, all measured this session:
   opt-in configuration `bot_flightAdapter 1`, `bot_forecastGuard 1`,
   `bot_flightArtifact` = the `…-r3-` payload, on top of `bot_supportedHop 2`,
   `bot_supportedCorners 2`. Its native build is
-  `.codex-research/strafe-build-r4-lifecycle-a5a81bcd5a554bbc89eb423fc4fe950b`
+  `strafe-build-r4-lifecycle-a5a81bcd5a554bbc89eb423fc4fe950b`
   (1,102 sources); the lifecycle evidence is on `…-65dba039…`, which differs
   only in `bot2_movecost.c` fixture options. Freeze one fresh build from the
   committed tree for K07 and bind every arm to it; do not mix the two.
@@ -1898,10 +1898,10 @@ helper takes `--phase` and `--first-port`, the cost runner `--bots 2|8|16`,
 `--hold`, `--same-spawn`, `--same-spawn-blue`, `--supported-trace`):
 
 ```bash
-python tools/strafe_flight_lifecycle_campaign.py --action freeze --build .codex-research/<build> --artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --first-port <port> --phase 2
+python tools/strafe_flight_lifecycle_campaign.py --action freeze --build .codex-research/<build> --artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --first-port <port> --phase 2
 python tools/strafe_flight_lifecycle_campaign.py --action run --out .codex-research/<fresh>
 python tools/strafe_flight_lifecycle_report.py --campaign .codex-research/<fresh> --out .codex-research/<fresh>-report
-python tools/strafe_cost_runner.py --build .codex-research/<build> --assets "game_directory/Jedi Academy/GameData" --catalog tools/fixtures/strafe_flag/kejim_m1_20260905/catalog.txt --bots 8 --supported-hop 2 --supported-corners 2 --flight-artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --port <port> --flight-adapter --forecast-guard
+python tools/strafe_cost_runner.py --build .codex-research/<build> --assets "game_directory/Jedi Academy/GameData" --catalog tools/fixtures/strafe_flag/kejim_m1_20260905/catalog.txt --bots 8 --supported-hop 2 --supported-corners 2 --flight-artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --port <port> --flight-adapter --forecast-guard
 python tools/strafe_cost_report.py --run .codex-research/<fresh> --out .codex-research/<fresh>-audit
 ```
 
@@ -2005,7 +2005,7 @@ suites pass: 43 window, 38 connection-report, 27 chain tests. Details are in
 [the campaign protocol](STRAFE_MOVEMENT_CHAIN2_CAMPAIGN_2026-09-07.md).
 
 Previous plan/scorecard copies are listed in
-[`manifest.json`](../.codex-archive/20260907T013549236Z/manifest.json); restore a
+`manifest.json`; restore a
 document by copying its archived file back to the recorded original path after
 preserving the newer version. No original evidence was moved or deleted.
 
@@ -2024,8 +2024,8 @@ and work fields; the adapter and movecontrol mocked checks extended. Six fresh
 builds, nine eight-bot cost arms, four twelve-case campaigns; every build's
 1,100 sources matched its tree at collection time. Nothing was installed or
 promoted. After the handoff review the sources, helpers and documents were
-committed on this branch; local evidence under `.codex-research/` and
-`.codex-archive/` stays uncommitted. Evidence paths are in the scorecard's
+committed on this branch; local evidence under the local research folder and
+the local research folder stays uncommitted. Evidence paths are in the scorecard's
 evidence map.
 
 Session record for September 7, R4 (committed as `2ff38c6a`): C changes in `ai_bot2_flight.c/.h`

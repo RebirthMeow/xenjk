@@ -15,9 +15,9 @@ alternate waypoint subdivisions, compiler and artifact hashes. Support in the
 description is analytic; native execution must validate actual geometry.
 
 All three default maps compile sealed in
-`.codex-research/planner-geometry-smoke-v2-20260906/`. The v1 outputs remain.
+`planner-geometry-smoke-v2-20260906/`. The v1 outputs remain.
 Native controls on the v2 ramp and gap maps are in
-`.codex-research/planner-native-geometry-controls-20260906/`: `ramp-v2`,
+`planner-native-geometry-controls-20260906/`: `ramp-v2`,
 `gap-local-v2`, `gap-continuation-v2`. All three have 160 matching forecast/live
 steps. The ramp walks to X686 on its upper floor. The old gap experiment still
 selects local candidate0/failure versus continuation candidate5/exit at3600ms.
@@ -36,15 +36,15 @@ production navigation adapter or a general corridor-safety algorithm.
 The first adapter incorrectly advanced at16 units, while the hop controller
 stopped roughly17–19 units away. Its sequential stalls invalidate its speed
 contrast. The source/captures and `INTERPRETATION_CORRECTION.json` remain in
-`.codex-research/strafe-corridor-matrix-20260906/`. The initial auditor also
+`strafe-corridor-matrix-20260906/`. The initial auditor also
 compared decoder tuples directly with JSON arrays; the corrected v2 audit
 canonicalizes serialization. Neither failure was erased or counted as a win.
 
 The corrected adapter uses production supported traversal's actual handoff:
 distance<24 XY, |height difference|<32, horizontal speed<80, grounded. Fresh
-build: `.codex-research/strafe-build-corridor-handoff-20260906`. Its frozen matrix
-is `.codex-research/strafe-corridor-handoff-matrix-20260906/`; final independent
-audit is `.codex-research/strafe-corridor-handoff-matrix-audit-20260906.json`.
+build: `strafe-build-corridor-handoff-20260906`. Its frozen matrix
+is `strafe-corridor-handoff-matrix-20260906/`; final independent
+audit is `strafe-corridor-handoff-matrix-audit-20260906.json`.
 
 There are 24 positive native episodes: sequential/coalesced, 1/2/4/8 segments,
 and initial velocities (0,0), (0,-50), (0,+50). All 3,840 native steps pass the
@@ -96,8 +96,8 @@ live execution regenerate the same commands. This first experiment uses one
 initial decision; the later [actual-state reselection probe](STRAFE_MOVEMENT_REPLAN_PROBE_2026-09-06.md)
 adds a bounded second decision. Affordable online planning and reuse remain open.
 
-Fresh build: `.codex-research/strafe-build-maneuver-geometry-20260906`.
-Initial nominal pair: `.codex-research/strafe-maneuver-geometry-pilot-20260906/`.
+Fresh build: `strafe-build-maneuver-geometry-20260906`.
+Initial nominal pair: `strafe-maneuver-geometry-pilot-20260906/`.
 All eight candidates complete the prescribed onward traversal; local and
 continuation both choose candidate7. Native first-platform acceptance occurs
 at1.250s, useful onward passage at2.825s, with safe retained second-platform
@@ -118,10 +118,10 @@ not meet deployment cost. No affordable live-planning claim is made.
 ## Unchanged-policy geometry and entry-state matrix
 
 Frozen declaration and native captures:
-`.codex-research/strafe-maneuver-matrix-20260906/`.
-Independent audit: `.codex-research/strafe-maneuver-matrix-audit-20260906.json`.
+`strafe-maneuver-matrix-20260906/`.
+Independent audit: `strafe-maneuver-matrix-audit-20260906.json`.
 Post-collection behavior analysis:
-`.codex-research/strafe-maneuver-matrix-behavior-20260906.json`.
+`strafe-maneuver-matrix-behavior-20260906.json`.
 
 The unchanged maneuver kernel was tested on four geometry combinations, each
 with initial horizontal velocity (0,0), (0,-50) and (0,50). Both scorers receive

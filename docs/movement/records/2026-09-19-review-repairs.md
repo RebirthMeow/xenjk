@@ -164,9 +164,9 @@ staleness is real but carries neither flag - the case where the defect is
 present and, on this evidence, inconsequential. Every arm passed both its
 cases on both builds, with no deaths.
 
-- repaired: `.codex-research/rev1-fix-ext/`, `rev1-fix-reroute/`,
+- repaired: `rev1-fix-ext/`, `rev1-fix-reroute/`,
   `rev1-fix-tap/`, `rev1-fix-off/`
-- defect control: `.codex-research/rev1-defect-ext2/`, `rev1-defect-reroute/`,
+- defect control: `rev1-defect-ext2/`, `rev1-defect-reroute/`,
   `rev1-defect-tap/`, `rev1-defect-off/`
 - builds: `review-fix-build-d720a91ebc6a48dc9975e263ed5ca487` and
   `review-defect-build-20260919` for the both-flags arm,
@@ -189,7 +189,7 @@ pre-existing unrelated failure (`test_strafe_map_transitions`, a missing
 declarations directory, unchanged by this work).
 
 The suite no longer deletes its recordings: they are written under
-`.codex-research/unit-artifacts/route-asset-build/` and kept, because a
+`unit-artifacts/route-asset-build/` and kept, because a
 converter regression is only diagnosable from the CSV it was given.
 
 The first replayed command was also checked natively against its source row,
@@ -202,9 +202,9 @@ command is 8 ms, which is the reason the defect changed nothing here.
 ### Finding 3: marks read at their own command, in a real world
 
 Assets rebuilt into a **fresh** directory from the original recording CSVs -
-`.codex-research/route-assets-20260919-fix/`, source `sha256` identical to the
+`route-assets-20260919-fix/`, source `sha256` identical to the
 retained assets' - and the retained
-`.codex-research/route-assets-20260918/` assets left untouched as the
+`route-assets-20260918/` assets left untouched as the
 historical evidence they are. Twelve runs on the repaired build: each route
 from its own start (the retained control configuration) and three repetitions
 from the benchmark stand `(152,-1160,1924.125)` with the retained arm's gates.
@@ -276,9 +276,9 @@ does not take the AI the probe is watching - and reports `held` and `idled`.
 | valid arm and stop | released, `held=-1` | released |
 | verdict | **pass** | **FAIL** |
 
-- repaired: `.codex-research/rev4-fix-own3/ownership.json`, build
+- repaired: `rev4-fix-own3/ownership.json`, build
   `review-fix-build-d`
-- defect control: `.codex-research/rev4-defect-own2/ownership.json`, build
+- defect control: `rev4-defect-own2/ownership.json`, build
   `review-defect-build-d`
 
 The probe retries `stop` and reads the state rather than the reply, because an
@@ -290,7 +290,7 @@ of this probe failed on exactly that.
 **The seeded 12-case level-1 arm passes 12/12** in the established
 configuration (`--edges --parity 256`, seed `move-explore-20260916-b`), with
 zero parity mismatches, zero `judged_short` and `stale_slots=0` throughout:
-`.codex-research/rev-seeded-L1-20260919/`.
+`rev-seeded-L1-20260919/`.
 
 **The first five floor runs were off-configuration, and are retained as such.**
 Three were the bare default and two added `--edges` alone; all five report
@@ -427,17 +427,17 @@ That is why finding 2 changed no retained route time.
 
 | what | where |
 | --- | --- |
-| repaired build (routes, ownership) | `.codex-research/review-fix-build-d` |
-| defect-control build (ownership) | `.codex-research/review-defect-build-d` |
-| repaired build (search arm) | `.codex-research/review-fix-build-d720a91ebc6a48dc9975e263ed5ca487` |
-| defect-control build (search arm) | `.codex-research/review-defect-build-20260919` |
-| rebuilt assets | `.codex-research/route-assets-20260919-fix/` |
-| retained assets, untouched | `.codex-research/route-assets-20260918/` |
-| search arms | `.codex-research/rev1-fix-ext/`, `.codex-research/rev1-defect-ext2/` |
-| route runs | `.codex-research/rev23-routes-20260919/` |
-| ownership probes | `.codex-research/rev4-fix-own3/`, `.codex-research/rev4-defect-own2/` |
-| single-flag arms | `.codex-research/rev1-{fix,defect}-{reroute,tap,off}/` |
-| follower runs | `.codex-research/rev3-follow-g0/`, `.codex-research/rev3-follow-g030/` |
-| seeded level-1 arm | `.codex-research/rev-seeded-L1-20260919/` |
-| standard-configuration floors | `.codex-research/rev-floor-std-fix-r*/`, `.codex-research/rev-floor-std-defect-r*/` |
-| off-configuration floors, retained | `.codex-research/rev-floor-20260919*/`, `.codex-research/rev-floor-edges-*/`, `.codex-research/rev-floor-defect-r*/` |
+| repaired build (routes, ownership) | `review-fix-build-d` |
+| defect-control build (ownership) | `review-defect-build-d` |
+| repaired build (search arm) | `review-fix-build-d720a91ebc6a48dc9975e263ed5ca487` |
+| defect-control build (search arm) | `review-defect-build-20260919` |
+| rebuilt assets | `route-assets-20260919-fix/` |
+| retained assets, untouched | `route-assets-20260918/` |
+| search arms | `rev1-fix-ext/`, `rev1-defect-ext2/` |
+| route runs | `rev23-routes-20260919/` |
+| ownership probes | `rev4-fix-own3/`, `rev4-defect-own2/` |
+| single-flag arms | `rev1-{fix,defect}-{reroute,tap,off}/` |
+| follower runs | `rev3-follow-g0/`, `rev3-follow-g030/` |
+| seeded level-1 arm | `rev-seeded-L1-20260919/` |
+| standard-configuration floors | `rev-floor-std-fix-r*/`, `rev-floor-std-defect-r*/` |
+| off-configuration floors, retained | `rev-floor-20260919*/`, `rev-floor-edges-*/`, `rev-floor-defect-r*/` |

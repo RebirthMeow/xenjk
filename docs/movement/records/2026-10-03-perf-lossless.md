@@ -1,7 +1,6 @@
 # Lossless speed-ups of the bot stack (2026-10-03)
 
-Owner (2026-10-03): "thread is a bit of a nuclear option, can we study the algos and methods used for the whole bot
-stack and see if there are any performance wins without any quality loss?"
+A thread is the last resort. This studies the methods of the whole bot stack for speed that costs no quality (2026-10-03).
 
 **Rule:** a change ships only if the bots decide exactly what they decided before. `tools/laps_identity.py` compares
 two runs of one seeded Dantooine 4v4 world: the game log, and every decision line (`[MOVE]`, `[ROUTE]`, `[DEFENDER]`,

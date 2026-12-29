@@ -68,5 +68,5 @@ output:
    difference.
 
 The trajectory term alone rewards moving less, since phase never matches exactly: the first Eve fit damped the hair to
-a quarter of the reference's motion. The research record for Eve is `.codex-research/eve2b-hair-20261021/NOTES.md`
+a quarter of the reference's motion. The research record for Eve is `eve2b-hair-20261021/NOTES.md`
 (private: the inputs are the source games' assets).

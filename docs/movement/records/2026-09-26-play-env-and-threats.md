@@ -15,7 +15,7 @@ time and returns early (`msec < 1`), discarding the whole command. Held buttons 
 a one-shot generic command (push, pull, speed) does not.
 
 Probe (`bot_probeGenCmd`, scripted client spamming push every third frame at 250 fps,
-`.codex-research/probe-20260926/probe_push.cfg`):
+`probe-20260926/probe_push.cfg`):
 
 | Server | Sent | Arrived | Reached the push rule | Available but did not fire |
 |---|---:|---:|---:|---:|
@@ -45,7 +45,7 @@ the 760 only corrects jump height at 30 fps. The pmove step is what matters for 
 A rocket's contents are `MASK_SHOT` (`CONTENTS_SOLID|CONTENTS_BODY`), solid to every movement
 trace. Probe `bot_probeMissileTrace` counts runner traces that hit a missile, by phase;
 `probe_rocket <client> cross|head [distance]` spawns a rocket with no damage or splash.
-96 rockets each run (`.codex-research/probe-20260926/rocket_loop.py`):
+96 rockets each run (`probe-20260926/rocket_loop.py`):
 
 | Build | Planning hits | Youngest rocket planning reacted to |
 |---|---:|---:|
@@ -59,7 +59,7 @@ Players are also moving obstacles the runner sees instantly; not changed.
 
 ## Identity of the bots-only fixed step
 
-`.codex-research/pmfix-identity-20260926`: build `threat-build-20260926-d`, every fixture map,
+`pmfix-identity-20260926`: build `threat-build-20260926-d`, every fixture map,
 class 150, `--skip-twins`, parity 256, with `--set pmove_fixed=1` (the old server-wide step)
 against the default (bots only). 112 pairs: 110 identical in the batch; the two Taloraan L2
 differences (red_out stand 13,900 vs 15,800, blue_out respawn5 8,875 vs 9,675) re-ran twice
@@ -85,8 +85,8 @@ Builds: `probe-build-20260926-b`, `threat-build-20260926-a`, `threat-build-20260
   of the per-process `hash()`, and demos already extracted under an old id are skipped by path;
   bot trips are grouped by label in both strafe tables; `by_spawn.csv`/`by_player.csv`/`index.csv`
   have fixed headers, so a run with no qualifying pickups no longer raises. The retained
-  `.codex-research/human-rush` report re-run on a copy is byte-identical in all five CSVs.
-- **Identity** (`.codex-research/reviewfix-identity-20260927`): Kejim class 150, `--skip-twins`,
+  `human-rush` report re-run on a copy is byte-identical in all five CSVs.
+- **Identity** (`reviewfix-identity-20260927`): Kejim class 150, `--skip-twins`,
   parity 256, `--edges`. Control build `reviewfix-control-build-20260927-a` (commit `5fa681f2`)
   twice, fix build `reviewfix-build-20260927-a` once: 24/24 passed in each, outcomes and times
   identical in all three arms, parity mismatches 0. `straight_commits`/`learned` counts differ

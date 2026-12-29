@@ -1,8 +1,8 @@
 # Character loading and picker: implementation plan (2026-10-31)
 
-Owner: "make the full plan first, with the interface etc". The why and the measurements are in
+The full plan, interface included. The why and the measurements are in
 [character-loading-and-picker.md](character-loading-and-picker.md) (design); this file is the how and the order. Evidence
-for every number here: `.codex-research/model-switch-20261031/NOTES.md`.
+for every number here: `model-switch-20261031/NOTES.md`.
 
 ## 0. Where it stands
 
@@ -10,26 +10,25 @@ for every number here: `.codex-research/model-switch-20261031/NOTES.md`.
 |---|---|
 | M0 stage timers | done: `LOADPROF` stage slots, `stage_split.py`; the stages sum to the frozen frame within 1% |
 | M1 prepared data | done: tangents shared by mesh, hair and cloth from one cache, pipeline cache kept between launches; warm Tifa -> Aerith 1126 -> 369 ms (textures 176 of it), every cached and consumer tangent byte-identical |
-| M2 async loader | M2a installed (Install 58): pk3 read-ahead on a worker, stepped warm-up, userinfo held until loaded; a 936 MB cold pack reads in the background with no frame over 9 ms, but a step is one shader (4K hero 75-95 ms, an 8K skin 478 ms), so the 50 ms target moves to M3's sliced uploads; M2b (other players) built (3.5), not measured in game |
+| M2 async loader | M2a installed: pk3 read-ahead on a worker, stepped warm-up, userinfo held until loaded; a 936 MB cold pack reads in the background with no frame over 9 ms, but a step is one shader (4K hero 75-95 ms, an 8K skin 478 ms), so the 50 ms target moves to M3's sliced uploads; M2b (other players) built (3.5), not measured in game |
 | M3 mip streaming | built and measured on the dev renderer (section 4), not installed: textures no longer cost a switch frame (Witchy's 38 in 5 ms, was 478 ms for one shader); worst frames seen-before 51-127 ms are all model, cloth and hair builds; warm full detail 1.3-1.5 s, from the HDD at disk speed; 13 heroes stayed inside a 600 MB pool; screenshots match unstreamed (detail ratio 1.00) |
 | M3 mesh steps | built on the dev renderer (section 4.1), not measured in game (owner: no GPU runs for now): the model loaded once per switch instead of four times (a `va()` cache-key bug), buffer uploads without GPU waits, the GLM packed on a worker thread, hair buffers built in warm-up steps, a table CRC for hair assets |
 | M4 character picker | M4a data built (5.4): the roster grouping in the UI module (`ui_roster.c`, console `ui_roster`), 104 manifests in `zz_xen_characters_v1.pk3` (not installed), `tools/characters/roster_check.py` passes on the installed folders (353 grid entries -> 71 characters, 131 variants, each entry once); no portraits (dropped 2026-11-01, see 5.3). M4c screen built (5.6.1), not seen in game; M4b, M4d, M4e not started |
 
 All code so far is on `renderer/load-profile-stages` (worktree `.claude/worktrees/load-profile`, from 4d212187), merged
 into `renderer/pbr-materials` on 2026-11-01 (b63c9dbb; the merged engine, renderer, UI, cgame and game build clean in
-`.codex-research/loading-merge-20261101/`, not run in game). New loading work merges again after each install, so an
+`loading-merge-20261101/`, not run in game). New loading work merges again after each install, so an
 install from either branch keeps it.
-M0-M2a are installed (Install 58); the engine (Install 59). **Install 61** (2026-11-01, from 4e237143): the renderer
+M0-M2a and the engine are installed. **Installed 2026-11-01** (from 4e237143): the renderer
 (M3 streaming, mesh steps, M2b), the UI with the picker (M4c), the cgame, `zz_xen_characters_v2.pk3` and the cooked
 `zz_xen_tangents_v1.pk3`; install smoke I61 passed 9 of 9 on installed files only (`docs/renderer-vulkan-in-xenjk.md`).
 
-**Owner:** the wishlist session from the morning of 2026-11-01; back in its own session ("what branches do we have")
-from the afternoon of 2026-11-01 (owner: the wishlist has too many items to do any one of them right).
+**Owner:** the wishlist session from the morning of 2026-11-01; back in its own session from the afternoon of 2026-11-01 (owner: the wishlist has too many items to do any one of them right).
 
-**2026-11-01 (wishlist session):** the engine at fdba4f81 is installed as **Install 59**
-(`xenjk.x86.exe` only; previous exe in `.codex-trash/20261101T0436-gamedata-pre-install59/`). The first in-game checks
+**2026-11-01 (wishlist session):** the engine at fdba4f81 is **installed**
+(`xenjk.x86.exe` only; previous exe in `20261101T0436-gamedata-pre-install59/`). The first in-game checks
 used the installed exe with the dev renderer and dev UI/cgame from a private home, one game-lock slot each, labelled
-functional (the PC was not quiet). Harness and records: `.codex-research/wishlist-20261101/gpu-window/`.
+functional (the PC was not quiet). Harness and records: `wishlist-20261101/gpu-window/`.
 - **Switch check S1, pass.** Tifa -> Aerith -> Tifa -> Aerith all went through the warm hold (751, 176, 16 ms). After
   the first load no frame was over 50 ms (worst 10-15 ms).
 - **Picker check P4/P5, pass, 9 of 9.**
@@ -86,7 +85,7 @@ M4a data ──► M4b stage ──► M4c picker screen (icons) ─────
 | 1.1 Cloth GPU setup (~60 ms) | `vk_cloth.cpp` | done differently: the time was a third MikkTSpace pass (`Cloth_VkAsset`, LOD 0's cloth surfaces), not the tables (colouring is under 1 ms at 3.6k particles). It now reads LOD 0 from the tangent cache: `cloth_gpu` 60 -> 6 ms, all 6 surfaces equal to their own computation |
 | 1.2 Shader/skin parse cost | `tr_shader.cpp` | measured: new `shaders` and `mapprobes` slots; the unnamed-map probes cost 4 ms, so no lookup cache; ~60 ms of shader creation besides images stays (parse, FinishShader) |
 | 1.3 Commit M0+M1, regenerate `docs/xenjk-cvars.md` with `tools/cvar_list.py` | | committed on the branch |
-| 1.4 Stable tangent key, cooked tangents (2026-11-01) | `vk_tangent_cache.cpp`, `tools/characters/cook_tangents.py` | the version 1 key hashed the loaded GLM, whose header and surface hierarchy hold this session's GLA and shader handles (`R_LoadMDXM` writes them before the build), so a cached file was found only when the map and load order repeated; version 2 hashes each LOD's counts, triangles, vertices and texture coordinates. The cooker builds the files outside the game from the renderer's own source (extracted, MSVC x86 with its flags): all 177 installed player GLMs in 78 s (140 files, 195 MB; short-name copies share one), and every one the game had written itself (30) byte-identical. Not installed: needs the version 2 renderer and the owner's go-ahead (pack `zz_xen_tangents_v1.pk3`, `.codex-research/character-picker-20261101/`) |
+| 1.4 Stable tangent key, cooked tangents (2026-11-01) | `vk_tangent_cache.cpp`, `tools/characters/cook_tangents.py` | the version 1 key hashed the loaded GLM, whose header and surface hierarchy hold this session's GLA and shader handles (`R_LoadMDXM` writes them before the build), so a cached file was found only when the map and load order repeated; version 2 hashes each LOD's counts, triangles, vertices and texture coordinates. The cooker builds the files outside the game from the renderer's own source (extracted, MSVC x86 with its flags): all 177 installed player GLMs in 78 s (140 files, 195 MB; short-name copies share one), and every one the game had written itself (30) byte-identical. Not installed: needs the version 2 renderer and the owner's go-ahead (pack `zz_xen_tangents_v1.pk3`, `character-picker-20261101/`) |
 
 ## 3. M2 asynchronous loader
 
@@ -246,7 +245,7 @@ a change:
 - **The GLM was loaded four times per switch.** The warm-up passed `va()` strings to `RE_RegisterModel`, and the
   model cache inserts its key after the load, by which time the loader's own `va()` calls (4 rotating buffers) had
   overwritten it. Every later lookup missed: the cloth step, the hair step and cgame/server each built the mesh
-  again, with its own GPU buffers. That was M2a's warm-up (twice per switch, so Install 58 has it too) and M3's cloth
+  again, with its own GPU buffers. That was M2a's warm-up (twice per switch, so the installed build has it too) and M3's cloth
   and hair steps (four times). `R_LoadMDXM`'s own `.gla` registration did the same. `RE_RegisterModel` and
   `RE_RegisterServerModel` now copy the name first.
 - **Every buffer upload waited for the GPU.** `R_CreateVBO`/`R_CreateIBO` and the cloth and hair uploads called
@@ -341,7 +340,7 @@ No portraits (owner, 2026-11-01): with the warm-up and streaming the live model 
 
 ### 5.3.1 Stills (2026-12-03)
 
-Built on `claude/picker-portraits-45933a`. The stills are of the stage the owner plays with: the **player screen**
+Built on `picker-portraits`. The stills are of the stage the owner plays with: the **player screen**
 (`xen_player`, its Character section: the stage covers the screen, the figure is fitted left of the menu, hilts in
 hand and unlit). The picker's own menu (`xen_character`, `ui_characters`) has them too. No still for the other
 sections (a stance, a gesture, lit blades), the face view, a team preview or a framing still easing in.
@@ -357,8 +356,7 @@ sections (a stance, a gesture, lit blades), the face view, a team preview or a f
   names and lengths, no pack read; the PNG is read on the render thread and decoded on a worker, so the stage shows
   the icon for a frame or two and the still 16-72 ms after the selection) and draws it where the figure stood. A
   still of another renderer build is shown too, then retaken once the model is live. **Without a still of its own name
-  the closest still of the same model and skin stands in** (owner, 2026-12-03: "it's a stand in while loading, not an
-  actual replacement ... use it everywhere"): the same framing first, then the same rig cvars, then the same hilts; a
+  the closest still of the same model and skin stands in** (2026-12-03; a stand-in while loading, not a replacement, used everywhere): the same framing first, then the same rig cvars, then the same hilts; a
   team colour without one has the default colour's. It is shown, then retaken where a still can be taken, else faded
   to the live model; the icon only for an outfit with no still at all (another outfit of the same folder is not used).
   A stale still of the name (a file's length changed) stands in the same way, never as current. The stills are listed
@@ -405,8 +403,8 @@ sections (a stance, a gesture, lit blades), the face view, a team preview or a f
   `fallback`).
 
 **Measured (2026-12-03, 3840 x 2160, `r_portraitHeight` 1024, the owner's `openjk.cfg` + `r_cloth 1`;
-`.codex-research/picker-portraits-20261203/`, NOTES.md there).** Build: the branch at that commit, or the install
-build (`install/picker-stills`, the branch's commits on Install 165's true-view renderer); the staged install is
+`picker-portraits-20261203/`, NOTES.md there).** Build: the branch at that commit, or the install
+build (`install/picker-stills`, the branch's commits on the installed true-view renderer); the staged install is
 8a0a5e092's.
 
 | check | build | result |
@@ -445,7 +443,7 @@ build (`install/picker-stills`, the branch's commits on Install 165's true-view 
   ```
 
   Written by the install pipeline beside each short-name copy
-  (`.codex-research/model-icons-20261029/scripts/short_names.py`); shipped in the names pack.
+  (`model-icons-20261029/scripts/short_names.py`); shipped in the names pack.
 - **Fallback** for folders without one (stock JKA, older converts): the character is the folder name up to the first
   `_` (the second for prefixed sources, `cp_judy_2yl` -> `cp_judy`); a stock model with several skins becomes one
   character whose skins are its outfits.
@@ -464,7 +462,7 @@ build (`install/picker-stills`, the branch's commits on Install 165's true-view 
   (`--manifests DIR` for files not installed yet); `ui_roster` in the console prints the same format.
 - Manifests: `tools/characters/manifests.py` holds the table (our 53 named converts, Jan HD and the stock JKA
   folders) and writes `zz_xen_characters_v1.pk3` (cfg files only, 29 KB; built under
-  `.codex-research/character-picker-20261101/`, not installed). Crossover outfits (`aerith_sylus`, `tifa_sylus`)
+  `character-picker-20261101/`, not installed). Crossover outfits (`aerith_sylus`, `tifa_sylus`)
   list under the character (owner decision 2 still open; one table column to change). Variant names the records do
   not explain keep the folder code: Judy `2YL`, Alt `U2`, Evelyn `BD`, Eve `Outfit 14` / `Outfit 16`.
 

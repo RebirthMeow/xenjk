@@ -19,14 +19,14 @@ failures, invalid counts/statuses, disarming and separate prediction storage.
 The retained pre-fix source fails the trigger-plus-animation-change case.
 This is a tested regression, not a duplicate implementation of the predicate.
 
-Evidence: `.codex-research/movement-parity-guard-test-20260921T043636Z-275b278b/`.
+Evidence: `movement-parity-guard-test-20260921T043636Z-275b278b/`.
 `result.json` binds the source, forecast header, original source and compiler;
 both passing and failing generated programs and logs are retained.
 
 ## Native verification
 
 Fresh build and declared outcome validation live under
-`.codex-research/parity-guard-review-c791388e/`. The build completed with frozen
+`parity-guard-review-c791388e/`. The build completed with frozen
 source hashes, which remained unchanged through collection. Results:
 
 | Group | Passed | Compared frames | Mismatches | Refusals |

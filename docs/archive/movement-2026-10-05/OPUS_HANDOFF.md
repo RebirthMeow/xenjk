@@ -442,12 +442,12 @@ editing or rebuilding it; use an unused port. Output paths are always unique.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$taskOut = '.codex-research/opus-reference-' + [guid]::NewGuid().ToString('N')
+$taskOut = 'opus-reference-' + [guid]::NewGuid().ToString('N')
 python tools/movement_bench.py `
-  --build .codex-research/successor-aim-build-20260920-a `
+  --build successor-aim-build-20260920-a `
   --out $taskOut --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 32310 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=2000 --set bot_moveSuccessorAim=1
@@ -456,7 +456,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Retain and inspect the failed reference world'
 
 The runner verifies source/binary bindings. If native sources have changed,
 do not bypass that check. A verified exact copy of this reference's native
-sources is at `.codex-research/short-runup-20260920-a/baseline-source`; pass it
+sources is at `short-runup-20260920-a/baseline-source`; pass it
 as `--source-root` when intentionally testing the old reference. The similarly
 named `successor-aim-20260920-a/baseline-source` is the **older pre-aim build**.
 
@@ -464,7 +464,7 @@ Before editing, freeze a hash-verified native source snapshot for each retained
 control. Build changed sources into a fresh path:
 
 ```powershell
-$taskBuild = '.codex-research/opus-build-' + [guid]::NewGuid().ToString('N')
+$taskBuild = 'opus-build-' + [guid]::NewGuid().ToString('N')
 python tools/strafe_fixture_build.py --out $taskBuild
 if ($LASTEXITCODE -ne 0) { throw 'Retain and inspect the failed build' }
 ```
@@ -498,17 +498,17 @@ Primary code: [bot2_move.c](../../../codemp/game/bot2_move.c), especially
 Forecast contract: [bot2_forecast.h](../../../codemp/game/bot2_forecast.h).
 Tool entry: [movement_bench.py](../../../tools/movement_bench.py).
 
-- Frozen reference build: `.codex-research/successor-aim-build-20260920-a`;
+- Frozen reference build: `successor-aim-build-20260920-a`;
   manifest `20260920T082745909836Z.sources.json` (1,117 native inputs).
-- Main evidence: `.codex-research/successor-aim-20260920-a/`:
+- Main evidence: `successor-aim-20260920-a/`:
   `summary-confirm-final.json`, `confirmation-binding-check-1.json`,
   `fast-trace-match-1.json`, `summary-ablation-final.json`,
   `ablation-binding-check-1.json`, `qualification-summary-2.json`.
 - Reproduction scripts in that directory: `summarize.py --phase confirm`,
   `summarize.py --phase ablation`, `fast_trace.py`; provide new output files.
-- Failed run-up evidence: `.codex-research/short-runup-20260920-a/`, including
+- Failed run-up evidence: `short-runup-20260920-a/`, including
   `summary-pilot-1.json` and both native source snapshots.
-- Earlier speed-win evidence: `.codex-research/speed-search-20260920-a/` and
+- Earlier speed-win evidence: `speed-search-20260920-a/` and
   [its record](../../movement/records/2026-09-20-speed-win.md).
 
 `.ignore` excludes research evidence from broad searches: use exact paths or

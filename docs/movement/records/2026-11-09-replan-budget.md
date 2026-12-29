@@ -1,8 +1,8 @@
 # Replan budget: guide a long search, bound it by the cell route, cache the frame-end pool (2026-11-09)
 
-Source: the 2026-11-09 Bot2 review (`.codex-research/review-20261109-SUMMARY.md`; lane reports
+Source: the 2026-11-09 Bot2 review (`review-20261109-SUMMARY.md`; lane reports
 `review-bot2-20261109/plan.md` BP-1, BP-5, BP-14 and `move.md` BM-1), reviewed at 6fe7bb2f. Branch
-`claude/bot2-replan-budget-be5722`. Evidence and scripts: `.codex-research/replan-budget-20261109-a/`.
+`bot2-replan-budget`. Evidence and scripts: `replan-budget-20261109-a/`.
 
 This record was written in two steps: the design and its expected effect first (this section and the next two),
 the measurements after.

@@ -1,6 +1,6 @@
 # Spreading guidance-table builds over frames (2026-11-10)
 
-Owner, 2026-11-10: "Do 1 then 2". Item 2 of HANDOFF "Next action (2026-11-10)", the last open frame-cost item of
+2026-11-10. Item 2 of HANDOFF "Next action (2026-11-10)", the last open frame-cost item of
 the 2026-11-09 review that is not a timed run (design in
 [2026-11-09-frame-cost-lossless.md](2026-11-09-frame-cost-lossless.md)).
 
@@ -30,7 +30,7 @@ differing, so the arms stage was started by hand (`run-arms.sh`).
 - Control: the new-defaults worlds `ndctl-20261110-a/worlds/nd-*` (build -g,
   [2026-11-10-new-defaults-control.md](2026-11-10-new-defaults-control.md)), paired by seed.
 - The 4v4 laps setup, rounds of 16 Kejim / 8 Dantooine seeds until decided or out of seeds.
-- Evidence: `.codex-research/spread-20261110-a/` (`runarms.log`, `compare-*.txt`, `work.txt`, `worlds/sp-*`).
+- Evidence: `spread-20261110-a/` (`runarms.log`, `compare-*.txt`, `work.txt`, `worlds/sp-*`).
   64 worlds, none failed.
 
 ## Results (arm minus control, per 600 game s)

@@ -6,7 +6,7 @@ Renderer notes and installs: renderer-vulkan-in-xenjk.md.
 ## Status
 
 - **Fixed and installed (2026-10-13):** on `xenjk_showcase` the sealed studio was lit by the live sun, with edges that
-  moved with the camera (owner report: "shadows moving on the walls" of the clean room). The cause was not the casters.
+  moved with the camera (reported as shadows moving on the walls of the clean room). The cause was not the casters.
   `get_scissor_rect()` (`vk_init.cpp`) clamped every non-portal scissor to `glConfig.vidWidth/vidHeight`, so on a
   1920×1080 window a 2048 cascade was only written inside 1920×1080. The rest of each layer kept the clear depth and
   read as lit, a camera-relative region. The cascade pass now uses the unclamped viewport rect. This affected every
@@ -18,7 +18,7 @@ Renderer notes and installs: renderer-vulkan-in-xenjk.md.
     encloses its slice, and its lookup accepts only coordinates inside the layer (rend2 accepted -0.5..1.5 and read
     clamped edge texels).
   - `r_sunShadowDebug 3` read cascade 0 for every pixel; it now reads the first covering cascade (magenta: none).
-- **Evidence** (`.codex-research/eve2b-best-20261012/runs/`): before the fix, SC4 (2048, debug 2) shows lit wedges on
+- **Evidence** (`eve2b-best-20261012/runs/`): before the fix, SC4 (2048, debug 2) shows lit wedges on
   the studio floor, SC5 (`r_shadowMapSize 1024`) the whole studio in shadow, SC6 cascade 0 covering it
   (`SC_scissor_debug_grid.jpg`). After: SC9-SC11 (debug 2, debug 3, lit) all shadowed, the deck still casts
   (`SC_all_studio_grid.jpg`); siege_urban_pbr SU1-SU4 unchanged against the previous install (`SU_all_urban_grid.jpg`).
@@ -123,7 +123,7 @@ that failed so far.
 
 ## Tools and evidence
 
-- **Look runs:** `.codex-research/eve2b-best-20261012/scripts/run_look_np.py <tag> --showcase [--showcase-pk3
+- **Look runs:** `eve2b-best-20261012/scripts/run_look_np.py <tag> --showcase [--showcase-pk3
   <pk3>] [--saber-on] [--pbr <pack>] [--set cvar=value ...]`.
   - Runs the installed `GameData/xenjk.x86.exe` hidden and muted, with a private homepath.
   - `cl_renderer` is passed on the command line, which is where xenjk reads it (`tools/renderer_scenes.py`).
@@ -145,10 +145,10 @@ that failed so far.
   - L19: liners
   - L20: distance
   - L21: stage order
-- **Map variants:** `.codex-research/showcase_map/sun-shadow-tests/mk_*.py` patch the build script into a variant
+- **Map variants:** `showcase_map/sun-shadow-tests/mk_*.py` patch the build script into a variant
   script. Edit each one's `dst` path, which points at a deleted session scratchpad, then run the variant with
-  `--out .codex-research/showcase_map/build/<name>`. Builds are in `.codex-research/showcase_map/build/`.
-- **Renderer build:** `cmake --build .codex-research/eve2b-best-20261012/build --config RelWithDebInfo --target
+  `--out showcase_map/build/<name>`. Builds are in `showcase_map/build/`.
+- **Renderer build:** `cmake --build eve2b-best-20261012/build --config RelWithDebInfo --target
   rd-vulkan_x86`. Shaders: `python tools/renderer_spirv.py build --tree codemp/rd-vulkan` (Khronos glslang in
   `<glslang>`).
 
@@ -167,7 +167,7 @@ Changes in `build_showcase_map.py`, not yet judged by the owner:
 
 Effect on the model's back was small (run L22).
 
-2026-10-13, after the shadow fix (runs in `.codex-research/eve2b-best-20261012/runs/`):
+2026-10-13, after the shadow fix (runs in `eve2b-best-20261012/runs/`):
 - DK1/DK2: `full3` vs `full5` (sun 240, `_ambient` 28) on the fixed renderer; the back is still dark in both.
 - LG9/LG5 (`r_sunShadowDebug` 9 and 5): the model gets about as much light on its back as on its front, so the dark
   back is the black outfit without highlights, not missing light. Sheen and rim need bright reflected surroundings
@@ -176,7 +176,7 @@ Effect on the model's back was small (run L22).
 - Added a Cornell box (`cornell()`, below the studio, the deck's second pad at (0, 460)); `run_look_np.py --cornell`
   shoots it. Its panel is `CORNELL_LIGHT` 12000 with `q3map_lightSubdivide 48`: under `-light -fast`, 16-unit pieces
   lit nothing below about 20000 (CB_L4000/L10000 look like the 900 build). Build `cornell_S48`, run CB_S48.
-- Owner: "you pick, make a nice level". Added `ruins()`, the hero stage and new spawn: a pale overgrown temple
+- Added `ruins()`, the hero stage and new spawn: a pale overgrown temple
   terrace (stock `yavin/` textures) under its own Yavin sky at z -4500, the subject facing away from the sun (rim)
   with the bright sky and stone in front. Its sky repeats the deck's `q3gl2_sun` exactly: the renderer keeps one live
   sun, from the last sky shader parsed. The light grid is `64 64 64` now (it spans every stage). Build `ruins2`, run
@@ -184,4 +184,4 @@ Effect on the model's back was small (run L22).
   `setviewpos` teleports push her forward off the 110-unit dais; a real spawn does not. Not installed in the play
   home. The next idea, held back pending this investigation, is a worldspawn
 `_ambient` (about 28) and `SUN_LIVE` 320 → 240. Installed play copy: `full1` in
-`.codex-research/eve2b-play-20261012/home/base/`.
+`eve2b-play-20261012/home/base/`.

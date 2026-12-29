@@ -8,7 +8,7 @@ reader who only wants the engine side (collision chunks, the 128 k world, the 64
 
 **Status (2026-11-20).**
 
-- In the installed game (Install 94):
+- In the installed game:
   - Kabuki, as `Play_Kabuki.bat`.
   - Every engine, server, renderer and cgame change described here, in both the 32-bit and the 64-bit clients.
 - Not installed: the Watson / Night City district (map `cp_watson`, area `night_city_b`). It plays from dev "kits",
@@ -607,7 +607,7 @@ and the engine dispatches world queries to it:
   depth at 131 k u made a facade's panels fight their backing. It also draws CP2077's far proxies past a 1.5 km far
   plane.
 - **Memory.** The Watson kits need the 64-bit client. Their smoke runs peak at about 6.3-6.9 GiB, and a city's
-  collision, scene and images do not fit a 32-bit address space. Since Install 94 every launcher starts `bin64`.
+  collision, scene and images do not fit a 32-bit address space. Every launcher starts `bin64`.
 
 ### Render scene features CP2077 drove (rd-vulkan)
 
@@ -655,7 +655,7 @@ The scene format, tiles, streaming, GPU cull and LOD are general. See [levelport
   (`cg.time` + `r_sceneSignalShift`), at the game's trigger rates, within 40 m. It is idle on maps without
   `maps/<map>.signals`. Not carried: the Wwise attenuation curve (the engine's default falloff stands in) and each
   intersection's start time (a fixed offset per intersection stands in).
-- **The CT-3X bike.** Master has it, and so does the installed game since Install 66:
+- **The CT-3X bike.** Master has it, and so does the installed game:
   - `VH_BIKE`, its own vehicle type (`BikeNPC.c`), so stock vehicles run none of its code.
   - Fixed-step bike dynamics in `bg_bike.c` / `bg_bikemove.c`, shared by game and cgame. The handling is the bike
     pack's `ext_data/vehicles/ct3x.bike` ([../bike-handling.md](../bike-handling.md)), written by

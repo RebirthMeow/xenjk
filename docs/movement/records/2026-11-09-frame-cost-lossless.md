@@ -1,6 +1,6 @@
 # 2026-11-09: frame-cost items of the Bot2 review (BM-11, BM-12, BM-13, BA-12, the standoff loop, BP-2, guide builds)
 
-Branch `claude/bot2-review-next`, commits 82ee8c60 (BM-11, BM-12, BM-13, BA-12) and 829c53e4 (`bot_moveAvoidFull`).
+Branch `bot2-review-next`, commits 82ee8c60 (BM-11, BM-12, BM-13, BA-12) and 829c53e4 (`bot_moveAvoidFull`).
 Review items in [docs/review/2026-11-09-bot2.md](../../review/2026-11-09-bot2.md), lane reports
 [move.md](../../review/2026-11-09/bot2/move.md), [ai.md](../../review/2026-11-09/bot2/ai.md),
 [plan.md](../../review/2026-11-09/bot2/plan.md). No wall-clock run (the owner may be playing): the lossless items are
@@ -64,7 +64,7 @@ likewise; what it does instead (stand at its stand with the flag) is what it alr
 
 ## Measurement
 
-Build `.codex-research/review-next-build-20261109-d` (829c53e4), evidence `.codex-research/framecost-20261109-a/`
+Build `review-next-build-20261109-d` (829c53e4), evidence `framecost-20261109-a/`
 (`runframe.py`, `run.sh`, `chain.log`, `worlds/`).
 
 ## Measured (2026-11-09)
@@ -84,7 +84,7 @@ Build `.codex-research/review-next-build-20261109-d` (829c53e4), evidence `.code
 
 An arm on ordinary worlds (`af`, `bot_moveAvoidFull=1`, Kejim 35-50 and Dantooine 35-42 against the campaign's
 control, build -e) shows how often a full list happens outside a standoff and whether it costs anything:
-`.codex-research/avoidfull-20261109-a/` (`identity.txt`, `work.txt`, `compare-*.txt`). Build -e's defaults replay the
+`avoidfull-20261109-a/` (`identity.txt`, `work.txt`, `compare-*.txt`). Build -e's defaults replay the
 control on seed 35 of each map. Of the 24 `af` worlds, 22 replay their control exactly: a full avoid list is rare
 outside a standoff. Paired work (16 Kejim, 8 Dantooine): estimated frames over 25 ms +0.0% / -0.5%, replans
 -0.1% / -0.5%, engine traces -0.1% / -0.3%, runner hops -0.1% / -0.4%; team captures -0.04 +- 0.36 and

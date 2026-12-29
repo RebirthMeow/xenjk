@@ -1,6 +1,6 @@
 # Map load time (rd-vulkan, 2026-10-14)
 
-Owner: "map loads seem kind of long", then "do the map load evaluation".
+Map loads seem long. This is the evaluation.
 
 ## Method
 
@@ -11,7 +11,7 @@ Owner: "map loads seem kind of long", then "do the map load evaluation".
   - Images overlap world: the BSP's shaders and lightmaps load their images inside it.
 - Whole load: from the log's `Server Initialization` to `CL_InitCGame: N seconds` (the cgame's media registration,
   which includes the world load).
-- Run: `.codex-research/renderer-bench/scenes/20261014T034832-best-hidden-loadprof`. Profiles `best,hidden,loadprof`,
+- Run: `renderer-bench/scenes/20261014T034832-best-hidden-loadprof`. Profiles `best,hidden,loadprof`,
   candidate `xenjk-vk-devdll-cs` (the installed exe, dev rd-vulkan), two reps per map back to back.
   - Rep 0 is the first load of the map in that session: its files come off D:, a 4 TB Seagate HDD (C: is a
     2 TB WD SN850X NVMe SSD, 102 GB free).

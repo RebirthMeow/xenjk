@@ -20,7 +20,7 @@ and status log are in PLAN.md ([roadmap](../../movement/PLAN.md#roadmap-owner-20
   --rate 25` waits on the game clock (a 4v4 world ~3-4 min wall at four at once); `tools/laps_campaign.py` runs arms in
   rounds and stops when `tools/laps_compare.py` decides; `tools/laps_scenarios.py` replays recorded moments; `--seed N`
   worlds replay exactly on Dantooine (`tools/laps_identity.py` checks two full-length runs, exit 2 if either is short); Kejim's do not across runs, and a
-  stall during setup breaks any (records/2026-10-03-perf-lossless.md). Stall checks: `.codex-research/b3-20261002-a/stalls/frozen.py` and `whyfrozen.py`.
+  stall during setup breaks any (records/2026-10-03-perf-lossless.md). Stall checks: `b3-20261002-a/stalls/frozen.py` and `whyfrozen.py`.
 
 ## The tail: what it is made of (2026-10-04)
 
@@ -185,8 +185,7 @@ or work on runner travel falls in general (return 0.92 a travel minute, about 40
 
 The plan that led here, kept for reference:
 
-Owner (2026-10-03): runner camping is wanted, "a bit of denying the enemy from capping more so than capping
-yourself"; keep it, fix its falls. Measured (`.codex-research/b3-20261002-a/runcamp/`, off-1..16 / on-1..16, build j):
+Runner camping is wanted (2026-10-03): it keeps the enemy from capturing more than it wins captures. Keep it, fix its falls. Measured (`b3-20261002-a/runcamp/`, off-1..16 / on-1..16, build j):
 runner falls 3.5 -> **5.8 a world** (+2.3 +- 0.8) with camping on (blue runner only, see above); pickups +3.2,
 captures unchanged.
 
@@ -237,7 +236,7 @@ captures unchanged.
   numbers; three knowledge-boundary leaks (protect's damage attribution, the threat model's death detection, the
   exposure test reading live enemy positions and health); threat
   bookkeeping that did not run every frame; static per-client state never reset; the exposure sweep's hurt-volume
-  test now conservative. Re-run on build `fix-build-20261002-a` (5de58ce9, `.codex-research/fix-20261002-a/`, same arms
+  test now conservative. Re-run on build `fix-build-20261002-a` (5de58ce9, `fix-20261002-a/`, same arms
   as `protect-20261002-a/run2.sh`), first 8 worlds an arm: both off 3.88 captures / 34.9 weapon deaths, protect on
   7.12 / 19.1 (old build 4.31 / 33.3 and 6.44 / 20.8 at 16 worlds); protect's gain holds. Found there: the mine
   reason had never fired (0 presses in the old and new arms): the sight trace stopped on the mine's own MASK_SHOT hull,
@@ -364,12 +363,12 @@ flechette alt direct hit exploded twice in stock code; mode 1 keeps golan jumps 
 runner's stuck bail-out (`bot_moveStuckBail`, default 1), `play_vs_runner.py --defenders --team spectator`, and
 `tools/mine_placement_study.py`. All in [knock replays](../../movement/records/2026-10-01-knock-replays.md) except the two below.
 
-**Golan fix measured** (`.codex-research/golan-20261001-a/`, build `golan-build-20261001-a`, 8 laps worlds an arm,
+**Golan fix measured** (`golan-20261001-a/`, build `golan-build-20261001-a`, 8 laps worlds an arm,
 0 against 1): the defenders' own flechette knocks at 80-130 u drop from p90 590 to 320 u/s; rocket and repeater
 unchanged; falls, kills and captures inside the spread at 8 worlds. `SelfKnock`'s flechette rows (1,050 / 675 / 425)
 were fitted to the double blast and are now far too cautious.
 
-**Mine study** (`.codex-research/mines-20261001-a/report.md`, `mines.csv`): three strong base players, 78 demos of 61
+**Mine study** (`mines-20261001-a/report.md`, `mines.csv`): three strong base players, 78 demos of 61
 base matches, 1,345 mines. 99% proximity, median 77 u from their own stand (pedestal top z 1902 or the floor beside
 it z 1890), 2 a session about 100 u apart, re-laid on the way back after a death or while the flag is away; not
 chain-free (20% chained). On Kejim, floor mines beside the pedestal are set off by an enemy 33% against 23% on top and
@@ -379,13 +378,13 @@ open. Candidate aim points (red frame): floor west (80, -1105, 1890), floor east
 
 **Next, in order.**
 1. Golan refit: laps worlds with `bot_defenderKnockSafe 0` and `g_fixGolanDamage 1` to measure single-blast flechette
-   knocks at every range (`.codex-research/knock-20261001-a/kspredict.py`; its weapon table is a copy of
+   knocks at every range (`knock-20261001-a/kspredict.py`; its weapon table is a copy of
    `SelfKnock`, update it with the code), refit the flechette rows, confirm falls and kills on 16 worlds an arm.
 2. Pedestal mines: 2 floor (west, east) against 2 floor + top against the current spots, 16 worlds an arm; score mine
    damage on carriers, kills near the stand, captures. Check where the thrown mines actually settle.
 3. Aim jitter the owner saw while spectating: suspects are the backpedal clamp alternating view between aim and move,
    or the 200 u exact/human aim switch. Read the owner's session demos
-   (`.codex-research/play-vs-runner-20261001T111858Z`, after `play_vs_runner.py --stop` copies them).
+   (`play-vs-runner-20261001T111858Z`, after `play_vs_runner.py --stop` copies them).
 
 # Update (2026-10-01): knock replays reproduce the fall
 
@@ -398,7 +397,7 @@ falls, started at the knock frame with the recorded post-knock velocity). Build 
 **Measured.** Starting before the shot with state restored, the defender fires 90% and is knocked 51%, above the
 17-44% a close splash shot knocks its shooter in play: the knock is partly chance, so a pre-shot start cannot
 reproduce most. Starting at the knock frame: 12 of 28 replays fall (base D 7 of 13, chase D 5 of 15), deterministic,
-about 2 minutes for the set (`.codex-research/knock-20261001-a/runknock.py <build> <tag> 1 6`).
+about 2 minutes for the set (`knock-20261001-a/runknock.py <build> <tag> 1 6`).
 
 **Judged** (record, "Judging the fall fixes"): switching off knock recovery, the guest brake or the lip guard
 changes nothing after a knock (the knock's size decides: 9 of 12 knocks of 400 u/s or more fall); switching off
@@ -411,7 +410,7 @@ rows are far under the measured p90 (1,050 / 675 / 425 against 600 / 480 / 410).
 Owner kept the refit (committed with the knock fixture). `fit-16`'s five chase D falls are four mechanisms, not one
 defect (record, "Chase D's five falls in fit-16"). Both "speed when a plan ends" candidates were measured and
 dropped (record, "Speed when a plan ends"): the run-up hold is inside the noise, the brake adds nothing, and together
-they doubled chase D's falls; reverted, patch kept in `.codex-research/plan-20261001-a/`. **Next.** Owner's call
+they doubled chase D's falls; reverted, patch kept in `plan-20261001-a/`. **Next.** Owner's call
 between a narrower brake (knock and decline only), the base D hold falls without a knock, or the rocket's knock
 tail. The "hold" falls without a knock (most of the
 2026-09-30 set) have no reproducing fixture yet. Runner floor not run (inputs unset outside scenarios).

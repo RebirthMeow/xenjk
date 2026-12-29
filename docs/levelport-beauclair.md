@@ -3,21 +3,21 @@
 ## Resume here (2026-11-17, evening)
 
 - **Update 2026-11-19:** the notes below are the 2026-11-17 state. The W3 renderer work is no longer unmerged: commits
-  d405a544a and 8d2e73ea9 are ancestors of master (checked with `git merge-base --is-ancestor`), and Install 94
+  d405a544a and 8d2e73ea9 are ancestors of master (checked with `git merge-base --is-ancestor`), and the current install
   (2026-11-19, `docs/renderer-vulkan-in-xenjk.md`) replaced the installed renderer with master's, so
   `Play_Beauclair.bat` and `Play_Beauclair_Castle.bat` load the installed renderer and the per-kit renderers
-  (`w3_city_kit-*`, `w3_castle_kit-*`) are no longer used. Install 89 is not the current install; read the newest
+  (`w3_city_kit-*`, `w3_castle_kit-*`) are no longer used. The install named below is not the current one; read the newest
   "## Install NN" in that file.
 
-- **Installed now (Install 89, 2026-11-17, owner "Yes, install it"):** the city as map w3_city-3, scene-14 (review fixes,
-  water, waterfalls), effects fx-7 (the game's water particles); before it Install 88 had scene-11, decals-1, env-city-4 (canopy shading), grade-1, with kit `w3_city_kit-3`'s renderer (cccb3178d) and the terrain
-  push, LOD bias and specular AA on the bat's command line; record in `docs/renderer-vulkan-in-xenjk.md` "Install 89".
-  The castle is still Install 85's. Open: the game's water colour, the near-mirror kerbs (needs a game
+- **Installed now (2026-11-17):** the city as map w3_city-3, scene-14 (review fixes,
+  water, waterfalls), effects fx-7 (the game's water particles); the build before had scene-11, decals-1, env-city-4 (canopy shading), grade-1, with kit `w3_city_kit-3`'s renderer (cccb3178d) and the terrain
+  push, LOD bias and specular AA on the bat's command line; record in `docs/renderer-vulkan-in-xenjk.md`.
+  The castle is still the first install's. Open: the game's water colour, the near-mirror kerbs (needs a game
   reference), kept-cascade caster flips, the `g_013` door, clouds, grass past 60 m.
-- **State:** the whole city is built as one map (owner 2026-11-16 "build it fully", day fixed at 14:00): section
-  "The city (2026-11-17)". **Installed as Install 85** (owner "Yes, install both"): `GameData/Play_Beauclair.bat`
+- **State:** the whole city is built as one map (2026-11-16, day fixed at 14:00): section
+  "The city (2026-11-17)". **Installed**: `GameData/Play_Beauclair.bat`
   (city) and `Play_Beauclair_Castle.bat`, the 10 packs copied into `GameData/base/`, each bat loading its kit's
-  renderer (`.codex-research/levelport/build/w3_city_kit-1`, `w3_castle_kit-1`); entry in
+  renderer (`levelport/build/w3_city_kit-1`, `w3_castle_kit-1`); entry in
   `docs/renderer-vulkan-in-xenjk.md`. Smoke: both load and draw from GameData.
 - **Next (by size):** collision under the rich houses' base floors (the fill misses them; most other fall-through is
   ivy and flower beds, as in the game); the far valley past the city's 16 terrain tiles (stand-in ground colour);
@@ -25,7 +25,7 @@
   VarianceColor's meaning outside cloth; the sun-side sky colours. Then a playtest.
 - **Code:** converter on `renderer/pbr-materials` (main checkout, `tools/levelport/w3*.py`); renderer on
   `renderer/w3-vertblend` (worktree `.claude/worktrees/w3-vertblend`, 49e0e421d: cascade blend and fade,
-  `r_sceneShadowFar`). Not merged; Install 85 predates map-3, scene-4, env-city-3 and this renderer.
+  `r_sceneShadowFar`). Not merged; the first install predates map-3, scene-4, env-city-3 and this renderer.
 - **Latest video:** ground level, section "Ground-level fly-through and the shadow pops".
 - **Rebuild chain:** `scripts/dump_districts.sh` (w3gltf + w3trees per district, sequential: parallel Blender imports
   race on the shared uncook files), `scripts/city_stage1.sh` (cloth per layer with w3flags + w3merge, w3city merge,
@@ -83,8 +83,7 @@ before the rest are batched (owner rules: offline first, perfect one case first)
    and with full LOD chains, materials by shader, images by format, lights. Run the collision census over every layer
    (`test_collision.py` path, collision only, about 1-2 h). Check drive space: the extraction is about 13 GB of
    `.blend` plus 13 GB of `uncook\` on D:, and the level port lives on C: (2026-11-10: C: 148 GB free, D: 193 GB).
-1. **Front end, pilot: the ducal palace's main castle building** (owner, 2026-11-10: "the actual castle main
-   piece"). It is part of `beauclair_palace.blend` (68 layers, 15.4 k objects, palace and gardens). Phase 0 picks out
+1. **Front end, pilot: the ducal palace's main castle building** (2026-11-10). It is part of `beauclair_palace.blend` (68 layers, 15.4 k objects, palace and gardens). Phase 0 picks out
    the layers that make up the castle itself; the gardens and the rest of the palace grounds come after. `w3gltf.py` inside headless Blender: layers → `placements.json`; meshes with **every LOD** (the
    handoff kept LOD0 only, `keep_lod_meshes=False`), both UV sets and both colours; collision shapes with their
    physical material names; lights. Skip FBX entirely.
@@ -107,7 +106,7 @@ before the rest are batched (owner rules: offline first, perfect one case first)
 The castle is `palace/main/**` under `city_of_beauclair/`: 29 layers in the visual import (`upper_palace`,
 `lower_palace`, `tower_cell`, `room_with_mirror`, the castle-hill `cliffs`, the two castle roads) plus the two light
 layers the handoff's filter dropped (`main/lights/lights_exterior.w2l`, `lights_interior.w2l`). The bridge, gardens,
-dungeon and the rest of the grounds are outside it. Work folder: `.codex-research/levelport/w3/beauclair/`
+dungeon and the rest of the grounds are outside it. Work folder: `levelport/w3/beauclair/`
 (`castle_layers.txt`, `palace_census.json`, `scripts/castle_collision.py`, `collision-1/`).
 
 **Size.** About 250 x 235 m and 190 m tall (game X −795…−546, Y −1327…−1093, Z 55…244), so about 9.3 k x 8.8 k
@@ -197,7 +196,7 @@ Three new pieces and one converter change:
   footsteps and impacts follow the surface. (q3map2's JA mode reads `q3map_material`; plain `material`, which the
   renderer also accepts, left the bits 0 in `w3_castle-2`.)
 
-**Build `w3_castle-3`** (`.codex-research/levelport/build/w3_castle-3/zz_w3_castle.pk3`, 17 MB; glb
+**Build `w3_castle-3`** (`levelport/build/w3_castle-3/zz_w3_castle.pk3`, 17 MB; glb
 `work-2/castle-2.glb`, box game X −830…−520, Y −1360…−1070, origin at its centre): 108,082 brushes (4,981 shape and
 boundary brushes, 103,101 slabs), all of them in the BSP; compiles in 60 s (`-bsp` 9.5 s, `-light fast` 4.5 s).
 Brushes by surface: rock 55,436, dirt 50,821, gravel 1,389, glass 154, tiles 126, flesh 73, wood 65, carpet 8,
@@ -230,7 +229,7 @@ scene, phase 3. Water, doors and the flags' collision are not in.
 
 **Builds:** BSP `w3_castle-4` (spawns 0 of 16 stuck) with scene `w3_castle_scene-3` (253 MB: 4,076 castle instances,
 49 terrain meshes, 371 meshes, 1.36 M triangles over all LODs, 182 materials, 261 images, every image decoded, 190
-lights). Looks: `.codex-research/levelport/w3/beauclair/look-scene3/sheet.jpg` (`r_sceneSun 10`).
+lights). Looks: `levelport/w3/beauclair/look-scene3/sheet.jpg` (`r_sceneSun 10`).
 
 **What the first look shows:** the castle, its spires, cliffs and courtyards draw in place on the BSP, sun shadows
 work. Not right yet: the light (the scene sun defaults to Night City's 0.25 moon; at 10 sunlit plaster burns white and
@@ -258,7 +257,7 @@ manifest changes: `maps/<map>.xw3b` beside the scene.
   two nearest layers mixed by the fraction), the tint on the layers from `ColoredTextureBottom` to `Top`, red toward
   `AO_Tint` by `AOPower`, blue the pattern (second UV set) where its mask says; roughness the normals' alpha x
   `RSpecScale` + `RSpecBase`. The per-material path draws the first layer as before. The existing `md.x < 0` test
-  (8-slot detail) is now `== −1`. Build: `.codex-research/w3-vertblend/build.sh` (Win32 Release, renderer only,
+  (8-slot detail) is now `== −1`. Build: `w3-vertblend/build.sh` (Win32 Release, renderer only,
   0 warnings); `GLSLANG_EXE=<glslang>\bin\glslang.exe python tools/scene_spirv.py` from the worktree.
 - **Converter**: `w3scene.py` writes the stream for every vertex (zeros where a mesh has none, terrain) and a record
   per `pbr_vert_blend_colorize` material; `--version 6` for this renderer, `--no-layers` to leave the file out.
@@ -303,7 +302,7 @@ are not in the castle's layer set); daylight is still the test setting.
 against 280 MB with ORM kept at 1024 and opaque albedos BC1); the moss/grass top layer of the 10 `snow.w2mg` rock
 materials (25% of the placed area; a slope blend); detail normals (8 materials, 1.3% of the area: low value).
 
-## Texture cap 2048 (owner, 2026-11-16: "Yes, 2048")
+## Texture cap 2048 (2026-11-16)
 
 `w3scene.py --tex-size` now defaults to 2048 for colour and normals (terrain layers and blend slices included); ORM
 images stay at 1024 (`ORM_MAX`). Scene `w3_castle_scene-7`: 870 MB pack against scene-6's 308 MB (the study's
@@ -340,7 +339,7 @@ reference screenshots from the game to judge against; one hour only.
 
 ## Phase 4b: references and root causes (2026-11-16)
 
-Owner: "everything very flat/washed out ... go online to find refs". References (viewed in the browser, not stored):
+The first look was flat and washed out, so references were collected. References (viewed in the browser, not stored):
 GameGPU's Remaster / Next-Gen / original comparison shoots the palace's inner courtyard at 09:35, clear (the round
 stair, the fountain: a view we have); the Witcher wiki's `Tw3_beauclair_palace_3` shows the palace facade by day.
 Both: warm cream stone, terracotta-red roofs, deep warm shadows, strong occlusion, saturated sky. An Opus agent
@@ -445,9 +444,8 @@ Built on top of phase 4 (sky, AO, wear-paint above):
 
 ## Quality pass and fly-through (2026-11-17)
 
-Owner on the first fly-through: "a very poor showing compared to night city"; the Night City session diagnosed it (its
-frames and scripts in its scratchpad `bc\`); owner: "fix all of it, then redo the video". Video:
-`.codex-research/beauclair-video-20261117/beauclair_flythrough_v2.mp4` (82 s, 1080p30; 720p copy beside it), shots
+The first fly-through looked much poorer than Night City. The causes were diagnosed, fixed, and the video redone. Video:
+`beauclair-video-20261117/beauclair_flythrough_v2.mp4` (82 s, 1080p30; 720p copy beside it), shots
 `runs/v9`, method `vidcap_bc64.py` (64-bit, demo record then `video` with benchcam), `paths.py`, `edit.py`.
 
 - **Proxies drew over their buildings** (the main cause of the mottled roofs, dot-screen facades and the sweeping
@@ -469,16 +467,15 @@ frames and scripts in its scratchpad `bc\`); owner: "fix all of it, then redo th
   `w3env --ground haze:0.85`), and the far plane: `R_SetFarClip` caps zFar at worldspawn distanceCull x 1.732 (default
   6000), so map `w3_city-3` sets `distanceCull 200000`.
 - **64-bit capture:** the 32-bit client ran out of zone on a third city load; the capture now runs Watson's x86_64 exe
-  and game modules with the branch's x64 renderer (`.codex-research/w3-vertblend/build64.sh`).
+  and game modules with the branch's x64 renderer (`w3-vertblend/build64.sh`).
 - **Camera:** the lower-city path flew through a new pine; raised.
 
 Builds: map `w3_city-3`, scene `w3_city_scene-3` (223,155 instances, 3.41 GB), decals `w3_city_decals-1`, env
-`env-city-2`, grade `grade-city-1`. Not installed: Install 85 has the earlier map-2 / scene-1 and the 32-bit kit.
+`env-city-2`, grade `grade-city-1`. Not installed: the first install has the earlier map-2 / scene-1 and the 32-bit kit.
 
 ## Ground-level fly-through and the shadow pops (2026-11-17)
 
-Owner on v2: "still a lot of pop in and flicker/z-fighting. can you try a fly through at like player/ground level?"
-Video: `.codex-research/beauclair-video-20261117/beauclair_ground_v3.mp4` (101 s; `_720.mp4` 27 MB), routes
+v2 still showed a lot of pop-in and z-fighting, so the next one flies at player height. Video: `beauclair-video-20261117/beauclair_ground_v3.mp4` (101 s; `_720.mp4` 27 MB), routes
 `g_upper`, `g_lower`, `g_castleyard` (`ground_route.py`: eye height, open-sky routing, wall and prop clearance), run
 `runs/v13`, cut with `edit.py v13 --order g_upper,g_lower,g_castleyard`.
 
@@ -501,8 +498,8 @@ Video: `.codex-research/beauclair-video-20261117/beauclair_ground_v3.mp4` (101 s
 
 ## Review and fixes (2026-11-17)
 
-Owner: have Fable 5.2 high and Astra 6.2 high review the footage, code and assets. Four reports and the merged list:
-`.codex-research/beauclair-review-20261117/` (`REVIEW_MERGED.md`; the owner ran Astra). Owner: "Yes, start fixes".
+Two reviewers read the footage, code and assets. Four reports and the merged list:
+`beauclair-review-20261117/` (`REVIEW_MERGED.md`).
 
 - **Renderer** (`renderer/w3-vertblend`): 53dc5a0a9 the cascade blend also in depth along the light (both reviews);
   15fe13e78 proxy members fade against their proxy's centre (instance slot bit 27 + the centre as a signed byte an axis
@@ -519,10 +516,10 @@ Owner: have Fable 5.2 high and Astra 6.2 high review the footage, code and asset
 - **Measured:** castle shot p99 / max 0.062 / 0.072% (unchanged); ground routes p90 0.90 / 1.54 / 1.21% (v13 0.97 /
   1.59 / 1.32): the walking-speed residual is dominated by near foliage, not the proxy band. The anchor fix is
   established in the data, not yet shown at a pose that crosses a swap.
-- **Look options for the owner** (`.codex-research/beauclair-video-20261117/look_options.jpg`, stills `runs/s_look2`):
+- **Look options for the owner** (`beauclair-video-20261117/look_options.jpg`, stills `runs/s_look2`):
   canopy shading (`r_sceneFoliage 0.7`), haze height 200 or 300 m, ambient 0.42 0.43 0.45 (from 0.2 0.19 0.18). Not in
   the env until chosen.
-- **Owner's pick: B** ("i like the dark shadows of the 3rd row trees in A and B"; haze is not needed to cover pop-in,
+- **Owner's pick: B** (for the dark shadows of the third row of trees; haze is not needed to cover pop-in,
   which has its own fixes): canopy shading only, ambient and haze as they were. Env `env-city-4` = env-city-3 +
   `r_sceneFoliage 0.7` (patched; `w3env.py --foliage 0.7`); checked in game (`runs/s_env4`: 20 look values, 62 leaf
   materials).
@@ -530,7 +527,7 @@ Owner: have Fable 5.2 high and Astra 6.2 high review the footage, code and asset
 
 ## Water (2026-11-17)
 
-Owner: "Start on water". The export has no water shapes: the global water sits at sea level (the world's per-tile
+The export has no water shapes: the global water sits at sea level (the world's per-tile
 `minWaterHeight` values are depth bounds at or under 0), the lakes above it show only by what floats on them, and a
 few meshes are water (fountain basins, the stream under the palace bridge, cave pools). `tools/levelport/w3water.py`
 (fd91d4cba; `python tools/levelport/w3water.py <work>` reports the bodies) finds the surfaces and `w3scene.py` draws
@@ -548,8 +545,7 @@ them in the renderer's water mode (Night City's contract: one blend material fla
 
 ## Waterfalls (2026-11-17)
 
-Owner: "i love waterfalls..please do it. ask fable 5.2 medium and astra 6.2 medium for help", then "Start now" on the
-effects. Fable's data report: `.codex-research/waterfalls-20261117/REPORT_FABLE_DATA.md` (the falls sit in layers the
+Waterfalls, with two reviewers' help. The data report: `waterfalls-20261117/REPORT_FABLE_DATA.md` (the falls sit in layers the
 city export did not use and in sector data a string search cannot see; the cooked materials' values). Astra's lane
 (the rendering) was briefed (`codex_prompt_astra.md`); its report had not arrived when this was built.
 
@@ -567,7 +563,7 @@ city export did not use and in sector data a string search cannot see; the cooke
   (288 placements, 27 systems: the world's sector particles, which the export drops, and the fountains' entity
   effects). The add-on cannot read the cooked emitter modules, so lifetime, size, motion and alpha are hand-set per
   kind of effect; textures, blend, birth rate and caps are the game's.
-- **Upgrade** (owner: "is the existing effect engine good enough", then "upgrade it"): `tools/levelport/w3emitter.py`
+- **Upgrade** (the existing effect engine was not good enough): `tools/levelport/w3emitter.py`
   decodes the game's cooked emitter modules (Fable subagent, from WolvenKit 7's layout; every cooked emitter in the
   game, 8,800 in 3,797 .w2p, read to its end), so the water effects take the game's own life, size, motion, curves and
   spawn shapes (35 of 35). Renderer cccb3178d: a reflective normal-mapped particle mode (the game's splash textures are
@@ -575,7 +571,7 @@ city export did not use and in sector data a string search cannot see; the cooke
   world space. The fountains' jet trails are drawn as dense droplet streams along the same arc (no ribbon drawer).
   Converter 2827bf085, effects `w3_city_fx-7`, sheet `waterfalls_v3.jpg`. (REDkit, which would give the uncooked
   sources, was not found on this machine; the decoder made it unnecessary.)
-- Scene `w3_city_scene-14`, effects `w3_city_fx-7` (stills `runs/s_fx4..11`). Installed as Install 89.
+- Scene `w3_city_scene-14`, effects `w3_city_fx-7` (stills `runs/s_fx4..11`). Installed.
   Open: the curtain reads a little dense; the other systems in the city (chimney smoke, dust motes, pollen) are not
   converted; the game's particle look (reflective splash normals) is approximated. Open from the review: water (rivers, lake,
   fountains), the near-mirror kerb/pavement materials (needs a game reference), kept cascades' casters flipping on a
@@ -584,7 +580,7 @@ city export did not use and in sector data a string search cannot see; the cooke
 ## Owner decisions, 2026-11-16: build it fully
 
 - **Time of day: fixed** (owner): the current day, `sunny_bob_v7` at 14:00 (`env-j3`, `grade-1`).
-- **Scope** (owner: "build it fully"): read as the whole city, phases 5 and 6. Order: finish the castle first (trees,
+- **Scope** (all of it): read as the whole city, phases 5 and 6. Order: finish the castle first (trees,
   decals, rock moss, flags, the valley ground, level checks, a playable kit), then the districts through the same
   recipe and one merged map with its checks and kit. The area stays the city (the handoff's terrain); the valley past
   it, for the horizon only, is render-only low-resolution terrain if the tiles are within the world's reach.
@@ -595,16 +591,16 @@ city export did not use and in sector data a string search cannot see; the cooke
 
 - None blocking.
 
-## Water fly-through (2026-11-17, Install 89)
+## Water fly-through (2026-11-17)
 
-Owner: "can you record fly through after" (the install). `.codex-research/beauclair-video-20261117/beauclair_water_v4.mp4`
+Recorded after the install. `beauclair-video-20261117/beauclair_water_v4.mp4`
 (89 s, 1080p30; `_720.mp4` 24 MB): approach and castle aerials, then paths.py's water shots (`w_curtain`,
 `w_cascade`, `w_river3`, `w_lions`, `w_fountain`, `w_swan`), run `runs/v15` (v16 re-shot the cascade, which began
 behind a wall, and the fountain, which began in a tree), scene-14 + effects fx-7 on the x64 kit renderer at cccb3178d.
 
-## Frame rate and size (2026-11-18, Install 89)
+## Frame rate and size (2026-11-18)
 
-Owner: "what fps do we get in this map? And how large would it be to distribute?" `.codex-research/install89/fps89.py`
+What the map runs at and how large it is to distribute. `install89/fps89.py`
 (results `fps89_results.json`, logs `<levelport root>/fps89/<size>/home/base/qconsole.log`): the installed client as
 `Play_Beauclair.bat` runs it (x86 exe, kit-3 renderer, the bat's settings), RTX 3080, borderless window, uncapped
 (`com_maxfps 1000`, `r_swapInterval 0`), nine standing views from the fly-through's shot starts, 595 frames each after
@@ -622,7 +618,7 @@ a settle (`r_cpuTimes` / `r_gpuTimes`). GPU-bound in every view (the CPU waits o
 | courtyard fountain | 122 (109) | 316 (265) |
 | swan lake | 77 (71) | 169 (151) |
 
-Size: Install 89's six packs are 3.85 GB on disk (scene 3.43 GB, of it 3.21 GB stored BC7/BC1 textures; map 270 MB;
+Size: the installed six packs are 3.85 GB on disk (scene 3.43 GB, of it 3.21 GB stored BC7/BC1 textures; map 270 MB;
 decals 139 MB; effects 7 MB), plus the 22 MB kit renderer. A 60-texture sample compresses to 65% with LZMA, so a
 download would be about 2.6 GB. Converted levels stay local (owner rule); the figure answers the size question only.
 
@@ -646,7 +642,7 @@ what inside the scene pass costs (shading of the terrain and layer-blend materia
 
 ### Scene-pass profile (2026-11-18)
 
-Owner: "ok profile it". `.codex-research/install89/prof89.py p1` (one 4K launch as the bat runs it, 15 variants set live
+`install89/prof89.py p1` (one 4K launch as the bat runs it, 15 variants set live
 over 5 views, per-pass GPU ms plus `r_sceneInvocations` / `r_sceneOcclusionStats` counts; table `prof89_p1.out.txt`,
 json `prof89_p1.json`) and `tri_census.py` (the cull shader's picks offline from `w3_city.xscn`: frustum, cull pixels,
 hide and proxy distances, LOD by size; `tri_census_p1.txt`). Run-to-run noise: `base` against `base_again` up to 0.9 ms.
@@ -677,9 +673,9 @@ small far props pop out, a look A/B).
 
 ### Vertex-cache order (2026-11-18, scene-15)
 
-Owner: "Yes, both" (far LODs and the vertex order); the simplifier download declined, so the far LODs wait. Converter:
+The far LODs and the vertex order were approved; the simplifier download declined, so the far LODs wait. Converter:
 `tools/levelport/vcache.c` / `vcache.py` (Forsyth's linear-speed vertex cache order, built on first use with the
-installed Visual Studio into `.codex-research/levelport/bin/`; without a compiler the order is left alone), called
+installed Visual Studio into `levelport/bin/`; without a compiler the order is left alone), called
 from `w3scene.py`'s `geometry()` for every part but blended ones (`--no-vcache` for an A/B). On the city's meshes:
 1.43 cache misses a triangle to 1.03 (0.98 unique vertices a triangle), 2.7 s for all 11.8 M triangles.
 
@@ -710,10 +706,10 @@ moving views, where the kept sun cascades redraw as the eye moves (standing view
 
 ### Moving, by material class (2026-11-18)
 
-Owner: "Yes with the main scene drawing broken out". Renderer `renderer/w3-vertblend` 3c671b96f adds `r_sceneSkip`
+With the main scene drawing broken out. Renderer `renderer/w3-vertblend` 3c671b96f adds `r_sceneSkip`
 (bench, cheat): material classes drawn empty in every view (1 terrain, 2 SpeedTree leaves, 4 other cutouts, 8 other
-opaque, 16 the rest: blends, glass, water, emissives, decals). `.codex-research/install89/motion89.py m1` (64-bit
-kit client, the x64 renderer at 3c671b96f, GameData's Install 89 packs, 4K, uncapped): the seven fly-through paths
+opaque, 16 the rest: blends, glass, water, emissives, decals). `install89/motion89.py m1` (64-bit
+kit client, the x64 renderer at 3c671b96f, GameData's installed packs, 4K, uncapped): the seven fly-through paths
 flown by benchcam, their 30 fps frames interpolated 4x, timed throughout, once with everything and once without each
 class (`motion89_m1.out.txt`, `motion89_m1.json`; logs `<levelport root>/motion89/m1`). A class's saving is what
 it costs, less what hiding it reveals behind it (buildings hide terrain: on the ground, leaving them out costs time).
@@ -742,10 +738,10 @@ projections only where the slope needs them), or a baked colour and normal per t
 
 ### The game's terrain shader; shared layers read once (2026-11-18)
 
-Owner: "Can we check how witcher handles this", "Check the shader", "Yes do those". The next-gen game's DX12 shader
+How the game itself handles this, from its shaders. The next-gen game's DX12 shader
 cache (`content/content0/shaderdx12_0.cache`, read only) holds 44,828 zlib-packed DXIL blobs and an index of materials
 with five blob hashes a context; `bob_terrain_material.w2mg` has 20 contexts, disassembled with the Windows SDK's dxc
-(`.codex-research/w3-shaders-20261118/`: `walk.py`, `dump_mat.py`, README with the details). Its main pixel shader
+(`w3-shaders-20261118/`: `walk.py`, `dump_mat.py`, README with the details). Its main pixel shader
 (context 0x2105, tessellated):
 
 - the same four control taps, field layout, slope thresholds and 0.576 projection cutoff as ours; the overlay from
@@ -762,7 +758,7 @@ reflection probes, another pass) is not established from the shaders.
 Renderer `renderer/w3-vertblend` 3303a2d07: a layer (the background's with its scale) that several taps share is
 read once at their summed weight (Beauclair: 1.31 distinct overlays and 1.42 distinct backgrounds a cell); the
 background scales are the game's. Shader built with `tools/scene_spirv.py`, x64 DLL with `build64.sh`; DLLs kept in
-`.codex-research/w3-vertblend/{before,mergeonly,after}-terrain-20261118/`.
+`w3-vertblend/{before,mergeonly,after}-terrain-20261118/`.
 
 - **Look** (`stills64.py terr_before/terr_before2/terr_mergeonly/terr_after`, 2560x1440, six views; `terr_diff.py`):
   merge-only against before differs only where two runs of the before build differ (water, foliage): under 0.02% of
@@ -786,7 +782,7 @@ nothing measurable. Not installed: the installed x86 renderer (kit-3) has neithe
 
 ### Toward 80 fps from the air (2026-11-18)
 
-Owner: aerial to 80 fps "with limited visual impact", 4K, no render scale; "check source for w3 lod". Start: scene-15 +
+Target: aerial views at 80 fps in 4K without render scale and with little visual change, after a look at how the game does its LOD. Start: scene-15 +
 the terrain merge, aerial 40 fps (23.7 ms GPU). Measured on the 64-bit kit client (`motion89.py`, now with `--set` named
 variants and `--packs`), 4K MSAA 4. **Method:** other programs share the GPU (NVIDIA Broadcast, LM Studio, a video
 app), so a launch's level moves by up to 20% (the aerial base read 17.7 ms in one launch, 21.2 in another, the clocks
@@ -827,8 +823,8 @@ installed; scene-16/17 and the renderer are in the build folders only.
 
 ### Game-style billboards (2026-11-18, scene-18)
 
-Owner: "do the game-style billboards with the top-down card". Contract and converter checks:
-`.codex-research/w3-billboards-20261118/CONTRACT.md`.
+Game-style billboards with the top-down card. Contract and converter checks:
+`w3-billboards-20261118/CONTRACT.md`.
 - **What's drawn:** 100 trees (renderer 1362aaa0a, converter a60f05d47) get one card that turns to the viewer about the
   tree's up axis. The card shows the stored view nearest the viewing direction and crossfades to the next. As the view
   looks down, a horizontal top card baked in Blender from LOD 0 takes over, from 30 to 50 degrees of pitch. Wall
@@ -857,14 +853,14 @@ Owner: "do the game-style billboards with the top-down card". Contract and conve
 
 ### Pop-in at the billboard switch: mips and matched cards (2026-11-18, scene-20)
 
-Owner, on the matched-shadow clip: "thats some mad pop in"; then "Mips + match cards". Trees switching from card to
+The matched-shadow clip still showed strong pop-in, fixed with mips and matched cards. Trees switching from card to
 3D went from a pale card to a much darker tree within a few frames.
 - **Builder mips** (`cp2gltf.mip_half_cutout`, every cutout of every level, W3 and CP2077): a cutout's mips now weight
   each 2x2 box's colour by its alpha. SpeedTree leaf atlases keep black under their clear texels (0.03-0.05), and the
   plain box mixed that black into the far mips, so distant 3D foliage read darker than its true colour. The cache key
   changed (`coverage-aw`), so every cutout image is re-encoded once on its next build. Seen from the air, the
   forests are markedly lighter green: the textures' own colour.
-- **Cards matched to their 3D trees** (`.codex-research/w3-billboards-20261118/match/cardmatch.py`; renderer d405a544a):
+- **Cards matched to their 3D trees** (`w3-billboards-20261118/match/cardmatch.py`; renderer d405a544a):
   - Method: per carded tree, at its switch distance, the tree drawn alone (`r_sceneOnlyMesh`), as 3D and as a
     card, sun on and off, 2 headings x 2 pitches. Fog, clouds, grade, glow and auto exposure off; the exponential
     tone curve, inverted.
@@ -883,8 +879,8 @@ Owner, on the matched-shadow clip: "thats some mad pop in"; then "Mips + match c
   | mips + matched cards (scene-20) | 0.057 / 0.070 / 0.176 |
 
 - **Builds:** scene-19 (mips), scene-20 (scene-19 with the matches); renderer x64 and x86 in
-  `.codex-research/w3-vertblend/cardfix3-20261118/`. Installed as Install 91 (kit-4, `docs/renderer-vulkan-in-xenjk.md`).
-- **4K timing** (2026-11-19, owner: "gpu free"; `install89/t16_run.sh`, `motion89_t16_*`): the 64-bit kit client with
+  `w3-vertblend/cardfix3-20261118/`. Installed (kit-4, `docs/renderer-vulkan-in-xenjk.md`).
+- **4K timing** (2026-11-19, on a free GPU; `install89/t16_run.sh`, `motion89_t16_*`): the 64-bit kit client with
   the installed renderer (cardfix3), 4K MSAA 4, four launches alternating scene-17 and scene-20, each with
   `r_sceneVrs` off, `150 150 150`, off again. GPU ms (fps), the two launches:
 
@@ -895,28 +891,28 @@ Owner, on the matched-shadow clip: "thats some mad pop in"; then "Mips + match c
   | lower street | 7.06, 6.87 (127-130) | 6.64, 6.97 (128-134) | 6.84, 6.82 (131) | 6.71, 6.69 (133) |
 
   The cards, their caster fix and the matches cost nothing measurable against scene-17's planes (within the launches'
-  spread; the repeated-off variants drift by up to 0.6 ms). From the air Install 91 runs at 73 fps as installed and
+  spread; the repeated-off variants drift by up to 0.6 ms). From the air the city runs at 73 fps as installed and
   84-85 fps with `r_sceneVrs 150 150 150`. The 1% lows swing 40-61 between launches on either scene and are not
   compared.
-- **Coarse shading on** (2026-11-19, owner: "Yes, add it"): Install 91's `Play_Beauclair.bat` now sets
-  `r_sceneVrs "150 150 150"` (`install91/vrs91.py`; record in `docs/renderer-vulkan-in-xenjk.md`, Install 91).
-- **Freestyle kit** (2026-11-19, owner: CPM "we had it in night city ... with unlimited force"): GameData's game
+- **Coarse shading on** (2026-11-19): `Play_Beauclair.bat` now sets
+  `r_sceneVrs "150 150 150"` (`install91/vrs91.py`; record in `docs/renderer-vulkan-in-xenjk.md`).
+- **Freestyle kit** (2026-11-19; CPM movement with unlimited Force, as in Night City): GameData's game
   modules (2026-11-05) predate `g_moveStyle` (87e37a5f), so `<levelport root>/levelport/build/w3_city_freestyle-1/`
   (`install91/freestyle91.py`, not installed) runs Beauclair as the Night City kits do: cp_watson_baseline-11zd's
-  64-bit client and modules, Install 91's renderer as its 64-bit build (cardfix3-20261118, d405a544a, a
+  64-bit client and modules, the installed renderer as its 64-bit build (cardfix3-20261118, d405a544a, a
   descendant of the castle kit's 53612024b), GameData's packs, its own home (a copy of GameData's openjk.cfg).
   `Play_Beauclair_Freestyle.bat` (the city bat's settings) and `Play_Beauclair_Castle_Freestyle.bat` set
   `g_moveStyle 2`. This client, renderer and packs had already loaded the city for the motion89 timing; neither bat was
   launched before handover (the owner was in game). The castle has not been seen on d405a544a.
 
-### Cleanup after Install 91 (2026-11-19)
+### Cleanup after the install (2026-11-19)
 
-Owner: "now that castle is done please clean up is working files". Moved, not deleted, to `<levelport root>/.codex-trash/`
+The working files are cleaned up now that the castle is done. Moved, not deleted, to `<levelport root>/.codex-trash/`
 (each stamp has a MANIFEST.tsv; restore with `tools/research_shed.py --research <levelport root> --trash
 <levelport root>/.codex-trash --restore <stamp>`, the retain stamp with `--research <levelport root>/levelport`):
 - `20261119T024921-levelport-retain` (`tools/levelport/retain.py --apply`): the superseded W3 builds' packs (city
   scenes 2-19, castle scenes 7-13, maps city-1/2 and castle-5/6, fx 1-6).
-- `20261119T025229-beauclair-runs` (`.codex-research/beauclair-cleanup-20261119/shed_runs.py`): the run homes of the
+- `20261119T025229-beauclair-runs` (`beauclair-cleanup-20261119/shed_runs.py`): the run homes of the
   fly-throughs, timing, profiling and card matching (`<levelport root>/{beauclair-video-20261117,motion89,cardmatch,fps89,prof89}`):
   their pack links, exe/dll copies and pipeline caches, and the videos and stills that have byte-identical copies in
   the D: research folders.
@@ -929,8 +925,8 @@ the installed kits (city kit-4, castle kit-1), each area's newest build (city sc
 castle-7, castle scene-14, castle decals-1), the work folders (`work-city`, `work-3`, env and grade folders: rebuild
 and patch inputs), every log, screenshot, result and the remaining videos.
 
-On D: (owner: "Yes, move them"): the draft fly-through renders, the .mp4s of `beauclair-video-20261117/runs/v1`-`v15`
+On the second drive: the draft fly-through renders, the .mp4s of `beauclair-video-20261117/runs/v1`-`v15`
 and `runs/all` and the first final cut (`beauclair_flythrough.mp4`, `_720`), 73 videos, 2.66 GB, went to
-`.codex-trash/20261119T031921-beauclair-drafts` (`beauclair-cleanup-20261119/shed_drafts.py`; restore with
+`20261119T031921-beauclair-drafts` (`beauclair-cleanup-20261119/shed_drafts.py`; restore with
 `tools/research_shed.py --restore`). Their logs and settings stay; the v2-v4 finals, v16, the 4K pop-in clips and the
 stills are kept.

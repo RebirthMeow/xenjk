@@ -162,7 +162,7 @@ spanning more than one map or BSP, and a window with no candidate usable at ever
 observed entry.
 
 The current artifact is
-`.codex-research/strafe-flight-artifact-4a724cbaf7da4b9b92f790a672313738/`.
+`strafe-flight-artifact-4a724cbaf7da4b9b92f790a672313738/`.
 Two earlier directories from the same session are retained and **superseded**:
 `...-2287aaea307247c5b84e15f83de35f0e` and `...-8f90b2318d494a94a37cfd96dab7bd50`.
 Both were written before the writer opened its files with `newline=''`, so Windows
@@ -236,7 +236,7 @@ each physics field mismatching alone.
 beside the current one and requires identical verdicts and identical parsed
 geometry: **26,794 payloads agree, 9,837 accepted and 16,957 refused.** The
 pre-extraction source is retained at
-`.codex-research/strafe-transition-prerefactor-20260907/`, and its sha256
+`strafe-transition-prerefactor-20260907/`, and its sha256
 `48e998ba…` equals the entry the K05 source snapshot recorded for
 `bot2_transition.c`, so the comparison is against the frozen revision rather
 than a reconstruction that merely looks right.

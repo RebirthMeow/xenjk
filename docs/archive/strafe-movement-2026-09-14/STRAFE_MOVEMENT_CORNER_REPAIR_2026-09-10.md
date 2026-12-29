@@ -34,7 +34,7 @@ removal of the check. The legacy full-guide follower is unchanged.
 
 ## Retained builds and measurements
 
-All evidence paths below are under `.codex-research/`. Both builds were fresh
+All evidence paths below are under the local research folder. Both builds were fresh
 and source-frozen through compilation and native collection.
 
 | Build / evidence | Result |
@@ -102,7 +102,7 @@ native `games.log` for attribution.
 
 Build `strafe-build-corners-20260910-b` is installed with `bot_fastReturn 1`.
 Nine replaced files are archived under
-`.codex-archive/20260910T0541114616343Z/manifest.json`; installed hashes verify.
+`20260910T0541114616343Z/manifest.json`; installed hashes verify.
 To restore, close the game, archive the current replacements, then move each
 saved entry to its manifest's original absolute path. No files were deleted.
 

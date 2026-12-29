@@ -6,7 +6,7 @@ the [seam repair](STRAFE_MOVEMENT_SEAM_REPAIR_2026-09-12.md). Baseline for new
 work is seam v3. Nothing here is installed and no acceptance rule changes.
 
 Every artefact this record cites is indexed in
-`.codex-research/ramp-entry-20260912/README.md`, including the retained
+`ramp-entry-20260912/README.md`, including the retained
 pre-change source, the three single-correction counterfactuals and the offline
 reproductions.
 
@@ -26,7 +26,7 @@ accelerating up it. The forty-hertz trace of `candidate-r1/R2-red` shows both:
 
 Measured in a fixed 96-unit neighbourhood of each team's own turn vertex over
 the four exact-12 cases and three repetitions
-(`.codex-research/ramp-entry-20260912/baseline-ramp.json`):
+(`ramp-entry-20260912/baseline-ramp.json`):
 
 | Case | Minimum u/s | Time below 150 u/s | Shortfall against the 250 u/s ground cap |
 |---|---|---|---|
@@ -105,10 +105,10 @@ Two bounded probe worlds on the frozen seam-v3 build, through the existing
 production proposal; `strafe_map_probe.py prepare-explicit` binds them to the
 BSP; `tools/strafe_ramp_probe_report.py` joins the answers back):
 
-* `.codex-research/ramp-entry-20260912/{declaration,request,derivation,report}.json`
+* `ramp-entry-20260912/{declaration,request,derivation,report}.json`
   and `native/` — the turn vertex, both directions, plus the floor under every
   preparation sample of the five raw edges either side of both base ramps.
-* `.codex-research/ramp-entry-20260912/*-slope.json` and `native-slope/` — the
+* `ramp-entry-20260912/*-slope.json` and `native-slope/` — the
   ramp vertex one point further, both directions and both bases, derived under
   the proposed admission rule.
 
@@ -191,7 +191,7 @@ bookkeeping, not native clearance.
 
 Each correction is shown to be necessary by reverting it alone. The variants are
 rebuilt from the current source by
-`.codex-research/ramp-entry-20260912/sources/counterfactuals.py`, which refuses
+`ramp-entry-20260912/sources/counterfactuals.py`, which refuses
 if a correction it reverts has moved:
 
 | Reverted correction | Assertion that fails | Check output |
@@ -211,13 +211,13 @@ build, so the arm above remains bound to the source it was collected from.
 
 Two builds precede the measured one and are retained, not scored.
 
-`.codex-research/strafe-build-ramp-13fcc593b82f4f43b70a3daa98d21b19` carried the
+`strafe-build-ramp-13fcc593b82f4f43b70a3daa98d21b19` carried the
 per-point heights and the step-or-slope admission only. Its four-case preflight
 (`preflight/`) captured on both teams, but both ramp vertices still refused with
 `pass_clearance_or_hurt`, which is what showed the first two corrections were
 not the whole cause.
 
-`.codex-research/strafe-build-ramp-diag-ce76e78b7efb4a18ad15a1247692c7cb` added
+`strafe-build-ramp-diag-ce76e78b7efb4a18ad15a1247692c7cb` added
 the refusal telemetry to that same policy. Its preflight (`preflight-diag/`) is
 the evidence that every ramp refusal is sweep index 0, `b -> pass[0]`, with
 `startsolid` and `allsolid` set at the vertex. The telemetry is in the measured
@@ -229,10 +229,10 @@ bases, and no pass refusal of any kind in the four worlds.
 
 ## Frozen comparison
 
-- Build: `.codex-research/strafe-build-ramp2-9d65038df4f042d88231215dec09be82`.
-- Declaration, drivers, worlds and audits: `.codex-research/ramp-entry-20260912/v1`.
-- Baseline: `.codex-research/seam-fix-20260912/v3/candidate-r{1,2,3}`.
-- Unchanged thirty-route assets: `.codex-research/pkgD-step3-20260911/assets`.
+- Build: `strafe-build-ramp2-9d65038df4f042d88231215dec09be82`.
+- Declaration, drivers, worlds and audits: `ramp-entry-20260912/v1`.
+- Baseline: `seam-fix-20260912/v3/candidate-r{1,2,3}`.
+- Unchanged thirty-route assets: `pkgD-step3-20260911/assets`.
 - Same twenty cases, three repetitions, timescale 5, 55-second observation, at
   most four isolated native worlds. All 1104 measured sources and both binaries
   match the build manifest (`v1/verification.json`); nothing changed during

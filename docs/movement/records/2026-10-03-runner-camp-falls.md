@@ -1,8 +1,7 @@
 # B3: the runner's falls while camping (2026-10-03)
 
-Owner (2026-10-03): keep runner camping ("a bit of denying the enemy from capping more so than capping yourself") and
-fix its falls. The [stalls record](2026-10-02-b3-stalls.md) measured runner falls 3.5 -> 5.8 a world with camping on.
-Offline reanalysis only, no new worlds: `.codex-research/b3-20261002-a/runcamp/` (`off-1..16`, `on-1..16`, build
+Runner camping stays (it keeps the enemy from capturing more than it wins captures) and its falls are fixed (2026-10-03). The [stalls record](2026-10-02-b3-stalls.md) measured runner falls 3.5 -> 5.8 a world with camping on.
+Offline reanalysis only, no new worlds: `b3-20261002-a/runcamp/` (`off-1..16`, `on-1..16`, build
 `b3-build-20261002-j`, 4v4 `--two-sided --camper --roles base,chase`, Kejim). Scripts in the same directory:
 `falls.py` (every runner `MOD_FALLING` death, classified; output `falls.txt`) and `exposure.py` (travel seconds by
 objective).

@@ -1,6 +1,6 @@
 # Shape collision: the game's own shapes as the world's collision (design, 2026-11-24; not built)
 
-Owner, 2026-11-24: "i do not feel beholden to bsp, and invite better ways to do stuff". This proposes a world collision
+The world does not have to stay in the BSP format. This proposes a world collision
 format built directly from a source game's physics shapes, traced by the engine without a q3map2 compile. Beauclair
 (Witcher 3) is the first user; Night City's CP2077 shapes fit the same format.
 
@@ -12,7 +12,7 @@ movers and triggers, and leaf/area bookkeeping for entity linking and snapshots.
 
 What it costs, measured on our own ports:
 
-| | Castle (`w3_castle`, Install 85) | City (`w3_city-2`) | Night City (Watson tag 2) |
+| | Castle (`w3_castle`) | City (`w3_city-2`) | Night City (Watson tag 2) |
 |---|---|---|---|
 | Game shapes | 5,184 | 68,260 | |
 | BSP brushes | 108,082, of which 4,981 are the shapes and **103,101 slabs** (terrain and triangle meshes) | 1.76 M brushes, ~20 M planes | 82 chunks, **5.46 GB** in memory, the largest 3.1 M planes |
@@ -119,7 +119,7 @@ On the castle, against the exact geometry (double precision, from the work folde
 
 ## 7. Review round 1 (2026-11-24): Codex Astra 6.2 high and Fable 5.2 high
 
-Reports: `.codex-research/shape-collision-review-20261124/` (`CODEX_ASTRA_REPORT.md`, `FABLE_REPORT.md`). Both
+Reports: `shape-collision-review-20261124/` (`CODEX_ASTRA_REPORT.md`, `FABLE_REPORT.md`). Both
 approve the direction (source shapes, no q3map2, native terrain) and a prototype; both reject the implementation
 order in sections 4 and 6. Claims checked in the code before adoption: the patch sweep never sets start-solid
 (`cm_patch.cpp`, no write of `startsolid`/`allsolid`) and never clips a facet's last border (`cm_patch.cpp:1503`);
@@ -183,8 +183,7 @@ matching the engine's conventions.
 
 ## 8. Step 3 done first: q3map2's brush stage in Python (2026-11-24; uncommitted)
 
-Owner, 2026-11-24: "if we can do something easy like drop q3map2, no engine change, and get most of the benefits,
-then lets do that". The cooked collision path (`gltf2map --col-chunk --cook`, `colcook.py`) already built chunk BSPs
+2026-11-24: dropping q3map2 without an engine change, if that is easy and brings most of the benefit, comes first. The cooked collision path (`gltf2map --col-chunk --cook`, `colcook.py`) already built chunk BSPs
 in memory with our own tree; its one q3map2 step was `-brushbin` (planes, windings, box and edge bevels, shader
 flags per brush). `tools/levelport/colbrushes.py` reimplements that step in numpy, matching xenjk9's arithmetic and
 order; `gltf2map --cook --cook-python` builds a chunk with no q3map2 process (`--cook-gate` runs both and compares).
@@ -195,7 +194,7 @@ order; `gltf2map --cook --cook-python` builds a chunk with no q3map2 process (`-
 | W3 castle area with terrain (`remaster-check-20261124/work`) | 271,370 | 3,604,348 | 3,536,486 | identical (79,263,048 B) |
 
 Checked independently: the two packs' members hash the same, and the Python build's log names no q3map2. Builds in
-`.codex-research/levelport/build/colpy-castle` and `colpy-remaster`.
+`levelport/build/colpy-castle` and `colpy-remaster`.
 
 What it does and does not buy:
 - **No q3map2 in the collision build**, with byte-identical results: no gameplay risk, no engine change.

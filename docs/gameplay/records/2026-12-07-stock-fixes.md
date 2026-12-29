@@ -300,7 +300,7 @@ example shots of each situation:
 Run 2026-12-07 on the frozen fixture build `stockfix-build-20261207-e` (dedicated engine and game built from the
 working tree that became this commit, before the picture mode was added), `g_g2TraceLod 0`. Fixtures: three maps
 (mp/ffa3, mp/ctf3, mp/ctf4), `hitorder` three times per map as the bots moved. Output:
-`.codex-research/hitorder-20261207-situations-e` and `-live-e` (local). Column "0" is `sv_g2HitOrder 0` (stock),
+`hitorder-20261207-situations-e` and `-live-e` (local). Column "0" is `sv_g2HitOrder 0` (stock),
 "1" is the fix. Most grid shots miss the targets.
 
 Disruptor (a point trace, `G2TRFLAG_THICK` radius 1):
@@ -349,7 +349,7 @@ The live match (eight bots, capture the flag, 24 samples per map; nothing moved 
 | rocket | 6888 | 2 | 860 / 647 | 3232 | 1775 / 1025 | 122 / 43 |
 
 The damage, from a second match on build `stockfix-build-20261207-i` (build e plus damage counters and the damage
-picture case; same command, output `.codex-research/hitorder-20261207-live-i`, local). For every shot whose three
+picture case; same command, output `hitorder-20261207-live-i`, local). For every shot whose three
 traces (stock, the fix, the centre line) hit the same living player, the lab passes each hit through
 `G_LocationBasedDamageModifier` with the Ghoul2 surface set as the weapon code sets it, and counts the shots whose
 damage differs from the centre line's. Disruptor base damage 30, rocket direct hit 100, before armor. This fork and
@@ -416,7 +416,7 @@ differ most for each case and draws it with test lines (white the shot, orange s
 the boxes). The pictures are on the situations page; their captions give the server's numbers for each shot.
 
 Taken 2026-12-07 on mp/ffa3 with fixture build `stockfix-build-20261207-h` (build e plus the picture mode), at a
-spot the situations run used. Output: `.codex-research/hitshots-20261207-d` (local); the pictures, scaled to 1200 wide,
+spot the situations run used. Output: `hitshots-20261207-d` (local); the pictures, scaled to 1200 wide,
 are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab's lines in `shots.log`.
 
 - **End point.** A disruptor shot hits the player under both settings, but stock's hit point is 64.5 units short of
@@ -439,13 +439,13 @@ are in [images/2026-12-07-hit-order](images/2026-12-07-hit-order/) with the lab'
   the tube. Its plane meets the shot 14.4 units in front of it, at 241.7 units, which became stock's hit point. With
   the cvar at 1 the same shot's centre-line test found 4 triangles the line passes through, the nearest a head
   triangle at 255.6 units, which the fix takes (build `stockfix-build-20261207-k`, which also publishes the
-  centre-line test's triangle; output `.codex-research/hitshots-20261207-h2`). The game's test lines are thicker than
+  centre-line test's triangle; output `hitshots-20261207-h2`). The game's test lines are thicker than
   the triangles, so both are drawn as a diagram from those numbers
   ([ho_damage_triangle.png](images/2026-12-07-hit-order/ho_damage_triangle.png), `tools/hit_order_triangle.py`,
-  output `.codex-research/hitshots-20261207-g`, local). In another held pose the endpoint search took a left-leg
+  output `hitshots-20261207-g`, local). In another held pose the endpoint search took a left-leg
   triangle 0.03 units from the shot, nearly along it, whose plane met the shot 106 units behind the muzzle.
   Taken with build `stockfix-build-20261207-i` (build h plus the damage case), output
-  `.codex-research/hitshots-20261207-e` (local).
+  `hitshots-20261207-e` (local).
 - **Touching boxes.** No rocket shot of the grid, with the second player at any of three spots, hit a different body
   under the two settings here, so that case has no picture.
 
@@ -471,7 +471,7 @@ victim's speed times one snapshot interval plus one server frame, plus 2 units. 
 is not in the demo; for a victim that is not moving it does not matter.
 
 Run 2026-12-07 on the 40 demos the 2026-09-28 aim study selected (Kejim and Dantooine v3, 4v4), output
-`.codex-research/hitorder-demos-20261207-b` (local; demos are named by a hash of their path):
+`hitorder-demos-20261207-b` (local; demos are named by a hash of their path):
 
 | Weapon | Hits on a player | Line crosses the victim's box, end point more than 16 u plus the allowance off it | Of those, victim slower than 100 u/s |
 |---|---|---|---|

@@ -4,7 +4,7 @@ Owner execution, 2026-09-13. Flight continuation measured; walking candidates
 are experimental and fail complete-trip improvement. No installation.
 
 The owner took over the two immediate priorities on Astra without subagents.
-Evidence root: `.codex-research/live-handoff-54d2cf7dddd34808a50be3c4c66d165f`.
+Evidence root: `live-handoff-54d2cf7dddd34808a50be3c4c66d165f`.
 Fixture build: `strafe-build-livebody-54d2cf7dddd34808a50be3c4c66d165f`.
 
 ## Retained guard campaign scoring

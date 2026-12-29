@@ -38,7 +38,7 @@ lists it as "10 (7.2 min)" without noting that it crashed.
 
 ## Measured
 
-Worlds, scripts and comparisons are in `.codex-research/aimfix-20260929-a/`
+Worlds, scripts and comparisons are in `aimfix-20260929-a/`
 (`run.sh`, `compare_laps.py`, `compare_bench.py`).
 - **Before:** `learn-build-20260929-g` (HEAD `31073284` sources). The bench
   checks them against `src-head/`, a copy of the checkout with HEAD's

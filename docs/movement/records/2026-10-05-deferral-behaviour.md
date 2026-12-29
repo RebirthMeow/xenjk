@@ -2,7 +2,7 @@
 
 Owner's first item for the session: the walk and drop deferrals were judged by captures and leg times only; measure
 their behaviour directly (freezes, standing and walking instead of hopping, time at drop ledges), off against on, on
-the worlds already run. No new native runs. Scripts and outputs: `.codex-research/ledge-20261005-a/` (`ledge2.py`,
+the worlds already run. No new native runs. Scripts and outputs: `ledge-20261005-a/` (`ledge2.py`,
 `ground.py`, `solo.py`; `drop-dan.txt`, `walk.txt`, `walk-samebuild.txt`, `ground.txt`, `solo.txt`). `ledge.py` and
 `drop.txt` are a first pass whose ledge zone (within 160 u of any of 226 drop commit sites) covered most of Dantooine
 and is not used.
@@ -127,10 +127,10 @@ rescue's gain is the refusals (931 -> 151): it recovers part of the aiming roles
 `bot_moveWalkCadenceStart` (default 0; 0 replays the current default). On a deferred walking search's take, the
 cadence stamp (`m->straight.time`) and a no-hop result's retry (`m->straight.searchTime`, `MOVE_GAP_RETRY` 250 ms) are
 timed from the frame the deferral fell due on; a deferral's silent exit restarts the cadence from that frame too.
-The first build (`cadence-build-20261005-a`, `.codex-research/cadence-20261005-a/`) moved only the cadence stamp;
+The first build (`cadence-build-20261005-a`, `cadence-20261005-a/`) moved only the cadence stamp;
 walking decisions stayed at 400 ms because the retry, not the 200 ms cadence, binds after a no-hop result. It was
 stopped after 4 worlds a map (partial worlds kept, noted in its `run.log`). Measured build: `cadence-build-20261005-b`,
-`.codex-research/cadence-20261005-b/` (`run.sh`, `laps-compare.txt`, `share.txt`, `stretch.txt`, `cadence.txt`,
+`cadence-20261005-b/` (`run.sh`, `laps-compare.txt`, `share.txt`, `stretch.txt`, `cadence.txt`,
 `decisions.py`/`decisions.txt`, `kej-arms.txt`, `solo.py`/`solo.txt`, `timing.py`/`timing.txt`).
 
 - **Identity:** off, Dantooine seed 1 replays `dropfix-20261005-a/defer/dan-1` (game log identical but the version
@@ -157,7 +157,7 @@ camper captures fall.
 
 ## Kejim camper captures: a counting artefact (owner: option 2, 2026-10-05)
 
-Outputs `.codex-research/cadence-20261005-b/camper-touches.txt`, `camper-symmetric.txt`, `true-captures-rescore.txt`
+Outputs `cadence-20261005-b/camper-touches.txt`, `camper-symmetric.txt`, `true-captures-rescore.txt`
 (retained summaries only, no runs).
 
 **`laps_compare.py`'s capture metrics count flag touches, not captures, in two-sided worlds.** `team_caps`,
@@ -210,7 +210,7 @@ their definitions (their flag never drops, so touches are captures): output on `
 
 Comparison files written before this change (`compare.txt`, `laps-compare.txt` in arms up to 2026-10-05) keep the old
 meaning: two-sided `team_caps` there is the blue team's touches. The cadence pair on the new metrics
-(`laps-compare-v2-dan.txt`, `laps-compare-v2-kej.txt` in `.codex-research/cadence-20261005-b/`; its `laps-compare.txt` is the old tool):
+(`laps-compare-v2-dan.txt`, `laps-compare-v2-kej.txt` in `cadence-20261005-b/`; its `laps-compare.txt` is the old tool):
 
 | per world, a team | Dantooine default -> cadence | Kejim default -> cadence |
 |---|---|---|
@@ -225,7 +225,7 @@ Pooling both teams about halves the standard error: the difference in team captu
 ## Hop flow, deferral off and on; owner accepts the hop loss (2026-10-05)
 
 Owner asked to see the flow, not shares: Dantooine seeds 1-12 run with `bot_moveWalkDefer 0` on
-`cadence-build-20261005-b` (`.codex-research/flow-20261005-a/walkoff/`, `run.sh`), paired with the default
+`cadence-build-20261005-b` (`flow-20261005-a/walkoff/`, `run.sh`), paired with the default
 (`dropfix-20261005-a/defer`); seeds 13-16 failed to start when C: filled (below). Script `flow.py` (`flow.txt`), page
 `hop-flow.html` (published artifact: speed timelines per seed and runner, landings by what followed, speed and
 takeoff-speed distributions). Each pair is identical for its first 2-3 s, then two games from one start.
@@ -247,7 +247,7 @@ folder after copying the world to D:. 3,616 folders (212.8 GiB) filled C: and st
 (`flow-20261005-a/staging_audit.py`): 3,560 copied, 27 uncopied, 29 `play-vs-runner`. Owner approved deleting the
 duplicates: `flow-20261005-a/staging_cleanup.py` re-checked each against its retained world (session.json naming the
 folder, `live/`, `summary.json`) and deleted 3,558 (226 GB); 29 (27 uncopied, 2 failing the re-check) moved to
-`.codex-research/staging-orphans-20261005/` without binaries; play sessions untouched; log
-`.codex-research/staging-cleanup-20261005.log`. C: free 0 -> 228 GB. Guards: `world_retention.require_free` (20 GB,
+`staging-orphans-20261005/` without binaries; play sessions untouched; log
+`staging-cleanup-20261005.log`. C: free 0 -> 228 GB. Guards: `world_retention.require_free` (20 GB,
 `XENJK_MIN_FREE_GB`) in `defense_laps.py` and `play_vs_runner.py`; `defense_laps.py` removes a world's staging after its
 copy (`--keep-staging` keeps it), checked on a 30 s world; tests in `tools/test_world_retention.py`; AGENTS.md rule.

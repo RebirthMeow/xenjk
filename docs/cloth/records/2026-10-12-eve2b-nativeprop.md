@@ -1,4 +1,4 @@
-> Original: `.codex-research/eve2b-nativeprop-20261012/NOTES.md` (local research folder, untracked), copied verbatim on 2026-10-12. Script paths below refer to `tools/cloth/pipeline/skeleton/` (and sibling stages). Its `scripts/build_np.py` etc. are tools/cloth/pipeline/skeleton/; the `eve2b-glm` scripts it reuses are tools/cloth/pipeline/model/. The data it names (meshes, GLM/GLA, pk3, `.cloth`) stays local and is never committed.
+> Original: `eve2b-nativeprop-20261012/NOTES.md` (local research folder, untracked), copied verbatim on 2026-10-12. Script paths below refer to `tools/cloth/pipeline/skeleton/` (and sibling stages). Its `scripts/build_np.py` etc. are tools/cloth/pipeline/skeleton/; the `eve2b-glm` scripts it reuses are tools/cloth/pipeline/model/. The data it names (meshes, GLM/GLA, pk3, `.cloth`) stays local and is never committed.
 
 # Eve 2B on her own proportions: `eve2b_np` (work notes, 2026-10-12)
 
@@ -121,7 +121,7 @@ Rebuild: `python scripts/build_np.py lite ../eve2b-glm-20261012/targets_lite.jso
 `python scripts/make_gla_np.py build/lite/joints_np.json gla/eve2b_np.gla build/lite/model.glm`,
 `python scripts/package_np.py build/lite eve2b_np zz_eve2b_np_test.pk3 gla/eve2b_np.gla` (copy tex/ and icon from the eve2b build first).
 
-## Run bob smoothed (2026-10-13, owner: "she bobs a lot")
+## Run bob smoothed (2026-10-13)
 
 The per-frame ground correction jumped whenever the lowest sole changed feet: in BOTH_RUN1 her cranium popped 3.7 u in
 one frame twice a stride, and its travel was 4.39 u against kyle's 2.84 (x1.54; RUN_STAFF x1.47, WALK1 x1.10).
@@ -129,6 +129,6 @@ one frame twice a stride, and its travel was 4.39 u against kyle's 2.84 (x1.54; 
 49 sequences, 1,148 frames; circular Gaussian, sigma 2 frames). One-shot sequences keep the exact contact. After:
 RUN1 cranium travel 2.98 (x1.05) on a smooth curve, WALK1 unchanged (x1.10), RUN_STAFF 2.21 (x0.80). In the smoothed
 frames her soles sit between 1.94 below and 2.73 above kyle's. Without the flag the tool reproduces the installed GLA
-byte for byte (sha256 fced7c65...). Build `.codex-research/eve2b-smoothbob-20261013/smooth2/` (report json there);
+byte for byte (sha256 fced7c65...). Build `eve2b-smoothbob-20261013/smooth2/` (report json there);
 installed `GameData/base/zz_eve2b.pk3` with only the GLA replaced (sha256 8295fdae...), previous pack in
-`.codex-trash/*-gamedata-pre-smoothbob/`. Hidden 4K running shots (old vs new): both load, feet on the ground.
+`*-gamedata-pre-smoothbob/`. Hidden 4K running shots (old vs new): both load, feet on the ground.

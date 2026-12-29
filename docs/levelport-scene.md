@@ -1,7 +1,7 @@
 # Render scenes: dense levels beside the BSP (2026-10-27)
 
 The owner asked what it would take to show a level of Cyberpunk 2077 density (Kabuki market) at high quality and
-speed, then chose this design: "go for the new way, not trying to shove this into the old". This file is the
+speed, then chose this design rather than forcing it into the BSP. This file is the
 design and its state. The converter is `tools/levelport/cp2gltf.py`; the runtime is `codemp/rd-vulkan/vk_scene.cpp`.
 
 Converted third-party levels stay local, like every levelport output: they are never committed or published. Kabuki's state, next steps and references: [levelport-kabuki.md](levelport-kabuki.md).
@@ -324,12 +324,12 @@ for one `.xscn` keeps writing one.
 
 ## State (2026-10-27)
 
-Milestone 1 runs: the dev rd-vulkan (`.codex-research/renderer-bench/builds/xenjk-vk-dev`) draws all of Kabuki:
+Milestone 1 runs: the dev rd-vulkan (`renderer-bench/builds/xenjk-vk-dev`) draws all of Kabuki:
 61,702 instances of 3,264 meshes, 4.8 M triangles across their LODs, 3,773 materials and 1,528 lights (scene-18:
 61,771 instances of 3,474 meshes, 5.0 M triangles, 3,919 materials and 2,023 lights; loading 2.7 s with the light
 shadows' 0.9 s). Loading took 1.6 s. The GPU frame is 2.6-3.3 ms at 1600x900, of which the scene is 2.0-3.0 ms (depth prepass plus shading); this
 was a hidden look run, not a 4K timing. Builds and measurements are in the Kabuki notes
-(`.codex-research/levelport/cp77/kabuki/NOTES.md`).
+(`levelport/cp77/kabuki/NOTES.md`).
 
 Facts that cost time:
 

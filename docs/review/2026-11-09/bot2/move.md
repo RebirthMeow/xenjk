@@ -1,6 +1,6 @@
 # Bot2 review 2026-11-09, lane: movement executor and strafe control
 
-Target: commit 6fe7bb2f, read at `.codex-research/wt-review-6fe7bb2f/codemp/game/`. Static reading only; nothing
+Target: commit 6fe7bb2f, read at `wt-review-6fe7bb2f/codemp/game/`. Static reading only; nothing
 was built or run. All `file:line` references are at 6fe7bb2f.
 
 Scope read: `bot2_move.c` (executor, walk, hop, climb, knock, lift, pad, replan, `Move_Command`, the boundary
@@ -8,7 +8,7 @@ driver, deferral and pool, the search entry points), `bot2_move.h`, `bot2_moveco
 `bot2_kick.*`, `bot2_wallprobe.*`, `bot2_corner.c` (start and deferral), `bot2_mover.*`, `ai_bot2_movement.c`,
 `ai_bot2_localnav.c`, `ai_bot2.h`. Graph and forecast were read as interfaces only.
 
-**No measured evidence backs any finding here.** The October laps worlds are no longer under `.codex-research`,
+**No measured evidence backs any finding here.** The October laps worlds are no longer under the local research folder,
 so I could not count events in logs. "Confirmed" means confirmed by reading the code path; "plausible" means the
 path exists but its reach or effect needs a log count or a replay.
 

@@ -68,7 +68,7 @@ bidder for a Force pool that the CTF brain will already be budgeting.
      <campaigns> --map <map> --out <seed dir>/<map>_<checksum>.txt`): the
      built graph without the pads, drops, jumps and climbs that failed and
      never succeeded; (4) a third class seeded against unseeded, which must
-     lose no case. Seeds: `.codex-research/mapprep-20260927-a/seeds/`.
+     lose no case. Seeds: `mapprep-20260927-a/seeds/`.
      A seed is bound to the graph build: rebuild it when the graph's
      candidate discovery changes.
    - **Known gap, deferred (owner, 2026-09-27): drowning.** The forecast
@@ -79,7 +79,7 @@ bidder for a Force pool that the CTF brain will already be budgeting.
      supported and model or conservatively refuse the drowning interval.
 2. **Demo position pilot** (offline; runs alongside 1). The labelled corpus
    exists: `tools/human_rush_study.py index` links local pug demos to the
-   Discord sheets' `Pos` column (`.codex-research/human-rush/index.csv`,
+   Discord sheets' `Pos` column (`human-rush/index.csv`,
    2026-09-26: 5,444 demos, 1,443 chase, 216 offense, 107 base, 2,726
    unlinked).
    - **Pilot first:** about 20 matches per position on 2-3 maps from the list.
@@ -264,7 +264,7 @@ Before that: [search speed](../../movement/records/2026-09-22-search-speed.md), 
   All are unconditional since the owner promoted them.
 - **One bot:** p99 22.3-22.8 ms at budget 0, and 11.4-11.7 ms at budget 4 (2 frames over 25 ms per 800).
 - **Profiling.** It showed that collision traces are only 17-19 percent of a rollout, so a game-side trace is worth more for threads than for speed.
-- **Human runs.** The owner's three runs spend 0.25 to 2.7 s walking after the start. The best two land touch-and-go (one command); every walk bleeds 200+ units/s. The bot is grounded 1.5 to 2.7 s a trip (`.codex-research/human-walk-20260923-a/`).
+- **Human runs.** The owner's three runs spend 0.25 to 2.7 s walking after the start. The best two land touch-and-go (one command); every walk bleeds 200+ units/s. The bot is grounded 1.5 to 2.7 s a trip (`human-walk-20260923-a/`).
 
 Current next goal (2026-09-22 owner direction, eleventh revision): **strafe quality with one bot first; multi-bot cost later.** Multi-threaded search is a backup.
 
@@ -317,9 +317,9 @@ taken until level-2 floors on Kejim, Dantooine and ctf4 pass first.
 
 | Row | Requirement | Status |
 | --- | --- | --- |
-| 0. Pre-gate floors | Level-2 floors on Kejim, Dantooine and ctf4 in the production configuration: every case completes, zero deaths, no forbidden spend. Dantooine is the map in play, `ctf_dantooine_v3` (`tools/fixtures/movement/dantooine_v3/cases.json`) | **Met once, 2026-09-24** (build `droppush-build-20260924-b`, `.codex-research/l2-prefloor-20260924-a/`): Kejim 12/12 (7,975-13,575 ms), Dantooine v3 12/12 (12,000-17,575), ctf4 12/12 (11,950-18,875); zero deaths, owner `move` only. Re-take on the gate build |
+| 0. Pre-gate floors | Level-2 floors on Kejim, Dantooine and ctf4 in the production configuration: every case completes, zero deaths, no forbidden spend. Dantooine is the map in play, `ctf_dantooine_v3` (`tools/fixtures/movement/dantooine_v3/cases.json`) | **Met once, 2026-09-24** (build `droppush-build-20260924-b`, `l2-prefloor-20260924-a/`): Kejim 12/12 (7,975-13,575 ms), Dantooine v3 12/12 (12,000-17,575), ctf4 12/12 (11,950-18,875); zero deaths, owner `move` only. Re-take on the gate build |
 | 1. Safety | As level-1 row 1, on the level-2 cases: Kejim floor 36/36, zero deaths, movement owner, no forbidden spend; a harness-on diagnostic arm with non-zero comparisons and zero mismatches, and identity with the harness-off arm | Open |
-| 2. Speed | `red_out_L2_stand` pinned at classes 75, 100, 125 and 150 (`--corner-class`), at least three repetitions a class: **every class at or under 13,000 ms**, tail included. Reference 9,000 ms | Open. Baseline, build `droppush-build-20260924-b`, three repetitions, deterministic: **13,575 / 15,600 / 15,200 / 13,575 ms** (`.codex-research/l2-baseline-20260924-a/`). **Own flag on by default, with re-explored libraries ([record](../../movement/records/2026-09-24-own-flag.md)): 9,900 / 11,850 / 9,725 / 11,550 ms, two worlds a class, identical - met at every class; the gate re-take (rows 1, 3, 4) is next.** Earlier the same day, **level-2 library** ([record](../../movement/records/2026-09-24-level2-library.md)): **13,075 / 13,425 / 13,525 / 13,450 ms**, two worlds a class, identical; 75-525 ms over. Level 1 with the library 13,625 / 13,975 / 12,300 / 14,075 |
+| 2. Speed | `red_out_L2_stand` pinned at classes 75, 100, 125 and 150 (`--corner-class`), at least three repetitions a class: **every class at or under 13,000 ms**, tail included. Reference 9,000 ms | Open. Baseline, build `droppush-build-20260924-b`, three repetitions, deterministic: **13,575 / 15,600 / 15,200 / 13,575 ms** (`l2-baseline-20260924-a/`). **Own flag on by default, with re-explored libraries ([record](../../movement/records/2026-09-24-own-flag.md)): 9,900 / 11,850 / 9,725 / 11,550 ms, two worlds a class, identical - met at every class; the gate re-take (rows 1, 3, 4) is next.** Earlier the same day, **level-2 library** ([record](../../movement/records/2026-09-24-level2-library.md)): **13,075 / 13,425 / 13,525 / 13,450 ms**, two worlds a class, identical; 75-525 ms over. Level 1 with the library 13,625 / 13,975 / 12,300 / 14,075 |
 | 3. Coverage | All 12 Kejim level-2 cases timed, median and tail over at least three repetitions | Open. Unpinned 2026-09-24: 8,700 to 13,575 medians ([record](../../movement/records/2026-09-24-level2-vs-level1.md)) |
 | 4. Cost | One bot, p99 inside the 25 ms frame at budget 4, with the Speed purchase in the search | Open |
 
@@ -423,9 +423,9 @@ no rebuild. It answers one question: **at the frames where the bot waited,
 would a plan in the library it already has have applied?**
 
 - Inputs, bound by hash in the report: the sixteen confirmation worlds of
-  `.codex-research/successor-aim-20260920-a/` (`confirm-0-r1..r8`,
+  `successor-aim-20260920-a/` (`confirm-0-r1..r8`,
   `confirm-1-r1..r8`), and the merged graph cache the 2026-09-16 seeded arm
-  ran with (`.codex-research/move-review-20260916-seeded-b/`), plus the
+  ran with (`move-review-20260916-seeded-b/`), plus the
   current campaign's own learned edges for a second column.
 - For every grounded run classified `waiting_for_a_committable_plan` by
   `tools/movement_leg_budget.py`, take the live state at the first waiting
@@ -641,7 +641,7 @@ per-class record.
 
 **Stage 2 at class 75, 2026-09-22.** [Record](../../movement/records/2026-09-22-decision-explorer-c75.md). The beam reached **15,950 ms** at depth 3 against the control's 21,125, stopped after two depths without improvement (163 completed worlds), and the tape reproduces on three fresh worlds released up to 600 ms apart, every entry a hit, decision for decision. The judge's own rank barely predicts the completed trip at the three decisive frames (Spearman 0.18, 0.04, 0.34; the eventual winner ranked 7th, 6th and 5th of its set), which is why the explorer is the mechanism and a ranking repair is not. The landing-cell identity is coarser than the outcome: candidates it calls one decision span up to 1,625 ms at one frame, so the tie rule matters and the identity may need an exit-state term before tapes are asked to transfer across phases.
 
-**Stage 2 at the other three declared classes, 2026-09-22.** Campaigns under `.codex-research/decision-explorer-c{100,150,125}-20260922-a/` on the stage 3 build, same beam and stop rule: class 100 **16,725 ms** at depth 3 against its control's 19,375 (150 completed worlds); class 150 **15,975 ms** at depth 2 against 17,575 (140 worlds); class 125 found nothing better than the ranking's own **15,925 ms** in 44 worlds, so its tape is the retained self-control leg. With class 75's 15,950, the four explorer bests have an equal-weight median of 15,963 ms and a worst of 16,725, inside row 2's bounds if the library selects and reproduces them, which is the next measurement. Every class converged within three decisions, and at every class the ranking's own trip was reachable by changing only the first two or three choices.
+**Stage 2 at the other three declared classes, 2026-09-22.** Campaigns under `decision-explorer-c{100,150,125}-20260922-a/` on the stage 3 build, same beam and stop rule: class 100 **16,725 ms** at depth 3 against its control's 19,375 (150 completed worlds); class 150 **15,975 ms** at depth 2 against 17,575 (140 worlds); class 125 found nothing better than the ranking's own **15,925 ms** in 44 worlds, so its tape is the retained self-control leg. With class 75's 15,950, the four explorer bests have an equal-weight median of 15,963 ms and a worst of 16,725, inside row 2's bounds if the library selects and reproduces them, which is the next measurement. Every class converged within three decisions, and at every class the ranking's own trip was reachable by changing only the first two or three choices.
 
 **Stage 3 landed, 2026-09-22.** [Record](../../movement/records/2026-09-22-tape-library.md). Both conditions hold on build `tape-library-build-20260922-b`: with `bot_moveTapeLibrary=1` and no tape named by the bench, the bot forms its key (leg `t1e83` from its own team and objective entity, start cell 0, phase `level.time % 200`), selects on the exact rung and reproduces 15,950 ms at class 75 (three worlds) and 15,925 at class 125, every entry a hit; at classes 100 and 150 the ladder falls to the nearest phase, 1 to 2 entries hit, and the trip completes under the ranking at 19,150 and 17,025 ms against controls of 19,375 and 17,575. Inert when off. One design correction: the objective entity is not yet set on the release frame, so the key completes at the leg's first think. The parity zero-comparison count is a print condition in the tally, not lost coverage; its repair changes verdict semantics and waits for the next build. Per-class campaigns for 100, 150 and 125 run next on this build.
 
@@ -709,7 +709,7 @@ and edges are learned before the release, so a start class does not fix a trip
 and neither does an exact release level across worlds that differ in staging;
 an unseeded cell needs repetitions and a single world is not one. **Resolved
 2026-09-22** ([record](../../movement/records/2026-09-22-production-graph.md)): the unseeded
-graph is now the cache `.codex-research/production-graph-20260922-a/production-graph.txt`,
+graph is now the cache `production-graph-20260922-a/production-graph.txt`,
 identity `g1-0e5af7aba9b5e908`, 676 edges merged from the gate campaign's own
 unseeded runs and loaded with `--graph`, and with it - plus the release's
 learned-set reset - a start class is one completion time and one decision
@@ -1560,7 +1560,7 @@ the bot from the human runs.
 Read-only accounting of the retained confirmation worlds, no native run
 ([record](../../movement/records/2026-09-20-leg-budget.md),
 [tool](../../../tools/movement_leg_budget.py), reports in
-`.codex-research/leg-budget-20260920-a/`).
+`leg-budget-20260920-a/`).
 
 The route is a fixed **7,161 units**, 2.2 percent spread across eight worlds,
 so leg time is distance over mean speed and nothing else. **15,000 ms needs a
@@ -1603,7 +1603,7 @@ the target and the rest must come from the flights that follow.
 
 One diagnostic world, existing `bot_forecastTriggerLog`, no source change
 ([record](../../movement/records/2026-09-20-trigger-classification.md), evidence in
-`.codex-research/trigger-class-20260920-a/`). The run reproduces retained world
+`trigger-class-20260920-a/`). The run reproduces retained world
 `confirm-1-r8` byte for byte, same 761-sample trace hash, so the in-rollout
 printing did not perturb it.
 

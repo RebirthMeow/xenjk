@@ -74,7 +74,7 @@ reference-isolation scenarios that already existed, and five for this change
 - a rerouted candidate admitted and ranked, one refused as `slower_route`,
 one refused as `no_route`, and two that pin the ranking. It still rejects its
 coupled-reference negative control. Retained:
-`.codex-research/movement-reference-test-20260918T011028Z-e0d00e9e` (before
+`movement-reference-test-20260918T011028Z-e0d00e9e` (before
 the bit split: `...-20260918T005104Z-fb0eb3ef`).
 
 Every scenario asserts that the control candidate's own reference is
@@ -93,7 +93,7 @@ reference.
 
 ## The first campaign: build `move-build-reroute-20260918-b`
 
-Retained under `.codex-research/reroute-campaign-20260918-a/`, serial
+Retained under `reroute-campaign-20260918-a/`, serial
 localhost worlds, timescale 1, one frozen build. The owner's human-route
 recording server (port 29090) was idle on the machine throughout, in both
 arms of every comparison.
@@ -178,7 +178,7 @@ gate, 2 the route-based ranking - measured apart in the campaign below.
 
 ## The second campaign: the two bits apart, build `move-build-reroute-20260918-c`
 
-Retained under `.codex-research/reroute-bits-20260918-a/`. Three arms on one
+Retained under `reroute-bits-20260918-a/`. Three arms on one
 build: control, bit 1 (admission, margin ranking), bits 1+2 (admission and
 route ranking). Serial worlds, timescale 1.
 
@@ -276,7 +276,7 @@ best stationary stands here are the controls, at 18,600 ms (blue) and
 
 ## The third campaign: the two repairs, build `move-build-stale-20260918-d`
 
-Retained under `.codex-research/reroute-stale-20260918-a/`. Two repairs from
+Retained under `reroute-stale-20260918-a/`. Two repairs from
 the ordered list above were implemented, each default off:
 
 - `bot_moveStaleAvoid`: a planned strafe edge that goes stale twice in a row
@@ -307,7 +307,7 @@ slowest run beats the control's fastest. Blue is a wash.
 
 ## The fourth campaign: the gate for bit 4, same build
 
-Retained under `.codex-research/reroute-prefer-20260918-a/`. It fails, twice
+Retained under `reroute-prefer-20260918-a/`. It fails, twice
 over:
 
 - `red_ret_L1_stand` **dies**. The walk brakes for `floor_missing` at level
@@ -353,7 +353,7 @@ it. Any landing that cannot make the distance reaches it in a default build.
 replans from where the bot stands. The hold counter runs in every arm, so a
 control run now reports `edge=onward reason=held` with the frames held: the
 deadlock is visible rather than inferred. Its campaign is
-`.codex-research/onward-bound-20260918-a`.
+`onward-bound-20260918-a`.
 
 ## Where this leaves the change
 
@@ -394,13 +394,13 @@ travel would, and searches the path again from where the bot stands. The hold
 counter runs in every arm and reports `edge=onward reason=held` with the
 frames held, so a control run shows the deadlock rather than hiding it.
 
-**Safety**, `.codex-research/onward-bound-20260918-a`: the default 36-case
+**Safety**, `onward-bound-20260918-a`: the default 36-case
 floor is 36/36 with the bound off and 36/36 with it on, zero parity
 mismatches and zero deaths in both. The three named regressions pass with the
 bound on (20,450 / 20,400 / 17,425 ms). The bound never fired in any of those
 49 worlds, so it changed nothing that was not already held.
 
-**The deadlock, at higher count**, `.codex-research/onward-bound-20260918-b`:
+**The deadlock, at higher count**, `onward-bound-20260918-b`:
 ten repetitions of `blue_out_L1_stand` per arm, admission (`bot_moveReroute
 5`) against the same plus the bound.
 
@@ -449,7 +449,7 @@ What a later agent should not re-derive:
 
 ## The sixth campaign: the bound's own timing gate, and what it measured instead
 
-`.codex-research/onward-bound-20260918-c`, no reroute in any arm: the bound
+`onward-bound-20260918-c`, no reroute in any arm: the bound
 alone against the default, on the 12-case seeded families and on the stands
 at three repetitions.
 

@@ -36,9 +36,9 @@ does not meet M1: same-endpoint planned references, phase trials and speed
 targets are separate requirements. Initial authored spawn height differs from
 the settled player origin; captures preserve the actual command-time state.
 
-Build: `.codex-research/strafe-build-coverage-20260904`.
-Inventory: `.codex-research/strafe-spawn-inventory-20260904`.
-Native census: `.codex-research/strafe-coverage-baseline-20260904`.
+Build: `strafe-build-coverage-20260904`.
+Inventory: `strafe-spawn-inventory-20260904`.
+Native census: `strafe-coverage-baseline-20260904`.
 
 Result: all 24 selected poses matched the native entity/checksum metadata and
 produced valid captures. **10 pickups, 10 timeouts and 4 deaths**. Only red
@@ -48,8 +48,8 @@ starts relied on incumbent fallback. `audit.json` checks the 24 manifests,
 module/source hashes and native-pose matches. Aiming was disabled throughout.
 
 ```powershell
-python -B tools/strafe_spawn_coverage.py --build .codex-research/strafe-build-coverage-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/coverage-NEW --port 30100
-python -B tools/strafe_progress.py --inventory .codex-research/coverage-NEW/inventory.json --coverage .codex-research/coverage-NEW/summary.json --out .codex-research/progress-NEW --publish
+python -B tools/strafe_spawn_coverage.py --build strafe-build-coverage-20260904 --assets 'game_directory/Jedi Academy/GameData' --out coverage-NEW --port 30100
+python -B tools/strafe_progress.py --inventory coverage-NEW/inventory.json --coverage coverage-NEW/summary.json --out progress-NEW --publish
 ```
 
 ## Experiment COV-02: blue-side guide qualification
@@ -89,8 +89,8 @@ initial origin, velocity, view angles, ground entity and force fields between
 the planned and nominal runtime captures; full-struct equality is recorded
 separately and is not assumed.
 
-Artifact: `.codex-research/strafe-blue-spawn-qualification-20260904`.
-Build: `.codex-research/strafe-build-route-coverage-20260904`.
+Artifact: `strafe-blue-spawn-qualification-20260904`.
+Build: `strafe-build-route-coverage-20260904`.
 Verified portable assets: `tools/fixtures/strafe_flag/kejim_blue_i3_*`.
 
 This is individual route qualification. The current adapter uses one global
@@ -116,8 +116,8 @@ changing the frozen spawn census. Native metadata records the source flag
 origin, standing root, heading, class, team and checksum. Planned references,
 eight-phase checks and disturbance qualification remain required afterward.
 
-Build: `.codex-research/strafe-build-flagstand-20260904`.
-Artifact: `.codex-research/strafe-flagstand-baseline-20260904`.
+Build: `strafe-build-flagstand-20260904`.
+Artifact: `strafe-flagstand-baseline-20260904`.
 
 Untuned baseline: **red stand to blue stand timed out at 20.000 s**;
 **blue stand to red stand picked up in 18.850 s**. Both trials verified their
@@ -130,8 +130,8 @@ case: pickup at 6.700 s, with all 268 movement/command checkpoints identical
 to the accepted nominal trace. The additional audit verifies 60 source and
 staged-artifact hashes across these three runs; together with the preceding
 45-trial audit, this turn preserves 48 native trials. All 42 Python tests pass.
-Audit: `.codex-research/strafe-progress-with-flagstands-20260904/audit.json`.
+Audit: `strafe-progress-with-flagstands-20260904/audit.json`.
 
 ```powershell
-python -B tools/strafe_spawn_coverage.py --build .codex-research/strafe-build-flagstand-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/flagstands-NEW --port 30500 --flagstands-only
+python -B tools/strafe_spawn_coverage.py --build strafe-build-flagstand-20260904 --assets 'game_directory/Jedi Academy/GameData' --out flagstands-NEW --port 30500 --flagstands-only
 ```

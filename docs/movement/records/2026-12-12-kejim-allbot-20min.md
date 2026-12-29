@@ -1,8 +1,7 @@
 # Kejim all-bot 20-minute game (2026-12-12)
 
-Owner ask: "run an all bot kejim 20min game and then we study results". Install 182's module and `bot2-server/kejim.cfg`,
-the owner's learned graph (1,646 edges) as seed, an eighth bot (`adddefender red camper`) in the owner's slot. Worlds in
-`.codex-research/bot2-kejim-master-20261211/`: g20 (installed module), g20b (build -o: + `bot_keepAddedTeam 1`).
+A 20-minute game of bots alone on Kejim, read afterwards. The installed module and `bot2-server/kejim.cfg`, a learned graph (1,646 edges) as seed, an eighth bot (`adddefender red camper`) in the owner's slot. Worlds in
+`bot2-kejim-master-20261211/`: g20 (installed module), g20b (build -o: + `bot_keepAddedTeam 1`).
 
 ## Teams were wrong in g20 (and in every earlier all-bot world)
 
@@ -32,9 +31,8 @@ Defender 1, Chaser 2, Runner2 4, Camper2 7; blue Runner 0, Camper 3, Defender2 5
 
 ## Follow-ups (same day)
 
-- Owner: a runner waiting at the enemy stand "should take the medpack if they are low, get the repeater if they dont
-  have it ... fight [the base defender] ... take shots [at the FC] but want to stay near flagstand":
-  `bot_runnerCampWork`. World w1 (8 minutes, build -p): medpack 3, repeater 8, fight_defender 4, fight_fc 6 goals;
+- A runner waiting at the enemy stand takes the medpack when low and the repeater if it has none, fights the base defender and shoots at the carrier, but stays near
+  the flag stand: `bot_runnerCampWork`. World w1 (8 minutes, build -p): medpack 3, repeater 8, fight_defender 4, fight_fc 6 goals;
   Runner2 fired about 300 repeater shots at the carrier from 211-308 u without leaving the stand.
 - The red Chaser's 13 s hold: its target switched from Runner (on the blue stand) to Chaser2, who had just taken the red
   flag at the red stand. The theft check read only the current target, so it missed the theft, lastSeen stayed on the
@@ -45,10 +43,10 @@ Defender 1, Chaser 2, Runner2 4, Camper2 7; blue Runner 0, Camper 3, Defender2 5
   its own stand, and 5.3 s next to the blue stand after it killed the blue carrier there; its own flag lay dropped
   inside the blue flag box, which the keepout does not let it enter to return it (open).
 
-- Owner 2026-12-12: "remove the chaser grabbing health thing": `bot_chaserLowHealth` removed from the code (build -r).
+- 2026-12-12, the chaser no longer goes for health: `bot_chaserLowHealth` removed from the code (build -r).
 - `bot_chaserReturnInBox` (build -s): no keep-out for chase D while its own flag lies dropped in the box of an empty enemy stand. World w3 (12 minutes, installed cfg plus it): 16 chase-D returns started at a stand box (5 of them the red Chaser at the blue stand), red Chaser touched its flag 16 times, blue Chaser2 12; 8 captures, 13 falls of 176 kills.
 
-## g20c: full 20 minutes, Install 184 settings plus bot_chaserReturnInBox (build -s)
+## g20c: full 20 minutes, the installed settings plus bot_chaserReturnInBox (build -s)
 
 - Captures 13 (Runner 5, Runner2 8). Falls 24 of 277 kills: Camper 11, Camper2 5, Runner2 3, Runner 2, Chaser 2,
   Defender2 1. Landing error over 128 u: 29 of 2,721 (g20b 16).
@@ -61,9 +59,9 @@ Defender 1, Chaser 2, Runner2 4, Camper2 7; blue Runner 0, Camper 3, Defender2 5
   earlier 285/235 ms ones); two game-side 208 and 218 ms frames at level 608568 and 610920 ([FRAME] slow bot_ms 153
   and 0); 14 frames over 50 ms in all (g20b none), 64 over 25 ms.
 
-## Hangs (owner: "profile 3 in detail ... put a player client simulated as well")
+## Hangs (profiled in detail, with a simulated player client)
 
-`.codex-research/bot2-kejim-master-20261211/hangs.py` runs a kejim.py world (7 bots, build -s, installed cfg plus
+`bot2-kejim-master-20261211/hangs.py` runs a kejim.py world (7 bots, build -s, installed cfg plus
 bot_chaserReturnInBox) with optional load: the installed client connected as a player (960x540, muted, private home,
 idle), N CPU burners, a disk writer; `sampler.py` logs the server's page faults, CPU, working set and free RAM a second.
 8 minutes each; server frames from com_speeds (after the first 400).
@@ -87,6 +85,6 @@ idle), N CPU burners, a disk writer; `sampler.py` logs the server's page faults,
 ## Camper pit falls (2026-12-19)
 
 - The "lower floor" read was wrong: those z values were mid-fall samples. The falls start at the ledges in front of each base (about 100-700,-640 below red; 2170-2370,4480-4830 below blue). Causes in g20c: knocks, the walk brake (`floor_missing`) too late, hops, and idle pacing (blue Camper 4 of 11, at 224-269,-640: the side check looked 40 u out).
-- `bot_defenderIdleStrafeFix` (build -t): the side is checked to 128 u in 32 u steps, both sides must pass, walk input 64. World g20d (20 minutes, Install 185 cfg plus it): falls 15 of 281 kills (g20c 24 of 277); Camper 0 (11), Camper2 5 (5), Runner 4, Runner2 2, one each Chaser, Chaser2, Defender, Defender2; no fall after pacing; 13 captures.
+- `bot_defenderIdleStrafeFix` (build -t): the side is checked to 128 u in 32 u steps, both sides must pass, walk input 64. World g20d (20 minutes, the next cfg plus it): falls 15 of 281 kills (g20c 24 of 277); Camper 0 (11), Camper2 5 (5), Runner 4, Runner2 2, one each Chaser, Chaser2, Defender, Defender2; no fall after pacing; 13 captures.
 - Also fixed: 67 doubled line endings (CR CR LF) my 2026-12-12 additions left in bot2_defender.c.
 - `bot_camperSpotClearance` (build -u): camp spots at least N cells from the graph edge. World g20e (as g20d plus clearance 3): falls 15 of 274 kills; campers 2 (g20d 5, g20c 16), Chaser2 6, Runner2 3, Defender 2, one each Camper, Chaser, Runner; 11 captures (13); camper takes 50 (46).

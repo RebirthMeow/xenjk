@@ -1,6 +1,6 @@
 # Golan refit, pedestal mines, defender view jitter (2026-10-01, evening)
 
-Follows [knock replays](2026-10-01-knock-replays.md). Campaign `.codex-research/refit-20261001-a/` (`run.sh`, `run2.sh`,
+Follows [knock replays](2026-10-01-knock-replays.md). Campaign `refit-20261001-a/` (`run.sh`, `run2.sh`,
 `run.log`, `run2.log`); every arm 16 laps worlds, 600 game s at x5, falls3 run17 configuration, `g_fixGolanDamage 1`.
 Arms ks0/m0/m2/m3 on `bail-build-20261001-b` (sources identical to HEAD 7311d846); arm fit on `refit-build-20261001-a`
 (HEAD plus the refit below). 80 worlds, all exit 0.
@@ -47,7 +47,7 @@ Recommendation: m2.
 
 ## Defender view jitter (diagnosed, not fixed)
 
-`.codex-research/aimjitter-20261001-a/report.md`. Not the 200 u aim switch. The main cause is `MoveControl`
+`aimjitter-20261001-a/report.md`. Not the 200 u aim switch. The main cause is `MoveControl`
 (`bot2_movecontrol.c`) choosing its (key, view) from scratch each frame: with a small intent velocity the +9 and -9 deg
 turn-limited views tie and alternate every 25 ms frame; seen with the runner dead, when the aim code does not run.
 Secondary at melee range: `SetView`'s 89 deg backpedal clamp toggling. Fix (hysteresis toward the last winner) touches
@@ -55,7 +55,7 @@ the shared controller; owner's call.
 
 ## Jitter follow-up: what writes the view (2026-10-01, later)
 
-Campaign `.codex-research/viewhold-20261001-a/` (scripts `run*.sh`; `jitter.py` scores flips from each bot's own demo,
+Campaign `viewhold-20261001-a/` (scripts `run*.sh`; `jitter.py` scores flips from each bot's own demo,
 `viewlog.py` reads the new `bot_defenderViewLog` lines). A walking flip is an 8+ degree turn reversing the previous one
 within 100 ms, with the bot grounded and under 320 u/s for 200 ms either side (strafe-hop weaves excluded).
 
@@ -98,14 +98,14 @@ it was out of Force for a push 6 times while the carrier was within 200-300 u.
 - `bot_chaserRearmDetour` (default 600): in a chase, only an item at most that far off the way.
 - `bot_chaserIntercept` (default 1): with `bot_chaserGoal 1`, the first cell of the carrier's route home that chase D
   reaches first (`InterceptGoal`), the stand otherwise.
-- Self-kill when spent: `bot_defenderSpentReset`, default **0**. Human study `.codex-research/sk-study-20261001-a/`
-  (862 self-kills by 2v2 defenders, the owner's 24 in his defense sessions): they follow a change of the own flag,
+- Self-kill when spent: `bot_defenderSpentReset`, default **0**. Human study `sk-study-20261001-a/`
+  (862 self-kills by 2v2 defenders, 24 of them in the human defense sessions): they follow a change of the own flag,
   median 1.3 s after it comes home (health 100, 914 u from the stand) and 3.4 s after it is taken (Force 16, the
   carrier about 450 u away); low health is 13%. The rule built from it (returned / refill / health / ammo) made the
   defenders die twice as often and doubled captures in laps worlds; a self-kill costs the bot its weapons and a
   walk back (errands are walked).
 
-| arm (16 laps worlds, `.codex-research/chase-20261001-a`) | captures | runner kills | deaths base / chase D | chase D falls |
+| arm (16 laps worlds, `chase-20261001-a`) | captures | runner kills | deaths base / chase D | chase D falls |
 |---|---|---|---|---|
 | old behaviour (cvars back) | 3.06 | 37.1 | 10.2 / 10.0 | 0.62 |
 | changes, spent reset off | 3.81 | 36.9 | 10.5 / 9.9 | 0.81 |

@@ -10,7 +10,7 @@
 > hypotheses limited to the sampled diagnostic.
 
 Recorded 2026-09-20. One diagnostic world, no source change, no rebuild, the
-frozen reference build. Evidence in `.codex-research/trigger-class-20260920-a/`.
+frozen reference build. Evidence in `trigger-class-20260920-a/`.
 Follows [the leg budget](2026-09-20-leg-budget.md), which found that 748 of the
 1,029 candidates judged during the leg's most expensive grounded frames were
 refused on unsupported bit 256 and that none of them had been classified.
@@ -25,10 +25,10 @@ once with `--set bot_forecastTriggerLog=1` added.
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/successor-aim-build-20260920-a `
-  --out .codex-research/trigger-class-20260920-a/run-1 `
+  --build successor-aim-build-20260920-a `
+  --out trigger-class-20260920-a/run-1 `
   --filter '^red_out_L1_stand$' --edges --parity 256 --parallel 1 --port 32411 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt --momentum-trace `
+  --graph move-explore-20260916-b/seed.txt --momentum-trace `
   --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 --set bot_moveStatePrefer=1 `
   --set bot_moveReroute=1 --set bot_moveExitSpeed=2000 --set bot_moveSuccessorAim=1 `
   --set bot_forecastTriggerLog=1

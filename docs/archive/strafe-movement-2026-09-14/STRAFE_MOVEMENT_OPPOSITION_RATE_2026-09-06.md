@@ -83,7 +83,7 @@ Worst 5x episodes to reproduce next:
 - Longest across rates: red 2.5x, level 45450–69950, around
   (607.793, 1364.745, 1808.125), fetching target 143, >4296 units from goal.
 
-Audit: `.codex-research/strafe-opposition-final-audit-20260906.json`.
+Audit: `strafe-opposition-final-audit-20260906.json`.
 Each `strafe-opposition-{red,blue}-{1x,2p5x,5x}-20260906` directory retains
 source/binary provenance, settings, commands, CSV, server log and demos.
 The auditor caps analysis at the declared endpoint; raw logs and original
@@ -93,7 +93,7 @@ The earlier first-four audit is retained but includes that tail; use the
 final audit for the table above. Synthetic locomotion/confinement tests pass.
 
 Installed DLLs match this measured build in GameData and GameData/base.
-Prior files are archived in `.codex-archive/20260906T0052153128129Z/` with
+Prior files are archived in `20260906T0052153128129Z/` with
 original paths and hashes. Close the game and archive replacements before
 restoring those originals. The MP executable itself is unchanged.
 

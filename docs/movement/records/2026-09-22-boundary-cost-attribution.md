@@ -8,7 +8,7 @@ costs 100 ms to 2 s at that boundary ... is not the candidate rollout loop";
 [level-1 exit gate](../../archive/movement-2026-10-05/PLAN.md#level-1-exit-gate-2026-09-21) row 5.
 
 > **The frames of half a second and more are not search at all.** In the four
-> production-cache cost worlds (`.codex-research/search-budget-20260922-c/`
+> production-cache cost worlds (`search-budget-20260922-c/`
 > `C-budget-off`, `C-budget-on`, `C2-budget-off`, `C2-budget-on`; below
 > off-1, on-1, off-2, on-2) there are six frames of 0.5 s or more, and the
 > worst frame of every world is one of them. **Four of the six are in
@@ -110,7 +110,7 @@ costs 100 ms to 2 s at that boundary ... is not the candidate rollout loop";
 - **What the production worlds cannot say**: telemetry is off in them (a print
   inside the search measures a different bot), so there is no per-frame count
   of candidates, reroutes, planner calls, walks or commits. For that the only
-  source is `.codex-research/graph-binding-20260922-b/cost-telemetry`: the
+  source is `graph-binding-20260922-b/cost-telemetry`: the
   same fixture, four bots, 800 frames, `bot_telemetry 1`, **no `--graph`, so
   the 10-edge graph the map builds at load**, on the graph-binding build, and
   `timing_claims_valid` false in its own report because the `[MOVE]`,
@@ -121,7 +121,7 @@ costs 100 ms to 2 s at that boundary ... is not the candidate rollout loop";
 - **Per-search counts on the production cache** come from the single-bot bench
   worlds of the same build (`W-c125`, `W-c75`: cache v1, harness off, budget
   off) and the other logged worlds under
-  `.codex-research/search-budget-20260922-c/`: the commit and no-commit
+  `search-budget-20260922-c/`: the commit and no-commit
   `[MOVE] event=plan` lines (`candidates`, `rollout_ms`, `traces`, the outcome
   counts), `[REROUTE] ... pass_outcome=` lines (`route_cells`,
   `route_state`), and replan lines (`event=plan edge=none reason=path`,

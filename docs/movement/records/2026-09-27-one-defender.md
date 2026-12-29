@@ -2,8 +2,7 @@
 
 Roadmap step 3 started small (owner, 2026-09-27): instead of the full
 milestone A plan, one defender that pushes and pulls appropriately against
-the offense runner. "Faster routes tend to pass over pits, so let's see what
-happens." The runner is unchanged and knows nothing about the defender.
+the offense runner. Faster routes tend to pass over pits. The runner is unchanged and knows nothing about the defender.
 
 ## The fixture
 
@@ -60,7 +59,7 @@ Kejim, seeded (`mapprep-20260927-a`), mesh not loaded, `--edges --parity 256
 - **D1 r0:** throwing, perceiving the runner in the current frame.
 - **D1 r250:** throwing, perceiving the runner as it was 250 ms ago.
 
-Outputs: `.codex-research/defender-20260927-a/`.
+Outputs: `defender-20260927-a/`.
 
 ## Expectations before looking (Claude, 2026-09-27)
 

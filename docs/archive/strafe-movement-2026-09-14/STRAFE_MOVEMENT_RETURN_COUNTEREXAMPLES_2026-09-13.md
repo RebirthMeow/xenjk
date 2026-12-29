@@ -11,8 +11,8 @@ The retained combined-policy matrix's R3-blue repetition 2 and R1-blue repetitio
 two original cases on the unchanged nav-continue build before attributing the
 difference to a new policy.
 
-Evidence: `.codex-research/return-counterexamples-8a7d874948664cbe9b94f04a72f30e4b`.
-Build: `.codex-research/strafe-build-nav-continue-b53d672dfcac47499728a024e61c9627`.
+Evidence: `return-counterexamples-8a7d874948664cbe9b94f04a72f30e4b`.
+Build: `strafe-build-nav-continue-b53d672dfcac47499728a024e61c9627`.
 `declaration.json` preserves all commands and the source manifest hash. Three
 repetitions of each case use three arms, sequential worlds, ports 36500–36517:
 

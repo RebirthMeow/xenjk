@@ -1,7 +1,7 @@
 # Three human demonstrations
 
 The owner recorded three real client runs in
-`.codex-research/human-route-20260917T230456948583Z/server/base/bot2-route`.
+`human-route-20260917T230456948583Z/server/base/bot2-route`.
 All three pass the recorder report's stationary-grounded-start, native-clock,
 continuity and actual enemy-flag-possession checks. No teleport is reported.
 All pre/post/final Force pools are 100; no active powers or pool decreases
@@ -43,10 +43,10 @@ Two retained stationary-stand bot runs are included in the comparison:
 
 - Final recorder-build B, unseeded graph: 21.100 s. Initial path 215 cells,
   no strafe edges, modeled 30.622 s. Evidence:
-  `.codex-research/human-route-disabled-bench-20260917-b/red_out_L1_stand`.
+  `human-route-disabled-bench-20260917-b/red_out_L1_stand`.
 - Independent-reference seeded diagnostic, heading offer enabled: 19.075 s.
   Initial path 19 cells, 16 strafe edges, modeled 13.145 s. Evidence:
-  `.codex-research/move-independent-20260917-a-diag/red_out_L1_stand`.
+  `move-independent-20260917-a-diag/red_out_L1_stand`.
 
 These configurations differ; they are not an A/B claim about the recorder.
 Both have actual stationary fixture starts and only `move` sampled ownership;
@@ -59,7 +59,7 @@ The seeded bot's detailed analysis records a landing at 2.400 s with speed
 560, followed by next launch confirmation at 3.025 s at speed 254. Other
 transitions lose 442 to 253 and 498 to 255. Confirmation gaps are not proven
 ground durations. Existing eight-break analysis is retained at
-`.codex-research/move-independent-20260917-a-analysis-v4/move-independent-20260917-a-diag/red_out_L1_stand/report.txt`.
+`move-independent-20260917-a-analysis-v4/move-independent-20260917-a-diag/red_out_L1_stand/report.txt`.
 
 The human 14.800 s run beats the seeded reference by 4.275 s, with the
 start, Force pool and command-cadence differences still uncontrolled.
@@ -87,5 +87,5 @@ The earlier respawn pad-cost defect remains valid but does not explain this
 stand evidence by itself.
 
 Reproducible analysis, source hashes, checkpoint values, landing-gap rows and
-plot: `.codex-research/human-comparison-20260917-a/{analyze.py,comparison.json,comparison.png}`.
+plot: `human-comparison-20260917-a/{analyze.py,comparison.json,comparison.png}`.
 No native code, installed game, or running session was changed by this analysis.

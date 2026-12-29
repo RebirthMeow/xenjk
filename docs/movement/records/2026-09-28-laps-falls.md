@@ -82,7 +82,7 @@ which only brakes it, and drops into the pit.
 `tools/fixtures/movement/kejim_falls/cases.json` (`fallB_pad_carrier_force6`:
 blue carrier from rest at (-208, 228, 1368), Force 6): death at 7,400 ms at
 classes 50, 100 and 150, the same locked target and pit spot (572, 583) as the
-laps worlds (`.codex-research/laps-falls-20260928-a`). The same start with
+laps worlds (`laps-falls-20260928-a`). The same start with
 Force 50, 75 or 100 buys Speed and passes at 11,325 ms; with Force 25 it dies
 at 7,400 ms. The edge is safe only with Speed or from the centre.
 
@@ -116,7 +116,7 @@ the live wishspeed, brings down on the landing. The first changes the graph's
 identity and the prepared seeds; the second does not. With no landing
 reachable, the route should not step onto the pad without Speed.
 
-## Fixes implemented (owner: "do those fixes", same day)
+## Fixes implemented (same day)
 
 Build `falls-build-20260928-j`, on top of the uncommitted defender and
 failure-attribution work.
@@ -166,7 +166,7 @@ unchanged.
   11 captures in each 301 s world, median lap 24.7-26.4 s against the solo
   control's 26.0 s.
 - Kejim floor 36/36 (`laps-falls-20260928-j/floor-kejim`).
-- **Gate re-taken on build j** (`.codex-research/gate-20260928-b`, sources
+- **Gate re-taken on build j** (`gate-20260928-b`, sources
   verified before and after): every world passes with no deaths, 274 of 274.
   Level-1 stand 14,550 / 12,100 / 13,875 / 12,300 ms and level-2 stand
   9,025 / 8,925 / 8,225 / 9,775 ms, both identical to the millisecond with the

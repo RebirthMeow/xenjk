@@ -43,7 +43,7 @@ unchanged; entry no longer parks the runner or toggles Speed to regenerate.
 
 ## Fixed comparison
 
-Evidence: `.codex-research/handoff-contract-20260914-a`.
+Evidence: `handoff-contract-20260914-a`.
 `cohort.json` was frozen before native edits. Baseline's 1105 source inputs are
 retained under `frozen-source/`; candidate builds use fresh unique manifests.
 
@@ -77,7 +77,7 @@ This justified applying actual-resource admission to outbound route entry too.
 
 ### Final candidate C: implemented, not accepted
 
-Current build: `.codex-research/strafe-build-handoff-contract-20260914-c`, manifest
+Current build: `strafe-build-handoff-contract-20260914-c`, manifest
 `20260914T050143977756Z.sources.json`. Current results:
 `comparison-candidate-c.json`; prior `comparison.json` and
 `comparison-candidate-b.json` are retained unchanged. Baseline plus three

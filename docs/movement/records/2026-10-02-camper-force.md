@@ -1,7 +1,7 @@
 # Milestone B: the camper's Force policy, protect (2026-10-02)
 
 Plan: [MILESTONE_B.md](../MILESTONE_B.md), open item of [B1a](2026-10-02-camper-b1a.md) ("the camper never raises
-protect"). Build `camperforce-build-20261002-a`, `.codex-research/camperforce-20261002-a/` (`run_cp.sh`,
+protect"). Build `camperforce-build-20261002-a`, `camperforce-20261002-a/` (`run_cp.sh`,
 `camper_force.py`). The control is `camper-20261002-b/ce` (build `camper-build-20261002-e`, this branch's base).
 
 ## What was built

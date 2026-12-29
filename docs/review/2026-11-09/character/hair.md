@@ -1,6 +1,6 @@
 # Character rendering review: hair chains and spring bones
 
-Lane: hair chains and spring bones. Target: commit 6fe7bb2f, read from `.codex-research/wt-review-6fe7bb2f`.
+Lane: hair chains and spring bones. Target: commit 6fe7bb2f, read from `wt-review-6fe7bb2f`.
 Read-only review, 2026-11-09. All `file:line` references are at 6fe7bb2f.
 
 ## Summary
@@ -321,7 +321,7 @@ Hair is not a hot spot, so these are tidy-ups, in order of size:
 
 ## Not covered
 
-- The private sidecar builders for FF7R and Stellar Blade (in `.codex-research`), and any real `.chains` file.
+- The private sidecar builders for FF7R and Stellar Blade (in the local research folder), and any real `.chains` file.
 - `docs/hair/PRESETS.md` and the fit procedure itself.
 - The GLSL skinning path and the uniform range reservation for the 256-bone palette (skinning lane).
 - Hair shading, the hair opacity map and sorting (shading lane).

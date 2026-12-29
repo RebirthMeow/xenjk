@@ -36,7 +36,7 @@ Load check (dev build of the branch, private home, `lpnew/run1.sh`, 2026-12-10):
 first load takes 6 s is not established: all three runs today show it (6.1, 6.6, 7.2 s) while the parts index is
 read the same way both times. The likely cause is the file cache: 601 MB at about 100 MB/s is 6 s, and the
 `vid1` BSPZ read of 173 MB took 1.6 s when not cached (the `bspz1` pack had just been written, so it was). Cold
-loads were not measured on purpose. Logs: `.codex-research/loadprof/lp/runs/{bspz1,deflate1,vid1}.qconsole.log`.
+loads were not measured on purpose. Logs: `loadprof/lp/runs/{bspz1,deflate1,vid1}.qconsole.log`.
 
 ## How it codes
 

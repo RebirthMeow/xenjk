@@ -1,12 +1,11 @@
 # Aim kernel and humanized aim, 2026-09-28
 
-Owner, 2026-09-28: humanized aiming, "the 47% or in general", with
-competency across the most used weapons; Bot2's existing aim code as a
+2026-09-28: humanized aiming, with competency across the most used weapons; Bot2's existing aim code as a
 starting point. The human side is measured in the
 [human aim study](2026-09-28-human-aim-study.md): 120 demos, 31,617 fires.
 
 Build `aim-build-20260928-f`. Worlds and the analysis are in
-`.codex-research/aim-20260928-a/`: `exact.sh`, `human.sh`, `competent.sh`,
+`aim-20260928-a/`: `exact.sh`, `human.sh`, `competent.sh`,
 `factors.sh`, `competent-f.sh`, and `analyse.py`, which gives hits per shot
 by range band against the study's table.
 
@@ -191,13 +190,13 @@ steal, with a p25 of 450 ms.
   to count the raise time, or pick a weapon before the engagement rather
   than during it.
 
-## Firing before the grab (owner: "we should be firing even before the offense grabs our flag")
+## Firing before the grab 
 
 Build `aim-build-20260928-j` adds a diagnostic: every frame before the pickup
 is tallied by why the defender did not fire, printed at the pickup as
 `[DEFENDER] PRESHOT`. Kejim outbound cases, class 50, full defender, rocket,
 competent style, human error, reach gate. Worlds are
-`.codex-research/aim-20260928-a/preshot-*`.
+`aim-20260928-a/preshot-*`.
 
 - **Nothing stops a visible shot:** the engage delay counts from the
   attacker first in sight and range, and firing is not tied to the steal.
@@ -276,7 +275,7 @@ the study's defender rule, red folded onto blue by point symmetry).
 ## 2v2 guard posts (owner: go ahead), 2026-09-29
 
 Build `aim-build-20260929-a`; worlds and `compare.py` in
-`.codex-research/aim-20260929-a/`.
+`aim-20260929-a/`.
 
 **Built.**
 - `posts.json` gains `guard_posts_2v2` (bench `--defender-posts 2v2`): the

@@ -55,8 +55,8 @@ Inputs are `game_directory/Jedi Academy/GameData/base/ctf_kejim.pk3`, member
 
 The current hardened-parser evidence is:
 
-- `.codex-research/strafe-map-preparation-20260906/kejim-v2/support.json`
-- `.codex-research/strafe-map-preparation-20260906/dantooine-v3-v2/support.json`
+- `strafe-map-preparation-20260906/kejim-v2/support.json`
+- `strafe-map-preparation-20260906/dantooine-v3-v2/support.json`
 
 Earlier pre-hardening outputs remain in adjacent `kejim` and `dantooine_v3`
 directories; they are not separate movement trials.
@@ -120,7 +120,7 @@ four-world process cap; none run alongside a timing benchmark.
 ## Native results and calibrated query revision
 
 The v1 declaration above is retained. Complete v1 collection and checksum
-controls are in `.codex-research/strafe-map-native-v2-20260906/`: Kejim accepts
+controls are in `strafe-map-native-v2-20260906/`: Kejim accepts
 41/64 points and 29/32 short sweeps; Dantooine accepts 15/64 and 14/32.
 The first collection remains separately retained after an RCON packet-capture
 timeout. The runner now collects every response packet through the declared
@@ -143,9 +143,9 @@ The same v2 implementation accepts 67/96 Kejim and 30/96 Dantooine inputs;
 both checksum controls refuse before any probe rows. The map comparison uses
 different builds for v1/v2; the analytic comparison uses one build.
 
-Evidence is bound in `.codex-research/strafe-map-query-qualification-20260906/`
+Evidence is bound in `strafe-map-query-qualification-20260906/`
 and independently rechecked in
-`.codex-research/strafe-map-query-analysis-20260906.json`. Rejections remain in
+`strafe-map-query-analysis-20260906.json`. Rejections remain in
 the denominator. These counts do not establish map accuracy, continuous floor
 support, jumpability, useful travel or runtime cost. In particular, the low
 Dantooine acceptance count cannot be explained away as a ceiling artifact.

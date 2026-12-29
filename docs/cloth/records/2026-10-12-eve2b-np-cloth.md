@@ -1,4 +1,4 @@
-> Original: `.codex-research/eve2b-np-cloth-20261012/NOTES.md` (local research folder, untracked), copied verbatim on 2026-10-12. Script paths below refer to `tools/cloth/pipeline/asset/` (and sibling stages). The scripts it copies from `eve2b-cloth-asset-20261012` are the tools/cloth/pipeline/asset/ versions. The data it names (meshes, GLM/GLA, pk3, `.cloth`) stays local and is never committed.
+> Original: `eve2b-np-cloth-20261012/NOTES.md` (local research folder, untracked), copied verbatim on 2026-10-12. Script paths below refer to `tools/cloth/pipeline/asset/` (and sibling stages). The scripts it copies from `eve2b-cloth-asset-20261012` are the tools/cloth/pipeline/asset/ versions. The data it names (meshes, GLM/GLA, pk3, `.cloth`) stays local and is never committed.
 
 # Skirt cloth on `eve2b_np` (work notes, 2026-10-12)
 

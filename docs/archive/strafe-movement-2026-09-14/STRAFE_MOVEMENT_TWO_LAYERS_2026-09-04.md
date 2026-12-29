@@ -6,7 +6,7 @@ and momentum; a forecast must execute that same controller. It is an
 architecture deliverable, separate from M1 map coverage, M2 recovery and M3 cost.
 
 Status: **complete for the contract below**. Accepted audit:
-`.codex-research/strafe-layers-evaluation-20260904/summary.json`.
+`strafe-layers-evaluation-20260904/summary.json`.
 
 ## Contract and frozen completion checks
 
@@ -39,7 +39,7 @@ contract. No installed server configuration is changed.
 ## Development failures retained
 
 The initial validation is preserved in
-`.codex-research/strafe-layers-validation-20260904`. Positive forecasts matched
+`strafe-layers-validation-20260904`. Positive forecasts matched
 commands and movement exactly, but 30 Hz stopped 28.3 units short of the goal,
 outside the unchanged 24-unit acceptance radius. Waypoint arrival gain was
 increased to account for the minimum useful discrete movement command.
@@ -68,7 +68,7 @@ The earlier failing exhaustive-equivalence diagnostic is retained.
 
 ## Accepted results
 
-Clean build: `.codex-research/strafe-build-layers-validated-20260904`.
+Clean build: `strafe-build-layers-validated-20260904`.
 The final audit checks 28 native trials and 587 source/staged-artifact hashes,
 using one game module across the accepted batches. The expected negative
 control and the two runtime timeouts are preserved, not counted as pickups.
@@ -104,11 +104,11 @@ controller contract check pass.
 
 Accepted batches and checks:
 
-- `.codex-research/strafe-layers-validation-v2-20260904`
-- `.codex-research/strafe-layers-red-regression-20260904`
-- `.codex-research/strafe-layers-blue-qualification-20260904`
-- `.codex-research/strafe-movecontrol-contract-check-20260904`
-- `.codex-research/strafe-layers-catalog-final-check-20260904`
+- `strafe-layers-validation-v2-20260904`
+- `strafe-layers-red-regression-20260904`
+- `strafe-layers-blue-qualification-20260904`
+- `strafe-movecontrol-contract-check-20260904`
+- `strafe-layers-catalog-final-check-20260904`
 
 ## Remaining project work
 

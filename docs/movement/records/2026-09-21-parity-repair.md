@@ -11,9 +11,9 @@ forecast/execution parity comparisons.
 repairs both, takes the floors, and then deliberately reintroduces one of them
 to show the repaired harness reports what it is supposed to report.
 
-Build `.codex-research/parity-fix-build-20260920-a`, control build
-`.codex-research/parity-sharedbuf-20260920-a`, evidence and floor runner in
-`.codex-research/parity-triggers-20260920-a/`.
+Build `parity-fix-build-20260920-a`, control build
+`parity-sharedbuf-20260920-a`, evidence and floor runner in
+`parity-triggers-20260920-a/`.
 
 ## The change
 
@@ -108,13 +108,13 @@ python tools/strafe_fixture_build.py --out <new build dir>
 python tools/movement_bench.py --build <new build dir> `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 55720 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=500 --set bot_moveSuccessorAim=1
 ```
 
-The floors are `.codex-research/parity-triggers-20260920-a/floors.py`. The
+The floors are `parity-triggers-20260920-a/floors.py`. The
 bench refuses a build whose sources differ from the checkout, so the control
 build is reproduced by putting `request.frames=parity.frames` back, building,
 running, and restoring the line.

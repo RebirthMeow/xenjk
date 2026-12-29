@@ -178,12 +178,12 @@ implementation guide. Normal MP remains unchanged until that delivery step.
 ## Review evidence and preservation
 
 The reproducible read-only calculation and input hashes are under
-`.codex-research/strafe-k07-direction-review-20260908-v1/` (`review.py`,
+`strafe-k07-direction-review-20260908-v1/` (`review.py`,
 `review.json`). All 1,102 current native source hashes match the K07 build
 manifest. This is a source comparison, not a new loaded-module attestation.
 Source inspection covered forecast integrity, production
 movement/stand-entry ownership, campaign settings and report censoring;
 this is a focused review, not an exhaustive code audit or new live test.
 The K07 protocol names the raw collections. Prior active documents were
-copied to `.codex-archive/20260908T051507234Z/` with a manifest before these
+copied to `20260908T051507234Z/` with a manifest before these
 review edits; no evidence or originals were removed.

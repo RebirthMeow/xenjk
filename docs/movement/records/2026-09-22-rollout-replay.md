@@ -5,7 +5,7 @@ search-speed record's estimate, about 31 percent of rollout steps repeat
 earlier work: shared first-hop prefixes plus the reroute pass re-flying
 flights. This step reuses those steps exactly.
 
-Worlds are under `.codex-research/replay-20260922-{a,b,c}/`, on builds
+Worlds are under `replay-20260922-{a,b,c}/`, on builds
 `row5-build-20260922-q`, `-r` and `-s`. Identity is checked against
 `budget-default-20260922-a` (build p, budget 4, replay off).
 
@@ -141,7 +141,7 @@ time against the ring's 12 MB and the added code.
 the ring added 10.2 MB. The running server's working set is about 85 MB,
 because most static arrays are sized for the worst case and never touched.
 
-**Build `row5-build-20260922-t`** (`.codex-research/replay-default-20260922-a/`).
+**Build `row5-build-20260922-t`** (`replay-default-20260922-a/`).
 The engine's PE header carries the LAA flag. With both cvars unset:
 - the six cells are decision-identical to build p, with `traces` treated as
   volatile;

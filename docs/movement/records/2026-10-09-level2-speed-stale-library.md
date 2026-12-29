@@ -1,8 +1,8 @@
 # Level-2 speed: not the library, the window deferral (2026-10-09)
 
 Branch `research/l2speed-20261009` (worktree `../xenjk-wt-l2`), off HEAD fc1187ba. Build
-`.codex-research/l2speed-build-20261009-a` (fc1187ba + `bot_moveDeferGround`, default 0), campaign folder
-`.codex-research/l2speed-20261009-a/` (`arm.py`, `cases.py`, `chain*.sh`, `arms.log`, worlds `*-c<class>-r1`). Retained
+`l2speed-build-20261009-a` (fc1187ba + `bot_moveDeferGround`, default 0), campaign folder
+`l2speed-20261009-a/` (`arm.py`, `cases.py`, `chain*.sh`, `arms.log`, worlds `*-c<class>-r1`). Retained
 worlds read: `gate-20261009-a/l2-c*-lib-*`, `gate-20261009-a/l2arms/` (item 3 follow-up), `gate-20261005-e/l2-c*-lib-1`.
 Problem: the level-2 speed row (13,000 ms or less at every class) fails on the 2026-10-06/07 defaults: 14,800 / 15,175 /
 14,875 / 16,050 ms at classes 75 / 100 / 125 / 150, against 10,775 / 10,975 / 11,025 / 9,125 on 2026-10-05

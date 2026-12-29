@@ -22,7 +22,7 @@ not implied passes from the playtest.
 
 ## Frozen v4 evidence
 
-Build: `.codex-research/strafe-build-q3-melee4-2e5f8a1b3c6d4e7f9a0b1c2d3e4f5a6b`.
+Build: `strafe-build-q3-melee4-2e5f8a1b3c6d4e7f9a0b1c2d3e4f5a6b`.
 All 1104 manifest source hashes matched before collection. No ComfyUI/native
 world was resident and 18.44 GiB physical memory was available. The existing
 bench wrapper ran under Git Bash; its `date` executable was absent from PATH,
@@ -46,7 +46,7 @@ manifests remain present; this does not supply timing qualification.
 
 ## Corrected candidate
 
-Build: `.codex-research/strafe-build-playtest-20260910-ownership`.
+Build: `strafe-build-playtest-20260910-ownership`.
 The production changes are deliberately limited to command ownership:
 
 - Melee requires horizontal speed below 20 u/s, no jump/crouch input, and no
@@ -60,7 +60,7 @@ The production changes are deliberately limited to command ownership:
   and `strafe-playtest-supported-check-20260910`, including sentinel command
   preservation, all flight states, fast coasting, jump input and floor refusal.
 
-Bounded native collection: `.codex-research/strafe-playtest-20260910/plan.json`.
+Bounded native collection: `strafe-playtest-20260910/plan.json`.
 Temporary-body regressions pass 26/26. Two 600-game-second matches at 5x with
 two real opponents complete on both teams: red 7 captures/12 deaths, blue
 6 captures/10 deaths, no audited distant confinement. Native saber kills are
@@ -76,7 +76,7 @@ new build. The full 30 reference pairs are not recollected here.
 
 ## Isolated cost and remaining limits
 
-`.codex-research/strafe-playtest-cost-20260910/` retains the six sequential
+`strafe-playtest-cost-20260910/` retains the six sequential
 R8-declared workloads on the corrected build. Outcome worlds and compilation
 had finished; idle MSBuild worker processes remained resident. No parallel
 agent, test or source scan ran during measurement.
@@ -101,7 +101,7 @@ K07 and Q4 remain open. Do not declare the passing samples a cohort pass.
 The archive-safe installer staged the corrected DLL/symbols in GameData and
 base, the catalog, staff runner profiles, `runner_flight.txt` and
 `runner_playtest.cfg`. Archive:
-`.codex-archive/20260910T0248073047206Z/manifest.json`. Every installed file is
+`20260910T0248073047206Z/manifest.json`. Every installed file is
 hash-verified. No deletion, engine replacement or push was performed.
 
 Use normal MP Create Game / CTF / Kejim, then `exec runner_playtest.cfg` and

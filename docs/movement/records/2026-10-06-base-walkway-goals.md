@@ -1,6 +1,6 @@
 # Base D's walkway falls: the saber walk, not the goal (2026-10-06)
 
-Handoff item 1. Scripts in `.codex-research/walkway-20261006-a/` (`goals.py`, `runner_ground.py`, `melee_before.py`,
+Handoff item 1. Scripts in `walkway-20261006-a/` (`goals.py`, `runner_ground.py`, `melee_before.py`,
 `paired_falls.py`); worlds in `footprint-20261006-a/` and `meleeedge-20261006-a/`. Both arms of each run are 4v4
 laps worlds with the `edgeroute-20261005-a` options, 16 paired seeds, four at a time.
 

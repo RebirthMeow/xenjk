@@ -3,7 +3,7 @@
 Question (owner): errands have been walked since 2026-09-29 (`bot_defenderWalkErrands`) because hopping them put the
 defenders in Kejim's chasm. Would a tape library (offline-explored, pre-verified legs) fix those falls?
 
-**Setup.** Build `errtape-build-20261001-a` (sources = HEAD c3b93398), `.codex-research/errtape-20261001-a/`
+**Setup.** Build `errtape-build-20261001-a` (sources = HEAD c3b93398), `errtape-20261001-a/`
 (`run.sh`): 16 laps worlds an arm, 600 game s, rearm, reset, 2 pedestal mines, ambush, the owner's loadout,
 `bot_chaserGoal 1`, `g_fixGolanDamage 1`. Arm `walk` adds `--defender-walk`; arm `hop` hops errands. Falls are
 classified by `falls_mode.py` (mode at the commit of the sequence: errand, or chase / block / return; mechanism from
@@ -38,10 +38,10 @@ executor reset on a goal change, which a library avoids only on legs whose goal 
 do). Cheaper targeted test: extend the objective hold to the run-up for guests (or brake instead of holding at
 speed when a reset leaves the defender off the graph), then re-run `hop` against `walk`.
 
-## Run-up hold test (2026-10-01, owner: "test the run-up hold for defenders")
+## Run-up hold test (2026-10-01)
 
 `bot_moveGuestRunupHold` (guests only, default 0, uncommitted): `Move_Plan`'s objective hold also covers the run-up
-(stage `MOVE_STAGE_RUNUP0`), for at most 1 s. Build `runuphold-build-20261001-a`, `.codex-research/runuphold-20261001-a/`
+(stage `MOVE_STAGE_RUNUP0`), for at most 1 s. Build `runuphold-build-20261001-a`, `runuphold-20261001-a/`
 (`run.sh`, `table.py`, `table.txt`, `falls_mode.txt`), the setup above, 16 worlds an arm, all four arms on one build.
 `falls_mode.py` there carries the stricter drop tag and a `no_path hold` tag (recovery holding after the defender lost
 the graph).
@@ -69,10 +69,10 @@ Owner decision needed: drop the hold or keep it off. The levers left, by this ev
 hop when a landing misses its rollout by tens of units near a lip, and brake instead of holding when a defender loses
 the graph at speed (`no_path` hold). A tape library is not indicated.
 
-## Why defender hops land off their rollout (2026-10-01, owner: "chase down WHY these hops are landing off")
+## Why defender hops land off their rollout (2026-10-01)
 
 8 laps worlds, errands hopped, `bot_moveGuestTrace 1` (first frame a live hop leaves its rollout by 4 u or 25 u/s,
-`GUEST_DIVERGE`), build `runuphold-build-20261001-a` with the hold off. `.codex-research/hopmiss-20261001-a/`
+`GUEST_DIVERGE`), build `runuphold-build-20261001-a` with the hold off. `hopmiss-20261001-a/`
 (`run.sh`, `classes.py` → `classes.txt`, `followup.py`, `misses.py`). The trace's `last_cmd` is compared with the
 rollout's previous frame (`prev_pred_cmd`) by world wish direction; the defender's view turn rotates the keys, so a
 different command can push the same way.
@@ -100,7 +100,7 @@ So a library would not help here either: its tapes would meet the same three dis
 keep the defender layer off a committed sequence (A), make each defender's hops account for the other (B), then find
 the commit-frame yaw offset (C).
 
-## Three fixes and a rearm planner (2026-10-01, owner: "build it, only timers they saw themselves")
+## Three fixes and a rearm planner (2026-10-01; only timers they saw themselves)
 
 Built by four agents in worktrees, merged on `movement/defender-hops-integ` (af35aea5; not on `movement/level1-gate`),
 build `integ-build-20261001-a`. All default 0:
@@ -116,7 +116,7 @@ build `integ-build-20261001-a`. All default 0:
   `MoveControl` near-tie ([record](2026-10-01-guest-divergence-movecontrol-tie.md)). The table below
   argues against that being all of it: C falls from 187 to 36 with all fixes on.
 
-`.codex-research/integ-20261001-a/` (`run.sh`, `table.txt`, `rearm.txt`, `classes.txt`), 16 laps worlds an arm,
+`integ-20261001-a/` (`run.sh`, `table.txt`, `rearm.txt`, `classes.txt`), 16 laps worlds an arm,
 the setup above with `bot_moveGuestTrace 1` in every arm.
 
 | arm | falls base / chase | missed landings (> 50 u) | captures (se) | runner deaths | races | give-ups | fires |
@@ -139,10 +139,10 @@ the setup above with `bot_moveGuestTrace 1` in every arm.
 - **Planner give-ups rise** (5-7 → 8-11): base D's only mine source, the trip mine (item 69), is 7-9 s away by
   route, sometimes plus a seen respawn wait, and `DEFENDER_ITEM_GIVEUP_MS` stays a flat 8 s.
 
-## Keep 2 and the give-up deadline (2026-10-01, owner: "run keep 2 with the give-up scaling")
+## Keep 2 and the give-up deadline (2026-10-01)
 
 Build `integ-build-20261001-b` (665cc719: the planner's give-up limit max(8 s, 2·eta + wait)), keep at 2 (aim allowed
-in the air), `.codex-research/keep2-20261001-a/` (`run.sh`, `table.txt`, `rearm.txt`), 16 laps worlds an arm:
+in the air), `keep2-20261001-a/` (`run.sh`, `table.txt`, `rearm.txt`), 16 laps worlds an arm:
 
 | arm | falls base / chase | missed landings | captures (se) | runner deaths | fires | races | give-ups |
 |---|---|---|---|---|---|---|---|
@@ -166,10 +166,10 @@ in the air), `.codex-research/keep2-20261001-a/` (`run.sh`, `table.txt`, `rearm.
 hop (`bot_defenderWalkErrands` stays 0; tools pass `--defender-walk` only when asked). All three are defender-only:
 the runner never takes these paths (`MoveGuest`, `Bot2_DefenderIs`).
 
-## Self-kill re-test on the new defaults (2026-10-02, owner: "sk isn't as punished, faster routing after")
+## Self-kill re-test on the new defaults (2026-10-02)
 
 Build `integ-build-20261001-d` (the merged defaults), errands hopped, `bot_defender 2`, 16 laps worlds an arm,
-`.codex-research/sk-20261002-a/` (`run.sh`, analysis in the run's output):
+`sk-20261002-a/` (`run.sh`, analysis in the run's output):
 
 | arm | captures (se) | deaths base / chase | self-kills base / chase | runner deaths | falls base / chase | death-to-pickup |
 |---|---|---|---|---|---|---|

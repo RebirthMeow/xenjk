@@ -54,9 +54,9 @@ Useful traversal outcome remains separate from evidence validity. Comparisons pa
 
 The evidence chain retains the failed audits and native outcomes that led to the corrected probe:
 
-- The first audit of `.codex-research/strafe-maneuver-reuse-matrix-20260906` failed all cases because the matrix auditor compared the decoded integer cache mode with the case's string name. The corrected auditor preserved that failed artifact and exposed a real result: both undisturbed `reuse` cases missed at the first decision with reason bit 16, the saber/entity-context mismatch.
+- The first audit of `strafe-maneuver-reuse-matrix-20260906` failed all cases because the matrix auditor compared the decoded integer cache mode with the case's string name. The corrected auditor preserved that failed artifact and exposed a real result: both undisturbed `reuse` cases missed at the first decision with reason bit 16, the saber/entity-context mismatch.
 - The v2 content-mask guard removed that mismatch incompletely. Its stale input rejected otherwise valid reuse, so the v2 source, build, capture, and rejection remain failed evidence.
-- The v3 guard derives its allowed queries directly from the actual Pmove root. The fingerprint includes entities intersecting the movement trace, solid/body, water and trigger masks; a pure saber hit volume is outside those ordinary-movement dependencies. Full contents and ownership remain hashed for every included entity. An unexpected trace-mask bit fails closed. `.codex-research/strafe-maneuver-reuse-matrix-v3-20260906` passed all twelve cases and all 1,920 native movement steps. The independent audit passed native decoding, source and binary provenance, actual roots, three decisions per case, candidate and selected-forecast parity, entity-animation restoration, cache accounting, and all four movement parity gates.
+- The v3 guard derives its allowed queries directly from the actual Pmove root. The fingerprint includes entities intersecting the movement trace, solid/body, water and trigger masks; a pure saber hit volume is outside those ordinary-movement dependencies. Full contents and ownership remain hashed for every included entity. An unexpected trace-mask bit fails closed. `strafe-maneuver-reuse-matrix-v3-20260906` passed all twelve cases and all 1,920 native movement steps. The independent audit passed native decoding, source and binary provenance, actual roots, three decisions per case, candidate and selected-forecast parity, entity-animation restoration, cache accounting, and all four movement parity gates.
 
 The v3 useful-exit outcomes were:
 
@@ -66,7 +66,7 @@ The v3 useful-exit outcomes were:
 | `reuse` | 4/4 | Undisturbed starts used cached work; ±100 starts searched after the anchor miss and then reused two suffixes. |
 | `retain` | 2/4 | Ground and air completed. Both ±100 cases retained the incumbent after the miss and failed to reach the useful passage. |
 
-The hash-bound metrics are in `.codex-research/strafe-maneuver-reuse-metrics-v3-20260906.json`. Against the matching forced-search case:
+The hash-bound metrics are in `strafe-maneuver-reuse-metrics-v3-20260906.json`. Against the matching forced-search case:
 
 - Ground `retain` and `reuse` each saved 3,528 of 4,808 candidate calls and 441 of 601 selected-forecast calls, about 73.4% in both counters.
 - Undisturbed air `retain` and `reuse` each saved 3,192 of 4,472 candidate calls and 399 of 559 selected-forecast calls, about 71.4%.

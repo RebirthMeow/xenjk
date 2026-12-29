@@ -3,9 +3,9 @@
 Recorded 2026-09-20 under the owner's direction to restore meaningful
 forecast/execution parity comparisons. **No source change and no rebuild**:
 two cvar-only diagnostic worlds on the frozen build
-`.codex-research/select-override-build-20260920-a`, plus read-only counting
+`select-override-build-20260920-a`, plus read-only counting
 over retained worlds and a reading of the sources as they stand. Protocol and
-evidence in `.codex-research/parity-triggers-20260920-a/`.
+evidence in `parity-triggers-20260920-a/`.
 
 `compared: 0` has been reported beside every result for weeks, and every
 record has had to say that zero mismatches therefore qualifies nothing. This
@@ -96,10 +96,10 @@ One diagnostic world, from the workspace root, on an unused port:
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/select-override-build-20260920-a `
+  --build select-override-build-20260920-a `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 55700 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=500 --set bot_moveSuccessorAim=1 `

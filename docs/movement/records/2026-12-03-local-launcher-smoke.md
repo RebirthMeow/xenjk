@@ -1,20 +1,20 @@
 # Local play launcher: 64-bit dedicated server smoke (2026-12-03)
 
-Step 1 of [FORWARD-PLAN-2026-12-03.md](../FORWARD-PLAN-2026-12-03.md). Owner: "Yes, start step 1". Nothing was
-installed; the launcher is staged in `.codex-research/bot2-launcher-20261203/GameData/` and waits for the owner's yes.
+Step 1 of [FORWARD-PLAN-2026-12-03.md](../FORWARD-PLAN-2026-12-03.md). Nothing was
+installed; the launcher is staged in `bot2-launcher-20261203/GameData/` and waits for the owner's yes.
 
 ## What was built
 
 - `openjkded.x86_64.exe` from master fe2e909ed (worktree `.claude/worktrees/ded64`, `cmake -A x64` with only
   `BuildMPDed` on, target `openjkded.x86_64`, Release); compiled clean. Copy and manifest:
-  `.codex-research/ded64-build-20261203/` (sha256 407a0b66...). It loads the installed `base/jampgamex86_64.dll`
-  (Install 168, d7e11e14...) from `fs_basepath`: no game DLL was built.
-- The route data came from `.codex-research/bot2-play-inputs-20261203/` (copied out of laps staging the same day; the
+  `ded64-build-20261203/` (sha256 407a0b66...). It loads the installed `base/jampgamex86_64.dll`
+   from `fs_basepath`: no game DLL was built.
+- The route data came from `bot2-play-inputs-20261203/` (copied out of laps staging the same day; the
   original research folders are gone). The Kejim seed loads with all 94,711 edges and its guide (76 goals).
 - `tools/play_vs_runner.py` and `tools/defense_laps.py`: the seed, library and prepared-seed paths point at those
   copies, and a build whose manifest names `openjkded.x86_64.exe` stages that server alone (no Win32 game DLL).
 
-## Bot-only smoke (`.codex-research/ded64-smoke-20261203/worlds/`)
+## Bot-only smoke (`ded64-smoke-20261203/worlds/`)
 
 4v4 (`defense_laps.py --two-sided --camper --roles base,chase --chaser-ambush`), 600 game seconds at rate 25,
 unpinned, one world at a time; one discarded 120 s warm-up first.
@@ -51,22 +51,22 @@ Staged files (GameData layout): `Play_Bots_Kejim.bat`, `bin64/xenjkded.x86_64.ex
   `ded64-smoke-20261203/clienthome/base/screenshots/bots_smoke.jpg` (the player menu that opens on first spawn).
 - First try void: the smoke cfg's waits held back `+connect`, so the client never joined (kept in `client-try1/`).
 
-## Server renamed xenjkded (2026-12-04, owner: "can we get the exe re-named if its ours and not openjk anymore")
+## Server renamed xenjkded (2026-12-04)
 
 The build now also writes the dedicated server as `xenjkded.<arch>`, as it writes the client as `xenjk.<arch>`
 (post-build copy, `CMakeLists.txt` `MPDedBrandName`); tools keep staging `openjkded.<arch>`. Rebuilt
-(`.codex-research/ded64-build-20261203-b`, both names sha256 22d83a91...; the relink changed the hash, not the source):
+(`ded64-build-20261203-b`, both names sha256 22d83a91...; the relink changed the hash, not the source):
 seed 35 replays kej-35-a exactly (game log 234 lines, 138,889 decision lines), and the launcher, now starting
 `bin64/xenjkded.x86_64.exe`, passed the client smoke again (joined red, 260 hops after the join, server ended with
 the client).
 
-## Frame check, 10 minutes (2026-12-04; plan step 2, cut down: owner "45min is too long", "Run 10-min check")
+## Frame check, 10 minutes (2026-12-04; plan step 2, cut down from 45 minutes)
 
-Installed launcher pieces (`xenjkded`, Install 168 client with the owner's `openjk.cfg`: 3840x2160 window,
+Installed launcher pieces (`xenjkded`, installed client with a personal `openjk.cfg`: 3840x2160 window,
 `com_maxfps 250`), stock Kejim, the client spectating from the fixed spectator start; arms 0, 7, 0, 7 bots, one
 about 50-second measured window each (10 s after the join to the end). `com_speeds 1` on both sides, integer ms per
 frame; PresentMon needs elevation here, so no present times. Another session's still-cooking client was running
-during runs 1-2, not 3-4. Lane: `.codex-research/bot2-framecheck-20261204/` (run.py, analyze.py, summary.json).
+during runs 1-2, not 3-4. Lane: `bot2-framecheck-20261204/` (run.py, analyze.py, summary.json).
 
 | Run | Bots | Client fps | Client p50 / p99 / p99.9 / max ms | Client frames > 2x median | Server p99 / max ms | Server frames > 25 / 50 / 100 ms |
 | --- | --- | --- | --- | --- | --- | --- |

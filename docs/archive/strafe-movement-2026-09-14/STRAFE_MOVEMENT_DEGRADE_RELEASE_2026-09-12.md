@@ -116,7 +116,7 @@ it left. No native geometry is involved: these are contract decisions over a giv
 player state, so this covers admission and release, not clearance.
 
 Each correction is shown to be necessary by reverting it alone
-(`.codex-research/degrade-release-20260912/counterfactual.py`, which refuses if
+(`degrade-release-20260912/counterfactual.py`, which refuses if
 the text it reverts has moved):
 
 | Reverted correction | Assertion that fires |
@@ -135,11 +135,11 @@ fast-return admission, branches and taps. The full Python suite passes: 468 test
 
 ## Frozen comparison
 
-- Build: `.codex-research/strafe-build-degrade2-20260913` (stamped UTC).
-- Declaration, drivers, worlds and audits: `.codex-research/degrade-release-20260912/v2`.
-- Baseline: `.codex-research/corner-span-20260912/v2/candidate-r{1,2,3}`, re-read
+- Build: `strafe-build-degrade2-20260913` (stamped UTC).
+- Declaration, drivers, worlds and audits: `degrade-release-20260912/v2`.
+- Baseline: `corner-span-20260912/v2/candidate-r{1,2,3}`, re-read
   from its retained worlds by `v2/compare.py`, not quoted from its stored audits.
-- Unchanged thirty-route assets: `.codex-research/pkgD-step3-20260911/assets`.
+- Unchanged thirty-route assets: `pkgD-step3-20260911/assets`.
 - Same twenty cases, three repetitions, timescale 5, 55-second observation, at
   most four isolated native worlds. All 1104 measured sources and both binaries
   match the build manifest (`v2/verification.json`); nothing changed during
@@ -148,7 +148,7 @@ fast-return admission, branches and taps. The full Python suite passes: 468 test
   state (`preflight2/`): all captured twice, no deaths, health floor 90, clean
   shutdown, and the only contract release is the retained lateral miss.
 - `v1/` is the same twenty-case declaration on the two-correction build
-  `.codex-research/strafe-build-degrade-20260912`, retained because it is the
+  `strafe-build-degrade-20260912`, retained because it is the
   evidence corrections 3 and 4 were made from. It is not the scored arm.
 
 ## Results
@@ -218,7 +218,7 @@ setup let the runner acquire a path: every world that acquired by level 1700
 joined, and the two that acquired at 1875 and 2350 did not, because preparation
 takes about 9.5 s from acquisition and the runner reaches the join scan out of
 phase. Three further R5-blue worlds on the measured build
-(`.codex-research/degrade-release-20260912/phase`) acquired at 1075–1225, joined
+(`degrade-release-20260912/phase`) acquired at 1075–1225, joined
 at 12700–13325 and captured in 17.850–17.875 — the baseline outcome, from the
 candidate binary. The two corrections that could plausibly have caused it are also
 ruled out by `v1/`, whose R5-blue captures in 17.850 in all three repetitions on

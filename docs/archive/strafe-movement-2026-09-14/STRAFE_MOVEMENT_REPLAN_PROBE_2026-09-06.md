@@ -11,10 +11,10 @@ checkpoint, without restoring a nominal trajectory, and then generate commands
 that agree with live native movement?
 
 Use the unchanged nominal geometry from
-`.codex-research/strafe-maneuver-matrix-20260906/geometry-builds/nominal`.
+`strafe-maneuver-matrix-20260906/geometry-builds/nominal`.
 All cases start once at (0,0,24.125) with zero velocity. Four seconds of native
 movement run at 40 Hz, ordinary movement, gravity 800 and no active powers.
-The initial build is `.codex-research/strafe-build-maneuver-replan-20260906`.
+The initial build is `strafe-build-maneuver-replan-20260906`.
 The maneuver kernel and its eight proposals are unchanged from the geometry
 matrix; only the opt-in native fixture and its capture/audit path are extended.
 
@@ -85,7 +85,7 @@ weaken a gate after observing native outcomes.
 ## First collection: animation-context mismatch retained
 
 The six-case collection at
-`.codex-research/strafe-maneuver-replan-matrix-v2-20260906/` and its
+`strafe-maneuver-replan-matrix-v2-20260906/` and its
 `strafe-maneuver-replan-matrix-audit-v2-20260906.json` audit fail all four replan
 cases. The unchanged baseline and deliberate negative behave as expected.
 Reselection root, current command and policy checks pass, but forecast
@@ -111,16 +111,16 @@ a restricted simulator correction, with no production movement or shared
 animation-code change.
 
 Correction build:
-`.codex-research/strafe-build-maneuver-replan-animation-20260906`.
+`strafe-build-maneuver-replan-animation-20260906`.
 The same six cases must be frozen again and collected; the first failure set
 remains evidence of why mid-trajectory roots need more than player state.
 
 ## Corrected collection
 
 Frozen cases/captures:
-`.codex-research/strafe-maneuver-replan-matrix-v3-20260906/`.
+`strafe-maneuver-replan-matrix-v3-20260906/`.
 Independent audit:
-`.codex-research/strafe-maneuver-replan-matrix-audit-v3-20260906.json`.
+`strafe-maneuver-replan-matrix-audit-v3-20260906.json`.
 All five positive cases pass all four movement parity contracts (800 native
 steps). All four reselections preserve actual roots/current commands, validate
 their declared transitions, and reach useful onward support. The forecast-bias
@@ -141,7 +141,7 @@ necessary. It establishes actual-root candidate evaluation and exact native
 continuation for these four declared boundaries.
 
 The original 25-case geometry matrix was repeated on the corrected build:
-`.codex-research/strafe-maneuver-animation-regression-20260906/` and
+`strafe-maneuver-animation-regression-20260906/` and
 `strafe-maneuver-animation-regression-audit-20260906.json`. Its 24 positives
 retain all 3,840 matched steps and the extra biased forecast is rejected.
 `strafe-maneuver-animation-regression-comparison-20260906.json` verifies
@@ -150,7 +150,7 @@ command/movement trajectories against the earlier matrix. This repeat adds
 regression confidence, not additional held-out cases.
 
 Auditor corruption tests in
-`.codex-research/strafe-replan-audit-mutations-20260906.json` reject four
+`strafe-replan-audit-mutations-20260906.json` reject four
 in-memory corruptions: uniformly wrong current commands, wrong epoch labels,
 a hidden position reset and a missing replacement epoch. Recorded native
 files remain unchanged. These are audit tests, not additional native trials.

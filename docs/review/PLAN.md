@@ -39,11 +39,11 @@ Areas 4-8 shrink once area 3's removals land, so legacy code is removed before i
 
 ## Next session
 
-The review is complete (areas 1-11). Done 2026-10-08: area 11, the upstream merge (c6320430, clean; game, server, client and both renderers build; `.codex-research/upstream-merge-20261008-a/`). Done 2026-10-08: areas 9 and 10 (the shed never takes a person's demos; 47 sessions' demos were already gone). Done 2026-10-08: area 8 (F1-F10 fixed: the cost fixture starts again, fixtures own their bots (O16), the mover rest memo is per real frame; laps worlds replay but Kejim 11, `.codex-research/review8-20261008-a/`). The classic Bot2 was removed after area 7 (owner); `bot_test_runner.py` and `defense_laps.py --vs-legacy` go with area 10. Done 2026-10-08: area 7 (O1-O14 fixed; laps captures Dantooine -0.06 +- 0.55, Kejim -0.03 +- 0.40, `.codex-research/review7-20261008-a/`); area 6 (D1-D6 fixed; laps captures
-Dantooine -0.00 +- 0.47, Kejim +0.59 +- 0.35, `.codex-research/review6-20261008-a/`). Open from area 5 for the owner: M9 (a climb ahead takes the approach's
+The review is complete (areas 1-11). Done 2026-10-08: area 11, the upstream merge (c6320430, clean; game, server, client and both renderers build; `upstream-merge-20261008-a/`). Done 2026-10-08: areas 9 and 10 (the shed never takes a person's demos; 47 sessions' demos were already gone). Done 2026-10-08: area 8 (F1-F10 fixed: the cost fixture starts again, fixtures own their bots (O16), the mover rest memo is per real frame; laps worlds replay but Kejim 11, `review8-20261008-a/`). The classic Bot2 was removed after area 7 (owner); `bot_test_runner.py` and `defense_laps.py --vs-legacy` go with area 10. Done 2026-10-08: area 7 (O1-O14 fixed; laps captures Dantooine -0.06 +- 0.55, Kejim -0.03 +- 0.40, `review7-20261008-a/`); area 6 (D1-D6 fixed; laps captures
+Dantooine -0.00 +- 0.47, Kejim +0.59 +- 0.35, `review6-20261008-a/`). Open from area 5 for the owner: M9 (a climb ahead takes the approach's
 frames), M11 (keep-out bodies in crowds). Done 2026-10-08: area 5 (M1-M8 fixed; laps captures Dantooine +1.11 +- 0.37,
-Kejim -0.49 +- 0.36 undecided, `.codex-research/review5-20261008-a/`); area 4 (no live defect; three latent ones
-fixed, Dantooine laps seeds 1-4 replay the defaults control, `.codex-research/review4-20261008-a/`). Done 2026-10-07:
+Kejim -0.49 +- 0.36 undecided, `review5-20261008-a/`); area 4 (no live defect; three latent ones
+fixed, Dantooine laps seeds 1-4 replay the defaults control, `review4-20261008-a/`). Done 2026-10-07:
 areas 1-3, production settings as the code defaults and hop searches without sv_cheats (f880bb67). Client tests launch from a private folder
-(`.codex-research/client-test-20261007-a/bin` with SDL2/OpenAL copies, its own homepath) with `s_volume 0` and
+(`client-test-20261007-a/bin` with SDL2/OpenAL copies, its own homepath) with `s_volume 0` and
 `s_musicvolume 0` (owner), and capture the game window with PrintWindow, never the screen.

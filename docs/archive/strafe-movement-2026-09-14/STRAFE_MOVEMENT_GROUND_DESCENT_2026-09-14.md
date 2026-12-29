@@ -103,8 +103,8 @@ fatalities, but nine worlds have at least one audited confinement episode.
 
 ## Verification and retained evidence
 
-Root: `.codex-research/recovery-descent-20260914-a/`.
-Fresh native build: `.codex-research/strafe-build-recovery-descent-20260914-a/`.
+Root: `recovery-descent-20260914-a/`.
+Fresh native build: `strafe-build-recovery-descent-20260914-a/`.
 Source manifest: `20260914T194911801099Z.sources.json`.
 
 - `before-source/`: preserved pre-change local navigation source.

@@ -21,8 +21,8 @@ each build/collection. Four isolated native worlds maximum, separate ports and
 homepaths. Explicit seeds do not promise identical combat timelines.
 
 Instrumentation-only build:
-`.codex-research/strafe-build-r8-contact-6eb2000dd18e457881d8065c87a096ff`.
-Evidence: `.codex-research/strafe-r8-contact-trace-20260908/` with commands in
+`strafe-build-r8-contact-6eb2000dd18e457881d8065c87a096ff`.
+Evidence: `strafe-r8-contact-trace-20260908/` with commands in
 `plan.json`, native provenance, complete recordings, opposition audit and
 `contact-report.json`. All four durations complete, all four have zero audited
 distant stalls. Opponent entities 1/2 are reported in floor refusals, alongside
@@ -54,19 +54,19 @@ does not claim to solve repeated short recovery steps under a following body.
 ## Verification
 
 Fresh behavior build:
-`.codex-research/strafe-build-r8-reentry-fc7aae654cd445078371541bd883c675`.
+`strafe-build-r8-reentry-fc7aae654cd445078371541bd883c675`.
 Manifest SHA256:
 `afc09192683c671842669d08c9173c88ed71ead2629353168c60415c29eda8f5`;
 game DLL SHA256:
 `ff93b4bdc47c4a6ca467aef078a0efeee0e029a54f19287d56fa450086faf835`.
 Native reentry observations use the same four declared diagnostic cases under
-`.codex-research/strafe-r8-reentry-trace-20260908/`.
+`strafe-r8-reentry-trace-20260908/`.
 All four durations complete with clean shutdown and zero audited distant
 stalls. The instrumentation-only cohort also has zero; do not interpret the
 cohorts as proof of reduced stall incidence. All eight diagnostic worlds exited.
 
 Extracted-production Win32 checks pass at
-`.codex-research/localnav-reentry-check-78b54b671f5a406096089ed3153652f0`:
+`localnav-reentry-check-78b54b671f5a406096089ed3153652f0`:
 2900 gap durations (101..3000 ms), entire-state comparison, absolute exclusion
 expiry, exact distance boundaries, clock/airborne/lifecycle and client isolation.
 The helper is `tools/strafe_localnav_reentry_check.py`; it binds source and
@@ -81,9 +81,9 @@ prove actual dispatch no longer restarts that wait; they do not prove complete
 escape from live pressure or close defended continuity.
 
 Resource and temporary-body regressions are declared in
-`.codex-research/strafe-r8-regression-launch.py`: all 30 adapter-armed resource
+`strafe-r8-regression-launch.py`: all 30 adapter-armed resource
 cases and all 26 frozen M2 temporary-body cases, retaining every outcome.
-Completed evidence is in `.codex-research/strafe-r8-regression-20260908/`.
+Completed evidence is in `strafe-r8-regression-20260908/`.
 All 30 resource cases pass the existing audit, with exactly the same native
 pickup/capture event sequences as R7. All 26 temporary-body cases are feasible,
 valid and pass; 24 preserve R7 outcome/time/frame values exactly. Blue respawn 0
@@ -116,7 +116,7 @@ native test server or build processes were observed before or after collection.
 CIM process detail was unavailable; this is not proof of an otherwise idle OS.
 No other agent work, scans, compilation or outcome worlds ran during samples.
 
-The declaration in `.codex-research/strafe-r8-cost-20260908/plan.json` fixes
+The declaration in `strafe-r8-cost-20260908/plan.json` fixes
 four eight-bot candidate samples, one adapter-disabled control and one
 sixteen-bot stress sample. Every world runs sequentially at native 40 Hz for
 800 recorded movement frames. Corners 2, the R3 flight artifact and scoped

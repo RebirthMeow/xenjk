@@ -71,7 +71,7 @@ values; their interpretation is corrected here.
   the arms 117-127 against 361, T5's eight denominators split 4 exact-12 / 2
   zero-Force / 2 Force-1-11 and its newly gated post-expiry mean fails four per
   repetition in every arm. The frozen tables below are unchanged; the corrected
-  outputs are `-v2` files under `.codex-research/pkgD-contracts-20260911`.
+  outputs are `-v2` files under `pkgD-contracts-20260911`.
 - **The window evaluator did not implement every acceptance contract.**
   Slow-entry recovery starts at exit; T2 recovery starts at the minimum rather
   than the original contact deadline; T3 can satisfy its threshold at refusal
@@ -106,7 +106,7 @@ Every one of those rows has its denominators below.
 
 ## What was frozen, and when
 
-`.codex-research/pkgD-step4-20260911/manifest.json`, written at
+`pkgD-step4-20260911/manifest.json`, written at
 **09:18:41Z, before the first world of this step started** (the first finished
 at 09:21:42Z). It binds by hash: the twenty declared step-1 cases, the build and
 its 1104 source hashes, the 30-route catalog and the four-declaration sidecar,
@@ -324,7 +324,7 @@ the lane at 44 instead.
 The same obligation is then measured a second way, against a declaration that
 also predates this collection: the `BOT2_BRANCH_*` envelope published in step 2
 and compiled into the build that ran these worlds.
-`.codex-research/pkgD-step4-20260911/transition_envelope.py` places every branch
+`pkgD-step4-20260911/transition_envelope.py` places every branch
 event with the same Hermite join and measures it against lane sample 44.
 
 | Measure | candidate, per repetition | sources-only |
@@ -508,7 +508,7 @@ No solo falls, no deaths, and every world captured in every arm.
 The declared twelve-case continuity campaign on the frozen build with the branch
 bundle staged: both teams, three repetitions per team and rate, 600 game seconds
 and two forced opponents per world, four worlds at a time.
-`.codex-research/pkgD-step4-defended/campaign.json` was frozen before the first
+`pkgD-step4-defended/campaign.json` was frozen before the first
 world and snapshots all 1104 sources; the six **1x cells are the normal-speed
 defended checks** the plan requires and the 5x cells are retained beside them.
 
@@ -617,13 +617,13 @@ Both regression suites match their last recorded status exactly, and every
 root — started inside `tools/`, three unrelated modules report eight failures
 that are pure working-directory artifacts.
 
-Evidence under `.codex-research/pkgD-step4-20260911` (manifest, driver, the six
+Evidence under `pkgD-step4-20260911` (manifest, driver, the six
 collected repetitions, audits, three reports, six window evaluations, the
-transition and outcome analyses, falls), `.codex-research/pkgD-step4-checks` and
-`.codex-research/pkgD-step4-regression`.
+transition and outcome analyses, falls), `pkgD-step4-checks` and
+`pkgD-step4-regression`.
 The defended campaign, its frozen declaration, source snapshot, twelve worlds,
 opposition audit and aggregate are under
-`.codex-research/pkgD-step4-defended`.
+`pkgD-step4-defended`.
 
 ## What is still open
 

@@ -5,9 +5,9 @@ district size. This page records the first three steps, measured before changed:
 view spends its frame, the renderer's plane copy (remapped and gated), and why the 64-bit client commits about 3 GB
 more than the 32-bit one. The render scene design is in [levelport-scene.md](levelport-scene.md).
 
-Evidence, scripts and logs: `.codex-research/levelport/look/watson-p3-20261031/` (local only, like every converted
+Evidence, scripts and logs: `levelport/look/watson-p3-20261031/` (local only, like every converted
 map). Builds: `%LOCALAPPDATA%/xenjk_build_p3_{a64,b64,b32}` (rd-vulkan only; A is `wt-install-20261031`, 5a03a725,
-whose rd-vulkan is HEAD's; B is the worktree `.codex-research/wt-p3-remap`, HEAD 620f63fb plus the remap).
+whose rd-vulkan is HEAD's; B is the worktree `wt-p3-remap`, HEAD 620f63fb plus the remap).
 
 **In short.**
 
@@ -47,7 +47,7 @@ whose rd-vulkan is HEAD's; B is the worktree `.codex-research/wt-p3-remap`, HEAD
 **How it was measured** (`prof_views.py`, `prof_chain2.sh` / `prof_chain3.sh`). The owner's openjk.cfg at 3840x2160,
 vsync and the frame cap off, first person; the 64-bit build of 3b14e1c2 with 5a03a725's rd-vulkan (HEAD's); slice-20
 (map `cp_watson_slice-20`, scene `cp_watson_slice_scene-20`: 275,447 instances, 8,879 lights) against Kabuki
-(Install 47's map-22 + scene-23: 65,569 instances, 2,154 lights). Phase M's three long views (`slice_views.py`'s
+(the installed map-22 + scene-23: 65,569 instances, 2,154 lights). Phase M's three long views (`slice_views.py`'s
 positions), each on one load: 600 frames of `r_gpuTimes 1` (per-pass GPU time), 600 of `r_cpuTimes 1` (the wall frame
 and its parts), 300 of `r_sceneInvocations 1` (the eye's lit pass: vertex and fragment shader invocations, primitives
 after clipping), then 300 frames with one cvar changed at a time and a closing base window (drift). The first tenth of
@@ -130,8 +130,8 @@ level 0-2 bands.
 
 ## 1a. The occlusion share, measured (2026-10-31)
 
-Owner, 2026-10-31: "ok yes to both" (commit the remap, then measure the occlusion share). A measurement build, not a
-change to the renderer: `r_sceneOcclusion` in `.codex-research/wt-p3-remap` (4d212187 plus
+2026-10-31: the remap is committed, then the occlusion share measured. A measurement build, not a
+change to the renderer: `r_sceneOcclusion` in `wt-p3-remap` (4d212187 plus
 `occ/occlusion_counter.patch` and `occ/scene_occ.comp` in the evidence folder; not committed). After the reflections'
 capture, `scene_occ.comp` builds a far-depth pyramid from the frame's depth extract (level 0 half the screen, each texel
 the farthest linear depth of the texels it covers; sky infinitely far). In the next frame, `scene_cull.comp` tests each
@@ -182,7 +182,7 @@ Kabuki. Fragment invocations unchanged in every view: the same pixels are shaded
 
 ## 1b. Occlusion culling: street views and gates (2026-10-31)
 
-Owner, 2026-10-31: "Yes, build it". Order set with it: street views first and their occlusion share, then a
+Built from 2026-10-31. The order: street views first and their occlusion share, then a
 moving-camera design (last frame's pyramid, then a second phase for what it hid) behind a cvar that defaults on only
 once it passes; gates written down before they run; report before any install; commit renderer files only.
 
@@ -265,8 +265,7 @@ If any gate fails, the cvar stays 0 and the failure is reported, not tuned aroun
 | 4. Kabuki's lap, 4K | **PASS**: 98.7 / 100.7 fps off, 102.6 / 105.3 on (+4.3%); GPU median 9.47 / 9.37 -> 9.14 / 9.08 ms (`gate4.txt`) |
 | 5. Sanity | **PASS**: no crash or Vulkan error in any run; phase 2 draws while the camera moves and nothing while it is still |
 
-**Decision, 2026-10-31: "Cut cost, re-gate"** (the pipeline session's, under the owner's delegation, not the owner's
-own words; the choice offered: cut the split's cost, re-fix gate 1 as the
+**Decision, 2026-10-31: cut the cost, then gate again** (the choice offered: cut the split's cost, re-fix gate 1 as the
 held-still comparison, rerun every gate). **Gate 1 from now on**, fixed before the rerun: the same views, shots and rule
 (on against off within off-against-off: the share of pixels off by more than 16 at most 1.5 x plus 0.1 percentage
 point; no new 8-connected patch of 400+ pixels off by more than 32), with the content that moves between shots held
@@ -305,12 +304,12 @@ reflections moving), the round 1 report stands: no hole traced to occlusion.
 
 ## 1c. Tiled scenes: the loader (2026-10-31)
 
-The pipeline session's next step under the owner's delegation ("you keep things running and progressing"): load a
+The next step: load a
 tiled scene (docs/levelport-scene.md, "Tiled scenes, version 1": `maps/<map>.xman`, geometry shards, one material
 table, tile files; every index global). Its shards end to end are byte for byte a single scene's sections, so the
 loader joins the files listed by the manifest into one scene in memory, sized from the manifest's counts and each
 file's header checked against them, and the rest of `R_SceneLoad` runs unchanged. A manifest is read before a
-single `.xscn` (first gate run: the installed Install 50 pack's `cp_watson_slice.xscn`, scene-3, hid the staged tiled
+single `.xscn` (first gate run: the installed pack's `cp_watson_slice.xscn`, scene-3, hid the staged tiled
 scene-21 while `.xscn` came first; that run is kept as `tiled_gate_r1.log`).
 
 **Gates, fixed before running:**
@@ -325,7 +324,7 @@ scene-21 while `.xscn` came first; that run is kept as `tiled_gate_r1.log`).
    names): the load completes without a Vulkan or loader error and a view renders; reported, not gated: load time,
    peak commit and working set, VRAM, the per-view visible buffers' size.
 
-**Round 1 results** (loader build `%LOCALAPPDATA%/xenjk_build_p3_tiled64`, worktree `.codex-research/wt-p3-remap`;
+**Round 1 results** (loader build `%LOCALAPPDATA%/xenjk_build_p3_tiled64`, worktree `wt-p3-remap`;
 evidence `occ/tiled*`, `occ/tdemo*`, `occ/watson/`):
 
 | Gate | Result |
@@ -341,8 +340,8 @@ write-combined mirror of VRAM, section 3), working set 5.1-6.0 GB, VRAM 8.1-8.3 
 (it needs a counter shared across a mesh's LODs: not done). The engine's zone total prints negative past 2 GB (an
 `int`), a reporting quirk with the 2 GB collision map loaded.
 
-**Round 2 gates** (the pipeline session, under the owner's delegation: "matching images (held-still method), the same
-instance, mesh and light counts, and timing no worse"; fixed before running, on one binary, the loader build above):
+**Round 2 gates** (matching images by the held-still method, the same instance, mesh and light counts, and timing no worse; fixed before running, on
+one binary, the loader build above):
 
 1. **Counts**: scene-21 loads with scene-20's counts (as gate 1).
 2. **Images, held still with the camera locked**: the slice demo's six fixed frames (timedemo replays the same
@@ -354,9 +353,8 @@ instance, mesh and light counts, and timing no worse"; fixed before running, on 
 4. **Watson, reported**: in the same window, load time, peak commit, working set and VRAM, and GPU frame medians on
    street views with occlusion on and off.
 
-Gate 2 as amended is the pipeline session's decision (under the owner's delegation): "Re-fix gate 2 as the
-camera-locked demo comparison, keeping the as-written result beside it in 1c. The failing patches come from the
-landing spot following frame timing, so the gate compared two camera positions."
+Gate 2 as amended is the camera-locked demo comparison, with the as-written result kept beside it in 1c. The failing patches come
+from the landing spot following frame timing, so the gate compared two camera positions.
 
 **Round 2 results** (one exclusive window, 14:46-15:05; the loader build, sha256 in `occ/loader_binary_r2.sha256`, a
 copy in `occ/dll/loader/`; Watson with collision map col-4; logs `occ/loader_timing.log` for gate 2 and
@@ -546,7 +544,7 @@ so each tile walks the lights in view, not the district's. Not measured; the til
 The pipeline session's decision under the owner's delegation: build and gate 1f's first change. **The change**
 (`scene_fog.comp` only): `FOG_MASK_WORDS` 8 to 32, so each group's mask holds up to 1,024 volumes, and each froxel
 walks only the mask words the scene's volumes fill (5 on the slice, 19 on Watson) instead of all of them. Worktree
-`.codex-research/wt-p3-remap` on a32d66cf; build `occ/dll/haze1/` (sha256 `occ/haze1_binary.sha256`), its source
+`wt-p3-remap` on a32d66cf; build `occ/dll/haze1/` (sha256 `occ/haze1_binary.sha256`), its source
 `occ/haze1_worktree.patch`.
 
 **Resources** (`r_sceneShaderStats 1`, the driver's statistics; `occ/haze_stats_{lod,haze1}.txt`): the inject
@@ -601,7 +599,7 @@ never committed) that runs every cull as one workgroup (so the atomics land in t
 differ between two runs from 17 of 32 to 8 of 32; those 8 are the first frames after the load and the frames after the
 camera moves, where occlusion's phase 2 draws: its appends of commands to its lists were atomic too.
 
-**The fix: order-stable visible lists** (worktree `.codex-research/wt-p3-order` on a32d66cf; build `occ/dll/order1/`,
+**The fix: order-stable visible lists** (worktree `wt-p3-order` on a32d66cf; build `occ/dll/order1/`,
 source `occ/order1_worktree.patch`). The pipeline session named the standard fix: mark, scan, write each visible
 instance at its scan index. Here the draw ranges are per LOD (1d), so one scan over all instances would still need a
 stable partition by LOD; the same result, each range in instance order whatever the timing, is had more cheaply by
@@ -661,8 +659,7 @@ against 0 of 10, so it is reported, not explained away.
 The sort pass is 0.015 ms on the slice and 0.06 ms on Watson; phase 2 is back to its cost before (0.029 against 0.026
 ms on the slice, 0.057 against 0.053 on Watson); the cull is unchanged.
 
-**Committed** (the pipeline session's decision under the owner's delegation: "0.06 ms for frames that reproduce bit for
-bit is worth it"): the order fix as cf415962, then the volume mask on it, renderer files and this report; not pushed,
+**Committed** (0.06 ms is worth it for frames that reproduce bit for bit): the order fix as cf415962, then the volume mask on it, renderer files and this report; not pushed,
 not installed. **Open item: frame 12's two-state variant** (the pre-check above). Next, after the view cull: frame 12
 alone in an exclusive window, 20 runs each of order1 and order2, to tell a real difference from contention; it may be
 load-time residency (textures or LODs not settled), not draw order. Method, fixed before the run (`frame12_excl.sh`):
@@ -676,7 +673,7 @@ their wording is corrected above.
 
 The pipeline session's step after the volume mask: cull the lights, and the haze volumes, to the view once a frame
 before the clusters are built; that also lifts the 1,024-volume ceiling for the city. **The change** (worktree
-`.codex-research/wt-p3-order` on e6837414; build `occ/dll/viewcull2/`, source `occ/viewcull2_worktree.patch`):
+`wt-p3-order` on e6837414; build `occ/dll/viewcull2/`, source `occ/viewcull2_worktree.patch`):
 `scene_viewcull.comp`, one workgroup of 1,024 before the clusters, keeps each light whose sphere, and each haze volume
 whose bounding sphere (computed at load from its box), can reach the eye's frustum: its four sides and the eye's plane,
 with a margin of a unit and a ten-thousandth of the distance. The kept indices are written in ascending order (each
@@ -738,8 +735,7 @@ windows' (east to west 9.3 against 8.5). With nothing of ours running, the GPU s
 player, Chrome and Steam were still open on it. Stopped there by the rule above; Watson's runs and frame 12's check not
 started.
 
-**The owner's decision** (relayed by the pipeline session): "bench with those running". The 0.2 ms clean-baseline
-precondition is waived by the owner for this window; instead the method is made robust to the shared GPU (the pipeline
+**Decision:** bench with the other programs running. The 0.2 ms clean-baseline precondition is waived for this window; instead the method is made robust to the shared GPU (the pipeline
 session's terms), **fixed before the run** (`ab_window.sh`, `bench_ab.py`, `ab_parse.py`):
 
 - Baseline (A, e6837414's build) and view cull (B) loads interleaved, A B A B, four of each, on the slice's 10 views
@@ -751,8 +747,7 @@ session's terms), **fixed before the run** (`ab_window.sh`, `bench_ab.py`, `ab_p
 - The per-pass GPU timestamps stay the primary evidence for where the time goes. Then frame 12's 20+20 check (an image
   check).
 
-That run was stopped at its first load: the owner, relayed by the pipeline session, "an hour is way too long, youll
-know fps in like 2 minutes". **The method again, fixed before the run** (`alt_window.sh`, `alt_bench.py`): each build
+That run was stopped at its first load: an hour is too long when the frame rate is known within two minutes. **The method again, fixed before the run** (`alt_window.sh`, `alt_bench.py`): each build
 loads once, side by side in its own client; each loops over the held views (40 settle frames, then a 150-frame
 `r_gpuTimes` window per view); the inactive client's process is suspended, so they take turns on the GPU, A B A B,
 one full pass of the views per turn, three turns each. Per view the B - A differences paired by turn, their median
@@ -778,7 +773,7 @@ the owner is done playing: frames bit-identical on the 32, slice timing A/B/A wi
 time; committed if it passes, renderer files only. (2) The light half reworked later, uncommitted; an idea to test,
 not adopt: compact the visible lights in index order and split that list evenly across the subgroups, then check that
 every cluster's list comes out as today before timing anything. **The volume half, coded** (not built while the owner
-plays; worktree `.codex-research/wt-p3-order`, `occ/volcull1_worktree.patch`): `scene_viewcull.comp` culls the haze
+plays; worktree `wt-p3-order`, `occ/volcull1_worktree.patch`): `scene_viewcull.comp` culls the haze
 volumes alone (the same two passes, one row of workgroups); the light list, the cluster shader's change and the
 clusters' fourth binding are gone; the haze reads the volume list as before. The light half's last state is kept in
 `occ/viewcull3_worktree.patch` and `occ/viewcull3_scene_viewcull.comp`.
@@ -787,7 +782,7 @@ clusters' fourth binding are gone; the haze reads the volume list as before. The
 
 The review of `look/review-20261101/` (two Fable and three Codex reviews, while the owner played). Each finding below
 was checked against the code before it was fixed; each fix is its own commit on a private branch
-(`wip/p3-fixes` in `.codex-research/wt-p3-fix`, on e6837414), to land on the renderer branch one at a time once its
+(`wip/p3-fixes` in `wt-p3-fix`, on e6837414), to land on the renderer branch one at a time once its
 check passes (no runs until the owner is done):
 
 | Finding | Verified | Fix |
@@ -834,7 +829,7 @@ play and the collision session's gate):
 **Committed** on the renderer branch (not pushed, not installed), as exactly the gated build (fixes1 without the normals
 and rain commits): the review fixes as 9e2138b6, 1(a) as c8e44a43. The normals (1753ce22) and the rain fix (301cc736)
 wait on `wip/p3-fixes` for the owner, with side-by-sides: `occ/normals_watson_f180.png`, `occ/normals_slice_f10.png`,
-`occ/rainfix_slice_f10.png`. **Owner, 2026-11-01, after the three side-by-sides: "Yes, both"**: the rain fix
+`occ/rainfix_slice_f10.png`. **2026-11-01, after the three side-by-sides, both are in**: the rain fix
 committed as 6d1b0b37, the normals as 767feff7 (renderer files only; not pushed, not installed); the branch's renderer
 sources now equal the gated fixes1 build. The `tileFull` row above: the old code was not a race after all (one thread cleared it
 before a barrier, then subgroups only wrote `true`); the new form is kept for its simpler reasoning, and it is
@@ -867,7 +862,7 @@ distanceCull; four street views and one 60 m up; GPU frame medians in ms; `occ/f
 The lights' half is the clusters (2.43 against 1.17 ms). The last four arms overlapped the pipeline's CPU fetches; the
 numbers are GPU timestamps, and the repeat matches the first 20000 arm within 0.26 ms. The owner kept 20000 (924 m).
 
-**Distant-light stand-ins** (owner: "Yes, build them"; committed as 4d03d059): a light flagged allowDistantLight shows past
+**Distant-light stand-ins** (committed as 4d03d059): a light flagged allowDistantLight shows past
 its hide as a plain point (no shadow, haze or box), fading in as the full light fades out, listed per light grid cell by
 `scene_distant.comp` and added after the cluster loop, so the clusters keep the saving. Images: with
 `r_sceneLightDistant 0` bit-identical to cfd7bd3f (32/32); on, the ns_street_b bus shelter and the elevated view's
@@ -1001,7 +996,7 @@ Most of it is not the prepass's fragment stage (scene depth +0.05); the lit pass
 the sun shadow pass took +0.27 ms: while the fade is on, the cull drew a proxy from a band before its near distance in
 every view, the cascades included, so through the overlap both it and the mesh cast.
 
-**The cascades pop proxies at their near distance** (owner: "Yes, build it"; committed as 6b3a7b51, build `occ/dll/v5d`,
+**The cascades pop proxies at their near distance** (committed as 6b3a7b51, build `occ/dll/v5d`,
 the same rd-vulkan tree): only the view the fade dithers draws a proxy from the band early.
 - Images (`occ/v5d_gate.sh`, hold demo against d11bc509): the fade off is bit-identical (25/25). What the eye draws is
   unchanged: the normals are 24/25 identical, the other being view C's arrival frame (dithered small things only;
@@ -1096,9 +1091,9 @@ report; it stays uncommitted until tag 5, which removes most of the overlap, sho
 
 ## 1m. Every review item worked through: defects, decals, and ~1.5 ms a frame (2026-11-01, evening)
 
-The owner, 15:55: "work through all the feedback items from fable and astra"; the tracker is
+All the feedback items of the two reviews; the tracker is
 `look/review-20261101b/OPEN_ITEMS.md`. The renderer's items, in order of measured value. Builds `occ/dll/v6a`..`v6i`.
-The owner said "Yes to all": **committed as f847bd65** (the gated candidate `wip/v8` 99c8068a, `occ/dll/v6i`, the same
+**Committed as f847bd65** (the gated candidate `wip/v8` 99c8068a, `occ/dll/v6i`, the same
 rd-vulkan tree, compiled again at commit time to the same DLL); not installed.
 
 **Defects** (each gated bit-identical: hold and walk demos against the build before):
@@ -1274,7 +1269,7 @@ memory by the working set. Phase M's "peak private" numbers for the 64-bit clien
 
 ## 4. Tools and traps
 
-| What | Where (`.codex-research/levelport/look/watson-p3-20261031/`) |
+| What | Where (`levelport/look/watson-p3-20261031/`) |
 |---|---|
 | Per-view profile: GPU passes, CPU frame, lit-pass invocations, one cvar changed at a time | `prof_views.py`, `prof_locked.sh`, `prof_rest_locked.sh` (`prof_chain2.sh`, `prof_chain3.sh` ran them); results `prof/`; read with `summ.py` (a line a window) or `passes.py` (every pass) |
 | Memory by type and protection, zone tags, VRAM, at markers | `mem_probe.py`, `vmq.py`, `run_mem3.sh` |
@@ -1320,7 +1315,7 @@ memory by the working set. Phase M's "peak private" numbers for the 64-bit clien
    (the pipeline session's plan; it may be load-time residency, not draw order).
 7. **The view cull** (lights and haze volumes culled to the eye's frustum before the clusters): built on the old base;
    rebased onto 5, then gated.
-8. The plane remap is committed (owner, 2026-10-31: "ok yes to both"), not installed; it reaches the game with the
+8. The plane remap is committed (2026-10-31), not installed; it reaches the game with the
    next renderer install.
 9. Owner decision still open: the far plane (`distanceCull`; Fable: about 860 m with the level 4-6 proxies beyond).
    Every number here is of views clipped at 277 m.

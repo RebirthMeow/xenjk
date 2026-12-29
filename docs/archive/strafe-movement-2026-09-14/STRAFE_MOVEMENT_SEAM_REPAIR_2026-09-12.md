@@ -33,8 +33,8 @@ times worsened to 20.100 and 19.350 seconds. The newly published pass disabled
 hopping over the entire 1,534-unit incoming interval. That revealed a second
 metadata-boundary defect. The local approach split above corrects it.
 
-First build: `.codex-research/strafe-build-seam-671d0557286a4802909c4422505e8768`.
-Retained four-world preflight: `.codex-research/seam-fix-20260912/preflight`.
+First build: `strafe-build-seam-671d0557286a4802909c4422505e8768`.
+Retained four-world preflight: `seam-fix-20260912/preflight`.
 Its sources remain at `ai_bot2_supported.v1.c`; the original corridor sources
 remain at `ai_bot2_supported.before.c`. These are not scored as the final arm.
 
@@ -48,7 +48,7 @@ upstream lag, leaving a 0.225-second longer return. Position-crossing times use
 interpolated play samples, not native gate timestamps. This motivated the outer
 ordinary boundary in the final revision.
 
-Second build: `.codex-research/strafe-build-seam2-36cfc390740c40a2be4ca43e9cb9da3d`.
+Second build: `strafe-build-seam2-36cfc390740c40a2be4ca43e9cb9da3d`.
 Its full three repetitions remain in `seam-fix-20260912/v2`: 60/60 captured,
 no lower-floor departure, localnav 5/5/6, stationary 54/66/58, T5 still 0/8.
 Sources remain at `ai_bot2_supported.v2.c`. No body/resource qualification is
@@ -56,10 +56,10 @@ inherited from this superseded build.
 
 ## Frozen final comparison
 
-- Final build: `.codex-research/strafe-build-seam3-53a5fcfaf4964c438257a4419b667c9c`.
-- Declaration, drivers, worlds and audits: `.codex-research/seam-fix-20260912/v3`.
-- Baseline: `.codex-research/corridor-fix-20260912/candidate-r{1,2,3}`.
-- Unchanged thirty-route assets: `.codex-research/pkgD-step3-20260911/assets`.
+- Final build: `strafe-build-seam3-53a5fcfaf4964c438257a4419b667c9c`.
+- Declaration, drivers, worlds and audits: `seam-fix-20260912/v3`.
+- Baseline: `corridor-fix-20260912/candidate-r{1,2,3}`.
+- Unchanged thirty-route assets: `pkgD-step3-20260911/assets`.
 - Same twenty cases, three repetitions, timescale 5, 55-second observation,
   at most four isolated native worlds. Sources frozen during build/collection.
 - Revised four-case preflight: all captured, no lower-floor departure. It is

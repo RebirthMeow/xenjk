@@ -22,10 +22,10 @@ renderer-vulkan-in-xenjk.md. Candidate `xenjk-vk-installed-sun` runs it in place
 ```
 python tools/renderer_bench.py build                      # every tree once, out of source, ~10-20 min each
 python tools/renderer_bench.py run --demo kejim-runner    # all candidates x default,max x 3 reps, plus a shots pass
-python tools/renderer_bench.py report .codex-research/renderer-bench/runs/<run>
+python tools/renderer_bench.py report renderer-bench/runs/<run>
 ```
 
-Outputs go to `.codex-research/renderer-bench/`: `builds/<tree>-<rev>/` (with `bench_build.json` and a build log),
+Outputs go to `renderer-bench/`: `builds/<tree>-<rev>/` (with `bench_build.json` and a build log),
 `runs/<stamp>-<demo>/<candidate>__<scenario>__<rep>/` (private bin, homepath, `qconsole.log`, `run.json`),
 `report.md`/`report.json`, and `shots_sheet.jpg` (a row per candidate and scenario, a column per shot frame).
 
@@ -71,10 +71,10 @@ The owner's direction moved the bench off demos and PresentMon (it needs elevati
 unattended): `tools/renderer_scenes.py` visits the owner's saved viewpoints on maps with real rend2 content
 (`tools/fixtures/renderer_bench/scenes.json`: ctf_illimiran_pbr, ctf_dantooine_pbr_clean, siege_urban_pbr,
 siege_urban_cyber; packs copied from `<newmod tree>/rend2/GameData/base` without newmod into
-`.codex-research/renderer-bench/content`, used as `fs_cdpath`), 3840x2160 borderless at a 240 fps cap, each renderer
+`renderer-bench/content`, used as `fs_cdpath`), 3840x2160 borderless at a 240 fps cap, each renderer
 on the owner's rend2 preset (capture.py REND2_ON) in its own cvar names. Frame times come from `cgame/cg_bench.c`
 (`benchview <name> <frames>`, frame-to-frame time on QueryPerformanceCounter, GPU waits included). The same
-logger is added to JKSunny's cgame in a worktree (`.codex-research/renderer-bench/src/jksunny-bench`), because
+logger is added to JKSunny's cgame in a worktree (`renderer-bench/src/jksunny-bench`), because
 EternalJK refuses xenjk's cgame; EternalJK also unpacks game DLLs from pk3s first, so the cgame is shipped in a
 last-sorting `zzzz_bench_cgame.pk3`.
 
@@ -83,7 +83,7 @@ loses focus and renders black at ~48 fps (borderless window instead); `com_speed
 (misleading at 4K); a killed client leaves the desktop gamma ramp changed (`r_ignorehwgamma 1`, polite WM_CLOSE);
 back-to-back starts after a crash crashed (5 s gap); TaystJK writes `home/taystjk`, EternalJK `home/EternalJK`.
 
-First results (`.codex-research/renderer-bench/scenes/20261008T185305/`, one rep, report.md and sheet_*.jpg): all four
+First results (`renderer-bench/scenes/20261008T185305/`, one rep, report.md and sheet_*.jpg): all four
 near the cap on Dantooine/Illimiran; Cyber heaviest for all. Avg fps / frames over 16.7 ms: SomaZ rend2 250/1, 249/4,
 224/1, 239/20; TaystJK rend2 247/3, 249/1, 203/12, 237/24 (crashed once at quit); TaystJK Vulkan 250/0, 250/0,
 248/3, 222/8 (stock look); JKSunny PBR 248/3, 247/7, 248/2, 240/13. Looks: SomaZ and TaystJK rend2 nearly identical;
@@ -112,7 +112,7 @@ view shows shadows cast by the lights in JKSunny that rend2 does not show.
 ## Best vs best, siege_urban_pbr (2026-10-08)
 
 `renderer_scenes.py run --maps siege_urban_pbr --candidates somaz-rend2,jksunny-pbr --reps 3 --profile best`
-(`.codex-research/renderer-bench/scenes/20261008T193831-best/`). The profile (`scenes.json` "profiles") adds 4x MSAA
+(`renderer-bench/scenes/20261008T193831-best/`). The profile (`scenes.json` "profiles") adds 4x MSAA
 and 16x anisotropy to both. JKSunny also gets its 16-bit framebuffer, bloom and deluxe specular, plus copies of the
 xen materials with `q3gl2_sun` replaced by `q3map_sunExt`, shipped in its run's homepath.
 - Sky fixed: JKSunny draws the urban sky on every view.
@@ -167,7 +167,7 @@ uncapped.
 ## rend2 GPU pass breakdown (2026-10-08)
 
 Candidate `somaz-rend2-prof` is SomaZ 788c19e9 plus per-pass GPU timed blocks: worktree
-`.codex-research/renderer-bench/src/somaz-prof`, branch `bench/gpu-timers`, commit f59b2ef3b. Profile `gputimers` sets
+`renderer-bench/src/somaz-prof`, branch `bench/gpu-timers`, commit f59b2ef3b. Profile `gputimers` sets
 `r_speeds 100`; `tools/renderer_gpu_passes.py <run>` gives the median ms per block and view. siege_urban_pbr with the
 `best` settings (4K, 4x MSAA), mean of the five views:
 
@@ -197,7 +197,7 @@ Candidate `somaz-rend2-prof` is SomaZ 788c19e9 plus per-pass GPU timed blocks: w
 
 `python tools/renderer_latency.py run --candidates a,b [--profile best,...] [--reps 3] [--samples 100]`
 
-- **Probe:** `tools/latency/latprobe.cpp`, built by `tools/latency/build_latprobe.cmd` into `.codex-research/latency/bin/`.
+- **Probe:** `tools/latency/latprobe.cpp`, built by `tools/latency/build_latprobe.cmd` into `latency/bin/`.
 - **Each run:** the client starts like a scene run, holds still as a spectator at a saved view, and
   `latprobe` brings it to the front.
 - **Each sample:** one relative mouse move injected with `SendInput`, then the time to the first DXGI Desktop
@@ -206,7 +206,7 @@ Candidate `somaz-rend2-prof` is SomaZ 788c19e9 plus per-pass GPU timed blocks: w
   or the monitor, so it's a relative measure for before/after work.
 - **Why not PresentMon:** it needs admin rights or the "Performance Log Users" group.
 - **While it runs:** it uses the main monitor and the real mouse.
-- **Output:** results in `.codex-research/latency/runs/<stamp>/report.md`.
+- **Output:** results in `latency/runs/<stamp>/report.md`.
 
 Baseline (siege_urban_pbr start view, `best` settings, 3 reps x 100 samples; median, p10-p90 in ms):
 
@@ -231,7 +231,7 @@ Baseline (siege_urban_pbr start view, `best` settings, 3 reps x 100 samples; med
 - No dead clears in the glow chain.
 - Per-cascade texel snapping (fixes cascades 2-3 shimmering).
 
-**Content:** profile `urban_v2` loads `.codex-research/renderer-bench/variants/urban_v2/zzzz_urban_v2.pk3`, built
+**Content:** profile `urban_v2` loads `renderer-bench/variants/urban_v2/zzzz_urban_v2.pk3`, built
 by `tools/pbr_heights.py build-urban`. Parallax stays on 21 materials with real relief (masonry traced as a mortar
 grid, tile/panel grooves, planks, containers, grating, rubble), with full-range heights. The other 31 use plain
 normal maps.
@@ -274,7 +274,7 @@ siege_urban_pbr, `best`, uncapped, 2 reps:
 
 ## JKSunny latency fix, settings and pass breakdown (2026-10-08)
 
-Candidate `jksunny-pbr-perf` is the worktree `.codex-research/renderer-bench/src/jksunny-perf`, branch
+Candidate `jksunny-pbr-perf` is the worktree `renderer-bench/src/jksunny-perf`, branch
 `perf/vulkan`, commit 06e30f0c1. It adds `r_maxFrameLatency` (a fence wait after present) and `r_gpuTimes 1`
 (timestamps around every render pass).
 
@@ -322,7 +322,7 @@ environment fault and rerun.
 
 ## JKSunny parity steps 1-4, present wait and sun 5a/5b (2026-10-09)
 
-Commits on `perf/vulkan` (worktree `.codex-research/renderer-bench/src/jksunny-perf`), each a pinned candidate in
+Commits on `perf/vulkan` (worktree `renderer-bench/src/jksunny-perf`), each a pinned candidate in
 `candidates.json` (`jksunny-vk-base` = 06e30f0c1, then `-s1` ... `-s6`):
 
 | step | commit | what |
@@ -380,7 +380,7 @@ The step 3 and base screenshots match; step 4's half-res AO shows no visible cha
   swapchain also removes it but raises the median to 7 ms. Both stay off by default (owner's call).
 
 **Sun 5a/5b:** with `r_sunlightMode 2` and `r_sunShadows 1` the main pass costs 0.01 ms more. Pairs in
-`.codex-research/renderer-bench/scenes/20261009T031340-best-decided/` (rows: JKSunny sun off, JKSunny sun on, rend2
+`renderer-bench/scenes/20261009T031340-best-decided/` (rows: JKSunny sun off, JKSunny sun on, rend2
 `r_sunShadows 0`): sun-facing ground and walls brighten as in rend2. Not yet like rend2:
 - Models: rend2 lights the police car white; JKSunny's stays grey (models are stage (e)).
 - `colorScale` (mapLightScale) is computed but not applied to stage colours and the sky; only Dantooine's 0.85
@@ -411,7 +411,7 @@ start crash up to three times and record each attempt in `run.json`.
   the shadow value (2).
 - **Cost**, siege_urban_pbr 4K, owner preset (2048 maps, filter 2), uncapped: sun shadow pass 0.09 ms (target 0.15),
   main pass 0.65 -> 0.76 ms, GPU frame 1.26 -> 1.46 ms, 640 -> 515 fps (the three cascade views also cost CPU).
-- **Look** (`.codex-research/renderer-bench/scenes/20261009T041225-best-decided/`, rows: JKSunny shadow value,
+- **Look** (`renderer-bench/scenes/20261009T041225-best-decided/`, rows: JKSunny shadow value,
   JKSunny, rend2): cars, boxes and buildings cast shadows where rend2's do; JKSunny's sunlit street is a little
   darker, and models are not lit by the sun yet (rend2 lights the police car white). Dantooine pair:
   `scenes/20261009T034915-best-decided/` (taken before the descriptor fix below, so its JKSunny row is unshadowed).
@@ -454,7 +454,7 @@ GPU ms, mean of each map's views (`gputimers`; rend2 `scenes/20261009T043319-*`,
 
 **Model brightness (5e), found and fixed** (perf/vulkan 8b679a8e5): rend2 lights the urban police car white, JKSunny
 grey. Probe runs (`lmonly` = `r_lightmap 1`, `nocube`, `nospec`, rend2 `nosun`; sheets
-`.codex-research/renderer-bench/pairs-20261009-r2/probe.jpg`, `car2.jpg`) showed the car is a lightmapped BSP
+`renderer-bench/pairs-20261009-r2/probe.jpg`, `car2.jpg`) showed the car is a lightmapped BSP
 misc_model whose material (`textures/xen_urb/police`, like the consoles, lamps and cargo) is an `rgbGen vertex`
 diffuse plus a `$lightmap` stage. rend2 collapses the two into one lit stage (light = lightmap x vertex colour, sun
 added after). JKSunny refused the collapse (non-matching light types), drew the diffuse vertex-lit and multiplied
@@ -486,7 +486,7 @@ the masonry; the debug view, the crop pair against rend2 and the GPU cost (targe
 **Candidate:** `perf/vulkan` **8b679a8e5** is built pinned (`builds/jksunny-build-8b679a8e5`, from `src/jksunny-build`);
 candidates `jksunny-vk-s8` (sun off), `-s8-sun` (owner preset), `-s8-sun-par` (preset + `r_parallaxMapping 1`) and
 `-s8-sun-pardbg` (2). Content id 90f14a4543d5. Pairs, sheets and `stats.txt` per map:
-`.codex-research/renderer-bench/pairs-20261009-r3/` (made by the new `tools/renderer_parity.py`; scenes
+`renderer-bench/pairs-20261009-r3/` (made by the new `tools/renderer_parity.py`; scenes
 `20261009T053437-best-decided` (capped, parallax), `20261009T054008-best-decided-uncapped` (fps),
 `20261009T054501-best-decided-uncapped-gputimers` (GPU), `20261009T053836-*-noparallax` (rend2 without parallax)).
 
@@ -666,7 +666,7 @@ versions, `$lightmap` first, were fine and still take the vanilla path).
   Dev build `builds/somaz-prof-dev`, candidate `somaz-rend2-dev` (look only; not pinned).
 
 **Results** (hidden runs, content 4a1626a87e12, `best,decided`; records and diff maps in
-`.codex-research/renderer-bench/stylefix-20261009/`, comparison script `stylecmp.py` there):
+`renderer-bench/stylefix-20261009/`, comparison script `stylecmp.py` there):
 
 | urban view | rend2 as is | rend2 once | JKSunny old (b24362a11) | JKSunny once |
 | --- | --- | --- | --- | --- |
@@ -740,12 +740,12 @@ decision stands), dynamic-light culling, load-time probe placement for maps with
 
 Status on 2026-10-13 (supersedes the "Next" lists below; rd-vulkan now lives in xenjk, see
 renderer-vulkan-in-xenjk.md; all of it is on `master` since 2701e2c3):
-- **Closed:** Dantooine black wedges (patch-pole tangents, 6a111412, Install 6); 5f sun preset and parallax as the
+- **Closed:** Dantooine black wedges (patch-pole tangents, 6a111412); 5f sun preset and parallax as the
   defaults (2f785a34); `r_presentWait` / `r_swapchainImages` kept as they are (owner); sun cascade large-caster
-  scissor (5abd5c28); `r_ssao 0` with MSAA device loss, which no longer reproduces on the installed Install 9 build
+  scissor (5abd5c28); `r_ssao 0` with MSAA device loss, which no longer reproduces on the installed build
   (e7e2760e; 4x MSAA, mp/ffa3 and siege_urban_pbr, glow on, bloom on and off, in game and under the team menu, all
-  clean exits; `.codex-research/msaa-ssao-20261013/`, runner `msaa_repro.py`). Cause of the earlier loss not found.
-- **Police car (fixed, fa4fc05b, Install 10):** rend2 lights a vertex-lit diffuse + `$lightmap` stage by the
+  clean exits; `msaa-ssao-20261013/`, runner `msaa_repro.py`). Cause of the earlier loss not found.
+- **Police car (fixed, fa4fc05b):** rend2 lights a vertex-lit diffuse + `$lightmap` stage by the
   vertex colour alone (its last CollapseStagesToGLSL pass overwrites the collapsed USE_LIGHTMAP with
   USE_LIGHT_VERTEX); rd-vulkan now does the same on the lit path. See "Police car" in
   renderer-vulkan-in-xenjk.md.
@@ -754,15 +754,14 @@ renderer-vulkan-in-xenjk.md; all of it is on `master` since 2701e2c3):
   a one-step demo -> video tool.
 - **Character shadows (owner 2026-10-14):** shadow-only lights over the baked lighting; map light survey and
   proposed order in [renderer-character-shadows.md](renderer-character-shadows.md). Stage 1 (grid-derived
-  shadows, `r_charShadows`, default 1 since 2026-10-14) implemented and checked on ctf_kejim/ffa1, against Cycles, and on Eve with GPU cloth; e0329c59, Install 11.
+  shadows, `r_charShadows`, default 1 since 2026-10-14) implemented and checked on ctf_kejim/ffa1, against Cycles, and on Eve with GPU cloth; e0329c59.
 
 State on 2026-10-09 17:15 (R5; "Sun once per surface: lightmap styles" above):
 - **perf/vulkan head e5a36abc7** (lit style copies, sun once; not built pinned: the dev build equals it).
   **perf/rend2 head 1e48808b4** (sun once; dev build `somaz-prof-dev`). Pinned measured builds are unchanged
   (`jksunny-build-4b2a01cd2`, `somaz-prof-f26634fcb`): both still add the sun per style.
 - Look-only runs use the `hidden` profile.
-- **perf/vulkan d4090e931**: `r_stylePassSimple` default 1 (owner 2026-10-09, after the crop sheet
-  `stylefix-20261009/FOR_OWNER_style_simple_vs_full.jpg`: "looks same to me"); the single-pass rewrite stays the
+- **perf/vulkan d4090e931**: `r_stylePassSimple` default 1 (2026-10-09: no difference seen on the crop sheet); the single-pass rewrite stays the
   upgrade if a map with strong style lights on bumpy or shiny surfaces shows the difference. **perf/rend2 9fff9577e**
   skips the shadow lookup in style passes. Style-copy GPU cost is in the section above.
 - **Next:** the owner's look check of the sun-once urban street (sheet above; option: brighter urban `q3gl2_sun`);
@@ -778,7 +777,7 @@ State on 2026-10-09 10:55 (R4; results in "Urban sun shadows, aligned camera, de
   `-info` (SUNINFO), `-prof` (SUNPROF), `-pre`. rend2 probe build: `somaz-rend2-r4dbg*` (`src/somaz-r4dbg`, branch
   `debug/r4-lightviews`, `r_r4DebugView` 5-18; look only, never measured).
 - **Screen locks (lock rules v2):** look-only runs take `screen/` without waiting for `laps/`; timing needs `quiet/`
-  (file `quiet-request`). `.codex-research/renderer-bench/batches/r4/screen_run.sh <tag> <cmd>` takes and releases
+  (file `quiet-request`). `renderer-bench/batches/r4/screen_run.sh <tag> <cmd>` takes and releases
   `screen/` safely; `q1.sh` is the quiet-window pattern.
 - **Merged 2026-10-09:** the bench camera (`renderer/benchcam-20261009`) is in `movement/level1-gate` (56910513);
   map packs re-traced and approved by the owner (cf75461e, bench content 4a1626a87e12); `dist/` rebuilt.
@@ -936,12 +935,12 @@ so each pack differs only in the intended materials.
 - **Showcase pack:** `zz_xen_rend2_showcase.pk3` carries the Dantooine materials too and sorts after the dantooine
   pack, so it was rebuilt as well.
 - **Backups and records:** old packs in `<newmod tree>/rend2_comparison/backups/20261009/`; edited builders keep
-  `*.bak-20261009`. Hashes are in `.codex-research/orchestration-20261009/status.md`. `dist/` split packs are
+  `*.bak-20261009`. Hashes are in `orchestration-20261009/status.md`. `dist/` split packs are
   still the old build.
 - **New method options:** groove `normalise: raw` (stained stone), rubble `polarity: dark`, and plateau `grid: n`
   (exact cell grids). Dantooine's templewall_1 has no traceable joints and stays a normal map.
 
-**Screenshot pairs for the owner:** `.codex-research/renderer-bench/maps-20261009/<map>/`. `somaz-rend2-perf` and
+**Screenshot pairs for the owner:** `renderer-bench/maps-20261009/<map>/`. `somaz-rend2-perf` and
 `jksunny-pbr-perf` (`best` profile; JKSunny draws no parallax), from the profiles `new_urban`, `new_dantooine`,
 `new_illimiran` and `new_cyber` (`scenes.json`). Per view: `_pair.jpg` (old left, new right), `_crop.jpg` (1280x720
 at full resolution, old above new, where they differ most), and `_sheet.jpg` per renderer. Cyber's auto crops land
@@ -968,7 +967,7 @@ albedo's and deep (16 texels), so they rendered as heavy dark grooves.
 - **Rebuilt and installed** (urban, Cyber; Dantooine and Illimiran traces unchanged): backup of the then-installed
   packs in `<newmod tree>/rend2_comparison/backups/20261009-trace/`. wall3 vertical coverage 0.65 -> 0.96, joint width
   5 -> 3 px (albedo 3), depth 0.016 -> 0.006.
-- **Pairs for the owner** (morning backup packs vs fixed, `somaz-rend2-perf`): `.codex-research/renderer-bench/maps-20261009-trace/FOR_OWNER/`
+- **Pairs for the owner** (morning backup packs vs fixed, `somaz-rend2-perf`): `renderer-bench/maps-20261009-trace/FOR_OWNER/`
   (one view per map, the obj1 wall close-up, the before/after overlay sheet). New `map_pairs.py --zoom X,Y,W,H`.
 
 ## Timedemo bench fix (2026-10-09, N2)

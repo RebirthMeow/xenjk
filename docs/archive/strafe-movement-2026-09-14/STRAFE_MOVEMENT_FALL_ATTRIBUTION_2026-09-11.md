@@ -9,7 +9,7 @@ safety case.
 
 **No native world was rerun and no frozen report was changed.** This reads the
 retained tapes and engine logs of the twelve worlds already under
-`.codex-research/pkgD-step4-defended`, the 180 seeded solo worlds of
+`pkgD-step4-defended`, the 180 seeded solo worlds of
 `pkgD-step4-20260911` and `pkgD-control-20260911`, and the sources in the
 checkout those worlds were built from. Nothing is installed; the installed
 build remains `strafe-build-reviewready-20260910-b` (`525f1b50`), and K07 is
@@ -192,7 +192,7 @@ across the twelve worlds, for those four plunges.
 
 ## Evidence and how to reproduce
 
-Under `.codex-research/pkgD-fallattrib-20260911`, all derived from the retained
+Under `pkgD-fallattrib-20260911`, all derived from the retained
 worlds with no native run:
 
 | Artifact | What it holds |
@@ -204,6 +204,6 @@ worlds with no native run:
 | `show_death.py` | prints one death's window as a table |
 
 ```bash
-python .codex-research/pkgD-fallattrib-20260911/chasm_entries.py .codex-research/pkgD-step4-defended/*-r?
-python .codex-research/pkgD-fallattrib-20260911/show_death.py .codex-research/pkgD-fallattrib-20260911/blue-1x-r1-attrib.json 592900
+python pkgD-fallattrib-20260911/chasm_entries.py pkgD-step4-defended/*-r?
+python pkgD-fallattrib-20260911/show_death.py pkgD-fallattrib-20260911/blue-1x-r1-attrib.json 592900
 ```

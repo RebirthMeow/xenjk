@@ -23,10 +23,10 @@ No dedicated thread or installed-game change is involved.
 
 ## Measured behavior
 
-Evidence root: `.codex-research/landing-background-1c665f0490dc44cf971d32c0cb37b4ab`.
-Behavior build: `.codex-research/strafe-build-background-7fadfd9e59b343868c68379c7c10755b`.
+Evidence root: `landing-background-1c665f0490dc44cf971d32c0cb37b4ab`.
+Behavior build: `strafe-build-background-7fadfd9e59b343868c68379c7c10755b`.
 Baseline remains the preceding takeover arm at
-`.codex-research/takeover-a3fa9a86cffa4f16b928d6bb3af25c63`.
+`takeover-a3fa9a86cffa4f16b928d6bb3af25c63`.
 
 The same twenty solo cases were collected three times, with all settings, assets,
 recordings and failures retained. These are case comparisons, not deterministic
@@ -85,7 +85,7 @@ sources and both binaries match at the end of behavior collection in
 `verification-behavior-final.json`.
 
 Final build:
-`.codex-research/strafe-build-background-final-12c1564c4fdb4f8684cd19f2c946304a`.
+`strafe-build-background-final-12c1564c4fdb4f8684cd19f2c946304a`.
 Its only subsequent C change clears refusal metadata on a new query; execution
 policy is unchanged. The supported check includes this reset. Six affected
 native worlds on this fresh build all captured and stayed alive, with exactly

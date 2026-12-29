@@ -1,7 +1,7 @@
 # Review batch 2: outcome fixes behind cvars (2026-11-10)
 
-Owner, 2026-11-10: "Start batch 2", the 2026-11-09 review's open bugs that can change a world. Each fix is behind its
-own cvar, default 0, in 8a2b00c3 on `claude/bot2-review-next`. The movement and defender parts were written by two
+2026-11-10: batch 2, the 2026-11-09 review's open bugs that can change a world. Each fix is behind its
+own cvar, default 0, in 8a2b00c3 on `bot2-review-next`. The movement and defender parts were written by two
 subagents and reviewed here.
 
 ## Fixes (each cvar 0 = before)
@@ -63,7 +63,7 @@ shift).
 
 ## Default (owner, 2026-11-10)
 
-Owner: "Turn them on". Since a971ed85 each of the fifteen cvars is on when unset (`FixOn` in each file); 0 turns that
+They are turned on: since a971ed85 each of the fifteen cvars is on when unset (`FixOn` in each file); 0 turns that
 fix off. Build `review-next-build-20261110-k` with its defaults replays the combined arm's worlds `b2-kej-35` and
 `b2-dan-35` (build -j, every cvar set to 1) exactly (`batch2on-20261110-a/identity-*.txt`). So
 `batch2-20261110-a/worlds/b2-*` (Kejim 35-82, Dantooine 35-50) is the control for later arms, replacing `nd-*`.

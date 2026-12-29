@@ -48,7 +48,7 @@ FF7 Rebirth characters get theirs from the game's own Bonamik asset: [BONAMIK.md
 | `r_hairFeelLin` / `r_hairFeelMaxG` / `r_hairFeelLag` | 1 / 1.5 / 300 | linear inertia weight, most acceleration felt (in g), velocity change carried at most (u/s) |
 | `r_hairFeelEuler` / `r_hairFeelAngAcc` | 1 / 9000 | turn drag weight, most angular acceleration felt (deg/s²) |
 | `r_hairFeelCent` / `r_hairFeelAngVel` / `r_hairFeelAngLag` | 1 / 720 / 1080 | spin flare weight, most spin felt (deg/s), spin change carried (deg/s) |
-| `r_hairFlow` | 1 | 1 damp the cone springs and add air drag (below), 0 the source reading's springs (Install 20) |
+| `r_hairFlow` | 1 | 1 damp the cone springs and add air drag (below), 0 the source reading's springs |
 | `r_hairFlowDamp` / `r_hairFlowInner` | 2 / 0.5 | damper beside each cone spring (times the asset's constraint damping), cone spring strength (times the asset's) |
 | `r_hairFlowDrag` / `r_hairFlowParent` | 3 / 0 | air drag (1/s) on the hair's motion and the entity's run and spin; cones following their parent segment (experimental) |
 | `r_hairMaxDist` | 1500 | simulate only within this distance of the scene's camera (out again 1/16 beyond it) |
@@ -73,8 +73,7 @@ The profile works like cloth's: a felt velocity and spin follow the entity's at 
 velocity change is felt in full but spread out.
 
 The flow settings exist because the source reading's cone pull toward the animated direction adds velocity that
-nothing damps. The long locks then ring at 3-4 Hz, which reads as springy. Owner feedback on Install 20 was "a little
-springy, not quite as flowing". With the defaults:
+nothing damps. The long locks then ring at 3-4 Hz, which reads as springy. With the defaults:
 - each pull carries a damper along it;
 - the springs are half as strong;
 - air drag trails the locks behind runs and turns.
@@ -111,5 +110,5 @@ reset threshold, per-axis translate and rotate, an alpha).
   a chosen frame rate with long frames in it, against the same frames with no step limit; build line in its header.
   `tools/hair/simcheck_run.py` is the in-game check (one hidden client, `r_simCheck` windows per phase).
 - **Research records:** the solver's parity against the source-game solver it ports, the sidecar build and the feel
-  study (private: the inputs are the source games' assets) live in `.codex-research/tifa-hair-chains-20261019/NOTES.md` and
+  study (private: the inputs are the source games' assets) live in `tifa-hair-chains-20261019/NOTES.md` and
   `PLAN_HOOK.md`.

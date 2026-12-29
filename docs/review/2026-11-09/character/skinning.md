@@ -1,6 +1,6 @@
 # Character rendering review: Ghoul2 skinning and character mesh pipeline
 
-Lane: skinning / mesh. Target: commit `6fe7bb2f` (worktree `.codex-research/wt-review-6fe7bb2f`), read-only.
+Lane: skinning / mesh. Target: commit `6fe7bb2f` (worktree `wt-review-6fe7bb2f`), read-only.
 All `file:line` references are at that commit. xenjk's own changes were found with
 `git diff e4fe7581 6fe7bb2f`. Review effort: medium, static reading plus one offline check (the bone remap
 table). Nothing was built or run.

@@ -31,7 +31,7 @@ as an improvement.
 ## Declared screen
 
 Evidence and pre-collection protocol:
-`.codex-research/successor-fan-20260921-a/`.
+`successor-fan-20260921-a/`.
 
 One fresh build in both arms, frozen through collection; weight 500, preference 1,
 reroute 1, successorAim 1, existing graph seed, no item bypass, no shadow diagnostic,
@@ -89,8 +89,8 @@ Do not reframe the extra admitted candidates as a speed win.
   eligibility, parent mapping, disabled/nonlanding behavior, capacity and
   nonrecursive append. Wrong-hop negative control fails as expected.
 - Existing actual-C successor-aim regression also passes. Artifacts:
-  `.codex-research/successor-fan-test-20260921T061710Z-b2259302` and
-  `.codex-research/successor-aim-test-20260921T061711Z-6dbca4e2`.
+  `successor-fan-test-20260921T061710Z-b2259302` and
+  `successor-aim-test-20260921T061711Z-6dbca4e2`.
 - `screen/state.json` retains commands, every attempt and accepted-result hashes.
   `analyse.py --phase screen --out <fresh path>` recomputes the result and
   refuses to overwrite its output.

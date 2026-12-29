@@ -1,6 +1,6 @@
 # HUD anchoring on wide windows, 2026-12-09
 
-Branch `claude/hud-anchor` (from master 3d332fda6). Owner approved the HUD-scaling plan on 2026-12-09, with
+Branch `hud-anchor` (from master 3d332fda6). Owner approved the HUD-scaling plan on 2026-12-09, with
 `con_scale 0` as automatic console text (UI-080). Ledger rows: UI-012..014, 030, 031, 035..042, 047, 050, 074, 080
 (`docs/reconciled/ui-and-ergonomics.md`).
 
@@ -49,7 +49,7 @@ transform for hit tests. xenui draws through its own renderer interface and is n
 **Console.** `con_scale` registers `0`, automatic: `max(1, round(vidHeight / 720))` (UI-080). Explicit values are
 unchanged.
 
-**XenHud v2 pack** (not installed): `.codex-research/hud-anchor-20261209/zzz_XenHud_v2.pk3`. The installed
+**XenHud v2 pack** (not installed): `hud-anchor-20261209/zzz_XenHud_v2.pk3`. The installed
 `zzz_XenHud.pk3` puts ammo at 290 over health at 300, and health's `999` against armour at 360. v2 spaces the four
 numbers 75 units apart, centred: force -420 to -462, ammo -350 to -387 (ammoinfinite -300 to -367), health 300 to
 328, armour 360 to 403. Nothing else in the file changed.
@@ -81,12 +81,12 @@ numbers 75 units apart, centred: force -420 to -462, ammo -350 to -387 (ammoinfi
 
 ## Results (captures, 2026-12-09)
 
-The worktree build's exe and renderer ran from `.codex-research/hud-anchor-20261209/bin` against the installed basepath,
+The worktree build's exe and renderer ran from `hud-anchor-20261209/bin` against the installed basepath,
 with the built cgame/ui modules (and XenHud v2 for `cg_hudFiles 0`) staged in each run's private home; nothing was
 installed. The owner cut the matrix mid-run (less testing): the defaults pass (`a1`) was taken at all five sizes for
 both HUDs, and the `cg_hudAspect 0`/`ui_menuAspect 0` pass at 1440x1080, 1920x1080 and 2560x1080 (hudFiles 1) before
 the stop; the cg_hudMaxAspect and cg_hudScale passes were not run. Before/after sheets (before = the baseline shots of
-the installed build): `.codex-research/hud-anchor-20261209/sheet_b_tp_gun.jpg`, `sheet_c_scores.jpg`,
+the installed build): `hud-anchor-20261209/sheet_b_tp_gun.jpg`, `sheet_c_scores.jpg`,
 `sheet_f_mainmenu.jpg`, `sheet_e_player.jpg` (1920x1080 and 3840x1080, hudFiles 1 and 0).
 
 - **Works:** at 32:9 the corner numbers, fps/timer and score line hold to the edges at their 4:3 size; the weapon bar

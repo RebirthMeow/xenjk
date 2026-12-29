@@ -99,9 +99,9 @@ Build `move-build-prefix-20260919-e`, world `route-prefix-20260919-e`, stand
 One run, verbatim:
 
 ```powershell
-python tools/route_approve.py .codex-research/route-assets-20260918/1789686350-0-c0.route.json `
-  --build .codex-research/move-build-prefix-20260919-e `
-  --out .codex-research/route-prefix-20260919-e/1789686350-0-c0-r1 `
+python tools/route_approve.py route-assets-20260918/1789686350-0-c0.route.json `
+  --build move-build-prefix-20260919-e `
+  --out route-prefix-20260919-e/1789686350-0-c0-r1 `
   --prefix --start "152,-1160,1924.125" --team red `
   --prefix-along 2 --prefix-cross 2 --prefix-speed 1 --prefix-settle 100
 ```

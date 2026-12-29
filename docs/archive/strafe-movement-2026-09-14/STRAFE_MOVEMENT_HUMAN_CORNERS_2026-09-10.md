@@ -23,7 +23,7 @@ sample there are 22 observed pickup episodes: four capture-counter increments,
 17 deaths and one loss/end transition. One capture is a 0.1-second pickup near
 home, not a full return. Do not use pooled capture duration as a route metric.
 
-Evidence root: `../.codex-research/human-corners-20260910-a/`.
+Evidence root: `../human-corners-20260910-a/`.
 `summary.json` binds original absolute filenames, hashes, decode status and
 settings. `sample-*.jsonl` retains full snapshots including PVS entities.
 Compact derivatives omit entities for trajectory analysis; partial `ps-01`
@@ -37,7 +37,7 @@ fitting; PVS does not establish absence of collisions or external impulses.
 
 ## Concrete corner observations
 
-![Corner trajectories](../.codex-research/human-corners-20260910-a/corner-comparison.png)
+!Corner trajectories
 
 Bot comparison uses client 1 only in
 `fastreturn-playtest-20260910-d/listen-{red,blue}/base/bot2-play/20260910-002056-1575-0.csv`.
@@ -66,7 +66,7 @@ This must be separated from a brief deliberate corner brake.
 
 ## Carrier example and limitations
 
-![Carrier return trajectories](../.codex-research/human-corners-20260910-a/carrier-returns.png)
+!Carrier return trajectories
 
 Sample 02 carries from 823853 to 839627: a 15.774-second capture,
 confirmed by the player-state capture counter and matching sidecar capture

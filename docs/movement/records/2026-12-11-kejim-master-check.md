@@ -1,16 +1,15 @@
 # Bot2 on Kejim after the December merges (2026-12-11)
 
-Owner: "time to switch to bot2 on kejim ... not sure if we have looked at how it performs after all the recent
-changes". One clean build and one 10-minute world, as asked; no matrix.
+How the bots play Kejim after all the recent changes. One clean build and one 10-minute world, as asked; no matrix.
 
 ## What was run
 
 - Build: master 524f79f3c, x64 Release, dedicated server and game DLL only (labs on, as installed), fresh
-  `.codex-research/bot2-kejim-master-build-20261211-a/` (log beside it). Compiled clean; 5 warnings, none new to Bot2
+  `bot2-kejim-master-build-20261211-a/` (log beside it). Compiled clean; 5 warnings, none new to Bot2
   (`bot2_defender.c` C4142 benign `Detour` redefinition is old).
 - World `m1`: the installed Play_Bots_Kejim game (`bot2-server/kejim.cfg`: `mp/ctf_kejim`, CTF 4v4 less red's camper,
   7 bots, its seed and guide) in a fresh home, master's `openjkded.x86_64.exe` and DLL, `com_speeds 1`, 10 minutes,
-  normal priority, alone. Harness: `.codex-research/bot2-kejim-master-20261211/` (`kejim.py` is the 2026-12-05 copy
+  normal priority, alone. Harness: `bot2-kejim-master-20261211/` (`kejim.py` is the 2026-12-05 copy
   with `--ded`; `falls.py` unchanged).
 - Comparison: the 2026-12-05 `k1..k4-off` worlds ([record](2026-12-05-kejim-checks.md)): same cfg, seed and length,
   on the large-maps branch DLL with its releases off and the pre-net engine.
@@ -65,18 +64,18 @@ No crash, freeze or stall; the bots planned, hopped (4,010 hop edges) and captur
 
 ## Branches not on master
 
-- `bot2/large-maps-stalls` (13 commits, 20 files, +1,478/-113): FFA hunters (`addffa`, `bot_ffaLoadout`,
+- `large-maps-stalls` (13 commits, 20 files, +1,478/-113): FFA hunters (`addffa`, `bot_ffaLoadout`,
   `bot_ffaBench`), steep bail and walk stall (default on), per-map graph storage, guide bound, rollout fall stop.
   `git merge-tree` against master: one textual conflict, `g_combat.c` (its `TossClientItems` hook). Its
   `g_missile.c` / `g_weapon.c` hooks (own-rocket muzzle check, incoming-rocket burst trace) sit beside master's
   missile credit and need a semantic read. Its Kejim checks ran on the pre-net engine at 800.
-- `bot2/local-launcher` (3 commits): the 64-bit server staging in `play_vs_runner.py` / `defense_laps.py`, the
-  `xenjkded` name in CMake, docs. Merges clean. The launcher itself is already installed (Install 171).
+- `local-launcher` (3 commits): the 64-bit server staging in `play_vs_runner.py` / `defense_laps.py`, the
+  `xenjkded` name in CMake, docs. Merges clean. The launcher itself is already installed.
 - Already on master despite HANDOFF wording: the ms horizons (49a9eb0f) and the 2026-11-10 review defaults (1fb110d0).
 
 ## Owner's choice (2026-12-11): bot games at gravity 750 and 125 tick
 
-Xen: "2 and yes we should run at 125 tick". Branch `claude/project-thread-7pz93t` (not pushed, not installed).
+Option 2 was chosen, at 125 tick.
 
 - `bot_runnerKeepTick` / `bot_runnerKeepGravity` (default 0): `addrunner` leaves `sv_fps` / `g_gravity` alone when
   set. Every other row of its table, and every bench and campaign, is unchanged. Build `-b`.
@@ -181,7 +180,7 @@ at 125 tick such a frame delays every player's snapshot, not only the bots'.
 
 ## Planning without a seed (owner, 2026-12-11: "do 1-4")
 
-Xen asked for the seed's benefits without precompute. Four pieces, each behind a cvar that defaults to the old
+The seed's benefits without precompute. Four pieces, each behind a cvar that defaults to the old
 behaviour (none in the installed game):
 
 1. **Decision stagger** (`bot_decideMs`, already the cadence cvar): each bot decides on frame
@@ -206,7 +205,7 @@ behaviour (none in the installed game):
    Kejim has no short ledges for this to find; `DropsAndJumps` also finds no drop there (`drops=0`).
 4. **Roomy headings first** needed no code. The straight search's candidates aim along the planned path
    (`PathPointAt`), so routing through room already steers them.
-5. **Keep learned hops** (staged only, `.codex-research/bot2-kejim-master-20261211/play_bots_keep.ps1`, `-EdgeCap
+5. **Keep learned hops** (staged only, `bot2-kejim-master-20261211/play_bots_keep.ps1`, `-EdgeCap
    20000`). Each launch copies only the `.guide` and deletes a learned graph whose header has more edges than the
    cap. The installed launcher ends the server with `Stop-Process -Force`, so the deferred graph write
    (`Graph_SaveFlush` at shutdown) never ran and nothing learned was ever kept. The copy sets a per-launch
@@ -234,7 +233,7 @@ broken drop plans and room pricing, and is the only world where slow frames rose
 These are single worlds: falls ranged 12-26 across four identical worlds on 12-05, so room pricing's gain is not
 yet separated from noise. Gap edges contribute next to nothing on Kejim.
 
-Scripts: `score.sh` (all the above), `falls.py`, `landerr.py`. Builds -h to -k: `.codex-research/bot2-kejim-master-build-20261211-*`.
+Scripts: `score.sh` (all the above), `falls.py`, `landerr.py`. Builds -h to -k: `bot2-kejim-master-build-20261211-*`.
 
 ## Caveats
 
@@ -249,9 +248,9 @@ Scripts: `score.sh` (all the above), `falls.py`, `landerr.py`. Builds -h to -k: 
 
 ## State (2026-12-11)
 
-Branch `claude/project-thread-7pz93t`: `bot_runnerKeepTick`, `bot_runnerKeepGravity`, `bot_decideMs` (all default 0:
+Branch a side branch: `bot_runnerKeepTick`, `bot_runnerKeepGravity`, `bot_decideMs` (all default 0:
 every bench, campaign and the installed game unchanged). Staged, not installed: `kejim-750-125.cfg` and `seed750/` in
-`.codex-research/bot2-kejim-master-20261211/`; DLL `bot2-kejim-master-build-20261211-g`. Later the same day: the decision stagger,
+`bot2-kejim-master-20261211/`; DLL `bot2-kejim-master-build-20261211-g`. Later the same day: the decision stagger,
 `bot_movePlanRoom` and `bot_moveGapEdges` (section above), all default off; best staged settings `bot_decideMs 25` plus
 `bot_movePlanRoom 0.25`, no seed, build -k. Open: the seeded worst frames; a true 750 seed (explorer) if the
 relabelled one shows trouble in play; pinned bench worlds on master still bind their graph at 750 and play at 800.

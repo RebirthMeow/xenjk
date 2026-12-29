@@ -147,7 +147,7 @@ once where the parity tally prints, never where it happens.
 
 ## The build
 
-`.codex-research/search-budget-build-20260922-c`, manifest
+`search-budget-build-20260922-c`, manifest
 `20260922T132900987439Z.sources.json` sha256
 `433802327bd373505f5d033f78994dc55ffcd4238212c00bf3c7635c38982c63`,
 `openjkded.x86.exe` sha256
@@ -158,7 +158,7 @@ once where the parity tally prints, never where it happens.
 after the last** (`verify_sources.py`, `manifest-before.json`,
 `manifest-after.json`).
 
-Worlds under `.codex-research/search-budget-20260922-c/`, every one retained,
+Worlds under `search-budget-20260922-c/`, every one retained,
 one world per bench call, sequential, launched detached from a script
 (`run.sh` with `run.py`, `progress.jsonl`, `campaign.out.txt`,
 `campaign.done`; `cost.sh` and `cost2.sh` for the four cost worlds). The floor

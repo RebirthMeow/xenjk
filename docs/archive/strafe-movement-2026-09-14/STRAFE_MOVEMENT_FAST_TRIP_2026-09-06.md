@@ -19,7 +19,7 @@ Ground idle is only 2.48/2.45s in the candidate; eliminating every idle sample
 would still fall short of the declared 10% speed target. Preserve speed through
 the flight/landing chain instead of merely increasing hop count or caching
 preparation waits. Evidence:
-`.codex-research/strafe-corners-resource-v6-audit-20260906/locomotion-speed.json`.
+`strafe-corners-resource-v6-audit-20260906/locomotion-speed.json`.
 
 ## One prepared ordered movement chain
 
@@ -117,7 +117,7 @@ snapshot group, native capture events, the accepted audit, historical build and
 loaded binary bindings, and the map checksum against the support inventory.
 It does not require historical sources to equal the subsequently edited checkout.
 
-Artifact: `.codex-research/strafe-fast-trip-backbone-v1-20260906/backbone.json`.
+Artifact: `strafe-fast-trip-backbone-v1-20260906/backbone.json`.
 SHA256: `a0b47d092d6a946c758ee18da49b970d2ebe2fab8217c6ccb4396ed331bc0200`.
 The red route has 89 nodes / 88 intervals; blue has 85 / 84. Both retain four
 accepted and four rejected corner proposals. Red has 15 intervals with missing
@@ -131,7 +131,7 @@ proposals**. Logged coordinates are rounded to three decimals; the recording lac
 yaw/full player state and a loaded-navmesh hash. Polygon fans omit detail triangles.
 Fresh full-precision native validation and actual-state entry/exit evidence remain
 required before any executable bake. The initial generated copy is retained under
-`.codex-archive/20260906T205004898Z-ccd7761e9ce14770a71236a578a0063f/`
+`20260906T205004898Z-ccd7761e9ce14770a71236a578a0063f/`
 with its restoration manifest.
 
 ## Native boundary review
@@ -179,15 +179,15 @@ numbers do not automatically qualify this interface's cost.
 ## Interface and route preparation qualification
 
 The frozen v2 collection uses fresh build
-`.codex-research/strafe-build-moving-interface-v2-20260906` and completes the
+`strafe-build-moving-interface-v2-20260906` and completes the
 declared preservation checks:
 
 | Check | Measured result | Evidence |
 |---|---|---|
-| Explicit first command and split 80+80 versus 160 steps | All three cases pass: ordinary, fixed+float, and fixed+float with XY velocity (50,-16). Whole PS, effective commands, policies, contacts and restoration agree. Fixed+float records 140 24ms and 20 32ms command steps per case. | `.codex-research/strafe-forecast-root-v2-20260906/audit.json` |
-| Legacy transition calibration/reference/controls | All 43 expected outcomes pass. Useful policies are 8/8 flat, quarter-turn, diagonal and raised, and 7/8 lowered: 39/40 total. Lowered candidate 6 remains unsuccessful, matching the historical crossing calibration. | `.codex-research/strafe-moving-interface-transition-v2-20260906/audit.json` |
-| Historical movement preservation | All 41 positive transition/reference recordings match exactly across the 11 compared movement, command and relative-time fields. This comparison is narrower than whole-PS equality. | `.codex-research/strafe-moving-interface-transition-v2-20260906/baseline-equivalence.json` |
-| Existing native fixture matrix | All 18 expected outcomes pass, including its three negative controls. | `.codex-research/strafe-moving-interface-matrix-v2-20260906/summary.json` |
+| Explicit first command and split 80+80 versus 160 steps | All three cases pass: ordinary, fixed+float, and fixed+float with XY velocity (50,-16). Whole PS, effective commands, policies, contacts and restoration agree. Fixed+float records 140 24ms and 20 32ms command steps per case. | `strafe-forecast-root-v2-20260906/audit.json` |
+| Legacy transition calibration/reference/controls | All 43 expected outcomes pass. Useful policies are 8/8 flat, quarter-turn, diagonal and raised, and 7/8 lowered: 39/40 total. Lowered candidate 6 remains unsuccessful, matching the historical crossing calibration. | `strafe-moving-interface-transition-v2-20260906/audit.json` |
+| Historical movement preservation | All 41 positive transition/reference recordings match exactly across the 11 compared movement, command and relative-time fields. This comparison is narrower than whole-PS equality. | `strafe-moving-interface-transition-v2-20260906/baseline-equivalence.json` |
+| Existing native fixture matrix | All 18 expected outcomes pass, including its three negative controls. | `strafe-moving-interface-matrix-v2-20260906/summary.json` |
 
 The split successor starts from the first portion's terminal PS, policy,
 animation, frame offset and continuation bytes without moving or resetting the
@@ -199,7 +199,7 @@ qualify full-server prediction or the new moving-exit controller's trajectories.
 Command-only tests already compare 8,192 old/new legacy states and exercise
 weapon preservation, command-free moving exits, late-touchdown rejection,
 refusal atomicity and malformed state guards. Evidence:
-`.codex-research/strafe-moving-exit-command-v3-20260906/`.
+`strafe-moving-exit-command-v3-20260906/`.
 The initial v1 harness compile failure and v2 earlier contract tests remain.
 The moving API itself is command-contract-tested only; no new motion qualification
 is inferred from the legacy native campaign.
@@ -212,14 +212,14 @@ ordered support regions remain explicit. Forty proposals yield 36 with unambiguo
 anchors and 216 native point/sweep probes. Four proposals have missing anchors;
 11 of the 36 cross source polygon seams and cannot use the legacy single-polygon
 adapter. All are retained. Evidence:
-`.codex-research/strafe-route-connections-v1-20260906/`.
+`strafe-route-connections-v1-20260906/`.
 All 216 queries now pass on the fresh interface-v2 build: four points and two
 sweeps for each of 36 eligible proposals. The full denominator remains 40,
 including all four missing-anchor refusals. Twenty-five accepted proposals emit
 legacy-adapter descriptors; the 11 source-polygon seam cases remain collision-
 accepted but incompatible with that adapter. The native summary verifies exact
 proposal IDs, probe order/roles and declared float32 payload inputs. Evidence:
-`.codex-research/strafe-route-connections-native-v2-20260906/route-probe-summary.json`.
+`strafe-route-connections-native-v2-20260906/route-probe-summary.json`.
 
 These point/support and straight-sweep observations alone do not establish
 airborne clearance, supported continuation across seams or moving entry/exit
@@ -233,7 +233,7 @@ installed runner and frozen route kernel are unchanged.
 **Named blocker: does the moving-exit policy and native predictor work from
 actual production weapon/player state?** The opt-in `bot2_connectionbench.c`
 caller is now implemented inside the existing continuous mode-6 observer.
-The initially declared build `.codex-research/strafe-build-route-entry-v1-20260906`
+The initially declared build `strafe-build-route-entry-v1-20260906`
 failed compilation on an undeclared cheats variable. That failure is retained;
 the corrected fresh v2 build below collected the unchanged case set.
 
@@ -270,8 +270,8 @@ One declared fleet answers this blocker before changing the representation.
 
 ## Actual-route results and continuation decision
 
-Fresh build `.codex-research/strafe-build-route-entry-v2-20260906` and the retained
-`.codex-research/strafe-route-entry-v2-20260906/plan.json` bind all 25 cases.
+Fresh build `strafe-build-route-entry-v2-20260906` and the retained
+`strafe-route-entry-v2-20260906/plan.json` bind all 25 cases.
 `connection-report-v1.json` independently verifies 23 successful native moving
 exits, one no-useful-policy result (`red:f04:v1`, all eight refuse in phase 3)
 and one no-root result (`blue:f02:v1`). All 1,522 selected live steps exactly
@@ -283,7 +283,7 @@ Nine in-memory auditor tests cover corruption, selection, parity and denominator
 `resource-audit.json` passes every full-observation/native/resource gate in all
 25 runs. The two same-build inactive controls pass and preserve all 4,800 CSV
 movement/resource/command rows against corner-v6; see
-`.codex-research/strafe-route-entry-inactive-v2-audit-20260906/summary.json` and
+`strafe-route-entry-inactive-v2-audit-20260906/summary.json` and
 the inactive campaign's `baseline-equivalence.json`. The complete measured C
 source tree is retained under the entry campaign's `source-snapshot/`.
 
@@ -342,7 +342,7 @@ qualifies the full-route speed gate or changes the installed runner.
 
 ## Joined result and ordered successor development
 
-The first joined fleet (`.codex-research/strafe-route-join-v1-20260906`) retains
+The first joined fleet (`strafe-route-join-v1-20260906`) retains
 all 25 outcomes: 15 live joins, six association refusals, two flat-support
 preparation refusals, one no-useful-policy result and one missing root.
 Independent binary audit verifies 1,121 transition steps and 15 additional
@@ -379,7 +379,7 @@ Freeze the chosen schedule before the independent both-team 0/3/6 gate; include
 the supported fallback as a candidate rather than promoting a slower chain.
 
 Ordered iteration 1 executes eight schedules and two same-build controls in
-`.codex-research/strafe-route-chain-v1-20260906`. All ten complete native/resource
+`strafe-route-chain-v1-20260906`. All ten complete native/resource
 observations pass. Blue's f07-v0 alternate joins all four connections in one
 episode; its first round trip is 56,950 ms versus 57,050 ms inactive. All red
 schedules join only two of five: waiting until the missed proposal's receiving
@@ -397,7 +397,7 @@ and retain all native failures before the fixed timing-phase comparison.
 
 ## Ordered results, fixed speed gate and representation review
 
-Iteration 2 is retained under `.codex-research/strafe-route-chain-v2-20260906`.
+Iteration 2 is retained under `strafe-route-chain-v2-20260906`.
 All eight schedules and two controls have independently valid native evidence
 and resource/lifecycle observations. Each red schedule now joins four of five
 connections at phase 0; the skipped f01 entry overlaps the preceding connection's
@@ -410,9 +410,9 @@ miss. Those cases are outside this private solo collection's scope.
 
 Selection by full observed trip, including the inactive fallback, is frozen in
 the campaign's `selection.json`: red-flip-f03-v0 and blue-flip-f07-v0. The fresh
-measured build is `.codex-research/strafe-build-route-chain-v2-20260906`.
+measured build is `strafe-build-route-chain-v2-20260906`.
 The independent phase gate retains all 12 runs under
-`.codex-research/strafe-route-chain-phasegate-v2-20260906`. Its
+`strafe-route-chain-phasegate-v2-20260906`. Its
 `chain-report-v1.json`, `resource-audit.json` and `speed-gate.json` verify complete
 0/3/6 inventory, module/source bindings, native movement and resources. There are
 21 live joins and six missed entries among 27 declared stages, with 1,556 exact
@@ -518,8 +518,8 @@ to actual sequential route execution and the unchanged both-team0/3/6 speed
 gate. This declaration does not establish native feasibility or qualification.
 
 Window v1 collection is retained at
-`.codex-research/strafe-flight-window-v1-20260906`, built with
-`.codex-research/strafe-build-flight-window-v1-20260906`. The ordinary control
+`strafe-flight-window-v1-20260906`, built with
+`strafe-build-flight-window-v1-20260906`. The ordinary control
 wrapper omitted the caller-owned command timestamp/weapon, causing native
 `COMMAND_TIME` refusals when it first called PathCommand. This invalidates the
 speed comparison, even where a new two-flight candidate completes. Window v2
@@ -538,7 +538,7 @@ the first supported range, and eight leave its finite ground bound before
 the second launch. Incoming momentum and receiving direction are poorly
 matched at fixed takeoff, especially on the sharper turns.
 
-Evidence: `.codex-research/strafe-flight-window-v2-20260906/`
+Evidence: `strafe-flight-window-v2-20260906/`
 `connection-report-v2-fixed1.json`, `resource-audit.json`, `source-snapshot/`.
 The corrected auditor reports complete evidence for v1 too, while preserving
 its control-clock defect; evidence validity is distinct from a fair successful
@@ -546,7 +546,7 @@ speed experiment. Same-build inactive controls retain both teams'4800-row
 motion/resource/command equivalence after aligning trial elapsed time. All
 1644 ordinary candidate16 steps match the corresponding native ordinary run
 in command keys, position, velocity, contact and relative native clock; see
-`.codex-research/strafe-flight-window-controls-v2-20260906/`
+`strafe-flight-window-controls-v2-20260906/`
 `baseline-equivalence-v2.json`. Its first failed comparison used absolute
 world startup times and remains retained.
 
@@ -587,9 +587,9 @@ independent0/3/6 gate selection.
 
 ## Window v3 route result and next representation boundary
 
-Fresh build `.codex-research/strafe-build-flight-window-v3-20260906`
+Fresh build `strafe-build-flight-window-v3-20260906`
 (`20260907T000558748475Z.sources.json`) retains the full25 cohort under
-`.codex-research/strafe-flight-window-v3-20260906`. All evidence and resource
+`strafe-flight-window-v3-20260906`. All evidence and resource
 checks pass. Native flight completions grow3→17 of80 across1→5 prepared
 windows. Their winning local durations are105/106/109/108/110 frames, versus
 the best non-flight136/172/144/145/144 respectively. All five re-jump at the
@@ -599,7 +599,7 @@ flight, two point, three ordinary. There are1,382 selected native steps plus10
 resumed steps with exact one-step full-PS prediction.
 
 The generated five schedules and two controls are retained under
-`.codex-research/strafe-flight-window-chain-v3-20260906`. Every declared stage
+`strafe-flight-window-chain-v3-20260906`. Every declared stage
 executes successfully. The best actual red schedule uses f00-v0, f02-v1 and
 f07-v1, while the best blue uses f07-v1. Its first trips are54,375 and56,750 ms,
 against57,225 and57,050 ms controls. The predicted maximum sum of isolated
@@ -607,7 +607,7 @@ savings is not the best actual red schedule: changed successor states matter.
 `selection.json` freezes complete-trip selection before the independent gate.
 
 The12-run phase gate is retained under
-`.codex-research/strafe-flight-window-phasegate-v3-20260906`. All native,
+`strafe-flight-window-phasegate-v3-20260906`. All native,
 resource, clock, publication, inventory and handoff audits pass. Of12 declared
 stages,11 complete and one red phase6 entry is missed; ordinary motion remains
 the fallback. The selected1,380 steps and11 resumed steps have exact native
@@ -616,7 +616,7 @@ one-step PS. All six trips are faster. Median times are red57,275→54,700 ms
 walks300 ms longer, and phase6 has equal2,300 ms idle in a shorter trip, raising
 its idle fraction. Do not qualify or install this build on those results.
 
-The diagnostic at `.codex-research/strafe-flight-analysis-v3-20260906/`
+The diagnostic at `strafe-flight-analysis-v3-20260906/`
 retains its script and all three cohort analyses. After coupled run-up,52 of80
 flight candidates lose native WORLD support during phase0, at source progress
 82–118 of128 units. They are still within the geometric source lateral/height
@@ -689,8 +689,8 @@ unrecorded change to this cohort.
 
 ## Prepared takeoff result and explicit coverage extension
 
-Build `.codex-research/strafe-build-takeoff-v1-20260907` and the complete25 cases
-under `.codex-research/strafe-takeoff-v1-20260907` pass independent prefix,
+Build `strafe-build-takeoff-v1-20260907` and the complete25 cases
+under `strafe-takeoff-v1-20260907` pass independent prefix,
 flight, publication, handoff and resource audits. Both speed prefixes prepare
 all ten windows:415 native prefix steps,20 terminals and40 supported boundary
 records. Successful flights rise17→54 of80; selected policies are eight flights
@@ -698,12 +698,12 @@ and two points. All1,169 actual steps and10 resumed steps have exact one-step PS
 The14,090 point/ordinary control steps equal v3 after absolute clock alignment
 (`control-equivalence.json`), binding this to an unchanged control comparison.
 Pure regression retains576 historical,216 run-up and576 prepared-takeoff cases
-at `.codex-research/strafe-flight-command-v4-20260906/result.json`.
+at `strafe-flight-command-v4-20260906/result.json`.
 
 All37 successes among the former52 support-loss candidates complete the window;
 the other15 now fail at actual landings/tail. The complete residual count is16
 W1 overshoots, nine W2 lateral misses and one tail departure. Exact-capture
-diagnosis at `.codex-research/strafe-takeoff-diagnosis-v1-20260907/` finds W1
+diagnosis at `strafe-takeoff-diagnosis-v1-20260907/` finds W1
 overshoots0.038–6.010 units: the ballistic intersection occurs3.58–23.90 ms into
 a24/32-ms command, and acceptance observes the later command boundary. W2
 lateral errors are64.252–91.981; the tail case drifts63.958→65.411. All54
@@ -711,9 +711,9 @@ successful first landings re-jump immediately. Retain these as receiving-state
 and remaining-command limitations, not justification for looser position gates.
 
 Seven schedules plus two inactive controls pass under
-`.codex-research/strafe-takeoff-chain-v1-20260907`. The fastest complete-trip
+`strafe-takeoff-chain-v1-20260907`. The fastest complete-trip
 selection is frozen in `selection.json`. Its independent12-run gate under
-`.codex-research/strafe-takeoff-phasegate-v1-20260907` passes evidence/resource
+`strafe-takeoff-phasegate-v1-20260907` passes evidence/resource
 checks, all six time/idle/walking comparisons and14 native flight stages of15
 declared. Blue phase3 misses one entry. Median red57,275→53,975 ms and
 blue57,050→54,500 ms improve5.762%/4.470%; the10% target still fails. All1,394
@@ -721,7 +721,7 @@ actual and14 resumed steps pass full-PS one-step comparison. The directory
 retains the full1,092-source native snapshot,11 helpers and installed-DLL hashes.
 
 The separately declared next inventory is
-`.codex-research/strafe-window-inventory-v2-20260907/inventory.json`, generated
+`strafe-window-inventory-v2-20260907/inventory.json`, generated
 by `tools/strafe_window_inventory.py`:88 seeds comprising original40,40 actual
 return bends and eight supported long runs. Preserve eight geometry refusals,
 all old25 point payloads and every native outcome. Return publications are
@@ -742,7 +742,7 @@ version chain scheduling to cross actual pickup and use changed successor states
 repeat complete-trip selection and the unchanged independent gate.
 
 The first80 native seed runs are retained at
-`.codex-research/strafe-window-seed-v1-20260907/`. Seventy-eight complete their
+`strafe-window-seed-v1-20260907/`. Seventy-eight complete their
 resource/evidence observation; two fail setup. The new parser incorrectly
 required the optional legacy landing/onward pair to be flat, rejecting the
 existing red/blue f09-v1 payloads whose height changes about25 units. The seed's
@@ -769,7 +769,7 @@ Inactive CHAIN2 code in isolated seed trials is not itself chain qualification.
 ## September 7 UTC stopping checkpoint
 
 The user requested a stopping point before the next native campaign. The full
-repeat at `.codex-research/strafe-window-seed-v2-20260907` now passes all80
+repeat at `strafe-window-seed-v2-20260907` now passes all80
 native resource/evidence checks and accounts for all88 declared seeds:
 39 complete windows (29 flight, two point and eight ordinary selections),36
 receiver binding refusals, five missing roots and eight geometry refusals.
@@ -777,7 +777,7 @@ Both old parser setup failures become proper native binding refusals; the
 failed v1 evidence remains unchanged. The corrected parser preserves real
 legacy height geometry and retains native feasibility checks.
 
-Build `.codex-research/strafe-build-window-seed-v2-20260907` is bound by
+Build `strafe-build-window-seed-v2-20260907` is bound by
 `20260907T011517681294Z.sources.json`. The collection's `source-snapshot/`
 retains all1,094 native files and25 helpers, with verified frozen sources,
 unchanged `bot2_strafe.c` and unchanged installed DLLs. See `checkpoint.json`
@@ -785,12 +785,12 @@ for the compact evidence and continuation record.
 
 The frozen88 report generates21 schedules, each with six windows across actual
 outbound/return legs, at
-`.codex-research/strafe-window-seed-proposals-v1-20260907/proposals.json`.
+`strafe-window-seed-proposals-v1-20260907/proposals.json`.
 These are unexecuted proposals. CHAIN2 mocked native-function tests pass13
 lifecycle scenarios and27 malformed-input/preflight refusals at
-`.codex-research/strafe-seed-chain-check-v1b-20260907/result.json`; exact legacy
+`strafe-seed-chain-check-v1b-20260907/result.json`; exact legacy
 height regressions pass at
-`.codex-research/strafe-windowseed-check-v2-20260907/result.json`.
+`strafe-windowseed-check-v2-20260907/result.json`.
 
 Resume with declared focused native lifecycle checks using this frozen build.
 Include mixed legs, return-only waiting, and missed-stage handling where actual
@@ -803,13 +803,13 @@ normal MP installation remain unqualified. No CHAIN2 native run was started
 before this checkpoint.
 
 The next focus is frozen, validated and unstarted at
-`.codex-research/strafe-chain2-focus-v1-20260907/campaign/plan.json`:
+`strafe-chain2-focus-v1-20260907/campaign/plan.json`:
 six phase0 runs on ports31300–31305 using the same v2 build. It declares red/blue
 mixed schedules, red return-only waiting from spawn, a retained blue NO_ROOT
 outbound entry followed by useful return, and both inactive baselines. All88
 source outcomes and unchanged payloads remain bound in `../proposals.json`.
 Preparation script:
-`.codex-research/strafe-chain2-focus-declaration-v1-20260907/prepare_focus.py`.
+`strafe-chain2-focus-declaration-v1-20260907/prepare_focus.py`.
 This does not establish a natural pickup-skip case: passed-entry expiration may
 retire the pending outbound stage first. The scorecard contains the exact run
 command. No native launch occurred.

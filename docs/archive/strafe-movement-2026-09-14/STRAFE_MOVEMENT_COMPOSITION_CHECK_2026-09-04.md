@@ -75,7 +75,7 @@ bookkeeping fields; force-dependent maneuvers remain outside the contract.
 ## Development result and controller correction
 
 The initial four-run comparison is preserved in
-`.codex-research/strafe-route-matrix-20260904`. Both scorers failed the second-exit
+`strafe-route-matrix-20260904`. Both scorers failed the second-exit
 criterion on both maps. All eight candidate forecasts failed, and the selected
 live paths matched prediction. Position-only second-jump aiming carried too
 much sideways momentum into the landing. This result was not a scorer win.
@@ -89,7 +89,7 @@ were unchanged. The revised controller is development work, not a locked,
 held-out evaluation selected independently of these traces.
 
 The revised nominal comparison is in
-`.codex-research/strafe-route-matrix-momentum-20260904`. Both first landings occur
+`strafe-route-matrix-momentum-20260904`. Both first landings occur
 at 2250 ms, so the nominal local choice is determined by centering, not a faster
 first arrival. Local chooses candidate 0; continuation chooses candidate 5.
 
@@ -100,7 +100,7 @@ first arrival. Local chooses candidate 0; continuation chooses candidate 5.
 | +16 | ID 0 / fails, falls off | ID 7 / passes at 3675 ms |
 
 The signed starting-position probes are preserved in
-`.codex-research/strafe-route-lateral-20260904`; candidates, controller and
+`strafe-route-lateral-20260904`; candidates, controller and
 geometry remained unchanged. These three hand-specified starts are not a
 sampled success probability, independent repetitions, or evidence of robust
 performance over an entry region. There is only one successful candidate at
@@ -128,7 +128,7 @@ success separately.
 
 All 64 candidate forecasts in those episodes have matching native/Python scores;
 each paired scorer receives equivalent candidate outcomes. The final independent
-audit is `.codex-research/strafe-route-audit-final-20260904/audit.json`.
+audit is `strafe-route-audit-final-20260904/audit.json`.
 `nominal_paths.png` in that directory plots captured live paths and final hulls.
 Build/run plans retain source, native binary and map hashes. The staged binaries
 in each episode preserve both controller revisions even though the build
@@ -143,7 +143,7 @@ production performance claim or a multi-bot throughput measurement.
 A fresh source build succeeded; the controller correction passed an incremental
 native build. All 32 Python tests pass. The original one-jump Kejim fixture also
 passes a separate 30 Hz/fixed-integration regression with 122 matched commands
-in `.codex-research/strafe-route-regression-20260904`. No native crash occurred
+in `strafe-route-regression-20260904`. No native crash occurred
 in the 12 route launches or this regression; no test server remains running.
 
 The first map-generation attempt emitted a malformed-entity warning and is
@@ -153,10 +153,10 @@ The corrected, sealed BSPs and pre-run geometry plan are in
 leaks instead of trusting the compiler's successful exit code alone.
 
 ```powershell
-python -B tools/strafe_route_map.py --compiler '<path to q3map2.exe>' --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/route-geometry-NEW
-python -B tools/strafe_fixture_build.py --out .codex-research/route-build-NEW
-python -B tools/strafe_route_matrix.py --build .codex-research/route-build-NEW --assets 'game_directory/Jedi Academy/GameData' --geometry .codex-research/route-geometry-NEW --out .codex-research/route-matrix-NEW
-python -B tools/strafe_route_matrix.py --build .codex-research/route-build-NEW --assets 'game_directory/Jedi Academy/GameData' --geometry .codex-research/route-geometry-NEW --out .codex-research/route-probes-NEW --lateral-probes --port 29520
+python -B tools/strafe_route_map.py --compiler '<path to q3map2.exe>' --assets 'game_directory/Jedi Academy/GameData' --out route-geometry-NEW
+python -B tools/strafe_fixture_build.py --out route-build-NEW
+python -B tools/strafe_route_matrix.py --build route-build-NEW --assets 'game_directory/Jedi Academy/GameData' --geometry route-geometry-NEW --out route-matrix-NEW
+python -B tools/strafe_route_matrix.py --build route-build-NEW --assets 'game_directory/Jedi Academy/GameData' --geometry route-geometry-NEW --out route-probes-NEW --lateral-probes --port 29520
 ```
 
 Next: improve exit margin and test actual takeoff-state disturbances, then lock

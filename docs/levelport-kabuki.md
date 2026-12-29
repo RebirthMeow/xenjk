@@ -2,7 +2,7 @@
 
 **Read this to resume the Kabuki conversion.** Its rendering design is in [levelport-scene.md](levelport-scene.md),
 the converter recipe in [tools/levelport/README.md](../tools/levelport/README.md), and the dated build and
-measurement log in `.codex-research/levelport/cp77/kabuki/NOTES.md`. Converted game data and the reference images
+measurement log in `levelport/cp77/kabuki/NOTES.md`. Converted game data and the reference images
 are local only: never committed, packaged or published.
 
 The whole-district follow-on (Watson, 2026-10-30) is scoped in [levelport-watson.md](levelport-watson.md).
@@ -11,7 +11,7 @@ The whole-district follow-on (Watson, 2026-10-30) is scoped in [levelport-watson
 
 - **Current (2026-10-30 08:00): read [levelport-watson.md](levelport-watson.md) "Resume here" first.** Kabuki since
   the state below: playtest-2 fixes and the traffic signals with their sounds committed (6eac80aa, 9c7146d5, 02f92347,
-  3b14e1c2) and installed (Install 47 packs: map-22, scene-23, the sound pack; Install 49: the GameData renderer and
+  3b14e1c2) and installed (packs: map-22, scene-23, the sound pack; then the GameData renderer and
   cgame, which `Play_Kabuki.bat` now uses). Built, not installed: map-23 + scene-24 (default quest ranges only, the
   patched q3map2: 127 s to compile). The converter changes since (default quest ranges, ep1 sectors, the patched
   q3map2, the area recipe and level checks) are in 2302af54 and 064d37ff. The bullets below are the 2026-10-29 state.
@@ -26,14 +26,14 @@ The whole-district follow-on (Watson, 2026-10-30) is scoped in [levelport-watson
 - **The owner plays it** with `game_directory/Jedi Academy/GameData/Play_Kabuki.bat`: map `cp_kabuki-18` (since
   2026-10-29 15:00: stairs and slopes collide as drawn; map-17 07:20, map-16 before), scene `cp_kabuki_scene-21` (the
   traffic poles; scene-20 before; both hard-linked into
-  `GameData/base` as `zz_cp_kabuki*.pk3`) and the dev renderer copied to `.codex-research/kabuki-play/` (see its
+  `GameData/base` as `zz_cp_kabuki*.pk3`) and the dev renderer copied to `kabuki-play/` (see its
   README.txt; with the haze volume culling). Changing what it loads: swap those links, never rebuild a pk3
   in place.
 - **Next:** the owner's playtest feedback on map-16/scene-20 first. Then, the owner's pick:
   1. Open data question: the hole at screenshot 42-34 (terrain added; not seen at the owner's spot: ask for
      `/viewpos`). Settled 2026-10-29: traffic lights fixed (their poles, scene-21/map-17), walkway ads stay.
   2. Prop collision with real shapes at a compile cost q3map2 can take (a few brushes per prop, not one per triangle).
-  3. Performance, Codex Astra's ranked list (`.codex-research/levelport/cp77/kabuki/astra-perf-20261029.md`): the haze
+  3. Performance, Codex Astra's ranked list (`levelport/cp77/kabuki/astra-perf-20261029.md`): the haze
      on the async queue, fog-volume candidate culling and an exact puddle-noise gradient cache are the quick ones;
      occlusion with a depth-only seed pass before the main pass is the largest (0.2-0.8 ms, low confidence). Astra
      sees no lossless path to 4.17 ms; about 1-2 ms is left. Done since: the volume culling (-0.27 ms); bounds and
@@ -46,8 +46,7 @@ The whole-district follow-on (Watson, 2026-10-30) is scoped in [levelport-watson
 
 ## Where it stands
 
-The owner asked for the Kabuki market (the roundabout) in xenjk. They then chose a design built for its density
-over the BSP: "go for the new way not trying to shove this into the old". The map has two layers:
+The owner asked for the Kabuki market (the roundabout) in xenjk. The design chosen is built for its density rather than forced into the BSP. The map has two layers:
 
 1. **A gameplay BSP:** collision, spawns, the boundary and the light grid.
 2. **A render scene** drawn only by rd-vulkan:
@@ -99,9 +98,9 @@ Its files: `codemp/rd-vulkan/` (`vk_scene.cpp`, `vk_local.h`, `tr_backend.cpp`; 
 untracked `zips/` folder is not ours.
 
 **Not installed.** It runs from the dev renderer DLL
-(`.codex-research/renderer-bench/builds/xenjk-vk-dev/RelWithDebInfo/rd-vulkan_x86.dll`) through `look.py`.
+(`renderer-bench/builds/xenjk-vk-dev/RelWithDebInfo/rd-vulkan_x86.dll`) through `look.py`.
 
-**Current builds** (`.codex-research/levelport/build/`):
+**Current builds** (`levelport/build/`):
 
 | Build | What |
 |---|---|
@@ -147,22 +146,22 @@ python tools/levelport/cp2gltf.py fetch --ents                  # entity templat
 python tools/levelport/cp2gltf.py scene --map cp_kabuki --tag N # render scene (~25 min cold, minutes with bakes cached)
 python tools/levelport/cp2gltf.py scene --map cp_kabuki --tag N --relight <scene pk3>   # light table only
 python tools/levelport/cp2gltf.py scene --map cp_kabuki --tag N --regrade <scene pk3>   # the colour grade only
-python tools/levelport/gltf2map.py .codex-research/levelport/cp77/kabuki/kabuki-8.glb cp_kabuki \
-    --out .codex-research/levelport/build/cp_kabuki-N --sky cp_kabuki_haze --sky-haze "66 43 40 61 37 36" \
+python tools/levelport/gltf2map.py levelport/cp77/kabuki/kabuki-8.glb cp_kabuki \
+    --out levelport/build/cp_kabuki-N --sky cp_kabuki_haze --sky-haze "66 43 40 61 37 36" \
     --sun "0.55 0.65 1 80 200 40" --skylight 150 --worldspawn _ambient=20 --light fast --vis none
 python tools/levelport/look.py <map pk3> cp_kabuki --extra-pk3 <scene pk3> --viewpos "-1944 1731 440 315 3" \
-    --renderer ../../../.codex-research/renderer-bench/builds/xenjk-vk-dev/RelWithDebInfo/rd-vulkan
+    --renderer ../../../renderer-bench/builds/xenjk-vk-dev/RelWithDebInfo/rd-vulkan
 python tools/levelport/look_stats.py <ours.jpg> <reference.jpg>
 ```
 
 - **Long builds.** Launch the full scene build detached (PowerShell `Start-Process` of a bash script). A background
   shell job dies at 10 minutes.
 - **Shaders.** Rebuild them with `python tools/scene_spirv.py`.
-- **The renderer.** Build it with `cmake --build .codex-research/renderer-bench/builds/xenjk-vk-dev --config RelWithDebInfo --target rd-vulkan_x86`.
+- **The renderer.** Build it with `cmake --build renderer-bench/builds/xenjk-vk-dev --config RelWithDebInfo --target rd-vulkan_x86`.
 
 ## References and the fresh compare
 
-The images and their sources are in `.codex-research/levelport/cp77/kabuki/refs/` (`SOURCES.md`, beside our matching
+The images and their sources are in `levelport/cp77/kabuki/refs/` (`SOURCES.md`, beside our matching
 shots `ours_A.jpg` and `ours_B.jpg`, from the clean camera with the lamps' shadows (scene-18); `ours_*_refpass.jpg`
 after the reference A pass (scene-17); before it `ours_A_clean_before.jpg`; and, from the old player camera, `ours_*_grade.jpg` (graded), `ours_*_windows.jpg` (before the grade), `ours_*_wet.jpg`,
 `ours_*_hazelight.jpg` and `ours_*_scene8.jpg`). Two references are matched:
@@ -269,7 +268,7 @@ depth lists biggest mesh first, the reflections' trace on the compute queue (`r_
 in place (`r_sceneGradeCompute`, -0.11 ms). 4K lap, interleaved A/B: about 11.5 -> 9.3 ms against the first baseline
 (10.1-10.4 ms at the machine's current, slower state). The visibility buffer was built, measured 1.3 ms slower and
 removed. A vertex-cache reorder of the converted meshes (`scene --vcache`, opt-in) measured no gain: the source
-order is already as good. Details, tools and traps: `.codex-research/levelport/cp77/kabuki/NOTES.md`.
+order is already as good. Details, tools and traps: `levelport/cp77/kabuki/NOTES.md`.
 
 After the playtest (2026-10-29, uncommitted): the cheap bounds on Codex Astra's list, in one interleaved run
 (`look/p240-ab-sens`, `ab.py --side`): fog volumes off -0.27 ms (the haze pass 0.39 -> 0.13), puddles off -0.02
@@ -309,8 +308,7 @@ light, 42-34 a hole in the ground, 43-10 ads under the walkway, 43-34 the shrine
   which the entity reader skipped. Both read now: scene-21 and map-17. Street lamps, electrical poles and terminals came
   in the same way (their lights too: rows 3-4 of `look/poles-20-vs-21-centre.jpg`, scene-20 left, scene-21 right).
 - **Walkway ads:** left as the game places them (owner, 2026-10-29).
-- **Collision against the scene** (owner 2026-10-29: stairs that collide like boxes; "can we do some compare of the
-  collision map geometry overlaid the actual"). `.codex-research/levelport/look/kabuki_collide.py` <map pk3> <scene pk3>
+- **Collision against the scene** (2026-10-29; stairs collided like boxes, so the collision geometry is compared with the drawn one). `levelport/look/kabuki_collide.py` <map pk3> <scene pk3>
   <out> [viewpos...]: per 16-u column the BSP's player-solid brushes (sky shell left out) against the scene's LOD-0
   walkable surfaces below 600 u (col_height): matched, buried (inside collision), missing (none), invisible tops; side
   slices through given points; `stats.json`, `panel_*.png`. Map-17: matched 626,211, buried 36,946, missing 19,171,
@@ -327,7 +325,7 @@ light, 42-34 a hole in the ground, 43-10 ads under the walkway, 43-34 the shrine
     the wedges hid), invisible tops 57,748 (`look/collide-20261029-map18`, `stairs_spot2_17_vs_18.png`). Walk test
     (`look/stairs_walk.py`): at the owner's spot 2 a player runs up both flights (eye z 113 -> 301) on map-18 and
     stays at street level against the block on map-17.
-  - **Compile time** (owner: fine now, "we should work for a future where that is shorter"; then "do it here"):
+  - **Compile time** (fine for now, but it should become shorter):
     map-18 took 2,071 s, 1,674 of them q3map2 `-bsp` on ~355 k one-triangle detail brushes. That stage grows faster
     than the brush count (`look/compile_scaling.py`: 47 k brushes 19 s, 94 k 113 s, 378 k 1,674 s; q3map2 hashes
     planes only by `(int)|dist| & 8191`, so lookups slow as distinct planes pile up). gltf2map now merges coplanar
@@ -374,7 +372,7 @@ afterimage. Tools: `look/afterimage/` (`spin_check.py`, `scene_ray.py`, `pix_ray
   owner's view pinned with `benchcam`, nudged 0.5 u five times: before, black shards changing shot to shot; after,
   the clean poster in all five (`afterimage/sign_ab.jpg`).
 - Candidate renderer: `look/afterimage/dll-fix/rd-vulkan_x86.dll` (6cdafbe6, sha256 prefix): the kabuki-play DLL's
-  tree (77d56d8c + gore fix) plus these two fixes; not yet swapped into `.codex-research/kabuki-play/`.
+  tree (77d56d8c + gore fix) plus these two fixes; not yet swapped into `kabuki-play/`.
 - **Hole in building** (block around -500..-600, -2400..-2900): rays through the dark area behind the wall-mounted
   AC units hit nothing for 1,858 u; looking up, the black panels are the undersides of bare floor plates (mesh 131).
   The block's facade meshes are missing from the scene (not yet traced to the fetch).
@@ -390,9 +388,9 @@ afterimage. Tools: `look/afterimage/` (`spin_check.py`, `scene_ray.py`, `pix_ray
 - **Not investigated yet:** the free-standing poster (-1818 -2505, a single emissive plane; maybe a hologram in the
   source), pedestrian signals with no WALK / DON'T WALK state, low-resolution window interiors.
 
-### The rest of the playtest (owner: "what about the rest of the issues", then "make this work", cycling signals with
+### The rest of the playtest (cycling signals with
 the game's sounds; committed 2026-10-30: 6eac80aa gore fix, 9c7146d5 renderer, 02f92347 cgame, 3b14e1c2 converter;
-installed as Install 47 (map-22, scene-23, the sound pack) and Install 49 (the renderer and cgame in GameData, which
+installed in two steps (map-22, scene-23, the sound pack; then the renderer and cgame in GameData, which
 `Play_Kabuki.bat` now uses), see renderer-vulkan-in-xenjk.md)
 
 Two agents traced the scene reports (`look/walls-agent-20261029/`, `look/visuals-agent-20261029/`), a third the
@@ -567,7 +565,7 @@ scene-17 relit with the flags (`--relight`, about 5 minutes).
 ## Reference A pass (2026-10-27)
 
 The owner sent reference A and our matching shot to Codex (`gpt-6-astra`, high) for a visual difference analysis
-(`.codex-research/levelport/look/codex-visual-A/analysis.md`) and asked for each item to be worked through, merged
+(`levelport/look/codex-visual-A/analysis.md`) and asked for each item to be worked through, merged
 with this list. Builds: scene-14 (`--relight`, wide cones), scene-15 (full: masked glows, ads), scene-16
 (`--relight`, haze volumes), scene-17 (full, all of it plus neon EmissiveEV); maps 12 and 13 (sky). Looks:
 `cam-a*` (camera search), `clean-base`, `ring-*`, `s14-a` to `s17-b`, `fogvt-*` (timing); the sheet
@@ -620,10 +618,10 @@ The owner picked reference A's warm look as the target (B is other weather).
     36" for exposure 1.5); `r_sceneFog` 51 38 32 (was 50 36 20). Without the grade (`r_sceneGrade 0`, or no MSAA)
     both read greyer.
 - **Cost.** About 0.02 ms per frame at 1080p.
-- **Runs:** `.codex-research/levelport/look/cast-*` (debug views and the ungraded baseline), `grade-a`/`grade-b` (the
+- **Runs:** `levelport/look/cast-*` (debug views and the ungraded baseline), `grade-a`/`grade-b` (the
   first grade), `grade-a2` (sRGB out), `grade13-*` (`useInFog`, exposures), `grade14-*` and `grade-final` (sky and
   haze before the grade), timings in `gradetime-*`, side by side in `grade-compare.jpg`. The extracted environments
-  and LUTs are in `.codex-research/levelport/cp77/env/`.
+  and LUTs are in `levelport/cp77/env/`.
 
 ## Windows (2026-10-27)
 
@@ -646,7 +644,7 @@ The owner picked reference A's warm look as the target (B is other weather).
 - **Cost:** none measurable (scene-9 against scene-10, shot B: 6.38 and 6.39 ms against 6.40 and 6.41 ms).
 - **Not done:** curtains (`Curtain`, `CurtainMaxCover`), the `LayerAtlas` foreground layer, `positionX`
   randomisation.
-- **Runs:** `.codex-research/levelport/look/win-a` (world-space rooms), `win-uv` (the UV check), `win-b` (mesh
+- **Runs:** `levelport/look/win-a` (world-space rooms), `win-uv` (the UV check), `win-b` (mesh
   space), timings in `wintime-*`.
 
 ## Wet ground (2026-10-27)
@@ -674,7 +672,7 @@ The owner picked reference A's warm look as the target (B is other weather).
 - **Settling:** "same surface" depth checks had to be loose (10% when shading, 8% when settling). At 3–4%, grazing
   ground rejected its neighbours and the reflections stepped in half-resolution blocks. A bilinear read left grain
   in motion; the 1.5-texel tent made it soft.
-- **Runs:** `.codex-research/levelport/look/wet-*`, `ssr-a` to `ssr-k` (single frame), `ssrt-a` to `ssrt-c` and
+- **Runs:** `levelport/look/wet-*`, `ssr-a` to `ssr-k` (single frame), `ssrt-a` to `ssrt-c` and
   `ssrt-move` (settled, and a camera sweep), timings in `ssrtime-*`, `wettime-*` and `ssrttime-*`.
 
 ## Light in the haze (2026-10-27)
@@ -688,7 +686,7 @@ The owner picked reference A's warm look as the target (B is other weather).
 - **Froxel artefacts fixed.** Point sampling a light's peak drew fixtures as bright blocks: the peak is now averaged
   over the froxel (along the ray, the mean of 1/(x²+1) over D is about π/D; across, at least a froxel wide). 160x90
   stair-stepped at shot B's distance; 240x135 doesn't.
-- **Runs:** `.codex-research/levelport/look/hazelight-*` (a: 4, L0.25 to L1.2 at 160x90, c at 240x135, d after
+- **Runs:** `levelport/look/hazelight-*` (a: 4, L0.25 to L1.2 at 160x90, c at 240x135, d after
   `scaleVolFog`, final at the default); timings in `hazetime-*` and `hazetime2-*`.
 
 ## Facts that cost time
@@ -730,7 +728,7 @@ The owner picked reference A's warm look as the target (B is other weather).
   emissive materials (lamp lenses) cast nothing.
 - **Motion tests.** `look.py --set` lines run before the views, so a run of `setviewpos ... ; wait 1` pairs then
   `screenshot moving` captures a camera sweep (`ssrt-move`).
-- **Run-around video** (2026-10-28). `python .codex-research/levelport/look/runvid2.py <out>`: the installed client
+- **Run-around video** (2026-10-28). `python levelport/look/runvid2.py <out>`: the installed client
   records a demo of one steered lap of the plaza ring, then plays it back with `video` (1080p h264, 53 s, about
   85 s wall). It steers from logged `viewpos` lines through polled step files, along `kabuki_ring_route.npy` (the
   clearest loop on `kabuki_floormap.py`'s step-edge map). Open-loop turning (`runvid.py`, `runvid-a`) snagged on

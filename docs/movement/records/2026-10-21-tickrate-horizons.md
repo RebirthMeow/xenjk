@@ -4,7 +4,7 @@ Owner goal (2026-10-21): gameplay independent of server tickrate and client fps.
 lookahead horizons and per-frame work budgets only. The controller, strafe tuning, `bot2_finecmd.c` and command
 cadence at other tickrates are untouched; those are a later, measured decision.
 
-Uncommitted, on branch `claude/vigilant-sanderson-aa0512` from a265c31c. Files: `ai_bot2.c/h` (two helpers),
+Uncommitted, on branch `vigilant-sanderson` from a265c31c. Files: `ai_bot2.c/h` (two helpers),
 `bot2_forecast.h` (capacity), `bot2_move.c`, `bot2_graph.c`, `bot2_wallprobe.c`.
 
 ## The change
@@ -93,9 +93,9 @@ set). The control Kejim stand worlds ran before sampling began.
 
 ## Verification
 
-Builds: control `.codex-research/tickfree-control-build-20261021-a` (HEAD a265c31c, unmodified) and treatment
-`.codex-research/tickfree-build-20261021-a`. Both built clean; the only warning is the existing C4142 in
-bot2_defender.c. Evidence: `.codex-research/tickfree-20261021/` (scripts `stand.sh`, `ctf4.sh`, `ctf4pin.sh`,
+Builds: control `tickfree-control-build-20261021-a` (HEAD a265c31c, unmodified) and treatment
+`tickfree-build-20261021-a`. Both built clean; the only warning is the existing C4142 in
+bot2_defender.c. Evidence: `tickfree-20261021/` (scripts `stand.sh`, `ctf4.sh`, `ctf4pin.sh`,
 `meter.sh`; `movediff.py` compares two worlds' `[MOVE]` lines from the corner start, with levels relative to it,
 timing fields and carried-over counters dropped). The control ran against a frozen copy of HEAD's sources
 (`control-src/`, all 1,102 manifest hashes matched) so that editing could go on alongside it.

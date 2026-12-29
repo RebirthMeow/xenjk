@@ -26,7 +26,7 @@ old behaviour) skips loading the mesh. Build `navoff-build-20260927-a`. Four
 maps that have both fixtures and a mesh, class 150, `--skip-twins`, parity
 256, `--edges`, no `--graph` (each world builds its graph fresh, so no cached
 mesh edges), mesh and no-mesh arms side by side, two worlds each.
-`.codex-research/navoff-20260927-a/`. The no-mesh worlds show
+`navoff-20260927-a/`. The no-mesh worlds show
 `pad=0 drop=0 jump=0 hints_bound=0`.
 
 ## Result
@@ -94,7 +94,7 @@ landed on target at 553 u/s after 2.7 s against 2.4 s priced; the loss is
 the route it replaced. Without a learned library the planner prices walking
 at the run or Force Speed wishspeed, while the runner strafes at 550-700
 u/s, so any accurately priced shortcut is over-valued. A flat pad margin
-cannot fix both maps (`.codex-research/native-padsweep-20260927-i`):
+cannot fix both maps (`native-padsweep-20260927-i`):
 margins 250-750 ms keep Dantooine's -14.4 s and cost Metalorn +13.5 s;
 1,250 ms and up lose Dantooine's gain and still cost Metalorn +4.5 to +7.0 s.
 `bot_movePadMarginMs` (test, 250) stays for that measurement.
@@ -103,7 +103,7 @@ margins 250-750 ms keep Dantooine's -14.4 s and cost Metalorn +13.5 s;
 jumps, every case on the four maps completes and three of four maps are
 faster (-32.2 s net). The open items are the walk's price against strafe
 speed (which decides pads) and Metalorn's +2.6 s from drops and jumps.
-Evidence: `.codex-research/native-20260927-{a,c,f,h,i}`,
+Evidence: `native-20260927-{a,c,f,h,i}`,
 `native-padmargin-20260927-g`, `native-padsweep-20260927-i`.
 
 ## Walk pricing: hop law refuted, the price is double the time (same day)
@@ -112,7 +112,7 @@ Evidence: `.codex-research/native-20260927-{a,c,f,h,i}`,
 on in the state's heading, with two cells of clearance, by the ideal air
 strafe gain (v^2 grows by a(2w-a) a frame) at 50, 75 and 100 percent, up to
 900 u/s, taking the faster of hop and walk (build `hop-build-20260927-a`,
-`.codex-research/hopprice-20260927-a`, mesh off, native edges and pads).
+`hopprice-20260927-a`, mesh off, native edges and pads).
 78/78 in every arm, and worse everywhere but Metalorn: Kejim from -13.9 s to
 +16.9 to +22.6 s against the mesh (18 of 24 slower), ctf4 from -16.0 to
 -1.1 to -7.8, Dantooine from -14.4 to -7.7 to -9.0, Metalorn from +13.5 to
@@ -127,7 +127,7 @@ routes 34.8-36.1 s priced against 14.2-18.6 s run. The clearance penalty
 (`bot_movePlanClearance`, default 6: up to one extra walk step for each cell
 near a wall) is part of it and falls on corridors, never on a pad's landing,
 which is two cells inside its floor. With it off
-(`.codex-research/padclear-20260927-a`, one world a case): Dantooine without
+(`padclear-20260927-a`, one world a case): Dantooine without
 pads -17.7 s against the mesh (from -5.0), with pads -14.8; Metalorn without
 pads +2.5 (unchanged), with pads +5.5 (from +13.5). Pads still do not pay on
 Metalorn. Two worlds were incomplete for the harness (a deferred pin window
@@ -174,7 +174,7 @@ waits for milestone A, when a CTF brain first asks routes for times.
   production settings.
 
 **Result.** Class 150, `--skip-twins`, parity 256, `--linger 4`, mesh not
-loaded (`.codex-research/native-default-20260927-{j,k}`):
+loaded (`native-default-20260927-{j,k}`):
 
 | Map | Build `j` | Build `k` | `k` against the mesh arm |
 | --- | --- | --- | --- |
@@ -219,7 +219,7 @@ takeoff touches the trigger entered, otherwise the thrown search; timing
 only for a matched planned edge. Build `padmatch-build-20260927-a` against
 build `m` (sources identical but for this change), Dantooine v3, class 100,
 mesh not loaded, `--linger 4`, `--skip-twins`
-(`.codex-research/padmatch-20260927-a` against `mapprep-20260927-a`):
+(`padmatch-20260927-a` against `mapprep-20260927-a`):
 seeded and unseeded 18/18 each, **36 of 36 identical** to the control, the
 same six `thrown` flights (edge 37). No case plans a pad, so the fixture
 does not exercise the mismatch; the change is inert on it.

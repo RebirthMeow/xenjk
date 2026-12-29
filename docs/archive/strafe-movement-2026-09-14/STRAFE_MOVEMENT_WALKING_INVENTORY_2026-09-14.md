@@ -22,22 +22,22 @@ of each distinct event/reason.
 
 | Case | Episodes | Full walking (s) | Scored walking (s) | All episodes and evidence |
 | --- | ---: | ---: | ---: | --- |
-| Spawn red r1 | 13 | 22.375 | 21.625 | [Report](../.codex-research/walking-inventory-20260914-final/spawn-red-r1.md) |
-| Spawn blue r1 | 17 | 21.825 | 21.325 | [Report](../.codex-research/walking-inventory-20260914-final/spawn-blue-r1.md) |
-| Spawn red r2 | 12 | 21.675 | 20.925 | [Report](../.codex-research/walking-inventory-20260914-final/spawn-red-r2.md) |
-| Spawn blue r2 | 18 | 23.475 | 22.725 | [Report](../.codex-research/walking-inventory-20260914-final/spawn-blue-r2.md) |
-| Zero-resource red r1 | 15 | 17.025 | 16.275 | [Report](../.codex-research/walking-inventory-20260914-final/zero-red-r1.md) |
-| Zero-resource blue r1 | 17 | 18.575 | 17.800 | [Report](../.codex-research/walking-inventory-20260914-final/zero-blue-r1.md) |
-| Zero-resource red r2 | 15 | 17.800 | 17.025 | [Report](../.codex-research/walking-inventory-20260914-final/zero-red-r2.md) |
-| Zero-resource blue r2 | 23 | 30.025 | 17.800 | [Report](../.codex-research/walking-inventory-20260914-final/zero-blue-r2.md) |
+| Spawn red r1 | 13 | 22.375 | 21.625 | Report |
+| Spawn blue r1 | 17 | 21.825 | 21.325 | Report |
+| Spawn red r2 | 12 | 21.675 | 20.925 | Report |
+| Spawn blue r2 | 18 | 23.475 | 22.725 | Report |
+| Zero-resource red r1 | 15 | 17.025 | 16.275 | Report |
+| Zero-resource blue r1 | 17 | 18.575 | 17.800 | Report |
+| Zero-resource red r2 | 15 | 17.800 | 17.025 | Report |
+| Zero-resource blue r2 | 23 | 30.025 | 17.800 | Report |
 | **Total** | **130** | **172.775** | **155.500** | |
 
 The larger final blue recording includes substantially more post-window travel.
 Do not compare full-recording totals as if observation durations were equal.
 
-- [All 698 measured walking intervals, sortable CSV](../.codex-research/walking-inventory-20260914-final/walking-intervals.csv)
-- [Complete episode/event/geometry inventory and evidence hashes](../.codex-research/walking-inventory-20260914-final/inventory.json)
-- [Verification](../.codex-research/walking-inventory-20260914-final/verification.json)
+- All 698 measured walking intervals, sortable CSV
+- Complete episode/event/geometry inventory and evidence hashes
+- Verification
 - [Reproducible analyzer](../tools/strafe_walking_inventory.py)
 
 ## What the observations establish
@@ -125,7 +125,7 @@ pieces whose consecutive room is too short, and 2.000 seconds on non-hopping
 corner intervals. The corresponding red r2 episode W009 lasts 4.250 seconds.
 No resource refusal occurs in the first episode; a return refusal 24.225 seconds
 earlier belongs to earlier context and must not be called its cause.
-[Full episode](../.codex-research/walking-inventory-20260914-final/spawn-red-r1.md#spawn-red-r1-w010).
+Full episode.
 
 **Corner, pass and ascent: `spawn-blue-r1-W004`.** At levels 26250–30250,
 walking lasts 4.000 seconds under supported control, Force 26–45 and Speed
@@ -135,7 +135,7 @@ pass (0.250 s). The recorded return controller repeatedly finds no admissible
 entry or reports `join_momentum`; the previous `takeoff_reserve` release occurred
 6.800 seconds before this walking episode. That establishes the route-selection
 context, not a fresh per-frame resource shortage.
-[Full episode](../.codex-research/walking-inventory-20260914-final/spawn-blue-r1.md#spawn-blue-r1-w004).
+Full episode.
 
 **Symmetric approach/ascent patterns.** Long supported episodes recur on both
 teams: zero-red-r1 W008 and zero-red-r2 W007 each last 3.750 seconds with Force

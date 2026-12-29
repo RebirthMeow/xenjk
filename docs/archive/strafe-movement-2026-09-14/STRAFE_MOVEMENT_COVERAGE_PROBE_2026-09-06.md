@@ -50,8 +50,8 @@ This probe measures empirical coverage on one nominal map. Movement summaries co
 
 ## Completed evidence
 
-`.codex-research/strafe-coverage-campaign-20260906` and
-`.codex-research/strafe-coverage-campaign-audit-20260906.json` pass this declared
+`strafe-coverage-campaign-20260906` and
+`strafe-coverage-campaign-audit-20260906.json` pass this declared
 shadow/replay experiment on the unchanged library-contact build. All 27 training
 worlds, 16 unseen full-search worlds and 16 subsequent selected-policy replays
 pass the movement parity checks: 9,440 live native steps. All 16 shadow choices

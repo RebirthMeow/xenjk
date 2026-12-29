@@ -121,7 +121,7 @@ Catalog capacity: 28 of 32 routes used, four slots left.
 ## Native evidence
 
 Build `strafe-build-bra4-31a4ef26…`, 1104 source hashes matching the checkout,
-worlds retained at `.codex-research/pkgD-bra-native5-20260911`. Four seeded
+worlds retained at `pkgD-bra-native5-20260911`. Four seeded
 cases, both directions, 55 game seconds each, the same world configuration as
 the control arms.
 
@@ -193,7 +193,7 @@ not a claim about return time.
 | 30 resource cases (accelerated, supported corners 2, staged flight adapter) | **30 / 30, `passed: true`** |
 
 Both regression suites match their last recorded status, so the branch work
-costs nothing on either. Evidence under `.codex-research/pkgD-checks-20260911`,
+costs nothing on either. Evidence under `pkgD-checks-20260911`,
 `pkgD-fr-check-final`, `pkgD-tail-check-20260911` and `pkgD-regression-20260911`.
 
 ## What is still open

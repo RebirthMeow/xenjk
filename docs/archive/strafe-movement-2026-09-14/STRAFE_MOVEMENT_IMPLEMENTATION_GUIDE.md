@@ -204,48 +204,48 @@ targeted reanalysis and requested reviews remain appropriate.
 ## Current working inputs
 
 - Uncommitted package work remains; inspect relevant diffs and preserve it.
-- Current source build: `.codex-research/strafe-build-speed-sequence-20260914-a`.
-- Current study: `.codex-research/movement-sequences-20260914-a`; decision audits,
+- Current source build: `strafe-build-speed-sequence-20260914-a`.
+- Current study: `movement-sequences-20260914-a`; decision audits,
   fixed-cohort and extended-trip comparisons, verified source/settings bindings.
-- Previous source build: `.codex-research/strafe-build-handoff-approach-20260914-a`.
-- Previous study: `.codex-research/handoff-approach-20260914-a`; `comparison.json`,
+- Previous source build: `strafe-build-handoff-approach-20260914-a`.
+- Previous study: `handoff-approach-20260914-a`; `comparison.json`,
   `approach-outcomes.json`, `verification.json` and the retained C source snapshot.
-- Previous source build: `.codex-research/strafe-build-handoff-contract-20260914-c`.
-- Previous study: `.codex-research/handoff-contract-20260914-a`; frozen baseline,
+- Previous source build: `strafe-build-handoff-contract-20260914-c`.
+- Previous study: `handoff-contract-20260914-a`; frozen baseline,
   three candidate iterations, contract checks and all failures are retained.
-- Previous source build: `.codex-research/strafe-build-prefix-runup-20260914-a`.
-- Previous trace/comparison evidence: `.codex-research/prefix-publication-20260914-a`;
+- Previous source build: `strafe-build-prefix-runup-20260914-a`.
+- Previous trace/comparison evidence: `prefix-publication-20260914-a`;
   `candidate-verification.json` binds that source and twelve comparison
   worlds. `trace-verification.json` binds the preceding trace-only source and
   eight diagnostic worlds; source snapshots are retained.
-- Previous source build: `.codex-research/strafe-build-coast-expiry-0fbf7555d0e34c57bfed374045c00444`.
-- Latest evidence: `.codex-research/prepare-fallback-0fbf7555d0e34c57bfed374045c00444`;
+- Previous source build: `strafe-build-coast-expiry-0fbf7555d0e34c57bfed374045c00444`.
+- Latest evidence: `prepare-fallback-0fbf7555d0e34c57bfed374045c00444`;
   `expired/` binds current sources, while top-level trials bind the earlier
   broad version. Both are rejected, default off; all evidence is retained.
-- Previous corner build: `.codex-research/strafe-build-nav-continue-b53d672dfcac47499728a024e61c9627`.
-- Current evidence: `.codex-research/idle-followup-b53d672dfcac47499728a024e61c9627`.
+- Previous corner build: `strafe-build-nav-continue-b53d672dfcac47499728a024e61c9627`.
+- Current evidence: `idle-followup-b53d672dfcac47499728a024e61c9627`.
   Start with `continue-basegoal/comparison.json`, `continue-dropped/comparison.json`,
   `corner-body/comparison.json`, `verification-final.json`, and `integration-lowports/`.
   `basegoal/` is the failed stopping-radius trial. `integration/` is the retained
   interrupted port-collision attempt; it does not replace the clean restart.
-- Latest same-build return attribution: `.codex-research/return-counterexamples-8a7d874948664cbe9b94f04a72f30e4b`.
+- Latest same-build return attribution: `return-counterexamples-8a7d874948664cbe9b94f04a72f30e4b`.
   See `comparison.json`, `attribution.json`, `verification.json`; collection is complete.
-- Previous acquisition evidence: `.codex-research/return-acquire-cfe0dcbe32de4e6c9065b28180f5da5a`.
+- Previous acquisition evidence: `return-acquire-cfe0dcbe32de4e6c9065b28180f5da5a`.
 - Experimental switches `bot_supportedGroundSpeed`, `bot_supportedPartialSpans`, `bot_returnStepJoin`,
   `bot_returnTapAtSample`, `bot_navCornerArrival` (rejected) and
   `bot_navCornerContinue` default off. This is not a qualified replacement.
-- Previous walking evidence: `.codex-research/live-handoff-54d2cf7dddd34808a50be3c4c66d165f`.
-- Guard-only build: `.codex-research/strafe-build-bodyguard-37045bc8f80847618b7f4d860297c923`.
-- Current guard evidence: `.codex-research/flight-contact-c9e102ce84ea41baaf1a34be628833a8`.
+- Previous walking evidence: `live-handoff-54d2cf7dddd34808a50be3c4c66d165f`.
+- Guard-only build: `strafe-build-bodyguard-37045bc8f80847618b7f4d860297c923`.
+- Current guard evidence: `flight-contact-c9e102ce84ea41baaf1a34be628833a8`.
   See `replay-comparison.json`, `bodyguard-declaration.json` and `guard-verification/`.
-- Pre-guard build: `.codex-research/strafe-build-background-final-12c1564c4fdb4f8684cd19f2c946304a`.
-- Evidence root: `.codex-research/landing-background-1c665f0490dc44cf971d32c0cb37b4ab`.
+- Pre-guard build: `strafe-build-background-final-12c1564c4fdb4f8684cd19f2c946304a`.
+- Evidence root: `landing-background-1c665f0490dc44cf971d32c0cb37b4ab`.
 - Behavior evidence: `candidate-r{1,2,3}`; final diagnostic correction: `final/`.
 - Bindings: `verification-behavior-final.json` and `final/verification.json`.
 - Summary: `comparison.json`, `totals-v2.json`, `report.json` and
   `movement-diagnostics.json` under that evidence root.
-- Assets remain `.codex-research/pkgD-step3-20260911/assets`.
-- Defended discovery: `.codex-research/landing-requery-b64a15afc09445b6b2cbfbb678c67896/defended`.
+- Assets remain `pkgD-step3-20260911/assets`.
+- Defended discovery: `landing-requery-b64a15afc09445b6b2cbfbb678c67896/defended`.
   It belongs to the first landing trial, with no landing-requery events; do not
   relabel it as final-build qualification. Start with `departure-attribution.json`
   and `walking-attribution.json`, then the exact native logs as needed.

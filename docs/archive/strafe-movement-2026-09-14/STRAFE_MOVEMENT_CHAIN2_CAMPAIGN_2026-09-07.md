@@ -14,10 +14,10 @@ installed build. Normal MP still runs the older installed Runner_v2.
 
 | Input | Path |
 |---|---|
-| Native build | `.codex-research/strafe-build-window-seed-v2-20260907` |
+| Native build | `strafe-build-window-seed-v2-20260907` |
 | Build manifest | `20260907T011517681294Z.sources.json` in that build |
-| Proposals | `.codex-research/strafe-window-seed-proposals-v1-20260907/proposals.json` |
-| Seed evidence | `.codex-research/strafe-window-seed-v2-20260907/seed-report-v1.json` |
+| Proposals | `strafe-window-seed-proposals-v1-20260907/proposals.json` |
+| Seed evidence | `strafe-window-seed-v2-20260907/seed-report-v1.json` |
 
 All 1,094 native sources matched the build manifest before K01, before K02 and
 at the K02 snapshot. No C, header or CMake input changed during this campaign;
@@ -27,7 +27,7 @@ Every collection used at most four isolated worlds on distinct ports.
 ## K01 — native CHAIN2 lifecycle, six-case frozen focus
 
 Ran the retained, hash-validated declaration unchanged
-(`.codex-research/strafe-chain2-focus-v1-20260907/campaign`, ports 31300–31305,
+(`strafe-chain2-focus-v1-20260907/campaign`, ports 31300–31305,
 phase 0, 120 game seconds, force 0, no initial Speed). All six processes exited 0
 and the resource audit passed 6/6 on the first attempt.
 
@@ -78,7 +78,7 @@ coordinates or invent a pose to conceal it.
 
 Two cases initially failed exactly one check, `native_map_checksum`. Full
 diagnosis, proof and lineage are in
-`.codex-research/strafe-chain2-focus-v1-20260907/campaign/AUDITOR-CORRECTION.md`.
+`strafe-chain2-focus-v1-20260907/campaign/AUDITOR-CORRECTION.md`.
 
 Summary: the engine emits `sv_mapChecksum` **signed** (`codemp/server/sv_init.cpp:600`
 uses `va("%i",checksum)`), and every run recorded `-1301924053`. The auditor
@@ -106,7 +106,7 @@ sending K04 after a controller blocker that does not exist.
 
 ## K02 — all 21 successor schedules plus two inactive controls
 
-`.codex-research/strafe-chain2-development-b754d07ed53f4033902165e3d3c6f2ca`,
+`strafe-chain2-development-b754d07ed53f4033902165e3d3c6f2ca`,
 ports 31400–31422, phase 0, four workers. All 23 processes exited 0; the resource
 audit passed 23/23 and the chain audit reported `evidence_valid: true` on the
 first attempt.
@@ -142,7 +142,7 @@ Selection was frozen before collection:
 `selected = {red: red-window-primary, blue: blue-window-primary}`.
 
 Gate collection:
-`.codex-research/strafe-chain2-phasegate-6df2e0f20b5748baaa692bc683cdd1a8`,
+`strafe-chain2-phasegate-6df2e0f20b5748baaa692bc683cdd1a8`,
 ports 31500–31511, phases 0/3/6, both teams, 12 cases. All exited 0; resource
 audit 12/12; chain audit valid; 34 `LIVE_COMPLETE` and 2 `NO_ROOT` stages.
 

@@ -36,7 +36,7 @@ flag-timer change is introduced.
 
 ## Affected native measurements
 
-Evidence: `.codex-research/idle-followup-b53d672dfcac47499728a024e61c9627`.
+Evidence: `idle-followup-b53d672dfcac47499728a024e61c9627`.
 `idle-samples.json` retains the preceding-build attribution. `basegoal` is the
 failed arrival-radius trial. `continue-basegoal` and `continue-dropped` compare
 corner continuation off/on with partial spans, step join and chain-preserving
@@ -61,8 +61,8 @@ explicit (25–250 ms), and these totals are not full qualification.
 
 ## Verification scope
 
-Current build: `.codex-research/strafe-build-nav-continue-b53d672dfcac47499728a024e61c9627`.
-Failed radius-only build: `.codex-research/strafe-build-nav-arrival-b53d672dfcac47499728a024e61c9627`.
+Current build: `strafe-build-nav-continue-b53d672dfcac47499728a024e61c9627`.
+Failed radius-only build: `strafe-build-nav-arrival-b53d672dfcac47499728a024e61c9627`.
 
 Compiled local-navigation checks pass: 2900 reentry durations and lifecycle
 boundaries; existing body/wall sidestep cases; four rotated bounded continuations;

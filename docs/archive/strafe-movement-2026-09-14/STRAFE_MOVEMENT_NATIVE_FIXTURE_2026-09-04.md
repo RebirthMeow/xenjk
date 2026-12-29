@@ -117,7 +117,7 @@ The three preserved initial gamestates provide the following evidence:
 | Kejim, 2021 | base_enhanced | 30 | absent / unknown |
 | Kothis, 2025 | base_enhanced | 30 | absent / unknown |
 
-Source: `.codex-research/strafe-20260904-interactions/summary.json`, serverinfo
+Source: `strafe-20260904-interactions/summary.json`, serverinfo
 only; its older interaction verdict counts are superseded by the v2 screens.
 These are initial advertised settings. The current decoder does not apply
 subsequent server-command configstring updates. An absent regeneration value
@@ -148,7 +148,7 @@ agreement in this scene, not feedback-controller horizon agreement.
 
 ## Provenance, cost, and verification
 
-Artifacts are under `.codex-research/`. The consolidated reanalysis is
+Artifacts are under the local research folder. The consolidated reanalysis is
 `strafe-fixture-matrix-20260904.json`; it leaves each original capture/report
 untouched and includes capture, binary and movement-source hashes. Each run
 contains `manifest.json`, `server.log`, `report.json`, `decoded.json`, and
@@ -203,8 +203,8 @@ impulse evidence; its demo category alone is not an isolation guarantee.
 From the repository root, using new output directory names:
 
 ```powershell
-python -B tools/strafe_fixture_build.py --out .codex-research/strafe-build-NEW
-python -B tools/strafe_fixture_runner.py --build .codex-research/strafe-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/strafe-run-NEW --map mp/ctf_kejim --origin 2124.32 3320.06 1808.2 --yaw 0 --fixed 0 --float 0 --port 29285
+python -B tools/strafe_fixture_build.py --out strafe-build-NEW
+python -B tools/strafe_fixture_runner.py --build strafe-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out strafe-run-NEW --map mp/ctf_kejim --origin 2124.32 3320.06 1808.2 --yaw 0 --fixed 0 --float 0 --port 29285
 python -B -m unittest discover -s tools -p 'test_*.py' -v
 ```
 

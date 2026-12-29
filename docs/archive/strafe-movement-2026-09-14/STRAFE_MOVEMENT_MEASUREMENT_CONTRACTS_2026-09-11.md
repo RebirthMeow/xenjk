@@ -8,7 +8,7 @@ manifest and report.
 
 **No native world was rerun and no frozen output changed.** The step-4 and
 control evaluations keep their 2026-09-11 05:30 bytes; every file produced here
-is a `-v2` under `.codex-research/pkgD-contracts-20260911`. No `codemp/` source
+is a `-v2` under `pkgD-contracts-20260911`. No `codemp/` source
 was touched, so the working tree still matches
 `strafe-build-brb3-680c73cce06841b89886aabe6bd6ec63`
 (`verify_hashes.py`: `STALE: none`) and the frozen collection stays bound to its
@@ -139,13 +139,13 @@ audit correction moved the branch accounting and nothing else.
 
 ## Evidence
 
-`.codex-research/pkgD-contracts-20260911`: `rescore.sh` (what was re-scored and
+`pkgD-contracts-20260911`: `rescore.sh` (what was re-scored and
 with which corrections), nine `*-audit-v2.json`, nine `*-windows-v2.json`, three
 `report-*-v2.json`, and `contract_delta.py` with `contract-delta.json`, which
 compares each frozen evaluation with its corrected counterpart per repetition
 and reports only where they differ.
 
 ```bash
-bash .codex-research/pkgD-contracts-20260911/rescore.sh
-python .codex-research/pkgD-contracts-20260911/contract_delta.py .codex-research/pkgD-step4-20260911 .codex-research/pkgD-contracts-20260911
+bash pkgD-contracts-20260911/rescore.sh
+python pkgD-contracts-20260911/contract_delta.py pkgD-step4-20260911 pkgD-contracts-20260911
 ```

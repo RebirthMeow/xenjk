@@ -1,7 +1,7 @@
 # Kejim replay and review leftovers (2026-10-09)
 
 Workstream K of the 2026-10-09 orchestration (owner away). Branch `review/kejim-replay-20261009` (worktree
-`../xenjk-wt-k`), not merged. Evidence: `.codex-research/kreplay-20261009-a/`; builds
+`../xenjk-wt-k`), not merged. Evidence: `kreplay-20261009-a/`; builds
 `kreplay-build-20261009-a` (387e69e9, the server fix alone), `-b` (6d7fe6f7, + the inert review fixes and M9's cvar),
 `-c` (c3930176, + M10, M13, D8). Control: N's `nighttests-20261009-a/default` arm on `nighttests-build-20261009-a`
 (HEAD 49f77220), the same laps settings (be-combat C/D strings).

@@ -2,10 +2,10 @@
 
 Recorded 2026-09-20. **No native run, no source change, no rebuild** - this
 reads the worlds already retained by the two preference collections,
-`.codex-research/state-prefer-weighted-20260920-a` (classes 100 and 125) and
-`.codex-research/state-prefer-classes-20260920-a` (classes 75 and 150), both
+`state-prefer-weighted-20260920-a` (classes 100 and 125) and
+`state-prefer-classes-20260920-a` (classes 75 and 150), both
 on the frozen diagnostic build with the forced-candidate override off.
-Analyser and evidence in `.codex-research/prefer-localisation-20260920-a/`;
+Analyser and evidence in `prefer-localisation-20260920-a/`;
 the summary quoted here is `summary-localisation-2.json`.
 
 This is the localization the handoff asked for before a conditional rule:
@@ -139,5 +139,5 @@ Analysis only, from the retained worlds of both collections; writes a fresh
 output and refuses to overwrite:
 
 ```powershell
-python .codex-research/prefer-localisation-20260920-a/analyse.py --out <new unique output.json>
+python prefer-localisation-20260920-a/analyse.py --out <new unique output.json>
 ```

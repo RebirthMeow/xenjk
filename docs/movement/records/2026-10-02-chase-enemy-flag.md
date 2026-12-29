@@ -1,8 +1,8 @@
 # Defenders keep out of the enemy flag (2026-10-02)
 
-Owner rule: a base "should not take the enemy flag except in an emergency"; for a chase, holding the flag correlates
+The rule: a base does not take the enemy flag except in an emergency; for a chase, holding the flag correlates
 with losing. For now the defenders take it not at all. Build `chaseflag-build-20261002-a` (base c88a6fb7 plus this
-change), `.codex-research/chaseflag-20261002-a/` (`run.sh`, `summary.txt`, `chaseflag_metrics.py`,
+change), `chaseflag-20261002-a/` (`run.sh`, `summary.txt`, `chaseflag_metrics.py`,
 `chaseflag_stand.py`, `chaseflag_events.py`). Control: `camper-20261002-b/ce-1..8` (build `camper-build-20261002-e`).
 Kejim laps worlds, ten game minutes, milestone B1 settings (`--camper`, `bot_chaserGoal 1`, carry log on). 8 worlds an
 arm, all distinct, no crashes.

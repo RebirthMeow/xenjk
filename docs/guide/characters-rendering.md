@@ -8,7 +8,7 @@ instead of freezing the game. The current state is the
 [2026-11-09 character rendering review](../review/2026-11-09-character-rendering.md) with all of its fixes. Every
 review cvar defaults to the fix, and all of it is on `master`.
 
-**Status.** The installed game runs a fresh build of `master` (Install 94), so the code defaults below are what
+**Status.** The installed game runs a fresh build of `master`, so the code defaults below are what
 it plays with. On by default: rotation-space blending, own joints, hair, springs, GPU cloth, grid character
 shadows, fill, rim and ambient floor, per-sample hair coverage, texture streaming with the VRAM budget, model
 warm-up and the `_humanoid_xen` animation set. Built but off by default: linear-light shading, character AO,
@@ -154,7 +154,7 @@ Each caster gets an orthographic depth tile in layer 3 of the sun shadow image, 
 (`vk_sunshadow.cpp` owns the image; `tr_charshadow.cpp` owns the casters, lights and tiles). `R_RenderCharShadows`
 draws the tiles with the cascades' pipelines, and `R_IS_SHADOW_VIEW` guards the shadow-view paths. In the lit shader, `charShadowKeep` (`gen_frag.tmpl`) multiplies lightmap and
 vertex-lit stages by the light they keep, with PCF and a penumbra from `r_charShadowLightSize`. `r_charShadows 1`
-skips maps with sun cascades, which already shadow models; `2` keeps both. On by default since Install 11.
+skips maps with sun cascades, which already shadow models; `2` keeps both. On by default.
 Design and measurements: [renderer-character-shadows.md](../renderer-character-shadows.md).
 
 ### Character self-shadow and the hair opacity map (`r_charSelfShadow*`)

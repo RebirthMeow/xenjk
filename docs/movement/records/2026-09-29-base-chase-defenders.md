@@ -7,7 +7,7 @@ before the offense uses protect, push or its own tools. The order: a basic
 chase D and a basic base D.
 
 Build `roles-build-20260929-c`. Worlds and `analyse.py` are in
-`.codex-research/roles-20260929-a/`.
+`roles-20260929-a/`.
 
 ## What they do (`bot2_defender.c`)
 

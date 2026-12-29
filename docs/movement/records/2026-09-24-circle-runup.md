@@ -38,12 +38,12 @@ candidate is judged on its measured takeoff.
 
 Build `circle-build-20260924-a`, production settings. Committed circle
 run-ups take off at 446-630 u/s at level 2 and 296-348 u/s at level 1
-(`.codex-research/circle-20260924-a/`).
+(`circle-20260924-a/`).
 
 With the production library, the circle moves trips off tapes recorded
 without it (entries `unseen` at level-2 classes 100 and 125 and level-1 class
 100), so the fair comparison is library off in both arms
-(`.codex-research/circle-20260924-b/`, one world a cell, pinned):
+(`circle-20260924-b/`, one world a cell, pinned):
 
 | Stand | L2 75 | L2 100 | L2 125 | L2 150 | L1 75 | L1 100 | L1 125 | L1 150 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ without it (entries `unseen` at level-2 classes 100 and 125 and level-1 class
 
 Level 2 -4,550 ms summed, level 1 -1,850; one cell slower by 150.
 
-Floors with the circle on (`.codex-research/circle-20260924-c/`): Kejim,
+Floors with the circle on (`circle-20260924-c/`): Kejim,
 ctf4, Dantooine v3 **36/36 each, zero deaths**. Level totals (unpinned, one
 pass) against the production floors: Kejim 183.8 / 117.0 / 118.5 s against
 192.2 / 111.1 / 118.0; ctf4 253.0 / 176.7 / 174.3 against 250.2 / 175.6 /
@@ -63,7 +63,7 @@ pass) against the production floors: Kejim 183.8 / 117.0 / 118.5 s against
 Owner: default on (unset reads as 1, 0 turns it off); the library re-explore
 is deferred (owner). Build `circle-build-20260924-b` with the cvar unset
 reproduces the switch-on worlds: level-2 classes 75 and 100, library off,
-8,350 and 10,125 ms (`.codex-research/circle-default-20260924-a/`).
+8,350 and 10,125 ms (`circle-default-20260924-a/`).
 
 **The production library is stale.** Its tapes were recorded without the
 circle, and trips leave them where a circle hop is committed early. Circle on,
@@ -84,14 +84,14 @@ Owner direction: settle anything that would change decisions before the
 libraries are explored again.
 
 **Cost (row 5).** One bot, budget 4, production library, circle on
-(`.codex-research/circle-cost-20260924-a/`, run alone): p99 **15.7 / 16.9 ms**
+(`circle-cost-20260924-a/`, run alone): p99 **15.7 / 16.9 ms**
 (12.9 / 11.8 on the own-flag gate build), 4 frames over 25 ms per 800 in each
 world (3 and 2 before); worst 106 / 98 ms, 91 ms of it in `prepare`. Inside
 the frame.
 
 **Tuning.** Test switches `bot_moveCirclePush` (default 150) and
 `bot_moveCircleScale` (on the 96 / 160 run-ups, default 1); defaults unchanged.
-Library off, one world a cell (`.codex-research/circle-tune-20260924-a/`,
+Library off, one world a cell (`circle-tune-20260924-a/`,
 build `circle-build-20260924-c`):
 
 | Variant | L2 75 | L2 100 | L2 125 | L2 150 | L1 75 | L1 100 | L1 125 | L1 150 | L2 sum | L1 sum |

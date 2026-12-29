@@ -8,7 +8,7 @@ For each cameo: its installed GLA (the last pack holding the GLM's animName.gla,
 those ranges -> DIR/<pack stem>_w3jobs.pk3 (sorts after the pack it overrides) and DIR/<cameo>.json (the report with
 the src -> dst frame mapping that w3crowd.py --cameo-glas reads).
 
-Relaxed rest (Install 64's fix): Spike and Yusuke had none, so every frame gets it (Yusuke's collarbones 20 deg: shrug -2.18 = Kyle's; 10 left -1.52); Faye's GLAs have it in their own
+Relaxed rest (gla_retarget.py's fix): Spike and Yusuke had none, so every frame gets it (Yusuke's collarbones 20 deg: shrug -2.18 = Kyle's; 10 left -1.52); Faye's GLAs have it in their own
 frames, so the appended W3 frames get it too.
 """
 import argparse

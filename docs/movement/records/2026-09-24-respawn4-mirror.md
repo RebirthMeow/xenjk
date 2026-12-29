@@ -51,7 +51,7 @@ different sets on the two sides (red's route edges 56662.., blue's 391..).
 ## The lip brake, tested and withdrawn
 
 `bot_moveLipBrake` (test only, removed; patch retained as
-`.codex-research/lipbrake-20260924-a/lipbrake.patch`) tried two changes to
+`lipbrake-20260924-a/lipbrake.patch`) tried two changes to
 the walk's `floor_missing` brake: 1, a drop beyond the 32-unit lip guard slows
 the walk to 100 u/s instead of stopping it; 2, the momentum chord follows the
 command's turn (8 ms steps of ground friction and acceleration). Build

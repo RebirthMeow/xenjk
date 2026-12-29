@@ -8,8 +8,8 @@ native protocol and implementation handoff. The active plan's gates are unchange
 ## Evidence reviewed and conclusions
 
 Independent read-only recomputation:
-[review.json](../.codex-research/strafe-direction-review-20260907-v1/review.json),
-with [reproducer](../.codex-research/strafe-direction-review-20260907-v1/review.py).
+review.json,
+with reproducer.
 It hashes its inputs and recomputes CSV metrics and raw log counts. This is a
 focused fact-check, not a complete independent qualification audit. All 1,100
 native sources match `strafe-build-flight-audit-20260907` at review time.

@@ -17,18 +17,18 @@ recorded straight search and eight grounded commits without an admitted
 tap-now alternative, from `mom-on-r1` and `mom-on-r3`. The duplicated `r2`
 trace is not counted again.
 
-[The extraction and comparison report](../../../.codex-research/landing-retained-20260920-c/report.json)
+The extraction and comparison report
 binds the original audit and every input result, server log and play CSV by
 SHA-256. It contains every target's position, speed, candidate outcome,
 unsupported mask, native source line, and same-frame replay skip telemetry.
-[The readable table](../../../.codex-research/landing-retained-20260920-c/report.md)
+The readable table
 includes all nine fresh comparison worlds, including those that do not match.
 Earlier derived reports remain retained.
 
 Fresh diagnostics use the unchanged `review-arrival-build-3110d3de7b40460aaebae4e7591c8b0e`,
 the seeded `red_out_L1_stand`, no corridor, `--edges --parity 256`, momentum
 trace, no spending, and `bot_moveReroute=0`. The
-[protocol](../../../.codex-research/landing-investigation-20260920T0651/protocol.md)
+protocol
 specifies three sequential alternating replay-off/on pairs. Three additional
 replay-on worlds seek the missing fourth state only; they are not additional
 paired performance measurements. The baseline source snapshot is verified
@@ -56,8 +56,8 @@ independent samples.
 Reproduce the report with a fresh output directory:
 
 ```powershell
-$landingCases = Get-ChildItem -LiteralPath .codex-research/landing-investigation-20260920T0651 -Directory -Filter 'replay-*' | ForEach-Object { Join-Path $_.FullName 'red_out_L1_stand' }
-python tools/movement_landing_report.py .codex-research/momentum-review-20260920-a/audit-v2.json --out .codex-research/landing-retained-NEW --compare $landingCases
+$landingCases = Get-ChildItem -LiteralPath landing-investigation-20260920T0651 -Directory -Filter 'replay-*' | ForEach-Object { Join-Path $_.FullName 'red_out_L1_stand' }
+python tools/movement_landing_report.py momentum-review-20260920-a/audit-v2.json --out landing-retained-NEW --compare $landingCases
 python -m unittest discover -s tools -p test_movement_landing_report.py -v
 ```
 
@@ -85,7 +85,7 @@ not evidence that the missing candidate search ran.
 
 ## Admission and live progress disagree about a later chord
 
-The [retained baseline source](../../../.codex-research/landing-investigation-20260920T0651/baseline-source/codemp/game/bot2_move.c)
+The retained baseline source
 `NearPathCell` recognizes cells and strafe chords
 through its forward admission window, including a chord whose takeoff is
 ahead of the live path index. `PathProgress` intentionally recognizes a chord
@@ -164,7 +164,7 @@ inside `HopStep`, so forecasts and live execution use the same rule. Ordinary
 walkers, intermediate hop landings and airborne states retain their prior
 behavior. No candidate safety gate, trigger rule or policy cvar changed.
 
-The actual-C [landing regression](../../../.codex-research/landing-progress-test-20260920T070000Z-dccd3f7b/result.json)
+The actual-C landing regression
 passes all four retained geometries, ordinary-walking exclusion and window,
 height, lateral-distance and lifecycle boundaries. The exact preserved baseline
 fails the repaired-index assertion. The reroute-ownership regression remains
@@ -183,7 +183,7 @@ momentum-audit and six landing-report tests.
 
 ## Eight alternating pairs: correctness is not a speed win
 
-The [declared protocol](../../../.codex-research/landing-investigation-20260920T0651/protocol.md)
+The declared protocol
 was followed for eight sequential baseline/fixed pairs, with the same seeded
 unguided `red_out_L1_stand`, no spending, replay off, momentum trace on,
 `bot_moveReroute=0`, `--edges --parity 256`, and timescale 5. All sixteen runs
@@ -217,9 +217,9 @@ deduplication). But airborne sequence endings barely change: **21/91** to
 become an immediate tap or a shorter trip. These cohorts occupy different
 trajectories; their counts are descriptive, not matched-landing effects.
 
-[Hash-bound timing and landing summary](../../../.codex-research/landing-investigation-20260920T0651/timing-summary.json).
+Hash-bound timing and landing summary.
 Reproduce into a fresh output file with
-`.codex-research/landing-investigation-20260920T0651/summarize.py`.
+`landing-investigation-20260920T0651/summarize.py`.
 
 Two separate corrected-build replay diagnostics complete in 18,275 and
 20,675 ms. Neither emits `off_path_index`. One reaches the original first
@@ -229,12 +229,12 @@ exposes a proposal-generation gate, not a guarantee of a viable immediate hop.
 Its two recorded outbound skips are both `straight_too_short`; the other run
 has no landing skips. Do not generalize zero off-path skips beyond these runs.
 
-- [Corrected replay run 1](../../../.codex-research/landing-investigation-20260920T0651/fixed-replay-r1/result.json).
-- [Corrected replay run 2](../../../.codex-research/landing-investigation-20260920T0651/fixed-replay-r2/result.json).
+- Corrected replay run 1.
+- Corrected replay run 2.
 
 ### Standard outcome floor
 
-The [fresh corrected floor](../../../.codex-research/landing-investigation-20260920T0651/fixed-floor/result.json)
+The fresh corrected floor
 passes **36/36**, with zero deaths and only `move` ownership. It is the
 standard unseeded case set, `--edges --parity 256`, with at most four isolated
 worlds. These parallel outcomes are not timing evidence. There are 5,313

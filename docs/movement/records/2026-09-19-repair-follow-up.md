@@ -11,8 +11,8 @@ movement work order.
 ## Evidence checked
 
 - Current `bot2_move.c` and `bot2_route_play.c` match their frozen
-  `.codex-research/review-fix-build-d` source bindings at review time.
-- All 740 route mark records under `.codex-research/rev23-routes-20260919/`
+  `review-fix-build-d` source bindings at review time.
+- All 740 route mark records under `rev23-routes-20260919/`
   name the same recorded and executed command index. Completion logs support
   corrected control drift of 0.346, 0.294 and 0.322 and unchanged tape times.
 - The six single-flag stale-slot arms reproduce the repair record's counts:
@@ -20,7 +20,7 @@ movement work order.
   181 tap-onward, off 784 dirty / neither extension flag.
 - The gain-0.30 follower still ends without pickup at 114.205 drift. The
   correction does not qualify that steering law.
-- `.codex-research/rev-floor-std-fix-r1/` is 35/36 with one setup failure and
+- `rev-floor-std-fix-r1/` is 35/36 with one setup failure and
   `green=false`, not a fully passing floor. Other repair-record limits and
   its reported unrelated Python-suite failure remain part of the evidence.
 
@@ -57,7 +57,7 @@ Entry points: `phase`, `free` and final verdict in
 The final verdict requires only a nonempty phase list, no exception and free
 ownership at the end of every phase. That does not establish that arming or
 the expected refusal occurred. In the retained
-`.codex-research/rev4-fix-own3/ownership.json`, the ordinary `valid` phase has
+`rev4-fix-own3/ownership.json`, the ordinary `valid` phase has
 `arm_response="None"`, `status_after_arm.armed="0"`, the old `finished="1"`
 and `released_at="never_held"`, yet passes. The preceding rearm phase does
 show a successful arm and stop; this narrows the four-phase coverage claim

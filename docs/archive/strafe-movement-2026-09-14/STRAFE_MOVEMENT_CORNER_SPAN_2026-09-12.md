@@ -7,7 +7,7 @@ and repair of the largest cause it found. Baseline for new work is the
 installed and no acceptance rule changes.
 
 Every artefact this record cites is indexed in
-`.codex-research/corner-span-20260912/README.md`, including the three retained
+`corner-span-20260912/README.md`, including the three retained
 intermediate builds and their preflights, the counterfactual sources and the
 attribution the diagnosis was made from.
 
@@ -84,7 +84,7 @@ the 425 u/s Force Speed ground cap, brakes to a near stop at the corner where
 the corridor turns north, and re-accelerates. In 46 of the ramp arm's 60 worlds
 the runner drops below 150 u/s there. Measured in a fixed 400-unit
 neighbourhood of the vertex over the four exact-12 cases and three repetitions
-(`.codex-research/corner-span-20260912/v2/baseline-r*-bevel.json`):
+(`corner-span-20260912/v2/baseline-r*-bevel.json`):
 
 | Case | Entry u/s | Minimum u/s | Exit u/s | Time below 150 | Shortfall against the 425 u/s corridor |
 |---|---|---|---|---|---|
@@ -253,7 +253,7 @@ arc, and that an airborne prefix refusal keeps the path while a grounded one
 releases it.
 
 Each correction is shown to be necessary by reverting it alone
-(`.codex-research/corner-span-20260912/counterfactual.py`, which refuses if the
+(`corner-span-20260912/counterfactual.py`, which refuses if the
 text it reverts has moved):
 
 | Reverted correction | Check that fails | Assertion |
@@ -270,10 +270,10 @@ suite passes: 468 tests.
 
 ## Frozen comparison
 
-- Build: `.codex-research/strafe-build-span7-e81ada23d60441559bc0af6b0c6720f8`.
-- Declaration, drivers, worlds and audits: `.codex-research/corner-span-20260912/v2`.
-- Baseline: `.codex-research/ramp-entry-20260912/v1/candidate-r{1,2,3}`.
-- Unchanged thirty-route assets: `.codex-research/pkgD-step3-20260911/assets`.
+- Build: `strafe-build-span7-e81ada23d60441559bc0af6b0c6720f8`.
+- Declaration, drivers, worlds and audits: `corner-span-20260912/v2`.
+- Baseline: `ramp-entry-20260912/v1/candidate-r{1,2,3}`.
+- Unchanged thirty-route assets: `pkgD-step3-20260911/assets`.
 - Same twenty cases, three repetitions, timescale 5, 55-second observation, at
   most four isolated native worlds. All 1104 measured sources and both binaries
   match the build manifest (`v2/verification.json`); nothing changed during

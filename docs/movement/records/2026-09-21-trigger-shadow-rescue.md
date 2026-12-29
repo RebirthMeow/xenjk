@@ -5,7 +5,7 @@ set on its own proposal. **No admission rule changed**, nothing is installed,
 and no speed was claimed.
 
 Protocol, driver, analyser and evidence in
-`.codex-research/trigger-shadow-20260921-b/`; summary `summary-rescue-1.json`.
+`trigger-shadow-20260921-b/`; summary `summary-rescue-1.json`.
 This is a **separate build** from `trigger-shadow-20260921-a` and the earlier
 evidence is not carried over to it.
 

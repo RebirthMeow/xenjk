@@ -17,7 +17,7 @@ binds the current build and regressions. Build procedures live in
 | Published envelope | `BOT2_BRANCH_*` and `BOT2_TAP_GUIDE_OFFSET` in `ai_bot2_route.c`. The pure checks extract these from the source; never restate them in a test |
 | Intermediate terminal semantics | `bot2_strafe.{c,h}`: one `intermediate` flag gating the four final-approach rules |
 | Telemetry the audit already reads | `[FASTRETURN] branch â€¦ instance=â€¦ event=select\|entry\|progress\|exit\|abandon\|end`, `[FASTRETURN] admission â€¦` (the route it judged, plus `tap_chain`, `aligned`, `guide_offset`, `latch`, `latch_fresh`, `authored`, `low_jump`, `proj_force`, `proj_speed_ms`), `[FASTRETURN] group â€¦`, `[FASTRETURN] prepared â€¦`, `[FASTRETURN] branch_sidecar â€¦`, `[MOMENTUM] â€¦ route= branch= lane=` |
-| Authoring | `tools/strafe_branch_author.py --branch bra|brb` (grounded-only stations, refusal gate, tap straightness, a per-candidate tap report), `tools/strafe_branch_sidecar.py` (bundle, hash, validate). The BR-B station fit is `.codex-research/pkgD-step3-20260911/connector_stations.py` |
+| Authoring | `tools/strafe_branch_author.py --branch bra|brb` (grounded-only stations, refusal gate, tap straightness, a per-candidate tap report), `tools/strafe_branch_sidecar.py` (bundle, hash, validate). The BR-B station fit is `pkgD-step3-20260911/connector_stations.py` |
 | Collection and accounting | `tools/strafe_branch_manifest.py` (manifest, windows, window rules, staged assets), `tools/strafe_momentum_audit.py`, `tools/strafe_branch_report.py`, `tools/test_strafe_branch_report.py` |
 | Per-window T2/T2-branch/T3/T4/T5 evaluation | `tools/strafe_branch_windows.py` with `tools/test_strafe_branch_windows.py`. It joins the 4 Hz positions to the 40 Hz trace by cubic Hermite and reports that join's own leave-one-out residual; it refuses to score a window nobody entered, or a branch window whose event did not occur |
 | Branch checks | `tools/strafe_catalog_check.py` (sidecar), `tools/strafe_fast_return_check.py` (owner), `tools/strafe_intermediate_tail_check.py` (kernel) |
@@ -27,21 +27,21 @@ binds the current build and regressions. Build procedures live in
 
 | What | Path |
 |---|---|
-| Earlier tapfix3 build (retained evidence only) | `.codex-research/strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`. The step-4 build `strafe-build-brb3-680c73ccâ€¦` and the BR-A build `strafe-build-bra4-31a4ef26â€¦` and tapfix3 no longer match the checkout; their worlds are retained evidence only |
-| **Tap repair: declaration, three repetitions, scored comparison** | `.codex-research/pkgD-tapfix-20260912` (`manifest.json`, `candidate-r{1,2,3}/`, `report-tapfix.json`, the step-4 arm re-read as `step4-candidate-r*`, `verify_hashes.py`, and the retained failed `candidate-r3-sourcedrift/`); regressions `.codex-research/pkgD-tapfix-regression`; checks `.codex-research/pkgD-tap-checks` |
-| Current assets (catalog 30/32 routes, four declarations) | `.codex-research/pkgD-step3-20260911/assets` |
-| BR-A-only assets (catalog 28/32), retained | `.codex-research/pkgD-bra-20260911/assets4` |
-| BR-A authoring report | `.codex-research/pkgD-bra-20260911/author6/author.json` |
-| BR-A native worlds | `.codex-research/pkgD-bra-native5-20260911` |
-| Frozen control declaration and its three arms | `.codex-research/pkgD-control-20260911` (`manifest-v2.json`, `r1..r3`, `control-report.json`) |
-| Flight artifact every world stages | `.codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt` |
-| Step-3 manifest, cases, station fit, arms, report | `.codex-research/pkgD-step3-20260911` |
-| **Step-4 manifest, three arms, reports, window evaluations, transition and outcome analyses** | `.codex-research/pkgD-step4-20260911` |
-| **Step-4 defended campaign** (declaration, source snapshot, twelve worlds, aggregate) | `.codex-research/pkgD-step4-defended` |
-| **Fall attribution reanalysis** (per-death windows, plunge scan over 192 worlds, impulse alignment, edge traffic) | `.codex-research/pkgD-fallattrib-20260911` |
-| **Corrected-contract reanalysis** (nine audits, nine window evaluations, three reports, the frozen-versus-corrected delta) | `.codex-research/pkgD-contracts-20260911` |
-| Regressions on the current build | `.codex-research/pkgD-tapfix-regression` (26/26 and 30/30); `pkgD-step3-regression` and `pkgD-regression-20260911` retained |
-| Historical tapfix3 pure checks | `.codex-research/pkgD-tap-checks`, with `pkgD-tapfix-20260912/verify_hashes.py`. `pkgD-step4-checks` is retained and now reports `ai_bot2_route.c` stale, correctly |
+| Earlier tapfix3 build (retained evidence only) | `strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`. The step-4 build `strafe-build-brb3-680c73ccâ€¦` and the BR-A build `strafe-build-bra4-31a4ef26â€¦` and tapfix3 no longer match the checkout; their worlds are retained evidence only |
+| **Tap repair: declaration, three repetitions, scored comparison** | `pkgD-tapfix-20260912` (`manifest.json`, `candidate-r{1,2,3}/`, `report-tapfix.json`, the step-4 arm re-read as `step4-candidate-r*`, `verify_hashes.py`, and the retained failed `candidate-r3-sourcedrift/`); regressions `pkgD-tapfix-regression`; checks `pkgD-tap-checks` |
+| Current assets (catalog 30/32 routes, four declarations) | `pkgD-step3-20260911/assets` |
+| BR-A-only assets (catalog 28/32), retained | `pkgD-bra-20260911/assets4` |
+| BR-A authoring report | `pkgD-bra-20260911/author6/author.json` |
+| BR-A native worlds | `pkgD-bra-native5-20260911` |
+| Frozen control declaration and its three arms | `pkgD-control-20260911` (`manifest-v2.json`, `r1..r3`, `control-report.json`) |
+| Flight artifact every world stages | `strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt` |
+| Step-3 manifest, cases, station fit, arms, report | `pkgD-step3-20260911` |
+| **Step-4 manifest, three arms, reports, window evaluations, transition and outcome analyses** | `pkgD-step4-20260911` |
+| **Step-4 defended campaign** (declaration, source snapshot, twelve worlds, aggregate) | `pkgD-step4-defended` |
+| **Fall attribution reanalysis** (per-death windows, plunge scan over 192 worlds, impulse alignment, edge traffic) | `pkgD-fallattrib-20260911` |
+| **Corrected-contract reanalysis** (nine audits, nine window evaluations, three reports, the frozen-versus-corrected delta) | `pkgD-contracts-20260911` |
+| Regressions on the current build | `pkgD-tapfix-regression` (26/26 and 30/30); `pkgD-step3-regression` and `pkgD-regression-20260911` retained |
+| Historical tapfix3 pure checks | `pkgD-tap-checks`, with `pkgD-tapfix-20260912/verify_hashes.py`. `pkgD-step4-checks` is retained and now reports `ai_bot2_route.c` stale, correctly |
 
 #### Running and reading a branch world
 
@@ -50,8 +50,8 @@ python tools/strafe_play_smoke.py --build <build> --out <dir> --port <p> --team 
   --seconds 150 --timescale 5 --game-seconds 55 --supported-corners 2 --supported-trace \
   --flight-artifact <artifact> --flight-adapter --forecast-guard --carrier-melee \
   --fast-return --momentum-trace --momentum-tap \
-  --catalog .codex-research/pkgD-step3-20260911/assets/catalog.txt \
-  --branches .codex-research/pkgD-step3-20260911/assets/branches.txt \
+  --catalog pkgD-step3-20260911/assets/catalog.txt \
+  --branches pkgD-step3-20260911/assets/branches.txt \
   --corner 2472 4904 1914.5 12 1 --corner-yaw -90 --corner-speed-expiry 13300 \
   --corner-velocity 0 -800 0
 ```
@@ -59,11 +59,11 @@ python tools/strafe_play_smoke.py --build <build> --out <dir> --port <p> --team 
 Blue is `--team blue --corner 152 -744 1914.5 â€¦ --corner-yaw 90 --corner-velocity 0 800 0`.
 That exact red command has been run three times as a recipe check and works as
 written: before the tap-repair collection
-(`.codex-research/pkgD-tapfix-20260912/preflight` â€” sidecar loaded with four
+(`pkgD-tapfix-20260912/preflight` â€” sidecar loaded with four
 declarations, two branches entered and exited at lane 44, a third censored by the
 capture, world captured), before the step-4 collection
-(`.codex-research/pkgD-step4-20260911/preflight`), and when the step-3 handoff was
-written (`.codex-research/pkgD-handoff-verify-20260911`).
+(`pkgD-step4-20260911/preflight`), and when the step-3 handoff was
+written (`pkgD-handoff-verify-20260911`).
 
 One caveat on the first of those: it ran on
 `strafe-build-tapfix-707c807912164e4094ff121ce124400b`, the first tap-repair
@@ -81,7 +81,7 @@ objective and owner change and the disconnect. Pair by `instance=`, not by nesti
 The only entries left open are worlds whose capture ended mid-branch, which is
 censoring and not a missing record. On the **pre-repair arms** (step 4 and
 earlier) no such record exists, so
-`.codex-research/pkgD-step4-20260911/branch_outcomes.py` is still the way to see
+`pkgD-step4-20260911/branch_outcomes.py` is still the way to see
 what ended every entry there.
 
 For the declared windows, run `tools/strafe_branch_windows.py --manifest
@@ -98,8 +98,8 @@ the observed tail heading refusals. See the
 three complete repetitions, preserved baselines and regression scope.
 
 The corridor repair was measured on
-`.codex-research/strafe-build-corridor-4cc4c8199fba4c3ab41ce3814e445d64`;
-checks and native recordings are under `.codex-research/corridor-fix-20260912`.
+`strafe-build-corridor-4cc4c8199fba4c3ab41ce3814e445d64`;
+checks and native recordings are under `corridor-fix-20260912`.
 The earlier issue analysis is preserved in that directory as
 `STRAFE_MOVEMENT_CURRENT_REFERENCE.md.before` and in the tap repair record.
 Do not repeat that diagnosis to resume. T5 attribution and the local seam fix

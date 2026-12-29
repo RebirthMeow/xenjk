@@ -6,7 +6,7 @@ python tools/crossverse/trailer.py <out_dir> --edit             cut <out_dir>/<s
 
 Shots: drop (Beauclair: the destroyer's bow, step off, skydive, canopy), kabuki (Night City Kabuki: Gojira wakes and
 walks; Tifa boards the EVA; EVA vs Gojira, breath, Blade Mode; Kiryu walks in).
-Runs the installed game ($XENJK_GAMEDATA, Install 141 or later) from a private home: hidden window, no network,
+Runs the installed game ($XENJK_GAMEDATA) from a private home: hidden window, no network,
 dummy audio device (the game's own sound still goes into the video), music off. Run through game_lock.py.
 """
 import os

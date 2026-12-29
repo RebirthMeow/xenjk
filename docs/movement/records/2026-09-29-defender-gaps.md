@@ -1,8 +1,7 @@
 # Defender gaps against the owner's 1v1 (2026-09-29)
 
-The owner compared the defenders' rules with the
-[human defense session](2026-09-29-human-defense-session.md): "leash should
-be a non-factor, its 2v1. rest seem legit, address them". This record covers
+The defenders' rules were compared with the [human defense session](2026-09-29-human-defense-session.md). The leash is no factor in a 2v1; the other gaps
+are addressed. This record covers
 the changes and one laps campaign. It follows the
 [review fixes](2026-09-29-defender-review-fixes.md).
 
@@ -11,7 +10,7 @@ the changes and one laps campaign. It follows the
 - **Engage latency.** From the runner entering the owner's view (in the
   snapshot, within 1,500 u and 50° of the view yaw, after at least 1 s out of
   it) to the first shot: p25 / median / p75 575 / 1,075 / 1,362 ms (9
-  episodes, `.codex-research/aimfix-20260929-a/owner_engage.py`). That is
+  episodes, `aimfix-20260929-a/owner_engage.py`). That is
   close to the bots' 1,200 ms engage delay.
 - **What blocks the bots' shots.** A single frame out of sight, a weapon that
   is not ready, or a throw's hand extend all restarted the delay. Among frames
@@ -38,7 +37,7 @@ the changes and one laps campaign. It follows the
 ## Measured
 
 Build `gaps-build-20260929-a`. The worlds, `run.sh` and `compare.py` are in
-`.codex-research/gaps-20260929-a/`. Laps worlds use the review-fix
+`gaps-20260929-a/`. Laps worlds use the review-fix
 configuration: both defenders, every behaviour, the owner's loadout, walked
 errands, 10 game minutes each. `pre-leash` is the four review-fix "after"
 worlds (`aimfix-build-20260929-a`). Rates are per 10 game minutes. "Stand"
@@ -78,7 +77,7 @@ Captures per world: pre-leash 18, 15, 12, 13; ctl 14, 15, 15, 11; grace 15,
 
 ## Hits and damage per carry
 
-Owner: "count the hits and damage per carry". The measures:
+Hits and damage per carry. The measures:
 - **Damage** comes from the runner's own play log (250 ms samples) in every
   world, the owner's included, and is the sum of health drops over a carry.
   It includes the runner's own fall damage.
@@ -111,15 +110,14 @@ Owner: "count the hits and damage per carry". The measures:
 
 ## Misses by weapon, range and airborne; the golan aim
 
-Owner: "break down the misses by weapon, range and airborne", then pointed at
-the golan hit-envelope lesson (`codemp/cgame/cg_aimfeedback.c`,
+The misses by weapon, range and airborne target, with the golan hit-envelope lesson (`codemp/cgame/cg_aimfeedback.c`,
 [golan_fixed_frame_lesson.md](../../golan_fixed_frame_lesson.md)).
 
 **Misses.** Each `FIRE` is paired with the hits it produced: a `DAMAGE`
 line of the same defender whose `since_shot` points back at the press,
 within the flight time plus 400 ms. 1,401 shots from 24 laps worlds (the
 gaps and review-fix arms, `bot_aimStyle 2`) hit 33%. The script is
-`.codex-research/gaps-20260929-a/shot_hits.py`.
+`gaps-20260929-a/shot_hits.py`.
 
 | Weapon | Shots | Hit | 0-150 u | 150-300 | 300-500 | 500+ |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -150,7 +148,7 @@ default, and its effect alone has not been measured.
 - **Weapon choice** uses that chance. `bot_aimGolanMin` holds shots below a
   chance.
 - **Measured:** laps worlds, gaps ctl configuration, campaign
-  `.codex-research/golan-20260930-a/` (`compare.py`).
+  `golan-20260930-a/` (`compare.py`).
 
 | Arm | Worlds | Flechette shots | Flechette hit | Shots rated 60-100%: hit | All shots hit | Captures /10 min |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -191,7 +189,7 @@ that state by the shot's flight time only.
   upward boost (`WP_RepeaterAltFire`), which the aimfeedback study already
   modelled. This change is on by default, and its effect alone has not been
   measured.
-- **Measured:** campaign `.codex-research/lead-20260930-a/`, build
+- **Measured:** campaign `lead-20260930-a/`, build
   `lead-build-20260930-a`, gaps ctl configuration, golan solver off, four
   worlds an arm (control: eight).
 
@@ -214,7 +212,7 @@ that state by the shot's flight time only.
 
 ## Human-like aim, now the default
 
-Owner: "go human-like, 100ms aim view, flechette under 250u".
+Human-like aim, a 100 ms aim view, the flechette under 250 u.
 - **`bot_aimViewMs 100`** (default). The aim tracks the runner as seen
   100 ms ago; engaging and throwing still use `bot_defenderReactMs`.
 - **`bot_defenderFlechetteMax 250`** (default). Beyond 250 u the defender
@@ -223,7 +221,7 @@ Owner: "go human-like, 100ms aim view, flechette under 250u".
   above.
 
 Build `human-build-20260930-a`, four laps worlds, gaps ctl configuration
-(`.codex-research/human-20260930-a/`, `compare.py`), against the eight ctl
+(`human-20260930-a/`, `compare.py`), against the eight ctl
 worlds:
 
 | | ctl | human-like |
@@ -265,7 +263,7 @@ of getting in the way; chase D never really chased. The requests:
   that distance.
 
 **Measured.** Build `pos-build-20260930-a`, four laps worlds an arm, gaps
-ctl configuration (`.codex-research/pos-20260930-a/`). `chase` is pursue
+ctl configuration (`pos-20260930-a/`). `chase` is pursue
 plus `bot_chaserPullMax 1000` plus `bot_defenderFollowMs 3000`.
 
 | Arm | Captures /10 min (per world) | Grabs | Stops per grab | Runner deaths | Hits per shot | Throw kill % | Defender falls |
@@ -288,15 +286,14 @@ plus `bot_chaserPullMax 1000` plus `bot_defenderFollowMs 3000`.
 
 ## Chase D returns the dropped flag (2026-09-30)
 
-Owner: "if we kill flag carrier then flag drops to ground, need to return
-it to stand".
+When the flag carrier is killed the flag drops, and has to be returned to the stand.
 - **`bot_chaserReturn`** (default 1). While the own flag lies dropped
   (`FL_DROPPED_ITEM`), chase D strafes to it and touches it, which returns
   it (`Team_TouchOurFlag`). This comes before every other errand. Each return
   is logged as a `RETURN` line.
 - **Measured:** build `ret-build-20260930-a`, four laps worlds, the
   block + chase configuration, against the four `pos-20260930-a` "all"
-  worlds. The script is `.codex-research/ret-20260930-a/flags.py`.
+  worlds. The script is `ret-20260930-a/flags.py`.
 
 | After a carrier kill | No return (22 kills) | Return (21 kills) |
 | --- | --- | --- |
@@ -334,8 +331,7 @@ are at z 1901, 1940 (the upper floor), 1394, 1368 and 1829 (the chasm ledge);
 
 ## New defaults: block, chase, and exact aim up close (2026-09-30)
 
-Owner: "make both defaults, remove human like requirement for close range,
-those can be full aimbot".
+Both become defaults, and the human-like limits no longer hold at close range.
 - **Now default.** `bot_defenderBlock 1`, `bot_chaserPursue 1`,
   `bot_chaserPullMax 1000`, `bot_defenderFollowMs 3000` and
   `bot_chaserReturn 1`.
@@ -348,7 +344,7 @@ those can be full aimbot".
   the file, and no measured build had the bug.
 - **Measured:** build `def-build-20260930-a`, four laps worlds, gaps ctl
   configuration with no block or chase switches passed
-  (`.codex-research/def-20260930-a/`).
+  (`def-20260930-a/`).
 
 | Arm | Captures /10 min (per world) | Stops per grab | Stand / route stops | Runner deaths | Hits per shot | Chase D returns |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -383,15 +379,14 @@ whether aiming overtook the strafe; it did not.
   repeater alt shot by 50 ms (a knock); one throw came while it was already
   falling.
 
-**The owner's test** ("sets the enemy flag stand as the main goal and the
-enemy FC as a sort of secondary goal").
+**The test:** the enemy flag stand is the main goal and the enemy carrier a secondary one.
 - **`bot_chaserGoal 1`.** Chase D's movement goal is where the runner is
   going: the own stand before the grab, and the runner's stand with the
   flag. The runner is only shot and pulled. The stands are always on the
   graph.
 - **Measured:** build `goal-build-20260930-a`, eight laps worlds an arm, new
   defaults otherwise. The control is `def-20260930-a` plus four more
-  (`.codex-research/goal-20260930-a/`, `compare.py`, `flags.py`).
+  (`goal-20260930-a/`, `compare.py`, `flags.py`).
 
 | | Control (8) | Stand goal (8) |
 | --- | --- | --- |
@@ -415,7 +410,7 @@ enemy FC as a sort of secondary goal").
 **Correction (2026-09-30).** The stand goal's 1.9 captures and 83% stops do
 not reproduce. `goal-build-20260930-a` re-run with the same settings gives
 4.0 and 70% over eight new worlds, and HEAD gives 4.5 and 67%
-(`.codex-research/falls2-20260930-a/`, `gctl` and `octl`). The eight worlds
+(`falls2-20260930-a/`, `gctl` and `octl`). The eight worlds
 above were a favourable set. Details:
 [defender falls and route](2026-09-30-defender-falls-and-route.md#results-2026-09-30-implementing-session).
 

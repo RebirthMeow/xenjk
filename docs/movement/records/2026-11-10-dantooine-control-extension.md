@@ -1,6 +1,6 @@
 # Dantooine control extension: batch 2 on 48 seeds (2026-11-10)
 
-Owner, 2026-11-10: "work on what u can". Batch 2's Dantooine result on 16 seeds (35-50) had a blue-ward side shift
+Batch 2's Dantooine result on 16 seeds (35-50) had a blue-ward side shift
 (red minus blue -3.26 ± 0.84) that looked like the control's seeds ([record](2026-11-10-review-batch2.md)). This
 adds seeds 51-82 for both arms, so the shift is settled and later Dantooine arms have 48 control seeds.
 
@@ -10,7 +10,7 @@ adds seeds 51-82 for both arms, so the shift is settled and later Dantooine arms
 - `b2`: build `review-next-build-20261110-k`, defaults (batch 2 on since a971ed85); it replays the batch-2 arm's
   worlds (build -j, every fix set to 1) exactly.
 - Dantooine seeds 51-82, 4v4 laps, 600 game s, rate 25, meter on. 64 worlds, none failed.
-- Evidence: `.codex-research/danx-20261110-a/` (`runarms.log`, `compare-dan-35-82.txt` pooled with the earlier
+- Evidence: `danx-20261110-a/` (`runarms.log`, `compare-dan-35-82.txt` pooled with the earlier
   seeds 35-50, `compare-dan-51-82.txt` the new seeds alone, `worlds/{nd,b2}-dan-51..82`).
 
 ## Results (b2 minus nd, per 600 game s)

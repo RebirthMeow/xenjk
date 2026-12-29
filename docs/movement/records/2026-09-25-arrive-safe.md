@@ -49,9 +49,9 @@ gating the momentum look-ahead on the walk's keep.
 
 Settings as the drop-plan campaigns (items on, planned drops), pinned classes
 50 and 150, `--linger 4` (about 20 s of game time watched after each pickup).
-Both off: `.codex-research/arrivesafe-20260925-e/` (build `arrivesafe-build-20260925-f`;
+Both off: `arrivesafe-20260925-e/` (build `arrivesafe-build-20260925-f`;
 the off path is identical on `-g`, 32 of 32 shared ctf4 cases). Both on:
-`.codex-research/arrivesafe-20260925-f/` (build `arrivesafe-build-20260925-g`;
+`arrivesafe-20260925-f/` (build `arrivesafe-build-20260925-g`;
 `summary.txt`).
 
 | Map | Pairs | Faster | Slower | Sum | Died after pickup, off / on |

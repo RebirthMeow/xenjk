@@ -14,7 +14,7 @@ rejects the single-cause reading of them.
 ## Inputs
 
 Analyzer-v2 outputs under
-`.codex-research/move-replay-correction-20260917T061951996008Z`, and the
+`move-replay-correction-20260917T061951996008Z`, and the
 native logs they bind:
 
 | Arm | Native log | Paired candidates |

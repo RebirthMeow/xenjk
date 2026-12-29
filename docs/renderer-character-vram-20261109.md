@@ -1,8 +1,8 @@
 # Character texture memory: one budget (design and measurements, 2026-11-09)
 
-Branch `claude/char-vram-budget-a69081`, off `renderer/install68-models` 6fe7bb2f (the installed renderer line).
+Branch `char-vram-budget`, off `renderer/install68-models` 6fe7bb2f (the installed renderer line).
 Answers the 2026-11-09 character rendering review, textures lane: TX-1, TX-2, TX-3, TX-4, TX-5, TX-12
-(`.codex-research/review-charrender-20261109/textures.md`).
+(`review-charrender-20261109/textures.md`).
 
 Status words: **design** = written before the code; **built** = in the branch; **measured** = numbers below from this
 PC; nothing here is installed.
@@ -146,9 +146,9 @@ This PC (GeForce RTX 3080 12 GB: device-local heap 12,093 MB, the driver's budge
 pool held is what streamed and whole-loaded textures hold above their tails.
 
 Renderers: **before** = `renderer/install68-models` 6fe7bb2f (sha256 dd9ef751...); **after** = this branch at
-67b142c2 (7c15a3e7..., `.codex-research/char-vram-20261109/dll/after5`); **after+TX-5** = 373e1a30 on
-`claude/char-fixes-vram` (62b31f7d..., `.codex-research/char-fixes-20261109/dll/fix_vram`). Runs:
-`.codex-research/char-vram-20261109/runs/` (2026-11-09) and `.codex-research/char-fixes-20261109/runs/` (2026-11-10);
+67b142c2 (7c15a3e7..., `char-vram-20261109/dll/after5`); **after+TX-5** = 373e1a30 on
+`char-fixes-vram` (62b31f7d..., `char-fixes-20261109/dll/fix_vram`). Runs:
+`char-vram-20261109/runs/` (2026-11-09) and `char-fixes-20261109/runs/` (2026-11-10);
 tables with `python -I tools/char_vram_report.py table <tags> [--work <dir>]`.
 
 ### 3.1 The picker (TX-2, TX-3): browsing 26 rows, every second one also its second outfit
@@ -181,7 +181,7 @@ As a 6 GB card the picker stays under budget without squeezing (10 images moved 
 - **No mip pops while still.** The pop check (`char_vram_report.py pops`; mean absolute difference between still shots
   of the far view, sharpness of the figures' band): sq_b3300 1.42 and 1.22, sq_b2600 2.04 and 1.08, against
   1.82 and 1.04 in g8_after and 1.76 and 1.45 in x8_before (the frozen NPCs' idle motion). Sharpness 8.4 to 8.9 in
-  every arm. Sheets: `.codex-research/char-fixes-20261109/pops_squeeze.jpg`, `.codex-research/char-vram-20261109/pops_*.jpg`.
+  every arm. Sheets: `char-fixes-20261109/pops_squeeze.jpg`, `char-vram-20261109/pops_*.jpg`.
 
 ### 3.3 Character shadows (TX-1)
 
@@ -202,7 +202,7 @@ both). Roy's two 16,384 maps (256 MB each) are read by FMA stages marked `nomipm
 outside streaming, and no pin applies to them (review finding TX-21). The pin floor helps only a mipmapped map over
 2,048 on the player's own model; none of the installed heroes tried has one.
 
-### 3.5 TX-5 (on `claude/char-fixes-vram`)
+### 3.5 TX-5 (on `char-fixes-vram`)
 
 After `fs_restart` (handles stale), then sharper levels wanted (`r_streamBias -4` then 2): the branch tip left 171
 textures failed for the map; 373e1a30 reopened all 171 and ended with 0 failed, 333 of 333 above their tails.

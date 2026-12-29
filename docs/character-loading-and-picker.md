@@ -1,13 +1,11 @@
 # Character loading and the character picker (design, 2026-10-31)
 
-Owner: "if im tifa and trying to change to aerith, the game hangs for multiple seconds, like 10+", then: background and
-phased loading "sound band aid ish ... how is it supposed to be solved?", then "write the design", with a new model
-interface: "see preview of the model, maybe scroll through options up and down, maybe variants left and right ...
-something modern vs jka old way". Not NVMe (owner).
+The problem: changing from one hero model to another hangs the game for ten seconds or more. Background and phased loading should solve the cause, not hide it, and
+the new model interface should preview the model, scroll through models up and down and through variants left and right. The cause is not the drive (NVMe).
 
 Status: M0 and most of M1 built (section 5). The task-by-task plan, the interface spec and the order are in
 [character-loading-plan.md](character-loading-plan.md). Measurements and the switch timer are in
-`.codex-research/model-switch-20261031/` (`NOTES.md`, `switch_time.py`).
+`model-switch-20261031/` (`NOTES.md`, `switch_time.py`).
 
 ## 1. What happens today (measured)
 
@@ -47,7 +45,7 @@ Work redone on every load, though it depends only on the files:
 ### 1.1 Stage split (milestone 0)
 
 Update 2026-11-19: "not installed" below is the state when written. The stage timers and M1 (and M2a, M3, M4c) are installed:
-`character-loading-plan.md` records M0-M2a as Install 58 and the renderer, UI and picker as Install 61; Install 94
+`character-loading-plan.md` records when M0-M2a, the renderer, UI and picker were installed; the installed build
 (2026-11-19) later replaced the engine, renderer and modules with master's.
 
 
@@ -68,7 +66,7 @@ frame matters:
 
 \* This run shared the GPU with another session's job at 100% load, which inflates every stage that waits on the GPU
 (images, the hair and cloth uploads); images were 193 ms on a quiet GPU in the earlier run. Evidence and the other
-runs: `.codex-research/model-switch-20261031/NOTES.md` "Milestone 0".
+runs: `model-switch-20261031/NOTES.md` "Milestone 0".
 
 The renderer's `VkPipelineCache` starts empty each launch and is never saved (vk_init.cpp), so a model whose materials
 need new pipeline permutations compiles them in the switch frame.
@@ -237,8 +235,7 @@ applying is one confirm.
 
 ## 5. Milestones
 
-Update 2026-11-19: the "not installed" notes below are dated. The stage timers and M1 are installed (Installs 58 and 61,
-see `character-loading-plan.md`; Install 94 carries master's current code).
+Update 2026-11-19: the "not installed" notes below are dated. The stage timers and M1 are installed (see `character-loading-plan.md`; the installed build carries master's current code).
 
 
 0. **Stage timers** for the load path, printed under `r_loadProfile`. Built and measured 2026-10-31 (section 1.1);
@@ -254,7 +251,7 @@ see `character-loading-plan.md`; Install 94 carries master's current code).
      (25 -> 2 ms), so the saved cache pays off only without one.
    - Finished the same day: the cloth's ~60 ms was a third MikkTSpace pass; it reads the cache too (6 ms). With it,
      369 ms on a quiet GPU (textures 176, shader creation ~60, model and sidecar reads ~90). The unnamed PBR map
-     probes cost 4 ms. Evidence: `.codex-research/model-switch-20261031/NOTES.md` "Milestone 1".
+     probes cost 4 ms. Evidence: `model-switch-20261031/NOTES.md` "Milestone 1".
 2. **Asynchronous loader and pending swap** (3.2, 3.4). Done when no switch, cold or warm, produces a frame over
    50 ms in `switch_time.py`, and the old model stays drawn until the new one is ready.
 3. **Mip streaming** (3.3). Done when a new hero is visible within 100 ms of the request, sharp within 1 s warm, and
@@ -272,7 +269,7 @@ see `character-loading-plan.md`; Install 94 carries master's current code).
 ## 7. Review round 3 fixes (2026-11-06)
 
 Fable and Codex Astra reviewed the loading merge (b63c9dbb) read-only on 2026-11-06
-(`<levelport root>\levelport\look\review-20261106\REPORT.md`, area B). Fixed on `claude/r3-gameplay-fixes-212fe2`
+(`<levelport root>\levelport\look\review-20261106\REPORT.md`, area B). Fixed on `r3-gameplay-fixes`
 (not installed):
 
 - **Picker stack overflow** (both, `ui_picker.c`): `Picker_Animate` built the `animation.cfg` path with `strcpy` into

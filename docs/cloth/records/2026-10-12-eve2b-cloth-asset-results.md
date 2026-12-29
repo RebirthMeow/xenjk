@@ -1,8 +1,8 @@
-> Original: `.codex-research/eve2b-cloth-asset-20261012/RESULTS.md` (local research folder, untracked), copied verbatim on 2026-10-12. Script paths below refer to `tools/cloth/pipeline/asset/` (and sibling stages). Superseded for the current pipeline by the np-cloth record; the first-asset `dbg*.py`, `skd_to_ska.py`, `patch_replay.py` and `run_final.sh` were not copied. The data it names (meshes, GLM/GLA, pk3, `.cloth`) stays local and is never committed.
+> Original: `eve2b-cloth-asset-20261012/RESULTS.md` (local research folder, untracked), copied verbatim on 2026-10-12. Script paths below refer to `tools/cloth/pipeline/asset/` (and sibling stages). Superseded for the current pipeline by the np-cloth record; the first-asset `dbg*.py`, `skd_to_ska.py`, `patch_replay.py` and `run_final.sh` were not copied. The data it names (meshes, GLM/GLA, pk3, `.cloth`) stays local and is never committed.
 
 # Eve 2B skirt cloth asset on the JKA `_humanoid` skeleton: results (2026-10-12)
 
-Offline only. No game code, no game launch, `codemp/cgame/cloth/skirt_sim.{c,h}` untouched. Everything here derives from game assets, which stay local. Format: `FORMAT.md`. Work folder: `.codex-research/eve2b-cloth-asset-20261012/`.
+Offline only. No game code, no game launch, `codemp/cgame/cloth/skirt_sim.{c,h}` untouched. Everything here derives from game assets, which stay local. Format: `FORMAT.md`. Work folder: `eve2b-cloth-asset-20261012/`.
 
 ## Files
 - `out/eve2b_skirt.cloth` (864 KB) the asset (SKA1). `out/eve2b_skirt_rawcollider.cloth` same with the undecimated-edge collider (alternative).

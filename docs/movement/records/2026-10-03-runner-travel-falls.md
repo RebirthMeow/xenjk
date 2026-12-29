@@ -2,7 +2,7 @@
 
 Owner (2026-10-03): accept camping's fall cost ([camp falls](2026-10-03-runner-camp-falls.md)), then work on the
 runners' travel falls in general. Offline first on the retained 4v4 worlds
-(`.codex-research/b3-20261002-a/runcamp/`, 32 worlds, build `b3-build-20261002-j`; camping does not change travel, so
+(`b3-20261002-a/runcamp/`, 32 worlds, build `b3-build-20261002-j`; camping does not change travel, so
 both arms count), then one change measured.
 
 ## What the 301 runner falls are
@@ -43,11 +43,11 @@ clips the velocity inside Pmove, so it never fires, and no rollout models bodies
 `bot_moveContactKnock` (measured at default 0; default on since, owner): a Pmove that touched another client and left the bot airborne, during a committed
 hop (stage before onward), voids the sequence as a hit does, and the knock recovery steers from where the body left
 it. A `[MOVE] ... edge=knock reason=contact` line is logged in both settings, so arms compare
-(`.codex-research/contact-20261003-a/contacts.py`). It applies to every movement bot, defenders included.
+(`contact-20261003-a/contacts.py`). It applies to every movement bot, defenders included.
 
 ## Measured
 
-Build `contact-build-20261003-a`, `.codex-research/contact-20261003-a/` (`run.sh`), 16 worlds an arm, 4v4 as in
+Build `contact-build-20261003-a`, `contact-20261003-a/` (`run.sh`), 16 worlds an arm, 4v4 as in
 `runcamp`, primary `runners_falls`.
 
 Per 600 game s (`laps_compare.py`; one `on` world replayed another, 15 distinct):

@@ -3,7 +3,7 @@
 Handoff item (owner, 2026-10-06: frame cost next). Target: 4v4 p99 under 25 ms, at most about 246 frames a world
 over 25 ms. Timing worlds run one at a time, Dantooine v3 and Kejim seeds 1-2, the usual 4v4 laps options with the
 frame meter (`bot_moveFrameMeter 1`, `bot_moveFrameMeterSlow 25000`). Research directory
-`.codex-research/frame-20261006-a/` (`timing.sh`, `src.sh`, `pool.sh`, `frames.py`, `src.py`).
+`frame-20261006-a/` (`timing.sh`, `src.sh`, `pool.sh`, `frames.py`, `src.py`).
 
 ## Where HEAD stands
 
@@ -69,7 +69,7 @@ before its hop, the cost that took captures from the walk deferral before its re
 Not measured yet: outcomes (captures, falls, hops) at S = 550, and Kejim at 550. Default stays off.
 
 **Outcomes at S = 550** (2026-10-07, owner: study the built option's downsides; build `joindefault-build-20261007-a`,
-so route tables and reroute joins on in both arms; paired seeds 3-18 a map, `.codex-research/poolend-outcome-20261007-a/`:
+so route tables and reroute joins on in both arms; paired seeds 3-18 a map, `poolend-outcome-20261007-a/`:
 `run.sh`, `paired.py` with the `[BUDGET]` walk and drop tallies, `paired.txt`, `compare.txt`):
 
 | on - off, 16 seeds | Kejim | Dantooine |
@@ -115,7 +115,7 @@ performance gain). Default left to the owner. A smaller hop cost may be had at a
 falls +1.2 +- 0.9, the one figure to watch). Recommended default: 700.
 
 **Enabled by default** (owner, 2026-10-07; d1b05162, build `pooldefault-build-20261007-a`): unset, Dantooine seed 3
-replays `dan/s700-3` exactly (`.codex-research/pooldefault-20261007-a/`).
+replays `dan/s700-3` exactly (`pooldefault-20261007-a/`).
 
 **Kejim worlds do not replay.** A second off world of Kejim seed 3 on this build (`kej/offrep-3`) leaves `kej/off-3`
 at 0:16 of the game log; Dantooine seed 3 replays exactly (`dan/offrep-3`). Kejim comparisons are paired by seed, so
@@ -141,7 +141,7 @@ replay check) may be this rather than the build. Cause not looked for.
 
 ## Proposal: parallel rollouts inside the frame (owner asked, 2026-10-06; not started)
 
-Owner: "is it time to add a thread just for bot calcs?" Recommendation: yes, as a fork-join pool of worker threads
+Is it time for a thread just for the bots? Recommendation: yes, as a fork-join pool of worker threads
 that run one search's candidate rollouts in parallel while the main thread waits, not an AI thread running on its own
 clock (that would end the replayable worlds every comparison here rests on).
 
@@ -173,9 +173,9 @@ Owner: benchmark against the dev CPU for simplicity, keep route quality, and tak
 of it; testing and development may use more. `defense_laps.py --cpus spec` passes the engine's `com_affinity 14`
 (logical CPUs 2 and 4: two separate performance cores, not hyperthread siblings, not efficiency cores 16-19, not CPU
 0). A mask set on the process from outside is reset by the engine's init (`Sys_SetProcessorAffinity`, `com_affinity`
-default 0), so the first attempt ran unpinned (kept in `.codex-research/frame-20261006-b/unpinned-aborted/`).
+default 0), so the first attempt ran unpinned (kept in `frame-20261006-b/unpinned-aborted/`).
 
-**Pinned baseline**, same build and options as "Where HEAD stands" (`.codex-research/frame-20261006-b/`, `timing.sh`,
+**Pinned baseline**, same build and options as "Where HEAD stands" (`frame-20261006-b/`, `timing.sh`,
 `compare.py`). Every pinned world replays its unpinned twin exactly over the first 600 game seconds (game log hash; a
 world stops a little past 600 s, so its last lines vary). The bots are single-threaded, so pinning should not move
 timing; three worlds are within noise (two unpinned runs of Dantooine 1: p99 32.5 / 33.0, over 25 ms 645 / 660).
@@ -221,7 +221,7 @@ the deferrals at two cores. Owner decision pending.
 ## Where the candidate rollouts go (retained-log estimate, 2026-10-06)
 
 Owner question: instead of deferring searches, can a search find the good routes first? Estimate from the four
-pinned timing worlds' logs, no new runs (`.codex-research/frame-20261006-b/`, `prune_estimate.py`, `nowinner.py`,
+pinned timing worlds' logs, no new runs (`frame-20261006-b/`, `prune_estimate.py`, `nowinner.py`,
 `fail_tail.py`). Every judged candidate prints `[SPIKE]` (outcome, frames rolled, done frame); the committed one is
 named by its plan line (matched by client and plan id, since a deferred search is taken on a later frame). Frames are
 rollout steps as logged, before replay savings; the walk reference rollouts are not counted. "Slow" is the searches
@@ -260,7 +260,7 @@ so it changes behaviour and needs an outcome comparison.
 Owner question: outcomes depend on speed, heading and the rest, so what would it take to learn the consistently bad
 candidates and skip them? Diagnostic ce181d40 appends the search's root state to `[SPIKE]` (position, graph cell,
 velocity and route yaw, ground, Force Speed and its time left, Force); build `rootdiag-build-20261006-a`, the four
-seeded 4v4 worlds run four at once (`.codex-research/rootdiag-20261006-a/`, `run.sh`). The bot's route destination
+seeded 4v4 worlds run four at once (`rootdiag-20261006-a/`, `run.sh`). The bot's route destination
 is the `to=` of its latest path line. Scripts there: `consistency.py` (a memory learned during one world),
 `cross_world.py` (learned on one seed, played on the other), `search_level.py`, `prefill_bound.py`.
 
@@ -308,7 +308,7 @@ straight line at 450 u/s as the heuristic: walk links at the wish speed less a f
 (provably a lower bound per link), strafe edges at their cost with the potential's change, other edges at their cost,
 the clearance penalty included; one table without Speed, one with. Learned edges are folded in incrementally. Mode 2
 runs every state search both ways, keeps the straight line's result and prints `[PLANGUIDE]`; the four seeded 4v4
-worlds per variant (`.codex-research/guide-20261006-a/`, `guide_check.py`).
+worlds per variant (`guide-20261006-a/`, `guide_check.py`).
 
 | variant (two worlds a map) | Dantooine planner | Kejim planner | Kejim searches over 5,000 expanded |
 | --- | --- | --- | --- |
@@ -390,7 +390,7 @@ plan line's `body_fallback=1`). `Graph_BodiesEncloseGoal` tests before the first
 cell with a walk or diagonal arc into the goal (any cell in the graph) is body-blocked and is not the root, and no edge
 of any state lands on the goal. Then the replan goes straight to the second pass. Exact, so routes are unchanged; the
 plan line is unchanged too, and a `[BODYSKIP]` line (not a decision line) counts each skip. Worlds in
-`.codex-research/enclosed-20261006-a/` (`run.sh`, `fallbacks.py`, `fallbacks.txt`), 4v4 laps options with the frame
+`enclosed-20261006-a/` (`run.sh`, `fallbacks.py`, `fallbacks.txt`), 4v4 laps options with the frame
 meter, unpinned, four at once.
 
 - **Identity**: mode 1 replays mode 0 on Kejim seeds 1 and 2 (`laps_identity.py`: game log and 160,115 / 153,182
@@ -418,7 +418,7 @@ Plan lines carry `split=1` (cell route meanwhile) or `split=2 split_from=` (inst
 so worlds replay. Not verified: that split 0 replays the previous build (cross-batch Kejim worlds diverge at their first
 plan line, as in the enclosed check batch; same-build checks only).
 
-Pinned two-core spec, one world at a time (`.codex-research/split-20261007-a/`, `timing.sh`, `split.py`;
+Pinned two-core spec, one world at a time (`split-20261007-a/`, `timing.sh`, `split.py`;
 `src.py` from frame-20261006-a for sources):
 
 | world | p99 ms, split 0 / 2000 | over 25 ms | worst ms | replans of 50 ms or more | split installs |
@@ -452,11 +452,11 @@ against 5.3. Budgets 4000 and 8000 (`timing3.sh`) read anywhere from better to f
 **Work meter** (0b5294b4, `[FRAMEWORK]`): per frame, forecast steps and planner expansions over every bot, as
 quantiles; counts replay exactly whatever the machine does, so arms run four at once. Its `est_*` weights (25 us a
 step, 3 us an expansion) overstate Dantooine's p99 about 2.5 times; read the counts. Split 0/2000/4000/8000 on both
-maps (`.codex-research/split-20261007-b/`, `work.py`, `work.txt`): step tails equal; the 99.9th percentile of
+maps (`split-20261007-b/`, `work.py`, `work.txt`): step tails equal; the 99.9th percentile of
 expansions a frame 22,000-45,000 in every arm, worst frames 45,000-138,000; hops, chained hops and speed with no
 consistent change. Splitting bounds the replan's search but not the frame's expansions.
 
-**Where the expansions go** (`[FRAMEEXP]`, 9a8fd34b and bfbea90a; `.codex-research/split-20261007-c/exp.py`):
+**Where the expansions go** (`[FRAMEEXP]`, 9a8fd34b and bfbea90a; `split-20261007-c/exp.py`):
 frames of 10,000 expansions or more, by source, split off (`split-20261007-e/`, seeds 1-2):
 
 | map | replan state search | reroute state searches (from candidate landings) | cell searches outside the planner | frames a world |
@@ -490,7 +490,7 @@ table is built over frames, 4,000 settled cells a frame (`Graph_PathTableStep`, 
 answering meanwhile. Edges added, made cheaper or back from an off are relaxed in; an edge turned off, disabled or made
 dearer repairs only the cells whose time ran through it (tight arcs, ties included); a load, a learned-edge reset, the
 clearance or a lift's state rebuilds. Under bodies or a corridor the search answers. Table work counts in the work
-meter. Research: `.codex-research/table-20261007-a/` (first version, `check.py`), `-b`, `-c`, `table-outcome-20261007-a/`
+meter. Research: `table-20261007-a/` (first version, `check.py`), `-b`, `-c`, `table-outcome-20261007-a/`
 (`run.sh`, `run2.sh`, `paired.py`, `paired.txt`, `paired-kej16.txt`).
 
 - **Correct**: check mode answers with the search and replays off exactly (Kejim 1, Dantooine 1). Where the table's
@@ -526,12 +526,12 @@ record its old cost). `PathFold` now folds the queue as one batch against each c
 change since (`PathChange` records it; -1 no arc), recomputes the marked cells, relaxes the changes and settles once.
 `tools/test_movement_path_fold.py` compiles the shipped code and requires folded tables to equal fresh ones (the
 review's chain, a cheaper-then-dearer edge, 20,000 random batches); HEAD's per-change repair fails the chain case.
-Check mode, the table-20261007-a configuration, Kejim and Dantooine seeds 1-2 (`.codex-research/fold-check-20261007-a/`,
+Check mode, the table-20261007-a configuration, Kejim and Dantooine seeds 1-2 (`fold-check-20261007-a/`,
 `check.py` from table-20261007-a): 11,871 differing queries, table never missing where the search found a route, dearer
 only by 1 ms float ties (17, all on Dantooine; build c had 10 in one world), cheaper in 8,492. Repaired cells a world:
 Kejim 45,839 / 25,920, Dantooine 412,203 / 229,281 (build c: 57,665 Kejim and 177,351 Dantooine in mode 2, 40,916-468,344
 in mode 1), inside the earlier worlds' range. Work counts, Dantooine seeds 3-10 paired, tables on - off on the same
-build (`.codex-research/fold-outcome-20261007-a/`, `paired.txt`): est. frames over 25 ms 2,485 -> 1,943 (-542 +- 155),
+build (`fold-outcome-20261007-a/`, `paired.txt`): est. frames over 25 ms 2,485 -> 1,943 (-542 +- 155),
 est. p99 -11.2 +- 2.5 ms, expansions p99 -3,888 +- 568, p99.9 -10,013 +- 1,935, frames of 10,000 expansions or more
 522 -> 276, their outside cell expansions -79%; hops, chained hops, speed and airborne share unchanged. Repaired cells
 on the same seeds: mean 196k against build d's 240k (per seed 25k-467k against 113k-499k). The fold costs no more
@@ -551,7 +551,7 @@ reroute search can take (links, diagonals, every edge from its cell whatever its
 whose StrafeNear owners include the edge's cell, no reach test), so a floor on any route a search returns; geometry
 only, edges added are relaxed in. Mode 1 refuses a candidate without its search when landing time plus floor fails the
 gate. `PathRemainingMs` now sums `Graph_PriceMs`, the same function. Check worlds, seeds 3-4, 4v4 laps options
-(`.codex-research/prune-20261007-a/`, `run.sh`, `check.py`, `check.txt`):
+(`prune-20261007-a/`, `run.sh`, `check.py`, `check.txt`):
 
 | world | candidates asked | floor refuses | wrong | reroute expansions | saved | horizon changes | table settles / relaxations |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -582,7 +582,7 @@ records its time there plus that rest; it ends when its lowest heap key plus the
 (slack 0: nothing it holds can still beat it by its own heuristic; a large slack: the first join it reaches), or at
 the goal as before, and the rest of the route left is spliced on. Planner directives and required edges disable it.
 
-**Check mode** (both searches run, the whole one's route kept; `.codex-research/join-20261007-a/` slack 0, seeds 3-4;
+**Check mode** (both searches run, the whole one's route kept; `join-20261007-a/` slack 0, seeds 3-4;
 `-b` slack 2000 and 1000000 seed 3; `-c` the same with joins from the landing's nearest cell; `check.py`):
 
 | slack | Kejim reroute expansions | Dantooine | routes identical | price of differing routes, bounded - whole |
@@ -597,7 +597,7 @@ nearest cell instead of the root's index changed little. The worst planner-cost 
 the walk model: the route left carries times planned in another state (without Speed, around bodies since gone).
 
 **Outcomes**, first join (slack 1000000) against off, paired seeds 3-18 on both maps, build `join-build-20261007-c`
-(`.codex-research/join-outcome-20261007-a/`: `run.sh`, `run2.sh`, `paired.py`, `paired.txt` seeds 3-10,
+(`join-outcome-20261007-a/`: `run.sh`, `run2.sh`, `paired.py`, `paired.txt` seeds 3-10,
 `paired16.txt`, `compare.txt`, `compare16.txt`):
 
 | on - off, 16 seeds | Kejim | Dantooine |
@@ -634,11 +634,11 @@ rest, and `costMs` is telemetry only. So the refresh was made a validity test in
 route left expected at that cell and with the same Speed power state (from the route's start window and times); a
 route planned around bodies (a replan's first pass) is not joined. Paths carry `speedMs` and `bodies`.
 
-Check, first join (`.codex-research/join-20261007-d/`): among searches that may join, reroute expansions 0.15x Kejim,
+Check, first join (`join-20261007-d/`): among searches that may join, reroute expansions 0.15x Kejim,
 0.39-0.44x Dantooine; per world about 2,500-2,800 searches cannot join because the route left was planned around
 bodies, and the power test refuses far more joins than the speed test (Dantooine seed 3: 54,686 / 437).
 
-Outcomes, paired seeds 3-18 (`.codex-research/join-outcome-20261007-b/`, `run.sh`, `paired.py`, `paired.txt`,
+Outcomes, paired seeds 3-18 (`join-outcome-20261007-b/`, `run.sh`, `paired.py`, `paired.txt`,
 `compare.txt`); the off arms replay the earlier run's (Dantooine all captures 10.60 both times):
 
 | on - off, 16 seeds | Kejim | Dantooine |
@@ -660,7 +660,7 @@ whole search may find the route a joined one keeps missing).
 
 ### Where the captures went, and 16 more seeds (owner: look for the mechanism, 2026-10-07)
 
-**Carry legs** (`.codex-research/join-outcome-20261007-a/carries.py`, `carries.txt`: per carrier episode from the play
+**Carry legs** (`join-outcome-20261007-a/carries.py`, `carries.txt`: per carrier episode from the play
 CSV, pickup to capture or death): leg time to home (median 15.5-16.5 s), deaths at home, where on the leg carriers die
 and time held at home with the home flag away are unchanged in both join arms. The loss moves between roles from run
 to run: Dantooine first join mostly the runner (127 -> 112 of about 520 carries), Dantooine with the validity test
@@ -688,7 +688,7 @@ First join (`bot_moveRerouteJoin 1`, `bot_moveRerouteJoinSlack 1000000`, validit
 the default: the largest frame gain measured on Dantooine with hops unchanged. The owner decides. The validity test
 is now optional (`bot_moveRerouteJoinValid`, default 0; e234eb14, build `join-build-20261007-e`), so
 `bot_moveRerouteJoin 1` with slack 1000000 is the measured form: Dantooine seed 3 on build e replays build c's world
-event for event (`.codex-research/join-replay-20261007-a/`; game logs equal but for the version and shutdown lines);
+event for event (`join-replay-20261007-a/`; game logs equal but for the version and shutdown lines);
 Kejim seed 3 diverges at 0:13 with joins off as well, the usual cross-build divergence.
 
 **Kejim seeds 35-50** (owner, 2026-10-07; `run4.sh`, build c; `compare48-kej.txt` over all 48): paired team captures
@@ -701,14 +701,14 @@ standard errors.
 **Enabled by default** (owner, 2026-10-07; b9addd2e, build `joindefault-build-20261007-a`): `bot_moveRerouteJoin` 1
 and `bot_moveRerouteJoinSlack` 1000000 when unset; `bot_moveRerouteJoinValid` stays 0. With the cvars unset,
 Dantooine seed 3 replays the measured form's world (build e, cvars set) exactly; reroute lines that joined: Kejim seed
-3 4,450 of 4,516, Dantooine 4,623 of 4,653 (`.codex-research/joindefault-20261007-a/`).
+3 4,450 of 4,516, Dantooine 4,623 of 4,653 (`joindefault-20261007-a/`).
 
 ## HEAD timing on the 2026-10-07 defaults (2026-10-07)
 
 Pinned two-core spec (`--cpus spec`), one world at a time, the same options and seeds as the pinned baseline above
 ("Two-core spec, pinned baseline"); build `pooldefault-build-20261007-a` (d1b05162: route tables, reroute first join,
 frame-end pool 700 all default; HEAD 6fd5edb2 differs in docs only). Background at launch: one node process at about
-1 core of 20. `.codex-research/pooldefault-timing-20261007-a/` (`timing.sh`, `compare.py`); all four worlds exit 0.
+1 core of 20. `pooldefault-timing-20261007-a/` (`timing.sh`, `compare.py`); all four worlds exit 0.
 
 | world | p99 ms base / HEAD | over 25 ms | mean ms | worst ms | captures red+blue |
 | --- | --- | --- | --- | --- | --- |

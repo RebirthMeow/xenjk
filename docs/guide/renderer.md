@@ -8,7 +8,7 @@ glow, 4x MSAA with alpha to coverage, PBR material sidecars and material keyword
 capture, and the bench tools used to measure all of this.
 
 **Status:** `rd-vulkan` is the installed game's default renderer, built from `master` for both clients
-(`rd-vulkan_x86.dll` beside `xenjk.x86.exe`, `bin64/rd-vulkan_x86_64.dll` beside `bin64/xenjk.x86_64.exe`; Install 94,
+(`rd-vulkan_x86.dll` beside `xenjk.x86.exe`, `bin64/rd-vulkan_x86_64.dll` beside `bin64/xenjk.x86_64.exe`,
 2026-11-19). Every feature here is in `master` and on by default, with three exceptions: bloom (off by default),
 the `r_smoke` volumetric smoke (a look-only prototype that draws nothing until the `smoke` command is used) and the
 debug views. rd-vanilla is still built and shipped as the fallback.

@@ -9,8 +9,8 @@ The retained 525425–525975 failure lacks native collision identity and cached
 pre-hop state. Its three fresh-path solo approximations are not replays. The
 current experiment adds opt-in evidence capture, not a gameplay correction.
 
-Build: `.codex-research/strafe-build-flightcontact-980a6a09ef764899978dd1d2d8817614`.
-Evidence: `.codex-research/flight-contact-c9e102ce84ea41baaf1a34be628833a8`.
+Build: `strafe-build-flightcontact-980a6a09ef764899978dd1d2d8817614`.
+Evidence: `flight-contact-c9e102ce84ea41baaf1a34be628833a8`.
 Production movement remains the background-recovery baseline. Diagnostics wrap
 only actual native Pmove traces, after forecast preparation, forwarding each
 trace exactly once and restoring the callback afterward. The capture stores

@@ -9,14 +9,14 @@ record describes behaviour and does not set parameters.
 
 ## Session
 
-- `tools/play_vs_runner.py --build .codex-research/roles-build-20260929-c`,
+- `tools/play_vs_runner.py --build roles-build-20260929-c`,
   `mp/ctf_kejim`, localhost. The owner was red (`Padawan`) and the runner blue,
   in the gates' production configuration. The build's 1,133 source hashes
   equal the tree at 86a32b40.
-- Retained in `.codex-research/play-vs-runner-20260929T205057Z/live/`: server
+- Retained in `play-vs-runner-20260929T205057Z/live/`: server
   demos from both POVs, the server console, the runner's play log and
   `play-game.log`.
-- `python tools/play_defense_study.py .codex-research/play-vs-runner-20260929T205057Z`
+- `python tools/play_defense_study.py play-vs-runner-20260929T205057Z`
   writes `report.txt` and `summary.json` there.
   - **Sources:** the owner's POV demo through `base_defender_study.extract_demo`
     (217 s, 4,389 samples, no lost events); the runner's play log (250 ms

@@ -9,7 +9,7 @@ an exact replay of the human, or a sub-15-second bot run.
 
 ## Bound evidence
 
-Local evidence is `.codex-research/human-landing-probe-20260917-a/`:
+Local evidence is `human-landing-probe-20260917-a/`:
 `prepare.py`, `cases.json`, `binding.json`, `summarize.py`, `summary.json`, and
 the `control`, `sweep`, `path-audit-on`, `path-audit-off` worlds. Each world
 retains commands, settings, server log, sampled trajectory and result.

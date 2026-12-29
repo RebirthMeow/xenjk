@@ -4,14 +4,14 @@ Queue: [overnight-tests.md](../../overnight-tests.md) items 6-7.
 
 ## Build
 
-The first start (`.codex-research/gate-rows-20261013-a`, on `master-build-20261013-a`) refused every world: the
+The first start (`gate-rows-20261013-a`, on `master-build-20261013-a`) refused every world: the
 runner's source check found client/renderer files changed since that build (b0440702 and later). Its directories are
 kept with `REFUSED.txt`; so is the explorer start it triggered (`reexplore-chain-20261014-a`, `explorer-reex-*-20261014-a.missed*`).
-Re-run on a fresh build of HEAD (`fcb5fd27`, branch `renderer/pbr-materials`), `.codex-research/night-build-20261014-a`;
+Re-run on a fresh build of HEAD (`fcb5fd27`, branch `renderer/pbr-materials`), `night-build-20261014-a`;
 `git diff master HEAD -- codemp/game codemp/server codemp/qcommon` is empty, so it is master's game code. Chain:
-`.codex-research/night-20261014-a.sh`, log `night-20261014-a.log`.
+`night-20261014-a.sh`, log `night-20261014-a.log`.
 
-## Item 6: gate rows 2 and 4 (`.codex-research/gate-rows-20261014-a`, `run.py`)
+## Item 6: gate rows 2 and 4 (`gate-rows-20261014-a`, `run.py`)
 
 | Row | Bound | 2026-10-09 | 2026-10-14 |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ Re-run on a fresh build of HEAD (`fcb5fd27`, branch `renderer/pbr-materials`), `
 Row 4's miss is gone on the merged defaults. Row 2 is unchanged, and the library makes no difference at class 150
 (library and control identical), which is what item 7 addresses.
 
-## Item 7: level-1 library re-explore (`.codex-research/reexplore-chain-20261014-b.sh`)
+## Item 7: level-1 library re-explore (`reexplore-chain-20261014-b.sh`)
 
 Copy of `defer-chain-20261005-a.sh` on `night-build-20261014-a`, new names (`explorer-reex-l{1,2}-c{75..150}-20261014-b`,
 results in `reexplore-chain-20261014-b/`, `progress.log`). 05:27-06:29; every cell confirmed on its first try.
@@ -34,7 +34,7 @@ results in `reexplore-chain-20261014-b/`, `progress.log`). 05:27-06:29; every ce
 Library `reexplore-chain-20261014-b/library/mp_ctf_kejim_-1301924053/` (same graph key `g1-98eb1e97c24a4e21`). Kejim
 floor with it (`floor-kejim-lib`): 36/36 green.
 
-### Item 6 rows with the new library (`.codex-research/gate-rows-20261014-b`)
+### Item 6 rows with the new library (`gate-rows-20261014-b`)
 
 `gate-rows-20261014-a/run.py` with `LIBRARY` pointed at the new library, same build, otherwise unchanged.
 

@@ -17,9 +17,9 @@ The corrections below clarify evidence scope; no collection was rerun.
 
 ## Where the evidence comes from
 
-`.codex-research/pkgD-corridor-20260911/extract_corridor.py` reads the carried
+`pkgD-corridor-20260911/extract_corridor.py` reads the carried
 episodes of the twenty arm G worlds
-(`.codex-research/depleted-return-20260911-g`, build
+(`depleted-return-20260911-g`, build
 `b5d38e71…`, sources matching the working tree) and separates the episodes
 that flew route 5's group 1 from those that did not. In the band
 `3600 < y < 4300` the group-1 flight runs at x 2538..2663 and the depleted

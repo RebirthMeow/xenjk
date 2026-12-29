@@ -130,10 +130,10 @@ threshold, negative unsafe/off-guide and held-flight cases, and the 26-body and
 ## Evidence
 
 The six release lines, the prepared-group lines and the R5-blue frame sequence
-are in `.codex-research/pkgD-step4-20260911/candidate-r1/R*/server.log`, which
+are in `pkgD-step4-20260911/candidate-r1/R*/server.log`, which
 is the collection's own retained output. Commands that reproduce the extraction:
 
 ```bash
-grep -h "release.*reason=takeoff_flight_resources" .codex-research/pkgD-step4-20260911/candidate-r1/R*/server.log
-grep -h "FASTRETURN] group route=2[67]" .codex-research/pkgD-step4-20260911/candidate-r1/R5-blue/server.log | sort -u
+grep -h "release.*reason=takeoff_flight_resources" pkgD-step4-20260911/candidate-r1/R*/server.log
+grep -h "FASTRETURN] group route=2[67]" pkgD-step4-20260911/candidate-r1/R5-blue/server.log | sort -u
 ```

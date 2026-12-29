@@ -1,8 +1,8 @@
 # Review batch 1: fixes that leave bot-only worlds unchanged (2026-11-10)
 
-Owner, 2026-11-10: "Yes" to batch 1 of the 2026-11-09 review's remaining open findings. These are the ones the
+2026-11-10: batch 1 of the 2026-11-09 review's remaining open findings. These are the ones the
 lane reviews mark "none", "latent" or "log only" for outcomes, so a seeded bot-only world must replay. Commit ce7f0cd9
-on `claude/bot2-review-next`; the defender and movement parts were written by two subagents and reviewed here.
+on `bot2-review-next`; the defender and movement parts were written by two subagents and reviewed here.
 
 ## Done
 
@@ -36,6 +36,6 @@ new-defaults control `ndctl-20261110-a/worlds/nd-*` (build -g), using the branch
 - **Replay:** all four worlds identical (game log and every decision line).
 - **Work:** `[FRAMEWORK]` traces fall 0.2-1.1% on three of the four (Kejim 35: 76.67M → 76.54M; Kejim 36: 84.20M →
   83.30M; Dantooine 35: 103.40M → 103.06M), probably BA-8's early-out; Dantooine 36 is unchanged.
-- **Evidence:** `.codex-research/batch1-20261110-a/` (`run.sh`, `run.log`, `identity-*.txt`, `worlds/`).
+- **Evidence:** `batch1-20261110-a/` (`run.sh`, `run.log`, `identity-*.txt`, `worlds/`).
 
 Not timed.

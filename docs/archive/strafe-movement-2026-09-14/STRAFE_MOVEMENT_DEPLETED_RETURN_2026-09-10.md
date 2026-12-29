@@ -13,15 +13,15 @@ choice and Package D's branch lanes.
 
 | What | Where |
 |---|---|
-| Package A attribution, eight findings | `.codex-research/depleted-return-20260910-a/attribution.md` |
-| Package C record, tuning rounds, honest gaps | `.codex-research/corner-momentum-20260910/record.md` |
-| Declared cases (20, both directions) | `.codex-research/depleted-return-20260910-a/cases.json` |
-| Before worlds + audit (build `a7fa5e58…`) | `.codex-research/depleted-return-20260910-a/worlds`, `momentum-audit.json` |
-| After worlds + audit (build `131d3e82…`) | `.codex-research/depleted-return-20260910-d/worlds`, `momentum-audit.json` |
-| Intermediate pass-through tuning rounds (retained) | `.codex-research/depleted-return-20260910-b`, `-c` |
-| Recorded start states (212) from the owner's play | `.codex-research/depleted-return-20260910-a/seeds.json` |
-| Corner-track law selection | `.codex-research/pkgC3-corner-track/result.json` |
-| Refused poses and the source-freeze refusal, retained | `.codex-research/depleted-return-20260910-a/worlds/R7*-red-z1922.9`, `.codex-research/corner-cases-20260910/before` |
+| Package A attribution, eight findings | `depleted-return-20260910-a/attribution.md` |
+| Package C record, tuning rounds, honest gaps | `corner-momentum-20260910/record.md` |
+| Declared cases (20, both directions) | `depleted-return-20260910-a/cases.json` |
+| Before worlds + audit (build `a7fa5e58…`) | `depleted-return-20260910-a/worlds`, `momentum-audit.json` |
+| After worlds + audit (build `131d3e82…`) | `depleted-return-20260910-d/worlds`, `momentum-audit.json` |
+| Intermediate pass-through tuning rounds (retained) | `depleted-return-20260910-b`, `-c` |
+| Recorded start states (212) from the owner's play | `depleted-return-20260910-a/seeds.json` |
+| Corner-track law selection | `pkgC3-corner-track/result.json` |
+| Refused poses and the source-freeze refusal, retained | `depleted-return-20260910-a/worlds/R7*-red-z1922.9`, `corner-cases-20260910/before` |
 
 World configuration for every case, identical to the owner's installed runner:
 `bot_supportedSpans 1`, `bot_supportedCorners 2`, `bot_supportedTrace 1`,
@@ -37,12 +37,12 @@ A fresh build is required after any C/C++/header/CMake change, and the smoke
 runner refuses a build whose sources no longer match the checkout.
 
 ```powershell
-$b = '.codex-research/strafe-build-' + [guid]::NewGuid().ToString('N')
+$b = 'strafe-build-' + [guid]::NewGuid().ToString('N')
 python tools/strafe_fixture_build.py --out $b
 ```
 
 ```bash
-python .codex-research/depleted-return-20260910-a/run_cases.py --build <build> --out <out>/worlds --cases .codex-research/depleted-return-20260910-a/cases.json --flight-artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --game-seconds 55 --seconds 170 --workers 4 --port 48000
+python depleted-return-20260910-a/run_cases.py --build <build> --out <out>/worlds --cases depleted-return-20260910-a/cases.json --flight-artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --game-seconds 55 --seconds 170 --workers 4 --port 48000
 ```
 
 ```bash
@@ -189,7 +189,7 @@ the depleted cases and falls through to the generic supported fallback, because
 `strafe_flightplan_check`, `strafe_fast_return_check`,
 `strafe_route_resume_check`, `strafe_catalog_check`, `strafe_hop_arrival_check`
 all pass; Python suites 384 tests OK. The sweep is retained in
-`.codex-research/handoff-checks-20260910`, and every `codemp/` source hash
+`handoff-checks-20260910`, and every `codemp/` source hash
 recorded in those `result.json` files matches the working tree, so the pass
 is bound to the sources this handoff describes and not to an earlier revision. `strafe_route_resume_check` and
 `strafe_catalog_check` had been stale since the fast-return lane landed (last

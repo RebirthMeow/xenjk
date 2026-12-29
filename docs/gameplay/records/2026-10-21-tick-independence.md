@@ -3,7 +3,7 @@
 Design and decisions: [TICK_INDEPENDENCE.md](../TICK_INDEPENDENCE.md).
 
 - **Branch:** `gameplay/tick-independence`, cut from `master` a265c31c, uncommitted.
-- **Build:** `.codex-research/tick-dev-build` (incremental dev build). Its source manifest
+- **Build:** `tick-dev-build` (incremental dev build). Its source manifest
   (20261021T123123252521Z.sources.json) matches the source the smoke ran on, with no file changed after the build.
 
 ## Logic check
@@ -25,7 +25,7 @@ At 30 Hz every on-value equals stock for the exceptions, and the saber pass runs
 ## Native smoke
 
 The smoke ran private localhost dedicated servers with stock bots, 90 s per world, four worlds at a time, on ports
-29170-29183. The script and evidence are in `.codex-research/tick-smoke-20261021T123143Z/` on the main checkout's D:
+29170-29183. The script and evidence are in `tick-smoke-20261021T123143Z/` on the main checkout's D:
 drive: `results.json`, and per world `console.log`, `games.log`, `smoke.cfg` and the build manifest. The staging
 copies stay under `%LOCALAPPDATA%/xenjk-play/tick-smoke-*` on C:.
 

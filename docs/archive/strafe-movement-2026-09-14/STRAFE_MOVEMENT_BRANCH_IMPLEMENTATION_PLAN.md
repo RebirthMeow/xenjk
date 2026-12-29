@@ -75,7 +75,7 @@ solo result does not qualify T6 or change its acceptance clause.
    initial-condition split, T5's exact-12/censoring/post-expiry gates and
    reconciled branch frames, with 459 pure checks passing, every frozen output
    preserved and the corrected outputs under
-   `.codex-research/pkgD-contracts-20260911`. What it leaves open needs runtime
+   `pkgD-contracts-20260911`. What it leaves open needs runtime
    changes and belongs to item 2: one terminal event per branch instance,
    branch instance identity and native event-time state. The next manifest is
    frozen when the repair exists, not before.

@@ -1,8 +1,7 @@
 # Watson levelport: scope (2026-10-30)
 
-Owner, 2026-10-30: "can we scope out getting all of watson in game? i think we can exclude areas that are kinda
-empty, arasaka waterfront can be excluded too i think. we will need really solid processes and faster compiles,
-and some streaming/loading improvements etc"
+2026-10-30: the scope for all of Watson in the game. Areas that are mostly empty can be left out, the Arasaka waterfront too. It needs solid
+processes, faster compiles, and streaming and loading improvements.
 
 This is a scope, not a plan of record: what the Kabuki block costs today, how big Watson is, what breaks at that
 size, and the work that would get it in; sections 7-10 record what phase M measured and built since. The Kabuki port it extends:
@@ -21,8 +20,8 @@ render scene design).
   - night-28: H44 (wet porosity retune 0.5 / 0.4, the owner's look choice still open) + mlrough1 overlay (multilayer
     roughness levels read as CP2077 defines them).
   - night-29: nit overlay cp_watson_scene-10j-nit-x0.3183 (nit-unit lights at 1/pi).
-- **Current task (owner): Misty's foreground ground.** Owner's crop of night-29's street: "this is not fixed" (blurry,
-  wavy, cyan blobs, no grain). Owner rules: "find the real issue before tweaking"; "mistys ground is enough".
+- **Current task: Misty's foreground ground.** A crop of night-29's street is still not fixed (blurry, wavy, cyan blobs, no grain). Rules: find the real issue before
+  tweaking; Misty's ground is enough.
   - Found 1 (fixed): nit-unit lights converted pi times too strong (cp2gltf scene_lights now luminance x area, no
     Lambertian pi; uncommitted). Misty's lower-half hue now matches CP2077 (0.51 0.27 0.21 vs 0.51 0.30 0.20).
   - Found 2 (confirmed 12:35): the foreground's blur and waves are the 1-slot multilayer bake. With one detail slot
@@ -53,20 +52,19 @@ render scene design).
   |lv2), cp77decals.py (new: CP2077 decals -> .xdcl v1/v2; contract look/decals-20261106/CONTRACT.md), README.md, this
   doc. Last commit ad5d22b1 (pipeline + round 3 fixes). Out of repo (cp77/watson/): patch_fogonly24, patch_wlc25,
   patch_q307_25, patch_nit25, patch_spotcone28 (rejected), patch_mlrough27, kit25-29, r3ds.sh, kit29r3ds.py.
-- **Sessions:** renderer (local_1b203a4d, idle; builds H31-H44 in look/stream-20261104/dll, notes in
+- **Sessions:** renderer (idle; builds H31-H44 in look/stream-20261104/dll, notes in
   cp77ref-20261104/README.md; queued ask: .xfx alpha clamp / frame flags / lifetime flipbooks; scene v7 diffuse/specular
-  gains). Collision (local_d10492f0, idle): round 3 fixes on branch collision/r3-residency (054de50f, fb0fa1a1), two
-  smokes waiting for free RAM. Gameplay r3-gameplay (local_6f29f495, idle): branch claude/r3-gameplay-fixes-212fe2,
+  gains). Collision (idle): round 3 fixes on branch collision/r3-residency (054de50f, fb0fa1a1), two
+  smokes waiting for free RAM. Gameplay r3-gameplay (idle): branch r3-gameplay-fixes,
   six commits (bike pmove, picker, pk3 fast reads, rider lean ea6b7c62 awaiting the owner's look). Nothing merged or
   pushed. Round 3 review: look/review-20261106/REPORT.md.
-- **Trash this session:** .codex-trash/20261106-0425-fogonly-wrong-type, -0545-q307-1-manifest, -fx3-catmullrom,
+- **Trash this session:** 20261106-0425-fogonly-wrong-type, -0545-q307-1-manifest, -fx3-catmullrom,
   -0910-decals-superseded, -light-class-tests (each with MANIFEST.tsv).
 
 **State at 2026-11-05 ~16:15 (superseded where the block above disagrees).**
 
-- **Owner, this round:** after the reference compare, "address sky ... moon add is key", then items 3 (ring screens in
-  their halo) and 4 (overbright alleys), and "not only signs and trees" (floors, smoke emitters). Moonlight direction:
-  the owner left it to us ("as long as the moon exists in the sky").
+- **This round:** after the reference compare, the sky, above all the moon, then items 3 (ring screens in
+  their halo) and 4 (overbright alleys), and floors and smoke emitters, not only signs and trees. Moonlight direction: free, as long as the moon is in the sky.
   - **Night-20** (`build/cp_watson_dev-night-20`, kit20.py): night-19 + renderer H24 (c2db014f, CP2077's moon on its
     path `r_sceneMoonPath "35 -2.5 23.85"`, disc and glow fitted to ref09 within 2 px) + `zz_cp_watson_zz_moon.pk3`
     (build `cp_watson_moon-1`, textures/skies/moon.png). Moonlight stays the map sun (r_sceneMoonLight 0: centre
@@ -105,7 +103,7 @@ render scene design).
     particles' blend pass 0.06-0.12 ms; frame totals within the run's noise (the desktop holds the GPU at 23-32 %:
     timing scripts' idle bar is 50 %). Open: flipbook blending, wind, stretched / oriented quads, one sparks emitter
     with an empty texture path.
-  - **Misty's (ref05), owner: "take Misty's scene and work it"** (2026-11-05 ~22:30). Solved camera `cams_ref05s.txt`
+  - **Misty's (ref05)** (2026-11-05 ~22:30). Solved camera `cams_ref05s.txt`
     (least squares on hand-picked pairs `pairs_ref05b.txt`, `classes/solve_manual.py`; SIFT fails across the look gap;
     position maps need particles, glow and haze off: `cams_ref05_pos.txt`); regions `classes/regions05.py`.
     **Night-23** (`build/cp_watson_dev-night-23`, kit23.py) = night-22 + renderer H29 (fba968e2: steam fainter) + env
@@ -116,7 +114,7 @@ render scene design).
     CP 88): the ring screens' own brightness and bloom are the next class there. Open at ref05: signages.mt tinted by
     ColorOneStart alone (2,807 materials one colour; CP picks ColorOne..Six per glyph), the left alley's even lamp light,
     per-surface wetness (the ground), the Esoterica glyph panel behind shop_al_glass_mistys_darker.
-  - **The ring, owner: "cp2077 looks like a screen emitting light and ours looks like a light next to a screen"** (23:05).
+  - **The ring: in CP2077 it looks like a screen giving off light, in ours like a light next to a screen** (23:05).
     Its halo is seven fog-only area lights ({L_Zapiekanki_Main_Fog_}01-07: 20,000 lm, 10 m capsules, source radius 2 m,
     220 degrees outward), one band round the ~70 m rim in CP2077, seven blobs as our points; its screens are
     billboards_material at EmissiveEV 3-3.5. Renderer H30 (0be9826a): r_sceneLightTubes 2 (default: only the haze-only
@@ -126,7 +124,7 @@ render scene design).
     CP2077's. Cost: ref05 clips 1.1 % -> 6 % (the billboard and Red Room); gain 3-4 is the fallback.
   - **Ring, "Strengthen" (2026-11-06).** Owner: CP2077 makes both the ring and Misty's from the inputs we have, so a
     lever that trades one for the other is the wrong lever. `cp77/watson/patch_fogonly24.py` scales the haze-only lights'
-    power; its first packs (fogonly-x2/x4/x8, in `.codex-trash/20261106-0425-fogonly-wrong-type`) read the type at byte
+    power; its first packs (fogonly-x2/x4/x8, in `20261106-0425-fogonly-wrong-type`) read the type at byte
     44 (the cone; the light record is origin, radius, colour, power @28, direction, cos outer @44, cos inner, type @52,
     box, fog) and so scaled 13,408 full-sphere lamps: Misty's blew out, the ring did not move. Fixed: `fogonly2-x*`
     (7,919 haze-only lights). At fixed exposure x8 lifts ref09 by 30 levels (it did nothing before). As played (cams_n23,
@@ -135,17 +133,17 @@ render scene design).
     (ref09 +4.4, ref12 +1.1) and leaves Misty's (+0.2): gap 75 -> 70, with x2 65. Not in a kit yet. Still open: at x1
     the ring is dark and Misty's bright, so another input differs by class (Misty's haze-only lights are mostly
     lumen spots, some with EV 1.7-2 on top; the ring's are 220 degree lumen capsules); no environment area covers either.
-    Traced further (owner: "keep tracing"): CP2077's haze anisotropy (globalLightAnisotropy 0.7 at 01:00; ours 0.5)
+    Traced further: CP2077's haze anisotropy (globalLightAnisotropy 0.7 at 01:00; ours 0.5)
     helps a little (gap 70 -> 65; runs n24_phase_x*). At Misty's, fixed exposure, the haze's light makes the lift
     (darkest tenth 38 with it, 14 without; CP 18), mostly from the haze-only lights (20 without them). Misty's far-left
-    blue building (owner: "very lit in ours and totally shadowed in cp2077") is lit by {L_RedStreet_Top_Main} (50,000
+    blue building (bright in ours, in full shadow in CP2077) is lit by {L_RedStreet_Top_Main} (50,000
     nit, 20 m capsule, no shadows in CP2077 either). It and the two {L_RedStreet_Top_Fog} haze spots are in the sectors'
     WLC_03_Default variant (on by default); each sector also carries WLC_03_Q307 (off) without them and with its own
     set. `cp77/watson/patch_wlc25.py` (build cp_watson_scene-10j-wlc1: WLC_03_Default's 106 lights zeroed, Q307's not
     added) at ref05: centre 86.5 -> 72.7 (CP 73.6), darkest tenth 31.6 -> 13.5 (18.1), left third 86 -> 31 (48), the
     building dark, the veil gone; ref06 loses its floodlit facade but drops to 57 (CP 76): Q307's lights are needed.
     Next: a converter option to pick the variant state (WLC_*_Q307), then rebuild the affected tiles.
-    **Q307 tested, owner: "Yes, match my shots" (06:00):** `cp77/watson/patch_q307_25.py` (build
+    **Q307 tested, to match the reference shots (06:00):** `cp77/watson/patch_q307_25.py` (build
     cp_watson_scene-10j-q307-2: the 16 sectors scanned in both states; Misty's tile 118 default lights out, 54 Q307 in
     their places, 13 default objects hidden, 5 Q307 objects in their records; 30 lights appended in four tiles and
     the manifest's tile lines rewritten; q307-1 lacked those lines and the renderer refused the tiles, in trash). It
@@ -164,19 +162,18 @@ render scene design).
     constant calibrated over all matched views; sent to the renderer session as H32 after H31 (wet ground), with
     CP2077's fogHeight 125 and anisotropy 0.7 in the night xenv.
   - **Round 3 reviews done:** `look/review-20261106/REPORT.md` (both reviewers, all four areas: fix-first table and
-    performance table with owners). Nothing fixed yet.
-    Owner: "Yes, work through them" (~07:00). Split by owner: renderer items to the renderer session (after H31/H32),
+    performance table with owners). Nothing fixed yet. Split by owner: renderer items to the renderer session (after H31/H32),
     collision items to the collision session, the bike, picker and pk3 reads to a new session (r3-gameplay, its own
     worktree). Pipeline items fixed here, uncommitted: `cp2gltf.shown_records` (every sector reader takes the
     default variant ranges: sector_fogs, cp77fx, cp77_foliage, cp77_rotate, cp77_ads), scene_repack / vcache read
     version 6, a failed .partial is set aside, patch_chunks hides door leaves in place (stored pack sorting after
     every overlay). Open: no tag-10h door leaf matches a scene instance (about 1.1 m off), so the door patch hides
     nothing there; the reviews' P3 pipeline items (cp77fx curve units, flipbook stems, ads PNG cache, ep1q interiors).
-    Owner: "Yes, do those too": the lower pipeline items fixed (coordinator in cp2gltf, two agents in cp77fx and the
+    The lower pipeline items fixed (coordinator in cp2gltf, two agents in cp77fx and the
     tools/caches), all uncommitted; list in look/review-20261106/REPORT.md. One tile + tiled merge runs end to end
     (build cp_watson_scene-r3check); effects rebuilt as cp_watson_fx-3 (not in a kit). The next run of an existing
     tag rebuilds every scene part. Renderer asks sent: scene v7 diffuse/specular gains, .xfx frame and flipbook flags.
-    Committed as ad5d22b1 (owner: "Yes, commit them").
+    Committed as ad5d22b1.
   - **Night-25** (`build/cp_watson_dev-night-25`, `cp77/watson/kit25.py`, 08:16) = night-24 + renderer H37 (2753f3d5:
     H31 wet ground by CP2077's porosity, H32 the haze integrated along the ray, H33-H37 round 3's renderer items) +
     env pack envpack-h32 (af6eca2e: night haze fogHeight 125, anisotropy 0.7, light 0.5 over the six matched views,
@@ -185,7 +182,7 @@ render scene design).
     the wet foreground still a wavy gloss where CP2077 shows grime and grain (likely the unconverted decals,
     357k worldStaticDecalNode); Gomorrah's sign orange where CP2077's is pink (signages.mt single colour). The
     effects rebuild cp_watson_fx-3 waits for the renderer to clamp effect alpha (up to 10 now).
-  - **Decals** (owner: "Convert the decals"). `tools/levelport/cp77decals.py` (new, uncommitted) converts Watson's
+  - **Decals**. `tools/levelport/cp77decals.py` (new, uncommitted) converts Watson's
     worldStaticDecalNode boxes (347,669 visible; 1,073 materials fetched with their parents, templates and 1,589
     textures, 478 of them embedded in the .mi files: `look/decals-20261106`, fetch_batched.sh, embed_tex.py) to
     maps/cp_watson.xdcl (contract `look/decals-20261106/CONTRACT.md`). Build cp_watson_decals-3 (v1: 313,656
@@ -219,8 +216,7 @@ render scene design).
     too bright even dry (lighting, the sidewalk's pale albedo).
   - **Night-28** (`build/cp_watson_dev-night-28`, kit28.py, 10:59) = night-27 + H44 + the mlrough overlay. Smoke:
     loads clean. Not installed.
-  - **The real issue at Misty's** (owner: "need the real issue found and addressed before can know how to tweak";
-    "mistys ground is enough"). Findings: the cameras of ref06/07/08/12 were never solved (only ref05 and ref09 are), so
+  - **The real issue at Misty's** (found before any tweaking; Misty's ground is enough). Findings: the cameras of ref06/07/08/12 were never solved (only ref05 and ref09 are), so
     six-view gaps mixed different pictures; the wet model is a minor part (dry, ref05's lower half is still 73 vs 49.5);
     reflections at 3x (r_sceneReflect, fitted by eye) mirror facades on ref07's road (1x is physical); albedo checks out
     (asphalt ~0.08 linear). Root cause of the ground: its light. With fixed exposure the lights make it all; two nit
@@ -238,8 +234,7 @@ render scene design).
 
 **State at 2026-11-05 ~15:45 (superseded where the block above disagrees).**
 
-- **Resume here (handoff before compaction, 15:45).** Owner focus: the hill view ref04 (06:05) "until it's resolved",
-  but "don't overfit... I'm going to change the time": a reference calibrates model constants, never per-file knobs.
+- **Resume here (handoff before compaction, 15:45).** Focus: the hill view ref04 (06:05) until it is resolved, but without overfitting, since the time of day changes: a reference calibrates model constants, never per-file knobs.
   - **Night-19 (`build/cp_watson_dev-night-19`, the kit to show):** renderer H23 (`look/stream-20261104/dll/H23`,
     825224ce) and the packs zz_cp_watson_scene_zz_ads (build `-10j-ads2`), _zz_zfol (`-10j-fol1`, leaf flag 0x800),
     _zz_zholo (`-10j-holo1`), zz_cp_watson_scene_xscr (`-10j-xscr4`), zz_cp_watson_env_em (`cp_watson_env-em32-dawn3`).
@@ -262,7 +257,7 @@ render scene design).
     haze, ours clear brown (Kabuki's); our road too wet. Dawn gaps: far haze / road too bright, fewer and smaller
     foreground pines than CP2077, overall less golden. (2) H23's temporary cvars r_sceneHoloGain / Curve stay 1 (the
     calibration is in data). (3) The ref15 / ref14 night look round once the night .xenv is generated.
-  - **Renderer session** (local_1b203a4d..., idle): built H17-H23, uncommitted in wt-stream. Crash 2 (a heap block
+  - **Renderer session** (idle): built H17-H23, uncommitted in wt-stream. Crash 2 (a heap block
     freed inside NVIDIA driver calls on load) is mitigated in H20+ but not reproduced (0 of 40). Owner: page heap OK
     for a *consistent* crash; the owner runs the reg commands we hand them (memory page-heap-allowed-for-crashes).
   - **Uncommitted here (commit only on the owner's word):** cp77mat.py (ads proxies 0x400, particles_hologram,
@@ -271,10 +266,10 @@ render scene design).
     cp77_ads.py, README and docs. Patch scripts outside the repo: `<levelport root>/levelport/cp77/watson/`
     patch_ads18.py, patch_xscr19.py, patch_holo19.py, kit19.py.
   - **Disk:** C: 45 GB free after the owner's trash empty (10i scenes, run binaries, retain.py moved there). Cleanup
-    before compaction: `.codex-trash/20261105-141730-coordinator-cleanup` (1.9 GB: look runs' game-module copies,
+    before compaction: `20261105-141730-coordinator-cleanup` (1.9 GB: look runs' game-module copies,
     look/patchcheck-20261105's sector extraction; MANIFEST.tsv) awaits the owner's empty; four orphaned priority-watcher
     loops of mine were stopped (launch through `shoot.sh`, which ends its watcher, never a bare `( ... ) &`).
-    On the owner's yes, the old tile tags went to `.codex-trash/20261105-142812-old-tile-tags` (10g, 9 and the small
+    On the owner's yes, the old tile tags went to `20261105-142812-old-tile-tags` (10g, 9 and the small
     test tags, ~51 GB unique); `tiles/10h` (current) and `tiles/10` (the kits' collision chunks) stay. C:'s drop today
     was data, not held files: tiles/10h 24 GB for 10i/10j, ~7 GB of 10j scenes, the look runs. Measure unique bytes
     with hard links counted once and reparse points skipped (look/p1b-p2-p10-20261103/tree holds a junction to
@@ -290,7 +285,7 @@ render scene design).
   (`sheets/solve/samurai_h23.jpg`). Next: the .xenv generated from the master env curves, calibrated on ref04 +
   ref15 (night haze: CP2077 dense teal, ours clear brown).
 
-- **12:50, ref04 (the 06:05 hill; owner: stay on it, but "don't overfit... I'm going to change the time"):**
+- **12:50, ref04 (the 06:05 hill; no overfitting, since the time of day changes):**
   CP2077's camera solved from the shot (`look/cp77ref-20261104/classes/solve_cam.py`: SIFT to our position maps,
   PnP, 205 inliers at 0.62 px; `cams_ref04s_plain.txt`: 48478 -22727 4784, yaw 215.47, pitch 3.61, cg_fov 100.5).
   The sun: CP2077's trajectory (latitude 35, summer) with its clock 1 h ahead of solar time, one constant from
@@ -303,7 +298,7 @@ render scene design).
   FoliageProfile alpha cut (fetched to `<work>/fp`) and two-sided leaves set flag 0x800. Trash on C: 17 GB
   (10i moved on the owner's yes, run binaries, retain.py) awaiting the owner's empty.
 
-- **08:45, ads (owner: "need to be vibrant and all of them need to be present"):** ref04's instance / material maps
+- **08:45, ads (vibrant, and all of them present):** ref04's instance / material maps
   (`look/cp77ref-20261104/cams_ref04_ids.txt`: r_sceneDebug 15 / 16 into PNGs) show three classes. (1) Far billboards
   are CP2077's proxies (`metal_base_proxy.mt`, attach 6-170 m): a baked ad BaseColor with a grey Emissive mask at EV 5;
   344 of 390 billboard proxies converted as cutouts with no glow (the masked glow was opaque-only), the rest glowed
@@ -396,7 +391,7 @@ render scene design).
   in the key, formats, animated preference), cp77mat.py and cp2gltf.py (.xscr, `--screen-sheets`, .xrot), cp77_rotate.py
   (new), cp77_tiles.py (`--start-gap`, the rotation key); kit and build scripts live in `cp77/watson/` (kit10, kit16,
   kit17, kit18, rebuild10g/10h/10i/10j).
-- **Trash for the owner:** the repo's `.codex-trash\20261105-superseded-test-scenes`. The owner emptied
+- **Trash for the owner:** the repo's `20261105-superseded-test-scenes`. The owner emptied
   `<levelport root>\.codex-trash` 2026-11-05 ~04:50; C: had 36 GB free at 05:22 (10i's and 10j's scenes, about
   13 GB each, are on it; 10i is superseded by 10j).
 - **Traps of 2026-11-04/05:** a kit script must copy, not link, the files it edits (kit16 wrote night-16's notes into
@@ -455,7 +450,7 @@ render scene design).
   repacked so (repack_stored.py).
 - **Kit `build/cp_watson_dev-night-4`**: night-2 with scene-9b-st, the C5 DLL and `r_streamPoolMB 1536`; the renderer
   session's smoke first, then the owner's playtest.
-- **Interiors** (owner: "look to cp2077 to see how they treat arasaka tower"): CP2077 loads an interior sector only
+- **Interiors** (as CP2077 treats Arasaka Tower): CP2077 loads an interior sector only
   while the camera is inside its descriptor's streaming box (all.streamingblock, category Interior; Arasaka's upper
   floors from z 128 m). By that rule, 90% of the interior placements within 1.5 km are hidden at street level by the
   tower, 98% at Misty's; -6_0 is 78% interior. `tools/levelport/tag_interiors.py`: slot bit 24 + group, maps/<map>.xint
@@ -475,8 +470,7 @@ render scene design).
 - **Renderer E-series** (4K): E1 group cull (cull 2.0 -> 0.5 ms), E2 haze binning past 1,024 volumes (new south 19.6 ->
   7.3 ms), E3 the interior reader (a small win; the size test and LOD already dropped most interior draws): 8.8-10.7 ms
   at the busy spots, 93-136 fps. Kit **night-9** (E3, scene-9b-int-sea: interiors and the bay), smoke pending; night-7
-  and night-8 superseded unsmoked. Owner (2026-11-04) on 240 fps at 4K: "do lossless and then small trade offs via
-  cvars" (each trade-off its own cvar, off by default, measured with A/B shots; no upscaling).
+  and night-8 superseded unsmoked. For 240 fps at 4K: lossless work first, then small trade-offs by cvar (each trade-off its own cvar, off by default, measured with A/B shots; no upscaling).
 - **night-9 failed its smoke on the bay** (gaps under piers: the sea mask's collision band; a lighter double-blended
   rectangle: 20 m sea patches over rotated scanned ones). **Kit night-10** (E3, scene-9b-int, no bay patch; E3 with those
   packs smoked at 4K) is the playable one. The bay goes to the renderer's ocean plane at sea level (drawn after the
@@ -494,8 +488,7 @@ render scene design).
   - **night-2 draws only the sky**: rd-vulkan joins every scene tile into one buffer and stops at 2 GB
     (vk_scene.cpp: the joined scene is 3.59 GB; Watson's geometry is 0.93 GB, the new area's 2.09). The whole map
     also passes the RTX 3080's 10 GB (Watson alone needs about 8.3 GB). night-3: night-2 with `cp_watson_scene-9b-cc`
-    (cp2gltf `--scene-tiles`: the 56 tiles within 1,056 m of Arasaka Tower, 1.73 GB). Owner (2026-11-04): no disc;
-    "make the renderer streaming work": per-tile scene residency, the renderer session's, plan and cost first.
+    (cp2gltf `--scene-tiles`: the 56 tiles within 1,056 m of Arasaka Tower, 1.73 GB). 2026-11-04: no disc; the renderer's streaming has to work: per-tile scene residency, the renderer session's, plan and cost first.
   - Tag 9 tiles 263 (4.88 M placements, 2.6x Watson's; the 95 fringe tiles hold 1,068). Chunks compiled 210 (140
     with collision, 70 empty); -10_-11 (one piece at y -189,600 u, past the world limit and the ring) left out of
     night-2; night-1 had it (trash).
@@ -517,7 +510,7 @@ render scene design).
 
 **State at 2026-11-03 ~17:30.**
 
-- **Tag 9: Watson and the next area as one map** (owner: "do that and the new sectors in a pass"; WISHLIST 15, route
+- **Tag 9: Watson and the next area as one map** (together with the new sectors in one pass; WISHLIST 15, route
   A). AREAS `night_city` (cp2gltf.py): Watson's centre and frame kept (kits, spawns, patches stay valid), Watson's
   cells plus every cell of the owner's 78 tiles (`areas/night_city_cells.json`, 558 cells), Watson's work folder
   shared (`work_dir`), sectors from Watson's box and 10 boxes over the new tiles (`sector_boxes`; their bounding box
@@ -527,7 +520,7 @@ render scene design).
     `tag9ab.sh` chains them): a, blocks, sectors, scan, fetches, tiles tag 9; b, every tile's collision part (Watson's
     90 too, so every door uses the fixed floor test), every scene part, the merge (`cp_watson_scene-9`), every chunk
     glb; c, the chunk BSPs (`tag9c_list.py`: 210 of tag 9's 263 tiles) into D:
-    `.codex-research/collision-tag9/build/cp_watson_colchunks-11`. Tag 9 tiles 263: Watson's 90, the 78 new, and 95
+    `collision-tag9/build/cp_watson_colchunks-11`. Tag 9 tiles 263: Watson's 90, the 78 new, and 95
     fringe tiles (big pieces whose bounds centre falls outside the cells, 1,068 placements). Compiled: all but 53 of
     Watson's, the 30 with unmatched slabs (2,949) and 8 seam tiles whose non-proxy placements changed
     (-1_7, -2_6, -3_6, -4_3, -4_4, -4_5, -7_2, -9_2) compiling again; the 53 keep dev-boxfix-b's patched chunks. 44
@@ -549,7 +542,7 @@ render scene design).
   slots proposed (2-3 days), not decided.
 - Not committed: everything listed at ~15:30, and tag 9's tool changes.
 - **Next:** parts a-c tonight; the kit when the collision session has the world limit and the hub; then the owner's
-  playtest. R8 and R4 part 2 still wait for "done playing" (timing runs alone: part c pauses for them).
+  playtest. R8 and R4 part 2 still wait until nobody is playing (timing runs alone: part c pauses for them).
 
 **State at 2026-11-03 ~15:30.**
 
@@ -571,7 +564,7 @@ render scene design).
     predate tag 8 (no ground placement in the scan); the render reports (hangar floor, water, lamp bulbs, low-res
     street) are not looked at yet.
 - Not committed: the col-15 fixes, `patch_chunks.py`, `patch_kit.py --full-pack`, `probe.py`'s `_p` layers, round 2.
-- **Next:** the owner plays dev-boxfix-b; then the R8 and R4 part 2 gates ("done playing"); then tag 9.
+- **Next:** the owner plays dev-boxfix-b; then the R8 and R4 part 2 gates (when nobody is playing); then tag 9.
 
 **State at 2026-11-03 ~08:30.**
 
@@ -589,7 +582,7 @@ render scene design).
     opening (`frame_pieces`: 17,030 split); a single box filled their own doorway. Doors open 391 (tag 7: 225),
     closed 95 (247). `doorway_check.py` and `probe.py` show Misty's door and the checkpoint open.
   - Built: tiles/8 (1,902,208 placements), scene-8, 90 collision parts, the chunk pack
-    (`.codex-research/collision-tag8/build/pack`, SHA256 8a252d4a..., 89 chunks + 1 empty, source assert 0
+    (`collision-tag8/build/pack`, SHA256 8a252d4a..., 89 chunks + 1 empty, source assert 0
     mismatches, sky check passes). Kit col-15 (`build/cp_watson_hub_col-15`, `look/kit-col15/col15_kit.sh`): col-12's
     hub, the tag 8 pack, scene-8, col-14's binaries.
 - **Dev-loop speedups** (owner approved all; `look/dev-speed-20261103/REPORT.md`, `IMPLEMENTATION.md`), each gated
@@ -611,7 +604,7 @@ render scene design).
   smoke failed on a missing SDL2.dll: retain.py had moved col-12's binaries although KEEP.txt listed it (its
   path-form entries never matched; fixed), and the kit script copied SDL2.dll from col-12 (now from col-14, and it
   stops on a failed copy). col-12 has lost its binaries and packs.
-- **Dev loop round 2** (`look/dev-speed-20261103/REPORT2.md`; owner "go for it"): R2 (raw-copy pack on C:,
+- **Dev loop round 2** (`look/dev-speed-20261103/REPORT2.md`): R2 (raw-copy pack on C:,
   `build/cp_watson_colpack-<tag>`, kits hard-link it; KEEP.txt `re:^cp_watson_colpack-`) and R3 (`jobguard.py`) in;
   R1, R5, R6 (dev-speed session) and R4 (collision session) in progress; R8 Stage 1 (shadow pre-render 43 s -> 1-3 s,
   renderer) approved. Smokes pass `r_sceneLightShadows 0` in their private home. Owner "Not now" (2026-11-03) on
@@ -623,9 +616,9 @@ render scene design).
 
 - **Kit col-14** (`<levelport root>\levelport\build\cp_watson_hub_col-14`, launch `Play_Watson_Chunks.bat`): the
   playable interiors kit, handed to the owner. col-12's hub (hard link), tag 7 pack 2 (SHA256 5117919e..., copied from
-  `.codex-research/collision-tag7/build/pack`; the 40 changed tiles' BSP CRCs checked against their compiles, the
+  `collision-tag7/build/pack`; the 40 changed tiles' BSP CRCs checked against their compiles, the
   other 49 equal to tag 5), scene-7 (hard links), binaries built from 36db208d's source
-  (`<levelport root>\build_col13_x64`, worktree `.codex-research/wt-col13`). Not installed. Residency smoke (the
+  (`<levelport root>\build_col13_x64`, worktree `wt-col13`). Not installed. Residency smoke (the
   collision session's): exit 0, 0 violations, 0 false walls, 9 chunks / 870 MB at map load, spawn hold 0 ms, 18/18
   spawns, client peak private 10.33 GB. Scripts: `look/kit-col13/col14_kit.sh`.
 - **Kit col-13 is withdrawn** (trash, `-col13-bad-pack`): tag 7's first pack held tag 5's BSPs for every changed tile
@@ -644,10 +637,10 @@ render scene design).
 
 **State at 2026-11-02 ~09:30.**
 
-- **Tag 7: interiors and doors** (the owner: "lets do interiors next?", "start interiors").
+- **Tag 7: interiors and doors.**
   - `cp2gltf.py sectors --sector-kinds interior` adds CP2077's `interior_*` sectors (Watson: 386, json now 2,991
     sectors); scan and fetches as usual (910 new meshes). Tiles tag 7: 1.73 M placements.
-  - Doors (the owner: "decorative and lift closed, rest open if something behind them, decorative shutters closed"):
+  - Doors (decorative and lift doors closed, the rest open if something is behind them, decorative shutters closed):
     door-family entity components carry `ent_template` and `ent_pos`; `door_leaf()` picks a candidate's leaf (the
     sliding panel, handles, roll-up and freight leaves); the collision build sets leaves aside and `door_test()` opens
     a door when both sides are clear for 0.6 m at waist height with a floor within 1.6 m, else the leaves collide as
@@ -720,7 +713,7 @@ compact.**
   - Smoke SMOKE_PASS (chunks 21.9 s, peak 4.87 GB, no errors; the reallybigfont warning is gone). P6 in the kit:
     a 755 ms hold on 2 chunks.
   - Not yet in a kit: R-c (df3a37b3) and scene-6.
-  - The owner hasn't played col-10 or col-11 yet ("I don't need to play now").
+  - col-10 and col-11 have not been played yet.
 - **Waiting to start: scene-6** (`cp77/watson/scene6.sh`): tag 5's placements, the render scene only.
   - It brings decal records, the P-g near defaults, P-f/P-l, and the crash fix.
   - It starts when the collision session sends "compile done" for step 0; launch it at Idle with
@@ -739,7 +732,7 @@ compact.**
 - **Disk:** the owner authorized emptying both .codex-trash folders once (20:14); D: 117 GB, C: 50 GB free.
   - gltf2map's per-chunk staging (~1.6 GB a dense tile) is the bloat source. The reused-scratch fix is on the
     collision session's list after step 0.
-- **Renderer** (`local_1b203a4d`): idle; review list done.
+- **Renderer**: idle; review list done.
   - Remaining options: D4 load peak (~1.3 GB, ~10 s load), F-7 finer clusters (~0.4 ms, 2 days), R-c phase 2
     (parallax, decal roughness).
   - Measured but dropped: F-2, F-3, F-5, the F-7 tile skip.
@@ -770,10 +763,9 @@ compact.**
     misses are whole walls, so a coarser LOD moves or drops wall faces. The collision session writes this up in its
     section 30 after the census. My levelcheck on the arms (`look/levelcheck-watson-arms/run.sh`, Idle priority)
     gives its per-tile view. The full packs are under `look/collision-20261030/merge/ct<cap>/`, the per-chunk
-    staging (~65 GB, regenerable) under D:'s `.codex-research/collision-arms`, for the owner to trash after the
+    staging (~65 GB, regenerable) under D:'s `collision-arms`, for the owner to trash after the
     write-up.
-- **19:30, the review rounds worked through and committed** (the owner: "work through all the feedback items",
-  then "Yes to all"). The tracker is `look/review-20261101b/OPEN_ITEMS.md`. Commits on renderer/pbr-materials, not
+- **19:30, the review rounds worked through and committed**. The tracker is `look/review-20261101b/OPEN_ITEMS.md`. Commits on renderer/pbr-materials, not
   pushed:
   - 6e62ab6b: the pipeline (tags 3-5, proxies, streaming caps, levels 0-7, round 2 fixes);
   - f847bd65 + b69539e8: the renderer's review batch, ~1.5 ms a frame on every view with identical images (F-4 light
@@ -835,13 +827,13 @@ compact.**
       shadow-only LOD look waits for the owner.
   - **Collision:** M3d passed its timing (-9%). Dense4 is 3.22 GB (-35%, traces identical). C2 and the Codex items
     pass; C3 (remote client) and C4 (respawn hold) are running.
-  - **The owner (13:20): "Merge collision work and bring in the character loading and animations".**
+  - **13:20: the collision work, the character loading and the animations are merged.**
     - The collision session commits its gated work on the moved tip: 20b3a586 holds the character-loading merge
-      b63c9dbb and the cg_xenAnims merge, Install 62.
+      b63c9dbb and the cg_xenAnims merge.
     - It then builds every x64 binary from that one commit, in a clean worktree, for tag 5's kit col-10. The Tifa
       pack zz_zz_xen_tifa_anims_v2.pk3 is in GameData, which the kit reads.
     - col-9 had none of it: binaries 970dbb8c, renderer 6b3a7b51.
-- **Tag 5, prepared at 12:05 (now running, see above):** `cp77/watson/tag5.sh`. The owner: "drop the NPC statues", batched with the
+- **Tag 5, prepared at 12:05 (now running, see above):** `cp77/watson/tag5.sh`. The NPC statues are dropped, batched with the
   other converter fixes to avoid double work.
   - The scene rebuilds in full; its keys hash the converter, so every part rebuilds either way, ~2 h like tag 4.
   - Collision rebuilds only the tiles whose non-proxy placements differ from tag 3's (`tag5_changed.py`; 41 tiles
@@ -870,7 +862,7 @@ compact.**
     (11:07-11:14), to triage: a floating satellite dish, low-res NPCs, animated ads, a black ad by angle, floating
     things near -22479 -25164, a hole in the ground, two with no description.
   - **Round 2 review:** `look/review-20261101b/REPORT.md` (Fable + Codex on the renderer, pipeline and collision).
-    The owner approved its order ("Yes, that order"):
+    Its order:
     1. Quick fixes: the renderer's phase-2 band line (vk_scene.cpp:5404); checkcount 16-bit (collision session);
        retain.py liveness (mine, **done**: a build a running command line names, or one holding a RUNNING file
        with a live pid, stays whole; KEEP.txt honoured; --keep-build beats --keep; tested on a temp tree, dry run
@@ -878,11 +870,11 @@ compact.**
     2. Exact collision repacking M1-M3 (collision session; est. dense4 4.66 to ~3.0 GB with identical traces).
     3. Renderer H1 (distance-weighted size cull) and F3 (EQUAL lit pass) in a short timing slot.
     4. Chunk failures and respawn holds C2-C4 (collision session).
-  - **Checks:** my level checks stay off (the owner: "keep them off for now"). The arms' M4 is marked not run in
+  - **Checks:** my level checks stay off for now. The arms' M4 is marked not run in
     section 30.
 - **Playtest kit, 11:00: `build/cp_watson_hub_col-9`** (Play_Watson_Chunks.bat), not installed. Hub col-8 (worldspawn
   distanceCull 56250 = 1.5 km, the owner's pick; 18 spawns, corpus identical to col-6) + tag 3's colchunks-5 + scene-4
-  + engine 970dbb8c + rd-vulkan 6b3a7b51 (v5d: v5 plus the cascade fix the owner approved, "add that too"). Residency
+  + engine 970dbb8c + rd-vulkan 6b3a7b51 (v5d: v5 plus the cascade fix). Residency
   smoke passes (chunks ready 15.8 s, 0 violations, peak 3.67 GB of chunks, working set 5.3 GB). The renderer measured
   col-8 as played: 88 fps at the spawn, 60 at a rooftop start. col-8 is superseded. **The owner plays next.** My two
   level checks (tag 3 drop at 54/89, the arms' compare) are stopped, resumable by key: restart both run.sh files
@@ -904,11 +896,11 @@ compact.**
     (Misty's and the Afterlife), kit `build/cp_watson_hub_col-6`. Tested; not installed.
   - **Tag 4 = tag 3 + CP2077's proxies:** scene `build/cp_watson_scene-4` (v5: instance near distance in the flags
     word; 1,672,325 instances). Collision is tag 3's.
-- **Renderer** (`local_1b203a4d`): its v5 loader, near cull and 40 m dithered crossfade are built on private branch
+- **Renderer**: its v5 loader, near cull and 40 m dithered crossfade are built on private branch
   wip/v5 (1b8c3fe9). Now gating on scene-4: images, then the cascades, then a timing slot (ask me first; pause my
   CPU jobs). Then commit and send the DLL to the collision session for the owner's playtest kit (tag 3 collision +
   scene-4 + the proxies' renderer). **The owner plays after the far-city proxies.**
-- **Collision** (`local_d10492f0`): waiting for the arms. Bands designed and shelved (section 28). Structure
+- **Collision**: waiting for the arms. Bands designed and shelved (section 28). Structure
   brushes: the existing merge loses nothing, and the 0.1 m vertex grid stays (no grid gave 2.25x the brushes on
   -4_7; section 29).
 - **Mine, uncommitted** (commit only when the owner asks), beyond the list below:
@@ -940,10 +932,10 @@ under delegation are recorded in section 15 as such.
 
 ### Where things are
 
-- **Disk:** the level port lives at `<levelport root>` (`.codex-research/levelport` is a junction to it). Never use
+- **Disk:** the level port lives at `<levelport root>` (`levelport` is a junction to it). Never use
   `%LOCALAPPDATA%` for durable data (the packaged app redirects it). Its trash is `<levelport root>\.codex-trash`;
   the owner emptied it on 2026-11-01. C: had 135 GB free.
-- **Committed on renderer/pbr-materials (not pushed, nothing installed since Install 50):**
+- **Committed on renderer/pbr-materials (not pushed, not installed):**
   - collision: 970dbb8c (engine: residency, the review fixes, unloaded-as-solid, spatial index, compact structures),
     e346e186 (collision doc, colbsp, colmerge, q3map2 patches), e5a2d566 (gltf2map chunk options);
   - renderer: 9e2138b6 (review fixes), c8e44a43 (light clusters 1(a)), 6d1b0b37 (lamp-shadow rain), 767feff7
@@ -973,10 +965,10 @@ under delegation are recorded in section 15 as such.
 
 ### Sessions (this one manages them)
 
-- **Collision** (`local_d10492f0`, `docs/levelport-collision.md` sections 16-26): committed. Next, when tag 3's chunks
+- **Collision** (`docs/levelport-collision.md` sections 16-26): committed. Next, when tag 3's chunks
   are written: colchunks for tag 3, a hub (`--worldspawn distanceCull=20000` as the default now), a kit, and the
   tag 3 resident cost.
-- **Renderer** (`local_1b203a4d`, `docs/levelport-render-district.md` sections 1-1j). Pending:
+- **Renderer** (`docs/levelport-render-district.md` sections 1-1j). Pending:
   - after tag 3: the distant_c re-time and the SSR 2-ray, ~8% blend timing for the owner's floor dither;
   - fix the view-cull volume half's dropped haze cone before its gate;
   - the corner-window rooms (readback);
@@ -989,17 +981,16 @@ under delegation are recorded in section 15 as such.
    - tell the collision session to compile colchunks and the hub, then the kit;
    - run the per-tile compare and drop on hub + pack (`levelcheck.py compare-tiles <hub>.pk3,<pack>.pk3
      build/cp_watson_scene-3/... <out>/collide --tiles cp77/watson/tiles/3/tiles.json`).
-2. **CP2077's far-city proxies** (owner: "after tag 3"):
+2. **CP2077's far-city proxies** (after tag 3):
    - fetch the proxy meshes and sector levels 4-6;
    - match proxies to their nodes (sourcePrefabHash, ownerGlobalId);
    - the renderer crossfades in the overlap band, and the far plane moves to about 1.5 km.
-   The distanceCull 20000 is a stopgap (owner: "kind of a meme until we get cp2077 distance meshes").
+   The distanceCull 20000 is a stopgap until the CP2077 distance meshes are in.
 3. **The owner's next playtest comes after the far-city meshes** (owner, 2026-11-01): a kit with tag 3 and the
    proxies. They file /screenpos; reports land in the kit's `home/base/screenshots/screenpos/index.txt`.
 4. **Interiors** (phase 4): Misty's, Viktor's and the Afterlife first; all in `json_keep`. Spots are in
    `look/review-20261101/playtest_triage.md`.
-   **Doors and shutters open, built with the interiors** (owner, 2026-11-01: animate them "as cp2077 does it, with
-   it rolling up"):
+   **Doors and shutters open, built with the interiors** (2026-11-01: animated as in CP2077, shutters rolling up):
    - fetch each door's rig and its open and close clips (the gate entity's animation component), and convert them
      to a Ghoul2 GLM and GLA on the character-conversion path;
    - the game: a door entity with that model plays CP2077's clip on +use; its collision brush moves in step with the
@@ -1023,12 +1014,12 @@ Reports: `look/review-20261101/` holds `REPORT.md` (the reviews' ranked plan), `
 | One area, every stage in order, then the checks | `tools/levelport/cp77_area.sh <area> <tag>` |
 | Spawns, aerial holes, collision compare, clusters, drops | `tools/levelport/levelcheck.py` (`spawns`, `aerial`, `holes`, `compare`, `collide`, `drop`); 64-bit client staged in `look/levelcheck-bin64/` |
 | The engine's own trace for `drop --engine` | `levelcheck_trace` (`codemp/game/g_levelcheck.c`), a jampgame-only x64 build in `%LOCALAPPDATA%/xenjk_build_x64_levelcheck` (cmake `-A x64 -DBuildMPGame=ON`, the rest off; target `jampgamex86_64`) |
-| Reference map (top-down render of the city, the owner's Realistic Map 32K mod) | `.codex-research/levelport/look/realistic-map-20261030/` (`ref_crop.py`, `our_mosaic.py`; local only) |
+| Reference map (top-down render of the city, the owner's Realistic Map 32K mod) | `levelport/look/realistic-map-20261030/` (`ref_crop.py`, `our_mosaic.py`; local only) |
 | Patched q3map2 (CullSides sweep, plane hash: map-22 1,250 s -> 23 s) | `tools/levelport/q3map2/` (patches, README); binary `../Xenmap/.tools/netradiant-custom-20260114-xenjk/` |
 | The sector WolvenKit refuses | `tools/levelport/wk_read_lenient.ps1` (used by `cp2gltf.py sectors`) |
-| 4K view timing on a slice or Kabuki, 32/64-bit | `.codex-research/levelport/look/watson-m-x64/slice_views.py --area kabuki` (or `watson_slice`) (research, not committed) |
-| Kabuki signal look and sound check | `.codex-research/levelport/look/afterimage/spin_check.py` / `spin_check_slow.py` (600 s stall limit) |
-| District survey, CP2077 world study | `.codex-research/levelport/look/watson-scope-20261030/` (`summary.json`, `m/summary_m.json`); `json_keep/` now holds the interiors only (phase 4); its exteriors are in `cp77/watson/json` |
+| 4K view timing on a slice or Kabuki, 32/64-bit | `levelport/look/watson-m-x64/slice_views.py --area kabuki` (or `watson_slice`) (research, not committed) |
+| Kabuki signal look and sound check | `levelport/look/afterimage/spin_check.py` / `spin_check_slow.py` (600 s stall limit) |
+| District survey, CP2077 world study | `levelport/look/watson-scope-20261030/` (`summary.json`, `m/summary_m.json`); `json_keep/` now holds the interiors only (phase 4); its exteriors are in `cp77/watson/json` |
 | Start a work folder from others' caches by hard link (section 12) | `tools/levelport/seed_work.py <dst> <src>...` (dry run; `--apply`) (uncommitted) |
 | An area through tiles: parts, merges, map, checks, per-tile summary | `tools/levelport/cp77_tiles.py <area> <tag>` (uncommitted) |
 | Disk retention: superseded builds, their look-run links and old glbs to `.codex-trash` (section 13) | `tools/levelport/retain.py` (dry run; `--apply`) (uncommitted) |
@@ -1056,8 +1047,8 @@ Reports: `look/review-20261101/` holds `REPORT.md` (the reviews' ranked plan), `
 - **Clients from an agent's shell:** renderer_bench's hidden new console hangs before the client logs; levelcheck
   starts clients with no console and output to `home/stdout.txt`. Give them absolute home paths (the 64-bit client
   runs from its bin folder).
-- **Trash:** `.codex-trash/20261030T0623-levelport-superseded/` (13.8 GB of superseded sector JSON and compile test
-  copies), `.codex-trash/20261030T2002-levelport-superseded/` (46.9 GB, section 13) and the gamedata-pre-* folders;
+- **Trash:** `20261030T0623-levelport-superseded/` (13.8 GB of superseded sector JSON and compile test
+  copies), `20261030T2002-levelport-superseded/` (46.9 GB, section 13) and the gamedata-pre-* folders;
   only the owner empties it. D: had 124 GB free at 20:00.
 - **Moving a pack frees nothing while a look run links it:** look runs hard-link the packs they test. Shed with
   `tools/levelport/retain.py`, which moves every link to a moved file.
@@ -1080,7 +1071,7 @@ The map compile is the stage that does not scale: q3map2 `-bsp` time grows close
 
 ## 2. How big Watson is
 
-Measured from the game data (survey agent, `.codex-research/levelport/look/watson-scope-20261030/`, `summary.json`;
+Measured from the game data (survey agent, `levelport/look/watson-scope-20261030/`, `summary.json`;
 every kept sector serialised, not sampled). Distances are CP metres.
 
 - **Borders.** The game's own: each subdistrict is a `worldLocationAreaNode` with a `worldLocationAreaNotifier`
@@ -1251,16 +1242,15 @@ block and on a Watson stress slice before it runs on the district.
 2. **What to leave out.** Recommended: Arasaka Waterfront (as asked), the near-empty water and embankment cells and
    the hidden rooms below -100 m; keep the sparse Northside yards (they are on the way between places).
 3. **Interiors now or later.** Recommended later (phase 4), after the exterior plays well.
-4. **Frame-time target: decided** (owner, 2026-10-30): "parity to what we currently have, which is around 120fps
-   at 4k". The district at the owner's settings must hold Kabuki's current frame rate, about 120 fps at 4K; gated on
+4. **Frame-time target: decided** (2026-10-30): parity with today, about 120 fps at 4K. The district at the owner's settings must hold Kabuki's current frame rate, about 120 fps at 4K; gated on
    the stress slice in phase M and again in phase 3.
-5. **Bots: decided, none in Watson** (owner, 2026-10-30: "i agree no bots for watson"). Bot2's graph caps
+5. **Bots: decided, none in Watson** (2026-10-30). Bot2's graph caps
    (section 3) would make a district graph its own project.
 
 ## 6. Reviews (2026-10-30)
 
-Owner: "run your plan by fable and codex astra". Both read the draft and the code, read-only; their full texts are
-in `.codex-research/levelport/look/watson-scope-20261030/consult/` (`astra.md`: Codex `gpt-6-astra`, high; `fable.md`:
+Two reviewers looked at the plan. Both read the draft and the code, read-only; their full texts are
+in `levelport/look/watson-scope-20261030/consult/` (`astra.md`: Codex `gpt-6-astra`, high; `fable.md`:
 Claude Fable). They agreed on the direction (tiles, keep brush collision, resident first only as a measured
 simplification) and on the main corrections, all taken above:
 
@@ -1285,7 +1275,7 @@ twice the plane count (tr_bsp.cpp:2398), a light-grid array mismatch dropping th
 
 ## 7. Phase M results (2026-10-30)
 
-**Map compile: solved** (agent, `.codex-research/levelport/look/watson-m-collision-20261030/`, README and
+**Map compile: solved** (agent, `levelport/look/watson-m-collision-20261030/`, README and
 `results.json`). q3map2 built from the local netradiant-custom source (be3b369) matches the shipped binary lump for
 lump. Profiling the unmodified build (38 stack samples) put 32 in `ClipSidesIntoTree` / `CullSides`, which tested
 every pair of world brushes (about 2.9e10 pairs; 4.07 M overlap), and 5 in `FindFloatPlane` (the 8,192-bucket
@@ -1312,7 +1302,7 @@ a brush grows under 1 u at one vertex), store only the orientations the sides us
 with the snap; the engine's collision does not use `planeNum ^ 1` for sides), and have the renderer skip the
 gameplay map's planes. About 230 B a brush on disk then; the district's BSP well under the 2 GB format limit.
 
-**64-bit costs nothing that matters** (`.codex-research/levelport/look/watson-m-x64/`, `timedemo_bits.py`, Kabuki's
+**64-bit costs nothing that matters** (`levelport/look/watson-m-x64/`, `timedemo_bits.py`, Kabuki's
 lap demo at 3840x2160, both builds of 3b14e1c2 interleaved 64, 32, 64, 32 on a quiet machine). The 64-bit build
 compiled clean (engine, game, cgame, ui, rd-vulkan).
 
@@ -1326,7 +1316,7 @@ About +0.12 ms of GPU a frame, the same in both pairs. The 64-bit client commits
 the same scene, not yet explained (the hunk and zone sizes, the driver's mappings or the scene's staging; to check
 before the district build).
 
-**How the game manages its world** (survey agent, `.codex-research/levelport/look/watson-scope-20261030/m/`,
+**How the game manages its world** (survey agent, `levelport/look/watson-scope-20261030/m/`,
 `summary_m.json`, from all 26,318 streaming-block descriptors and the Watson sectors):
 
 - **Levels are distance bands, not copies.** Each level doubles the cell (64 m exteriors, 32 m interiors) and the
@@ -1374,8 +1364,7 @@ marginal, so texture residency moves from "if needed" to planned.
 
 ## 9. The stress slice (2026-10-30)
 
-Owner: "wire the patched q3map2 into gltf2map, keep only default quest ranges, rebuild Kabuki, then build the Watson
-stress slice and time it at 4K".
+The patched q3map2 goes into gltf2map, only the default quest ranges are kept, Kabuki is rebuilt, then the Watson stress slice is built and timed at 4K.
 
 **Converter changes** (cp2gltf.py, gltf2map.py, tools/levelport/q3map2/):
 
@@ -1400,7 +1389,7 @@ content, not a quest state. Not installed.
 box, the survey's densest square, across the Kabuki / Little China border): 564 sectors, 491,519 placements;
 scene 1.33 GB, 266,643 instances (4.1x Kabuki's) of 8,441 meshes, 8.95 M triangles at LOD 0, 8,206 materials, 4,699
 images, 8,879 lights; gameplay map 92 MB, 770,828 mesh brushes, `-bsp` 118 s, 475 s in all. Build times: scene
-24 min (the Python process peaked at 12.7 GB of RAM), collision glb 34 min. Installed as Install 50
+24 min (the Python process peaked at 12.7 GB of RAM), collision glb 34 min. Installed
 (`Play_Watson_Slice.bat`).
 
 **Timing** (`look/watson-m-x64/slice_views.py`, the owner's openjk.cfg at 3840x2160, vsync and cap off, the player
@@ -1427,9 +1416,8 @@ tile), the scene stage's memory (12.7 GB for a quarter of the district: per-tile
 
 ## 10. Level checks (2026-10-30)
 
-Owner: "you need to find a way to check for holes, bad spawns, collision issues yourself. do just an aerial view and
-you should see plenty of holes in the ground where you can see the brown skybox underneath ... the size and frequency
-of current issues is too much for human intervention".
+Holes, bad spawns and collision faults have to be found by a check, not by a person: there are too many of them. An aerial view alone shows many holes in the
+ground with the brown skybox underneath.
 
 `tools/levelport/levelcheck.py`, run by the recipe `tools/levelport/cp77_area.sh` after every build:
 
@@ -1457,14 +1445,14 @@ no floor in the game's data either, small gaps; and skipped visible node types t
 cables 218 in the slice). Spawns 0 of 16 stuck. Collision (slice-2): fall-through 8,573 m2 (Kabuki map-23, which the
 owner walked: 3,148 m2 on about a third of the area), invisible solids 58,142 m2 (Kabuki 7,946), many of them roofs
 and the elevated highway that the compare does not recognise as floor: the next check drops a player onto each listed
-spot in game and reads where they land. Installed as Install 50's swap (map-2 + scene-3).
+spot in game and reads where they land. Installed as a swap (map-2 + scene-3).
 
 Speed: scene and collision build side by side in the recipe; with the bakes cached the slice's scene took 12 minutes
 (24 cold) and the collision glb 3 (34 cold).
 
 ## 11. Water and the collision checks (2026-10-30)
 
-Owner: "put 3 and 5 to the end, then start as you have them" (water, then confirming the collision lists).
+Items 3 and 5 go to the end (water, then confirming the collision lists).
 
 **Water.** `scan` keeps `worldWaterPatchNode` (placements.json `water`: 870 patches in the slice box, 237 in its
 radius; `global_ocean_patch.mesh` is a flat 10 m square, appearances ocean / swimming_pool / murky). The scene draws
@@ -1491,7 +1479,7 @@ first engine run agreed on 4,813 of 5,000 and showed three places the offline mo
 sky shell's brushes (its floor stops every fall), touching counted as inside (CM_TestBoxInBrush), and the stop 0.125 u
 off the hit plane (0.125 / nz straight down). With those: 4,979 of 5,000; the other 21 are exact-touch starts the model
 calls inside and the engine not, where the engine's trace cannot move either (fraction 0). An earlier in-game version
-(setviewpos, noclip, a real fall) needed allowances added after each mismatch (owner: "seem to be forcing it"); it is
+(setviewpos, noclip, a real fall) needed allowances added after each mismatch; it is
 gone.
 
 | Slice-5 fall-through surfaces | m2 |
@@ -1514,14 +1502,14 @@ slice). Left: balconies at exactly the 16 m collision height, boxes and window s
 **Reference map.** The owner's Realistic Map 32K mod (zips/, not installed in the game) is a top-down render of the
 whole city: 16 tiles of 8,192 px on 3,028 m quads (`3dmap_terrain.mesh`), about 2.7 px a metre, north up. Uncooked
 locally with `ref_crop.py` (any CP2077 box) and `our_mosaic.py` (our aerial on the same box); our slice lines up with
-it. The owner's "blocked roads" were the old perspective view: with the near-orthographic shots the roads match.
+it. The roads that looked blocked were the old perspective view: with the near-orthographic shots the roads match.
 
-**Checks on the 64-bit client** (owner: "can you just use x64 to avoid waiting for other sessions"): staged once as
+**Checks on the 64-bit client** (so as not to wait for other running clients): staged once as
 `levelcheck64.exe`, so other sessions' checks for a running `xenjk.x86*.exe` neither wait on it nor stop it.
 
 ## 12. Phase 1: tiles (2026-10-30)
 
-Owner: "start phase 1: the tiled pipeline for Watson".
+Phase 1: the tiled pipeline for Watson.
 
 **Tiles.** `cp2gltf.py tiles` splits an area's placements into squares of `--tile-size` (256 m) on a grid with a
 corner at the area's centre; a placement belongs to the tile its placed bounds' centre lies in (each mesh's bounds
@@ -1601,7 +1589,7 @@ folders linked to the slice's during the first try (below), so it was stopped an
 - `sectors --area watson`: 2,568 sectors in the box with a cell of margin (the survey's 1,699 are the kept cells'),
   7.5 minutes, 17.4 GB of JSON; `exterior_-17_21_0_0` read leniently, as before. Every exterior sector the survey
   kept for the area is in it (one level-1 sector outside every cell is not); the survey's exterior copy went to
-  `.codex-trash/20261030T230325-levelport-survey-exteriors/` (11.2 GB), its interiors stay.
+  `20261030T230325-levelport-survey-exteriors/` (11.2 GB), its interiors stay.
 - `scan`: 2,089,672 placements of 11,510 meshes in the box (the cells keep about 1.59 M), 48,720 lights, 41,306
   entities, 16,390 water patches, 76,007 variant records off by default; 7 minutes. Placement store: 365 cells,
   660 MB; `placements.json` 45 MB.
@@ -1626,13 +1614,13 @@ owner's call and a look check first.
 
 ## 13. Disk: retention and Watson's budget (2026-10-30)
 
-Owner: "we need to get through all of Watson without accumulating so much disk space debt that we run out".
+All of Watson has to be built without running out of disk space on the way.
 
-**What was there.** A scan of `.codex-research/levelport` counted 441 GB, but 1,193 of the 1,198 packs under `look/`
+**What was there.** A scan of `levelport` counted 441 GB, but 1,193 of the 1,198 packs under `look/`
 are hard links to `build/` packs; by file identity the tree held about 106 GB (look 32 GB of its own, work folders
 30 GB, builds 46 GB of which 30 GB linked from look runs). Kabuki alone had 23 maps and 24 scenes kept.
 
-**Moved** to `.codex-trash/20261030T2002-levelport-superseded/` (29,830 files; 46.9 GB returns when the owner empties
+**Moved** to `20261030T2002-levelport-superseded/` (29,830 files; 46.9 GB returns when the owner empties
 it, none of it linked from anywhere else): superseded builds (Kabuki maps 1-21, scenes 1-22 and their variants,
 slice maps 1 and 4, slice scenes 1-2, Dueling Keeps 2-4, the older NieR builds), the compile staging of installed
 builds that are not the newest, the look runs' links to all of those, the survey's raw and sample extracts and phase
@@ -1640,7 +1628,7 @@ M's decoded extracts (`summary.json`, `m/summary_m.json`, `json_keep/`, `raw_kee
 gate's packs, superseded collision glbs and the slice's pre-water scan. Kept: installed builds (Kabuki map-22 and
 scene-23, slice map-2 and scene-3, the NieR pack GameData plays), the newest of each area (Kabuki map-23 and scene-24,
 slice map-5 and scene-4, sound pack, NieR, Dueling Keeps 5), their glbs, the work folders and the reference map.
-Undo: `python tools/research_shed.py --research .codex-research/levelport --restore 20261030T2002-levelport-superseded`.
+Undo: `python tools/research_shed.py --research levelport --restore 20261030T2002-levelport-superseded`.
 
 **The rule, from now on** (`tools/levelport/retain.py`, the same choices as above, tested on a scratch tree):
 
@@ -1675,9 +1663,7 @@ builds would be 150-250 GB. D: has 124 GB free now and about 170 GB once the tra
 
 ## 14. City-scale consult (2026-10-31)
 
-Owner: "can you get fable and astra takes regarding phase 1 and 2 approaches to the whole district, collision,
-q3map2?", then "analyze not just from the perspective of banging out watson, but eventually needing to do all of
-night city". Brief and both answers, read-only: `.codex-research/levelport/look/district-consult-20261031/`
+Two reviewers on the phase 1 and 2 approaches to the whole district, its collision and q3map2, with all of Night City in mind and not only Watson. Brief and both answers, read-only: `levelport/look/district-consult-20261031/`
 (`prompt.md`, `fable.md`: Claude Fable; `astra.md`: Codex `gpt-6-astra`, high). Scale they worked from: Night City's
 exteriors are 15,823 sectors at levels 0-3 (9.3x Watson), about 12.7 x 11.4 km; one map spans about 3.5 km at
 `MAX_WORLD_COORD` 64 k (q_shared.h:54).
@@ -1779,8 +1765,7 @@ this direction for the rest of phases 1 and 2.
   `--slim-snap` default to 0: exact plane dedupe on, no snap; snapping was measured on its own (1 u changes 2.5% of
   Kabuki's drops, 1/8 u 0.6%) and stays off.
 
-**Decided** (owner, 2026-10-31: "if you are finding agreement from them or your own wisdom to unite it then yes go
-for it"): the chunked city. Watson is built as the first part of one city: a city-fixed tile grid, per-tile scene
+**Decided** (2026-10-31): the chunked city. Watson is built as the first part of one city: a city-fixed tile grid, per-tile scene
 and collision outputs and a manifest as the product, the district merge kept only as Watson's play export until
 the runtime takes chunks. Where the two reviews still differed, settled here:
 
@@ -1790,18 +1775,14 @@ the runtime takes chunks. Where the two reviews still differed, settled here:
   counts equal across translated compiles; movement routes (Astra's jump, slide and strafe routes at 8 and 16 ms
   commands) within 1/8 u a frame with identical snapped velocities; projected vertices within 0.5 px at fixed
   1080p views; trace time within 1.25x of the control (Fable's, the stricter).
-  Amended by the owner, 2026-10-31, after measurement 4 (not a refit: the owner's call on what the clause means):
-  "Flag differences on exact ties and touching starts don't count against chunked collision, since any brush-order
-  change produces them; endpoints, fractions and contents stay strict."
-  For chunks compiled in their own frames (decided by this session, the owner delegating: "you can decide that
-  one", 2026-10-31): the reference is the exact geometry, not the one map, which cannot hold the same float32 values
+  Amended by the owner, 2026-10-31, after measurement 4 (not a refit, a ruling on what the clause means): flag differences on exact ties and touching starts do not count
+against chunked collision, since any brush-order change produces them; endpoints, fractions and contents stay strict. For chunks compiled in their own frames (decided 2026-10-31): the reference is the exact geometry, not the one map, which cannot hold the same float32 values
   and is the less exact far out. q3map2's double-precision planes per brush; a double-precision port of the brush
   trace that first agrees with the engine on the one map in at least 99.9% of traces; a corner passes when its count
   out of tolerance and its 99th-percentile endpoint error, both against the exact trace, are no worse than the one
   map's. The tolerances themselves unchanged; the gate as the collision session fixed it before any run
   (`docs/levelport-collision.md` section 15).
-  And for a start buried in solid (decided by this session, the owner delegating: "its whatever you think is
-  best"; Fable consulted): it counts as a touching start, its reported contents (those of whichever burying brush is
+  And for a start buried in solid (decided the same day): it counts as a touching start, its reported contents (those of whichever burying brush is
   tested first, order-dependent inside one map too) don't count; no engine change, the chunk dispatch visits chunks in
   the manifest's fixed order. Contents of a brush a trace enters stay strict.
 - **Who does what.** The collision session (`docs/levelport-collision.md`) owns the runtime chunks (world-level
@@ -1831,7 +1812,7 @@ the runtime takes chunks. Where the two reviews still differed, settled here:
   back. Tag 7's aerial rerun: 14 of 14, the same 13 holes, 526 m2.
 - **Watson's hot caches on the NVMe** (owner: "yes"): `meshes`, `meshes_lod`, `bake`, `scene_dds` (15.8 GB,
   counts and bytes checked) in `%LOCALAPPDATA%/xenjk-levelport/watson/`, junctions at the old paths (`to-ssd-1.ps1`,
-  `.log`); the old names in `.codex-trash/20261030T235125-watson-caches-to-ssd/` (manifest). Watson's files are no
+  `.log`); the old names in `20261030T235125-watson-caches-to-ssd/` (manifest). Watson's files are no
   longer links to the slice's or Kabuki's.
 
 - **A tile-order dependence, found by the city grid** (tag 8, the slice on the new grid, against tag 7: everything
@@ -1887,8 +1868,8 @@ chunked; uncapped render-derived collision is the case for CP2077's own shapes (
 
 ## 15. Plan review after a day of results (2026-10-31)
 
-Owner: "based on results so far, lets review plan and get fable+astra takes as well". Brief and answers, read-only:
-`.codex-research/levelport/look/district-consult-20261031/` (`plan-review.md`, `plan-review-fable.md`,
+The plan was reviewed again on the results so far. Brief and answers, read-only:
+`levelport/look/district-consult-20261031/` (`plan-review.md`, `plan-review-fable.md`,
 `plan-review-astra.md`). Fable had the coordinate result (`docs/levelport-collision.md` section 8) folded in; Astra
 answered before it.
 
@@ -1954,7 +1935,7 @@ geometry. Astra also noted the collision record's trace command is no longer ver
 **Not yet in any list** (Fable): 1,495 signals against 256 slots; the light grid q3map2 widens to 288 x 272 x 336 u at
 district size (coarse character lighting until phase 3); disk (the export adds about 7 GB plus 5 GB of staging).
 
-**Adopted** (owner, 2026-10-31: "Adopt the section 15 order"). Progress the same day:
+**Adopted** (2026-10-31, the section 15 order). Progress the same day:
 
 - **Collision chunks from the pipeline:** `cp2gltf.py chunks --area <a> --tiles-tag <t>` writes each tile's collision
   as a glb in the tile's own frame (`tiles/<t>/chunks/<i>_<j>.glb`, `manifest.json`: each chunk's CP origin, its
@@ -2001,8 +1982,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   re-traces. Gate (fixed before the run), tag 20, both on the stitched compare, no engine traces: `drop.json` and
   `drop.png` the same, every row the same (84,665 surfaces dropped: start, rest, result, normal; 384,127 invisible
   tops banded). The engine path itself was not run (same starts, same order).
-- **What a tile loads** (owner, 2026-10-31: "we might need to find processes where things can be done in smaller
-  chunks if 8gb is hard to find free"). The first per-tile runs still read the whole map and scene before
+- **What a tile loads** (2026-10-31; smaller pieces, as 8 GB is hard to find free). The first per-tile runs still read the whole map and scene before
   filtering: 1.5 GB even for a tile with 151 brushes, a floor that grows with the district. Now the map's collision
   lumps (shaders, planes, brushes, sides; `BspLumps`) and the scene's tables, then only the index and vertex ranges of
   the LOD 0 parts a tile's instances draw (`Ranges`), are streamed out of the pk3s, never whole. Same outputs, bit
@@ -2013,8 +1993,8 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   between under 1 and 3 GB (other sessions' Blender batches and clients): a floor that kills a 0.44 GB job on a dip
   only loses its work, so the runs here wait to start and are not killed. Still whole: the merged `.xscn` itself
   (Watson's would pass the renderer's 4 GB `int`; per-tile scene files are the city path) and a tile's own content.
-- **The checks' client and the game lock** (owner, 2026-10-31: "are we not on x64 and everyone else on 32"). The
-  sessions' lock (`.codex-research/anime-batch-20261030/scripts/game_lock.py`) counts other clients as `xenjk.x86.exe`
+- **The checks' client and the game lock** (2026-10-31). The
+  sessions' lock (`anime-batch-20261030/scripts/game_lock.py`) counts other clients as `xenjk.x86.exe`
   only; the checks' 64-bit client runs as `levelcheck64.exe`, which no lock or session counts. A slot for it guarded
   nobody and only made the checks queue, and held the renderer session's exclusive timing back (it waits for every
   slot free, with no priority over new takers). Now `cp77_tiles.py` takes no slot for the checks; the client
@@ -2045,8 +2025,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   tolerances, amended): tie flags and touching-start flips don't count; endpoints, fractions and contents stay
   strict. So the dispatch (the same brushes in two chunks) passes if none of its 139 tie differences is a contents
   difference (the split asked of the collision session); chunks compiled alone still fail on endpoints (18 over
-  1/64 u) and fractions (1,269 over 1e-6): q3map2's plane choices per chunk, the open item. Owner: "q3map2 can be
-  whatever we need it to be": the collision session patches it so a chunk compiled alone matches the whole compile
+  1/64 u) and fractions (1,269 over 1e-6): q3map2's plane choices per chunk, the open item. q3map2 may be changed as needed: the collision session patches it so a chunk compiled alone matches the whole compile
   (first suspects: distance snapping in the chunk's frame, FindFloatPlane's first-come merging). Watson's 89 chunks compiling
   (62 done at the report); its export and an 89-chunk runtime load next.
 - **Watson's boundary ring follows its box.** The ring and lid were a circle of the area's radius (1,794 m, which only
@@ -2089,7 +2068,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   dispatch only, so vanilla maps are untouched; little game code reads a buried start's contents (pmove's water test
   on the ground trace, bg_pmove.c; NPC nav's botclip test), surfaceFlags are never set on a buried start, entity
   numbers are the world's. The start here lies 3,080 u from the split, so its burying brushes are likely in one chunk,
-  where a dispatch-level OR changes nothing. Decided (owner: "its whatever you think is best"): a buried start counts
+  where a dispatch-level OR changes nothing. Decided: a buried start counts
   as a touching start, no engine change, the dispatch's chunk order fixed by the manifest. Measurement 4's dispatch
   passes: 0 ends, 0 fractions, 156 ties and touching starts and 2 buried-start contents excused. Chunks compiled alone
   still fail: the q3map2 plane patch.
@@ -2118,7 +2097,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   the hidden ones left out, slice 17.0 -> 9.5, 14.9 -> 7.9, 12.1 -> 5.3 ms, Kabuki 10.1 -> 7.0, 9.6 -> 5.9, 9.9 ->
   6.7 ms (the prepass to 0.1-0.3 ms, the lit pass -3.7 ms; the sun cascades unchanged, 5.3 ms on the slice); images
   the same within the shots' noise; the test 0.1-0.3 ms. An upper bound: those slice views each face a wall a few
-  metres off, and the camera was still. Owner: "Yes, build it". In order: street views that really look down the
+  metres off, and the camera was still. In order: street views that really look down the
   roads (and their measured share), then culling with last frame's pyramid reprojected and a disocclusion pass behind
   a cvar, gated (fixed before each run) on GPU time on all views, Kabuki's lap, and shots against culling off, still
   and along the lap; a report before any install. The plane remap is committed (4d212187, not pushed).
@@ -2161,8 +2140,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   byte for byte, the same 5,494 images: passes. Watson's built: `build/cp_watson_scene-1` (8.6 min): 90 tiles (89
   and the water), 1,610,399 instances of 21,282 meshes, 30.5 M vertices, 28.4 M triangles over all LODs, 18,546
   materials, 8,617 images in 2 packs, 41,398 lights (under the clusters' 65,535); every file under 1 GB.
-- **Occlusion gates re-fixed** (decided by this session, the owner away: "you keep things running and progressing.
-  dont wait on user input"): the still-image gate as the held-still comparison (the shots were 1,300 frames apart:
+- **Occlusion gates re-fixed**: the still-image gate as the held-still comparison (the shots were 1,300 frames apart:
   sabers, signals, reflections moved), the as-written result kept beside; the split made cheaper and gate 3 re-run with
   its +0.15 ms limit unchanged.
 - **The aerial check: its noise floor, and holes from what is drawn** (`look/aerial-noise-20261031/`). Three repeats
@@ -2177,48 +2155,46 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   8`, the default; `--debug 1` the old colour test): the slice's 10 real holes kept, the 4 false ones gone.
 - **The level port moved to C:** (owner, 2026-10-31; the record as kept in the handoff until the evening)
 
-  **Done 11:29; corrected 12:5x: it lives at `<levelport root>`.** `.codex-research/levelport` is a junction to
+  **Done 11:29; corrected 12:5x: it lives at `<levelport root>`.** `levelport` is a junction to
   `<levelport root>\levelport`, Watson's four cache junctions to `<levelport root>\watson\*` (every tool and path
   unchanged). The first target, `%LOCALAPPDATA%\xenjk-levelport`, was not real: the packaged Claude app's
   processes (and everything they start) have AppData writes redirected into the package's own
-  `AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local`, invisible to any process outside the app and deleted
+  `AppData\Local\Packages\...`, invisible to any process outside the app and deleted
   with an app reset (found by the collision session; checked from a WMI-started cmd: "File Not Found" for the path and
   the D: junction). Watson's hot caches had been there since 00:23 too. Fixed by one rename on C: out of the package
-  cache (`levelport-move/out_of_appdata.py`, owner: "Yes, move it") and the junctions re-pointed; checked from outside
+  cache (`levelport-move/out_of_appdata.py`) and the junctions re-pointed; checked from outside
   the app (the tree, the D: junction, the caches, a pack all read) and inside (a slice tile's compare byte-identical).
   The same redirect holds every other agent folder under `%LOCALAPPDATA%` (the x64 builds, `xenjk-play*`, `xenjk-p3`). `relocate.py copy`: 103.3 GB in 5,467 s, every file hashed from the source and again
   from the copy, hard links kept (a pack and its look-run names share one file), the 4 inner junctions recreated; small
   files ran at about 40 a second off the spinning disk. `switch` checked every name and size first. Smoke: a slice
   tile's compare through the junction byte-identical to the one before the move. The verified D: copy is in
-  `.codex-trash/20261031T112937-levelport-moved` for the owner to delete (about 100 GB back on D:). The steps as run:
+  `20261031T112937-levelport-moved` for the owner to delete (about 100 GB back on D:). The steps as run:
 
-  Owner: "once it ends let me restart claude and then you move and then we continue work after that is all done". The
-  whole of `.codex-research/levelport` (work folders, `build/`, `look/`; Watson, the slice, Kabuki, QL, NieR) moves to
+  The whole of `levelport` (work folders, `build/`, `look/`; Watson, the slice, Kabuki, QL, NieR) moves to
   the NVMe, a junction left at the old path; other xenjk conversions stay on D:. Tool:
-  `.codex-research/levelport-move/relocate.py` (scan / copy / switch; tested on a tree with inside and outside hard
-  links and a junction, 2026-10-31). Its scan of the real tree (`.codex-research/levelport-move/scan.log`, 2026-10-31
+  `levelport-move/relocate.py` (scan / copy / switch; tested on a tree with inside and outside hard
+  links and a junction, 2026-10-31). Its scan of the real tree (`levelport-move/scan.log`, 2026-10-31
   09:40): 117.7 GB unique in 185,072 files (cp77 63.4, look 31.5, build 21.9, the rest under 1 GB; 2.4 GB also linked
   outside, so not freed), 4 junctions (Watson's caches, already on C:). Before the copy: `retain.py --apply` (its dry
   run: 9.0 GB of superseded builds, `levelport-move/retain-dry.log`) with the collision session's `--keep-build`
-  names, and its own choice for `look/collision-20261030` (14.2 GB). Done 09:35 (owner: "whatever you know is junk,
-  drop in trash and ill delete"): `retain.py --apply` keeping the collision session's builds whole moved nothing (the
+  names, and its own choice for `look/collision-20261030` (14.2 GB). Done 09:35: `retain.py --apply` keeping the collision session's builds whole moved nothing (the
   9.0 GB were all its superseded builds); `levelport-move/trash_junk.py` moved 4.25 GB of superseded check runs and
-  tests to `.codex-trash/20261031T093449-levelport-junk` (restorable with `research_shed.py --research
-  .codex-research/levelport --restore`; the owner has emptied it). Then with the collision session's list (keep
+  tests to `20261031T093449-levelport-junk` (restorable with `research_shed.py --research
+  levelport --restore`; the owner has emptied it). Then with the collision session's list (keep
   `cp_kabuki_col-27`, `cp_watson_slice_col-13`, `cp_watson_slice_colchunks-21`, `cp_watson_colchunks-1`,
   `cp_watson_col-2`, and `cp_kabuki-23` whose `stage/` its m4 scripts read): `retain.py --apply` moved 7.27 GB to
-  `.codex-trash/20261031T093822-levelport-retain`. Its look runs' pk3 and bsp copies are all links to kept builds
+  `20261031T093822-levelport-retain`. Its look runs' pk3 and bsp copies are all links to kept builds
   (moving them would free nothing): left. Its fuller list then: `cp_kabuki_col-25`, `-26`,
-  `cp_watson_slice_colchunks-20` (1.44 GB, `.codex-trash/20261031T094438-levelport-retain`), and from
+  `cp_watson_slice_colchunks-20` (1.44 GB, `20261031T094438-levelport-retain`), and from
   `look/collision-20261030` the census exports and the map and pack files of district/, far/, gate-kabuki/,
   gate-slice/, q3m_k23* and its run homes, every result, log and script kept (319 items, 15.06 GB of names, at least
-  3.98 GB freed, `.codex-trash/20261031T094506-levelport-collision-bulk`). About 90-100 GB to move.
+  3.98 GB freed, `20261031T094506-levelport-collision-bulk`). About 90-100 GB to move.
 
   1. Wait for the collision session's `cp_watson_col-2` export to finish (it messages), and no writer under
-     `.codex-research/levelport` (no `cp2gltf`, `gltf2map`, `q3map2`, `levelcheck`, `colmerge` processes); both
+     `levelport` (no `cp2gltf`, `gltf2map`, `q3map2`, `levelcheck`, `colmerge` processes); both
      sub-sessions were asked to start nothing there until told.
   2. C: free at least the scan's unique GB plus 20 GB.
-  3. `python -I .codex-research/levelport-move/relocate.py copy .codex-research\levelport
+  3. `python -I levelport-move/relocate.py copy levelport
      %LOCALAPPDATA%\xenjk-levelport\levelport` in the background (resumable: rerun after any stop;
      it stops if a file changes under it).
   4. `relocate.py switch` with the same paths: the old tree becomes `levelport.moved-<stamp>`, a junction takes its
@@ -2266,7 +2242,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   m and the landing follows each load's frame timing; with the camera locked by a demo's fixed frames scene-21 and
   scene-20 are identical on 6 of 6 (0.000% of pixels). Re-fixed as the camera-locked comparison (this session, under
   the owner's delegation), the as-written result kept beside; the loader to be committed (renderer files). Found on the
-  way: the installed Install 50 pack's single `.xscn` hid a staged tiled scene (the manifest is now read first). Next
+  way: the installed pack's single `.xscn` hid a staged tiled scene (the manifest is now read first). Next
   there: the visible buffers sized by one LOD (384 -> about 166 MB on Watson), then Watson's frame times at 4K on col-4.
 - **Measurement 3, CP2077's own player collision for the Kabuki market** (collision session; its doc has the full
   record): against map-27 (render-derived, 240,029 brushes, 0 spawns stuck, 28,117 visible surfaces with no
@@ -2350,7 +2326,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   Tag 2's per-tile compare and drop: `compare-tiles <hub>.pk3,<chunks>.pk3 <scene> ...`, then `drop-tiles` on the same
   map list.
 - **Hard links don't cross volumes, so installing a pack takes a copy.** GameData's `Play_*.bat` on D: link packs with
-  `mklink /H` into `.codex-research/levelport/build`, which is on C: since the move (collision session, 2026-10-31).
+  `mklink /H` into `levelport/build`, which is on C: since the move (collision session, 2026-10-31).
   Packs linked before the move are unaffected.
 - **Server memory and chunk loads, measured on tag 1** (collision session; `docs/levelport-collision.md` section 16,
   plan fixed before the runs). On a 64-bit dedicated server, a resident chunk costs about 1.3x its BSP:
@@ -2487,7 +2463,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   counted once: compile staging, chunk builds, colfix arms, renderer look runs. The look runs' 40 GB of names are
   mostly hard links to a few packs. Moved to `<levelport root>\.codex-trash` for the owner to empty (28.4 GB, two
   stamps, each with a `MANIFEST.tsv` for `research_shed.py --restore`):
-  - `retain.py --apply`, with every live Watson build named (`.codex-research/KEEP.txt`): 20.9 GB. That covers
+  - `retain.py --apply`, with every live Watson build named (`KEEP.txt`): 20.9 GB. That covers
     colchunks-1, Kabuki col-27 and col-31 to col-37, the colfix arms' staging, and the look-run links to those packs.
   - The colfix arms' remaining bulk, their tile parts and tiles tag 1's superseded collision parts: 8.1 GB. Scores and
     logs stay.
@@ -2552,7 +2528,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
 - **Step 4 (unloaded chunks as solid) is built.** Trials: the fault mode counts false walls on 400 of 400 frames (an
   unloaded box 8,880 u from the driver), and the rocket test samples the rocket to its burst. The owner said
   benchmarks take minutes, not an hour (memory `benches-take-minutes`), so run 9 is cut to what step 4 can change.
-- **The owner played Watson (2026-11-01, kit hub_col-3): "quite impressive".** 16 /screenpos reports, triaged in
+- **The first playtest of Watson (2026-11-01, kit hub_col-3).** 16 /screenpos reports, triaged in
   `look/review-20261101/playtest_triage.md`. Most are converter bugs:
   - **Invisible trees with solid trunks:** SpeedTree's image is `DiffuseMap`, and the stand-in's alpha 90 made the
     cutout drop every tree (611 materials, about 25 k placements). Fixed in `cp77mat.py`.
@@ -2577,8 +2553,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
     session will set an explicit distanceCull on the hub so `r_distanceCull` works; the renderer will measure 277 m,
     924 m and 1.85 km with hide distances on, for the owner to choose.
   - **Viktor's clinic, Misty's Esoterica and the Afterlife** are interiors, not converted yet (phase 4); all three
-    are in `json_keep`. Outside spots are in the triage, and they're the natural first interiors.
-  Owner: "do rebuild but do it in wherever makes sense in sequence". The order:
+    are in `json_keep`. Outside spots are in the triage, and they're the natural first interiors. The order:
   1. Watson scene-2 with hide distances: v4, from today's parts, for the renderer's tests.
   2. Measure the collision cap at 24, 32, 48 and 64 m on the six cap tiles, then choose the cap.
   3. Tag 3:
@@ -2588,7 +2563,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
      - scene-3 tiled and the chunks;
      - the collision session's colchunks and a hub with distanceCull.
   4. Then the per-tile compare and drop on tag 3.
-- **CP2077's hide distances, built** (owner: "Yes, use them"):
+- **CP2077's hide distances, built:**
   - **Scene v4:** the instance record's last word is forceAutoHideDistance; the light box record's last 16 B are
     autoHideDistance, shadowFadeDistance, shadowFadeRange and allowDistantLight, in game units, 0 meaning none. The
     layout is unchanged.
@@ -2598,7 +2573,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
   - **The slice (scene-22 against scene-21) passed the gate fixed before the run:** byte for byte except the hide
     words. 258,442 of 275,447 instances have a distance (p10/p50/p90 26/90/357 m), and 8,151 of 8,879 lights
     (15/30/75 m).
-- **Distance, decided (owner 2026-11-01: proxies "after tag 3").** CP2077 handles distance in three layers, all in
+- **Distance, decided (2026-11-01: proxies after tag 3).** CP2077 handles distance in three layers, all in
   its data (`look/review-20261101/cp2077_city_tech.md`):
   - full-detail meshes near the camera, each hidden past its own distance;
   - proxy meshes (merged, low-detail blocks and buildings) that start drawing closer than the detail hides, so the
@@ -2621,7 +2596,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
 
   At every radius: 0 held frames, 0 false walls, worst server frame 0-1 ms. Tag 2 holds about 1.85x tag 1's chunk
   memory. Below 8,192 u (JA's hitscan range), a long disruptor shot can meet an unloaded box; a smaller radius also
-  leaves less lead for a saturated disk or a fast mover. **Owner, 2026-11-01: "Keep 9,600"**; memory is to come
+  leaves less lead for a saturated disk or a fast mover. **Decided 2026-11-01: 9,600 stays**; memory is to come
   from the compact chunk format and the spatial index instead.
 - **The collision cap at intermediate heights** (`cp77/watson/cap-2.sh`, `.log`; the six cap-1 tiles with tag 2's xc
   arguments; collision triangles / prop boxes):
@@ -2638,7 +2613,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
 
   The height is above the 12 m floor; the highway the owner fell through is 18.9 m over it. Server memory scales
   roughly with the triangles: tag 2's worst four players at 16 m were 3.67 GB.
-- **No collision height cap (owner, 2026-11-01): "collision has to go wherever the level can take a player".**
+- **No collision height cap (2026-11-01): collision has to go wherever the level can take a player.**
   CP2077 has no height limit. Its collision is physics shapes (boxes, capsules, simplified meshes, `worldCollisionNode`)
   streamed by distance band: small deco within about 64-128 m, structure out to 300-600 m. Our 16 m cap was a
   prototype bound on render-derived collision. Tag 3 builds with `--col-height 400` (over Watson's tallest building,
@@ -2661,9 +2636,8 @@ district size (coarse character lighting until phase 3); disk (the export adds a
     1.85 km adds at most 0.6 ms more.
   - Hidden lights lose distant lit things (a bus shelter, highway lights). Keeping allowDistantLight lights gives
     the saving back.
-  Owner, 2026-11-01: "Yes, build them": CP2077-style cheap distant lights (one point, no shadow, no haze, a fade at
-  the hide distance). The view distance default: 924 m (distanceCull 20000), accepted as a stopgap (owner: "distancecull is
-  kind of a meme until we get cp2077 distance meshes and related logic working"); the proxies after tag 3 are the real
+  2026-11-01: CP2077-style cheap distant lights (one point, no shadow, no haze, a fade at
+  the hide distance). The view distance default: 924 m (distanceCull 20000), accepted as a stopgap; the proxies after tag 3 are the real
   answer.
 - **Far-city proxies: the design, before code** (2026-11-01; research `look/review-20261101/cp2077_city_tech.md`
   A3). The node types are worldGenericProxyMeshNode, worldBuildingProxyMeshNode (embedded textures),
@@ -2722,7 +2696,7 @@ district size (coarse character lighting until phase 3); disk (the export adds a
      instance only between near and far, crossfading in the overlap.
   4. Proxies as middle and far cascade casters, then the far plane to about 1.5 km.
   The parts: a proxy part per tile (or proxies added to the scene parts), merged into the tiled scene.
-- **Named spawns** (owner: "can we put a spawn outside of misty's and outside of afterlife"): AREAS 'named_spawns'
+- **Named spawns** (outside Misty's and outside the Afterlife): AREAS 'named_spawns'
   (CP2077 metres and yaw), added in the base build beside the picked spawns. Tag 3's base.glb was rebuilt with them
   (the old one kept as `tiles/3/chunks-base-16spawns.glb`; the original 16 unchanged): spawn_mistys_esoterica at game
   (-10106, -39468, 190) facing 72, spawn_afterlife at (-7275, -44812, 420) facing 90. The collision session builds

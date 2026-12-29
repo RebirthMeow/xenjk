@@ -2,7 +2,7 @@
 
 The second owner session reported another corner stall, excessive-looking
 Force Jump and backward-looking travel. The retained pre-fix CSV is
-`.codex-research/kejim-human-observations-20260906/session.csv`: 784 samples,
+`kejim-human-observations-20260906/session.csv`: 784 samples,
 no captures, a 69-second sampled idle episode, and 16 airborne positive-up
 samples. Four-Hz inputs do not establish exact jump duration or force cost.
 
@@ -25,7 +25,7 @@ samples. Four-Hz inputs do not establish exact jump duration or force cost.
 - Play CSV appends `yaw`, `command_yaw` and `pm_flags`. The diagnostic
   `tools/strafe_play_audit.py` reports sampled idle/facing/jump behavior.
 
-Build: `.codex-research/strafe-build-facing-corners-20260906`.
+Build: `strafe-build-facing-corners-20260906`.
 The controller kernel check passes 4,096 deterministic, immutable-input,
 legal-command cases plus a backward-facing turn-to-travel check. Existing
 qualified cached-route evidence belongs to its original frozen builds;
@@ -47,7 +47,7 @@ This recreates the logged positions, not the complete moving-defender history.
 | 1574.658, 2801.564, 1368.125 | 100 / yes | 27.275 | alive, captured |
 | 1546.318, 2713.754, 1368.109 | 100 / no | 51.525 | alive, captured |
 
-Evidence directories under `.codex-research/`:
+Evidence directories under the local research folder:
 `strafe-corner-ramp-20260906`, `strafe-corner-low-20260906`,
 `strafe-corner-fetch-20260906`. Each retains setup declaration, CSV, demo and
 summary. Post-intervention audit:
@@ -71,7 +71,7 @@ jump input or force decrease. Evidence:
 `strafe-facing-listen-blue-long-20260906` (summaries and sampled audits).
 
 Installed via `tools/install_kejim_runner.ps1`; replaced assets and DLLs are
-archived at `.codex-archive/20260906T0019597257797Z/`. The manifest records
+archived at `20260906T0019597257797Z/`. The manifest records
 source/installed hashes and original paths. Restore procedure is in the play
 instructions. No permanent deletion occurred.
 
@@ -92,7 +92,7 @@ captures over 40 simulated minutes / 96,000 frames. Both pacing pairs match
 all 4,800 samples on the declared fields. Separate build/source/loaded-module
 verification also passes and matches the installed DLL.
 
-Evidence: `.codex-research/strafe-accelerated-check-20260906/`. Each accelerated
+Evidence: `strafe-accelerated-check-20260906/`. Each accelerated
 run took about nine wall seconds including startup; normal controls about125.
 The harness uses `fixedtime=25`, `timedemo=1` with `timescale=1`, preserving
 25 ms simulation steps. In this engine, increasing timescale also scales the

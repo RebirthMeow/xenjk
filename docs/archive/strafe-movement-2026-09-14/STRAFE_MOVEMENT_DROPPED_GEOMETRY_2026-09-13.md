@@ -56,7 +56,7 @@ of a death-produced flag in a pit.
 ## Evidence and next action
 
 Evidence root:
-`.codex-research/dropped-geometry-b4d342e7c43a43c1a87c7f539f2800d4`.
+`dropped-geometry-b4d342e7c43a43c1a87c7f539f2800d4`.
 
 - `hazard-inventory.json`: BSP binding and authored hurt bounds.
 - `request.json`, `input/manifest.json`: all 14 declared native point probes,

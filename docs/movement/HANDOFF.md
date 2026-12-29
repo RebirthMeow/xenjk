@@ -7,7 +7,7 @@ results go in `records/`, not here. Session history up to 2026-10-05:
 ## Current state
 
 - **Tickrate-independent horizons** (2026-10-21, [record](records/2026-10-21-tickrate-horizons.md), uncommitted on
-  `claude/vigilant-sanderson-aa0512`, build `tickfree-build-20261021-a`). Bot2's frame-counted horizons are now in ms
+  `vigilant-sanderson`, build `tickfree-build-20261021-a`). Bot2's frame-counted horizons are now in ms
   (`Bot2_StepsFor`). Its per-frame budgets are counted per 25 ms of frame (`Bot2_WorkPerFrame`). The forecast's
   capacity went from 256 to 800 steps (+36 MiB BSS, not touched at 40). At sv_fps 40 the Kejim stand classes and the
   pinned ctf4 climbs are decision-identical to HEAD. At sv_fps 125, HEAD stalls in 4/4 ctf4 cases and the change
@@ -64,14 +64,14 @@ The plan is [FORWARD-PLAN-2026-12-03.md](FORWARD-PLAN-2026-12-03.md) (postmortem
 a third reviewer; Fable's final review broke the ties). Owner: bots for local play, a hidden local server is fine.
 Step 1 is built and smoked ([record](records/2026-12-03-local-launcher-smoke.md)): a 64-bit `openjkded` from master
 loading the installed game DLL, the Kejim 4v4 replaying on x86_64, and a staged `Play_Bots_Kejim.bat` (in
-`.codex-research/bot2-launcher-20261203/GameData/`) that the owner has not yet allowed into GameData. Next: install on
+`bot2-launcher-20261203/GameData/`) that the owner has not yet allowed into GameData. Next: install on
 the owner's yes, step 2 (0 against 7 bots, frame times), step 3 (the owner plays). The 2026-11-10 queue below is
-parked. The route inputs now live in `.codex-research/bot2-play-inputs-20261203/` (the original folders are gone).
+parked. The route inputs now live in `bot2-play-inputs-20261203/` (the original folders are gone).
 
 ## Earlier next action (2026-11-10, review follow-up; parked 2026-12-03)
 
-Branch `claude/bot2-review-next` (not merged, pushed or installed): `renderer/pbr-materials` with
-`claude/bot2-replan-budget-be5722` and `claude/bot2-exec-deep-bab45d` merged in, then the 2026-11-09 review's next
+Branch `bot2-review-next` (not merged, pushed or installed): `renderer/pbr-materials` with
+`bot2-replan-budget` and `bot2-exec-deep` merged in, then the 2026-11-09 review's next
 actions 2-5. Status per finding: [docs/review/2026-11-09-bot2.md](../review/2026-11-09-bot2.md). Waiting on the
 owner, in this order:
 1. **Timed runs:** one repetition each done 2026-11-10 ([record](records/2026-11-10-timed-pairs.md)): pool scopes
@@ -105,19 +105,19 @@ owner, in this order:
    Dantooine blue-ward shift splits evenly between the movement and defender halves and looks like the control's
    seeds. **Default on since 2026-11-10 (owner, a971ed85)**; 0 turns a fix off. The control for later arms is now
    `batch2-20261110-a/worlds/b2-*` (build -k's defaults replay it).
-9. **2026-11-10, stopped by the owner ("pc too slow"):** 438291cc adds `bot_movePlanGuideFoldCap` and the fold meter
+9. **2026-11-10, stopped (the PC was too slow):** 438291cc adds `bot_movePlanGuideFoldCap` and the fold meter
    (`fold_pops*` in [FRAMEWORK]), BP-7's dirty-list autosave, and `bot_moveFixBM8/9/10`, all default 0; build -l
    replays `b2-kej/dan-35/36` exactly (`foldbm-20261110-a/identity-*.txt`). Measured there: folds are 52-64% of guide
    cells and 38,000-51,000 of the largest frame's 60,000-66,000. Dantooine control extended to 48 seeds
    ([record](records/2026-11-10-dantooine-control-extension.md)): batch 2 is a null on captures, the side shift was
    the seeds, but the blue camper is pushed off about twice as often in red's end (+0.78 ± 0.26). Not run yet, in
-   this order: the camper-fall attribution (`.codex-research/camperfall/`, `nomove` and `nobm5` on Dantooine 51-82),
-   then the `fc` and `bm` arms (`.codex-research/foldbm/`, `arms` stage; the four `fc-kej-35..38` worlds were cut off
+   this order: the camper-fall attribution (`camperfall/`, `nomove` and `nobm5` on Dantooine 51-82),
+   then the `fc` and `bm` arms (`foldbm/`, `arms` stage; the four `fc-kej-35..38` worlds were cut off
    are moved to `foldbm-20261110-a/stopped/` and rerun on resume). Launch one runner at a time: two alive deadlock.
    Cleanup 2026-11-10 (owner: back in a week+): runner scripts copied to
-   `.codex-research/bot2-review-next-runners-20261110/` (the worktree copies are git-ignored); builds other than -k,
+   `bot2-review-next-runners-20261110/` (the worktree copies are git-ignored); builds other than -k,
    -l and replan-budget -d, and danx/foldbm graph snapshots and demos, are in
-   `.codex-trash/20261110T161555-bot2-review-next` (restore: `tools/research_shed.py --restore` with that stamp, or
+   `20261110T161555-bot2-review-next` (restore: `tools/research_shed.py --restore` with that stamp, or
    rebuild from the commit in each build's `*.sources.json`). BP-7 audit: [bp7-audit.md](../review/2026-11-09/bot2/bp7-audit.md).
 
 ## Next session (written 2026-10-09, end of the orchestrated day)
@@ -129,17 +129,17 @@ volume + D10 late release + M9 removed (ece0796c; the nine-body lattice removed 
 deaths accepted by the owner, no further tests (records/2026-10-09-competitive-defaults-vs-stock.md). 2026-10-13: the first
 laps worlds on master (master-build-20261013-a) match the 10-09 control in frame cost and outcomes
 (records/2026-10-13-master-first-worlds.md); finer checks go to the overnight queue (docs/overnight-tests.md). Orchestration log:
-`.codex-research/orchestration-20261009/` (PLAN.md lock rules v2, status.md).
+`orchestration-20261009/` (PLAN.md lock rules v2, status.md).
 
 In order:
-1. **Frame speed** (owner: the level-2 fix stays; "we will have to find the frame speed elsewhere"). Its cost: Kejim
+1. **Frame speed** (the level-2 fix stays; the frame speed has to come from elsewhere). Its cost: Kejim
    est p99 +1 ms, frames over 25 ms +3% (records/2026-10-09-level2-speed-stale-library.md). Candidates:
    - Kejim's cross-map replans (about 28,000 expansions, ~85 ms each, ~42 a world; Open 1 below, options 2a/2b).
    - Dantooine's ~1,000 climb searches a world that find nothing (256 u wall climbs by campers and defenders, each
      charged as a world failure, ~13 s of rollouts a world; records/2026-10-09-kejim-replay.md, side finding).
    - Narrow the level-2 guard to the first search after a respawn or Speed purchase (not built).
    - **Replan budget** (2026-11-09, [record](records/2026-11-09-replan-budget.md); branch
-     `claude/bot2-replan-budget-be5722`, not merged; from the 2026-11-09 review's BP-1, BP-5, BM-1). Three cvars,
+     `bot2-replan-budget`, not merged; from the 2026-11-09 review's BP-1, BP-5, BM-1). Three cvars,
      measured by work counts with every default off on builds `replan-budget-build-20261109-a/-b/-c`:
      - `bot_movePoolScopes` (frame-end pool chunks inside the trace cache and corridor memo): replays the
        control, 10 of 10 pairs; engine traces -22 to -29% a world (about 19 million), corridor evaluations
@@ -168,7 +168,7 @@ In order:
    spectator timers and CTF stats work.
 4. Renderer items are tracked in [renderer-bench.md](../renderer-bench.md) "Next session" (status 2026-10-13), not
    here.
-5. **Review 2026-11-09, executor** (branch `claude/bot2-exec-deep-bab45d`, not merged; see Open). Owner decisions
+5. **Review 2026-11-09, executor** (branch `bot2-exec-deep`, not merged; see Open). Owner decisions
    wanted: the defaults of `bot_moveChargeFlown` and `bot_moveArriveReroute` (both 0, both measured undecided).
 
 ## Open
@@ -180,7 +180,7 @@ seeds. `bot_moveChargeFlown 1` (default 0) keeps those on the bot's own avoid li
 build `chargeflown-build-20261109-b`: the charges go (0.4 and 0.05 a world left, flights that landed short), team
 captures -0.25 +- 0.32 Kejim and -0.12 +- 0.40 Dantooine (undecided), falls and hops within noise, Kejim's work
 flat, Dantooine's forecast steps +3.2% +- 1.8 (undecided). The second read of the executor that went with it
-(`.codex-research/review-bot2-20261109/exec-deep.md`, BX-1..10, none fixed): **BX-1 (P2)** the arrival safety check
+(`review-bot2-20261109/exec-deep.md`, BX-1..10, none fixed): **BX-1 (P2)** the arrival safety check
 (`bot_moveArriveSafe`) rolls a rerouted arrival only to its off-path landing, so what follows the pickup is never
 judged (a fifth of arrival commits; 4 of 55 mid-air second-hop pickups followed by a world death within 6 s against
 6 of 300 not rerouted); the rest are P3 (a walking deferral orphaned by another search's commit, a cached rerouted
@@ -196,7 +196,7 @@ admitted; 20 seeds a map against the reused BM-3 control (which this build repla
 library (selected, never consulted; identical times without it) and not the frame-end pool, only `bot_moveWindowDefer`:
 the deferred first search at the stand returns after the bot has walked off the lip 44 u away, `StateAvoid` "walked"
 kills the stand's only strafe edge, the first hop comes at 6.9 s instead of 3.3 s. Fix, **default on since 2026-10-09
-(owner: "the level 2 fix is good to take, we will have to find the frame speed elsewhere")**:
+(the level-2 fix stays, the frame speed has to come from elsewhere)**:
 `bot_moveDeferGround 3` + `bot_moveDeferGroundWindow 80` + `bot_moveDeferGroundShorten 1` (take brought forward to before
 the lip, only near a planned takeoff). With them and every other default on: 10,600 / 11,000 / 9,675 / 8,200 ms, twelve
 level-2 cases pass, parity 0 mismatches; Dantooine frame cost unchanged, Kejim +3% frames over 25 ms (undecided) and
@@ -284,7 +284,7 @@ exact early stops; the thread spike at its re-estimated cost; the frame-end pool
    [record](records/2026-10-05-defaults-retake-and-base-walkway.md)): safety, level 2 and cost met; level-1 speed met
    only just (median 16,212.5 against 16,500, was 13,087.5) and row 3 missed at two classes, because the
    skill-90 library predates the walk deferral and now buys almost nothing. Re-explore as on 2026-09-26
-   (`skill90-chain-20260926-a`). `.codex-research/defer-chain-20261005-a.sh` is that recipe, stopped after two cells on
+   (`skill90-chain-20260926-a`). `defer-chain-20261005-a.sh` is that recipe, stopped after two cells on
    `gate-build-20261005-a`, which predates the edge probe and window deferral: copy it with the current build and new
    explorer names (the `explorer-defer-*` cells are not reusable); confirm with its own stand worlds, no gate re-take.
 3. ~~Retire legacy movement owners~~ **Done 2026-10-07** (owner decision): the pre-rewrite runner stack, the archived research benches and `bot_moveRewrite` are removed; the rewrite is unconditional (code map: `codemp/game/ai_bot2_README.md`).

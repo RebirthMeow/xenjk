@@ -9,9 +9,9 @@ safety are default on (the re-take had been waived when each went on).
 | Build | `deferpin-build-20260925-b` (sources = `arrivesafe-build-20260925-g` plus the deferred class pin; uncommitted on `movement/level1-gate`) |
 | Defaults under test | `bot_forecastItems`, `bot_moveDropPlan`, `bot_moveArriveSafe`, `bot_moveWalkKeepPath` on, with everything the previous gate had |
 | Graph | research seed `g1-98eb1e97c24a4e21` |
-| Library | `.codex-research/slowdrop-chain-20260924-a/library/mp_ctf_kejim_-1301924053`, **not re-explored** |
+| Library | `slowdrop-chain-20260924-a/library/mp_ctf_kejim_-1301924053`, **not re-explored** |
 | Settings | `bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1`, everything else default |
-| Worlds | `.codex-research/gate-20260926-a/` (the `gate-20260924-f` harness rebound to this build; `chain.sh`, `analyse.out.txt`, `progress.jsonl`) |
+| Worlds | `gate-20260926-a/` (the `gate-20260924-f` harness rebound to this build; `chain.sh`, `analyse.out.txt`, `progress.jsonl`) |
 | Sources | all 1,125 hashes and both binaries matched before the first world and after the last (`verify-before.json`, `verify-after.json`) |
 
 Pinned worlds used the deferred class pin

@@ -15,7 +15,7 @@ lights (sabers, explosions) shadowed within a budget; characters also receive wo
 ## Light survey (2026-10-14)
 
 Tool: `tools/bsp_light_survey.py` (read-only; BSPs read from the installed GameData pk3s in game load order).
-Output: `.codex-research/shadow-survey-20261014/survey.json` (one row per map) and `survey.log`.
+Output: `shadow-survey-20261014/survey.json` (one row per map) and `survey.log`.
 Coverage: 145 maps, 140 distinct after identical copies were merged (stock MP 23, stock SP 33, community 82, xenjk 2).
 
 Light grid sampled 40 u above upward-facing vertices (points inside solid skipped), trilerped as
@@ -62,7 +62,7 @@ Stock skies often declare `sun 255 255 255 0 ...`: intensity zero, no sun. "Lit 
    with the grid. The existing cascades could take that sun on those maps, but the risk is doubled sunlight
    on lightmaps (see [renderer-bench.md](renderer-bench.md), sun port).
 
-## Stage 1: grid-derived character shadows (2026-10-14, e0329c59, Install 11)
+## Stage 1: grid-derived character shadows (2026-10-14, e0329c59)
 
 The owner said "yes" to stage 1 after the survey. It is behind `r_charShadows` (default 1 since 2026-10-14, owner).
 
@@ -96,7 +96,7 @@ The owner said "yes" to stage 1 after the survey. It is behind `r_charShadows` (
   - 3 = tile coverage (red) and occlusion (green)
   - 4 = stored tile depth
 
-**Check** (`.codex-research/renderer-bench/scenes/20261014T0*-npcs_*`, sheets in `.codex-research/charshadow-20261014/`)
+**Check** (`renderer-bench/scenes/20261014T0*-npcs_*`, sheets in `charshadow-20261014/`)
 - **Setup:** the installed `xenjk.x86.exe` loads the dev DLL through a `cl_renderer` path relative to GameData
   (candidates `xenjk-vk-devdll*`). No exe is copied and nothing is written to GameData.
 - **Scenes:** three frozen NPCs (`npcs_<map>` profiles, `d_npcfreeze 1`), hidden window, 4K, 4x MSAA.
@@ -110,7 +110,7 @@ The owner said "yes" to stage 1 after the survey. It is behind `r_charShadows` (
   - main pass +0.23 / −0.02 / +0.16 ms in the three views
   - frame total +0.16 / +0.05 / +0.03 ms
 
-**Path-traced reference (2026-10-14).** Owner: "mirror the scene in blender ... to compare".
+**Path-traced reference (2026-10-14).** The scene is mirrored in Blender to compare.
 - **Pipeline:**
   - `charshadowdump` (renderer command) writes the casters as drawn into their tiles to `charshadow/dump.obj`:
     Ghoul2 skinned on the CPU with the frame's bone cache, in world space. `charshadow/dump.txt` holds the camera
@@ -124,7 +124,7 @@ The owner said "yes" to stage 1 after the survey. It is behind `r_charShadows` (
   - Game side: the same frame in `r_charShadowDebug 1`, with bloom, SSAO, dither and the blob off. The debug views
     now divide out the gamma pass's overbright scale (`charShadowInfo`), so the screenshot is linear.
   - Profile `charshadowdump_kejim`.
-  - Files: `.codex-research/charshadow-20261014/ref/` (`compare_crops.png`, `cycles/kept_<deg>.npy`,
+  - Files: `charshadow-20261014/ref/` (`compare_crops.png`, `cycles/kept_<deg>.npy`,
     `game_kept_960.npy`, `source_run.txt`).
 - **Results** (ctf_kejim east view, three stormtroopers, light 40° from −y, ambient/directed 0.37–0.54):
   - **Silhouettes, positions and lengths match** the 2° reference: the projection, direction and dump agree.
@@ -139,7 +139,7 @@ The owner said "yes" to stage 1 after the survey. It is behind `r_charShadows` (
     - Pixels under 0.9 kept: game 11,202; Cycles 11,979 / 15,682 / 20,331 at 2° / 10° / 25°.
   - The real source size is unknown (the map's lights were stripped), so the size is a look choice, not a measurement.
 
-**Contact hardening (2026-10-14).** Owner: "go for it". Contact darkening is dropped: a caster mask rendered in
+**Contact hardening (2026-10-14).** Contact darkening is dropped: a caster mask rendered in
 Cycles put about 90% of the near-black contact pixels under the feet, and the rest is a rim about 1 px wide at 960 px.
 - **`r_charShadowLightSize`** (degrees, default 10, 0 = the fixed filter):
   - 8 taps search for blockers over the receiver's widest possible penumbra.
@@ -167,7 +167,7 @@ Cycles put about 90% of the near-black contact pixels under the feet, and the re
   The 16-tap filter is most of what remains. A cheaper filter (fewer taps where the radius is small) is the next
   lever if 240 fps needs it.
 
-**Cheaper filter (2026-10-14).** Owner: "do 1 and then try it with eve 2b cloth sim".
+**Cheaper filter (2026-10-14).** Option 1, then tried with the Eve 2B cloth.
 - **Filter taps** follow the filter radius in texels: 4 below 3, 8 below 8, otherwise 16. The comparison sampler's
   bilinear 2×2 already smooths small radii.
 - **Umbra skip:** when all 8 blocker-search taps are blocked, the filter is skipped. The search disc is at least as
@@ -184,7 +184,7 @@ Cycles put about 90% of the near-black contact pixels under the feet, and the re
 
   The off arm's high view varied 2.41–2.66 between runs, so single runs cannot resolve these differences.
 
-**Eve 2B with GPU cloth (2026-10-14).** Script `.codex-research/charshadow-20261014/eve_run.py`; runs under `runs/`.
+**Eve 2B with GPU cloth (2026-10-14).** Script `charshadow-20261014/eve_run.py`; runs under `runs/`.
 - **Setup:** the installed exe with the dev DLL; eve2b_np as the player in third person on ctf_kejim at 1386 1664
   1368, `r_cloth 1`, `r_clothProfile 1`; static views, then a spin on the spot (`+left`, `cl_yawspeed 720`).
 - **The skirt's shadow follows the GPU cloth.** In top-down captures (`eve_top_crop.jpg`) the shadow widens into the
@@ -197,8 +197,7 @@ Cycles put about 90% of the near-black contact pixels under the feet, and the re
 - On kejim's dark floor the shadow reads subtly in the normal view (`eve_crops.jpg`, `eve_zoom.jpg`). Strength
   follows the grid's ambient/directed ratio, which the Cycles comparison confirmed.
 
-**Airborne casters (2026-10-14, `r_charShadowFloor`, default 1).** Owner: the strafing items "are good to try and
-lets see if we like them or not".
+**Airborne casters (2026-10-14, `r_charShadowFloor`, default 1).** The strafing items, on trial.
 - **Goal:** a hopping character's shadow stays on the ground it will land on, holds its direction, and softens
   as the character rises without vanishing.
 - **Light at the floor:** a trace (`CONTENTS_SOLID | CONTENTS_TERRAIN`, up to 1024 u) finds the floor under the
@@ -211,8 +210,7 @@ lets see if we like them or not".
   profile (`r_charShadowDebug 2`, which now prints `floor` and `reach`).
   - Standing NPCs: floor 23–24 u and reach 160, the same as stage 1, and the same view.
   - NPCs falling from the spawn ledge: floor 422–462 u and reach 1226–1271.
-  - Owner in play on Kejim (dev DLL via `GameData/Play_Kejim_ShadowTest.bat`): "i like it, it feels like a more
-    stable shadow rather than darting all over the place". Kept as the default.
+  - In play on Kejim the shadow is more stable and no longer darts about. Kept as the default.
 
 **Known, open**
 - Lifts and other movers are not in the floor trace: a character on a lift takes its light from the floor below
@@ -224,7 +222,7 @@ lets see if we like them or not".
 - Receivers within the reach behind a thin floor can also be shadowed. Characters do not receive other characters'
   shadows (stage 3).
 - The cgame's blob (`cg_shadows 1`) still draws under the new shadow.
-- Committed e0329c59 and installed as Install 11 (2026-10-14; renderer-vulkan-in-xenjk.md). Default on since 2026-10-14 (owner: "charShadows should be default on"); `r_charShadows 0` turns them off.
+- Committed e0329c59 and installed (2026-10-14; renderer-vulkan-in-xenjk.md). Default on since 2026-10-14; `r_charShadows 0` turns them off.
 
 ## Proposed order
 
@@ -239,10 +237,10 @@ lets see if we like them or not".
    - the result is an optional per-map light list, written to a sidecar file and reviewed
    - maps without a list stay on tier 1
 
-## Next (owner, 2026-10-14: "will pick up in a new session")
+## Next 
 
 - The owner's GameData/base/openjk.cfg now has `r_charShadows 1`, `r_charShadowLightSize 10` and `cg_shadows 0`. The
-  previous file is in `.codex-trash/20261014T0217-openjk-cfg-pre-charshadow/`.
+  previous file is in `20261014T0217-openjk-cfg-pre-charshadow/`.
 - **Sun maps:** `q3gl2_sun` skies in the install are siege_urban_pbr, siege_urban_cyber, ctf_illimiran_pbr,
   ctf_dantooine_pbr_clean and xenjk_showcase. With `r_charShadows 1`, characters there get sun-cascade shadows only,
   so they have none indoors or out of the sun. `r_charShadows 2` gives doubled shadows outdoors.

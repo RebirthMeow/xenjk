@@ -47,7 +47,7 @@ interventions or every arrival velocity.
 | `strafe-build-fastreturn-20260910-c` | `fastreturn-20260910-c` | Adds checked tap corridors, narrower joins and local Speed activation. Eight solo cases: natural red/blue plus both teams at 26 Force with 8-second/no Speed and zero Force/no Speed. 31 captures, zero deaths. |
 | `strafe-build-fastreturn-20260910-d` | `fastreturn-playtest-20260910-d` | Final source adds explicit attack ownership and Jump/Speed level-3 gates; normal MP defended and pad checks below. |
 
-All paths in that table are under `.codex-research/`. Each runner retains
+All paths in that table are under the local research folder. Each runner retains
 its declaration, source/binary bindings, logs and CSV/demo. These builds are
 distinct; development evidence is not relabeled as final-build qualification.
 
@@ -113,7 +113,7 @@ low-Force return and whether recovery promptly rejoins fast travel.
 
 Final-d is installed with `bot_fastReturn 1` in `runner_playtest.cfg`; all
 nine installed hashes verify. Previous installation archived at
-`.codex-archive/20260910T0426153079480Z/manifest.json`. To restore, close the
+`20260910T0426153079480Z/manifest.json`. To restore, close the
 game, archive the replacement files, and move each saved entry to the
 manifest's original absolute path. No deletion, engine replacement or push.
 

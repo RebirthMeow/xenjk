@@ -131,7 +131,7 @@ and stationary pauses 17.5/22 seconds. Final red includes 1.1% legitimate
 flagstand waiting; blue includes none. These unpaired matches support local
 improvement, not a statistical or universal reliability claim. Normal-speed
 walking remains mixed. Four-Hz confinement sampling does not detect every
-larger loop. Audit: `.codex-research/strafe-lateral-opposition-audit-20260906.json`.
+larger loop. Audit: `strafe-lateral-opposition-audit-20260906.json`.
 
 On the installed build, the red-low pit regression passes with 64 units of
 displacement in 2.9 seconds and native flag return/pickup timing preserved.
@@ -142,7 +142,7 @@ seconds and first 64-unit displacement 5.275 seconds after setup. It tests
 collision geometry, not the enemy's active combat. Evidence:
 `strafe-lateral-red-low-20260906/drop-audit.json`,
 `strafe-qualified-drop-audit-20260906.json`, and
-`strafe-lateral-corner-audit-20260906.json` under `.codex-research/`.
+`strafe-lateral-corner-audit-20260906.json` under the local research folder.
 
 A separate normal MP listen run at 5x with both enemies completed cleanly:
 3.9% idle, 37.4% walking, longest stationary pause 0.75 seconds, and no
@@ -162,7 +162,7 @@ budget numbers or establish fully active 16-bot qualification. Reports:
 
 Installation archived the previous root/base DLLs and symbols, route catalog,
 and runner personality assets in
-`.codex-archive/20260906T0147388211476Z/`. Its `manifest.json` records each
+`20260906T0147388211476Z/`. Its `manifest.json` records each
 original and archived absolute path. To restore, close the game, archive the
 current destination files, then copy each archived file back to its manifest
 original path. Retain the archive. No files were permanently deleted.

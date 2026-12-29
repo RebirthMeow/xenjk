@@ -1,7 +1,7 @@
 # Character rendering review: textures, loading and VRAM
 
 Lane 5 of the 2026-11-09 character rendering review. Target: commit 6fe7bb2f (`renderer/install68-models`), read
-from `.codex-research/wt-review-6fe7bb2f`. Paths below are relative to that worktree; line numbers are at 6fe7bb2f.
+from `wt-review-6fe7bb2f`. Paths below are relative to that worktree; line numbers are at 6fe7bb2f.
 
 Method: static reading of xenjk's changes over the e4fe7581 import (`vk_image.cpp`, `vk_stream.cpp`, `vk_upload.cpp`,
 `vk_model_warm.cpp`, `vk_tangent_cache.cpp`, `vk_normalmap.cpp`, the engine's range reads in `qcommon/files.cpp`, the

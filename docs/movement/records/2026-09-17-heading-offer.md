@@ -34,11 +34,11 @@ Local margin also does not guarantee faster route completion.
 
 ## Build and campaigns
 
-Build `.codex-research/move-build-offer-20260917T070254469Z`, one binary for
+Build `move-build-offer-20260917T070254469Z`, one binary for
 both arms; the arms differ only in the cvar. `bot2_move.c` compiles with no new
 warnings. Every campaign below used `--edges --parity 256 --parallel 1`, one
 world at a time. Outputs under
-`.codex-research/move-offer-20260917T070254469Z-*`.
+`move-offer-20260917T070254469Z-*`.
 
 ## Stand cases, three matched repetitions per arm
 
@@ -140,13 +140,13 @@ bar, and it should not be defaulted on this evidence.
 
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'
-$b = '.codex-research/move-build-offer-20260917T070254469Z'
-$large = '.codex-research/move-explore-20260916-b/seed.txt'
-$out = '.codex-research/move-offer-check-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+$b = 'move-build-offer-20260917T070254469Z'
+$large = 'move-explore-20260916-b/seed.txt'
+$out = 'move-offer-check-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
 python tools/movement_bench.py --build $b --out ($out + '-offer') --level 1 --graph $large --edges --parity 256 --set bot_moveHeadingOffer=1 --parallel 1 --port 29968
 python tools/movement_campaign_compare.py ($out + '-offer') `
-  --against control=.codex-research/move-offer-20260917T070254469Z-seeded-control `
-  --against greedy=.codex-research/move-phase3-20260916-speed-f --no-baseline --cases
+  --against control=move-offer-20260917T070254469Z-seeded-control `
+  --against greedy=move-phase3-20260916-speed-f --no-baseline --cases
 ```
 
 ## Next executable step

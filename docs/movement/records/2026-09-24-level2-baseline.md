@@ -3,8 +3,8 @@
 Recorded 2026-09-24, against the [level-2 gate](../../archive/movement-2026-10-05/PLAN.md#level-2-exit-gate-2026-09-24).
 Build `droppush-build-20260924-b`, production configuration (research seed,
 build-`k` library, `bot_moveExitSpeed=500 bot_moveStatePrefer=1
-bot_moveReroute=1`). Worlds: `.codex-research/l2-baseline-20260924-a/`
-(pinned stands), `.codex-research/l2-prefloor-20260924-a/` (floors).
+bot_moveReroute=1`). Worlds: `l2-baseline-20260924-a/`
+(pinned stands), `l2-prefloor-20260924-a/` (floors).
 
 ## Results
 
@@ -46,7 +46,7 @@ more. Classes 100 and 125 lose 1.6-2.0 s against class 150 from here on.
 ## Two tests the same day
 
 **Route drops read as falls (`bot_moveFallPath`, test only, removed; patch
-retained as `.codex-research/fallpath-20260924-a/fallpath.patch`).** The
+retained as `fallpath-20260924-a/fallpath.patch`).** The
 `[SPIKE]` lines show why the ledges yield no hop: at 5,925 and 6,450 ms all 12
 candidates are `fell`, dropping 260-312 units down the route's own descent
 and landing at 776-976 u/s with 1,000-1,800 units of progress; at 6,700 ms the
@@ -69,7 +69,7 @@ the straight ahead is short whatever the fall bound. Not adopted.
 objective, start cell and phase, with no level, so every level-2 stand
 selects the level-1 tape on the `exact` rung; its entry 0 is attempted and
 never matches (the tape's route goes north from the stand, level 2's goes
-south). With the library off (`.codex-research/l2-nolib-20260924-a/`, build
+south). With the library off (`l2-nolib-20260924-a/`, build
 `fallpath-build-20260924-a` with the test cvar unset) the four classes give
 the same 13,575 / 15,600 / 15,200 / 13,575 ms, so it is harmless today; a
 level-2 library needs the level in the key first.

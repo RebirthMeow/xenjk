@@ -1,6 +1,6 @@
 # Bot2 review 2026-11-09, lane: defenders, aim, threat, objective AI and integration
 
-Target: commit 6fe7bb2f, read from `.codex-research/wt-review-6fe7bb2f` only. Static reading; nothing was built,
+Target: commit 6fe7bb2f, read from `wt-review-6fe7bb2f` only. Static reading; nothing was built,
 launched or measured, so every cost figure below is an estimate from call counts and every outcome claim is
 unmeasured.
 
@@ -120,7 +120,7 @@ Counts: 24 findings. P0 0, P1 0, P2 3, P3 21. By category: bug 11, suggestion 6,
   not evaluated for 4 s.
 - Fix: let a new throw close the open window as `superseded` (one more `OUTCOME` result), or keep a second
   follow slot.
-- Changes outcomes (defender kills; the owner's "pull, then shot" window is separate and unaffected).
+- Changes outcomes (defender kills; the pull-then-shot window is separate and unaffected).
 
 ### BA-8 perf, P3, confirmed lossless: mode 2 counts all eight escapes when it only needs one
 

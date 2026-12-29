@@ -78,7 +78,7 @@ is actual enemy-flag pickup while alive within 20 seconds.
 | Aim handoff 1.500 s | Timeout 20.000 s | Pickup 18.275 s | Not needed for the existence check |
 | Phase 3, aim handoff 2.500 s | Death 14.800 s | Death 14.800 s | Pickup 17.000 s |
 
-Paired cases: `.codex-research/strafe-forensics-corrected-pairs-20260904`.
+Paired cases: `strafe-forensics-corrected-pairs-20260904`.
 The source snapshot and `audit.json` verify native outcomes, measured planning
 modes, operation counts, source/module hashes, and identical paired prefixes.
 The matrix's acceptance still fails because ordinary capped phase-3 recovery
@@ -86,7 +86,7 @@ dies. There are no new capped failures relative to exhaustive in this two-case
 recheck; it is far too small to estimate relative success rates.
 
 Single-choice alternative:
-`.codex-research/strafe-forensics-corrected-phase3-choice-20260904`.
+`strafe-forensics-corrected-phase3-choice-20260904`.
 It changes the decision seed to 12345 at 2.500 s for one frame, selecting
 strafeDir -1 instead of +1. Both **complete pre-decision structs are byte-equal**
 at that frame. The only listed Bot2 field that changes immediately is the
@@ -104,7 +104,7 @@ commands and capture hashes. The alternate run finishes with health 100.
 Earlier, before fixing command inheritance, a one-frame exhaustive decision
 at 7.900 s also changed the 1.5-second handoff's outcome from death to pickup
 at 15.275 s. That is preserved at
-`.codex-research/strafe-forensics-aim1500-one-plan-20260904`, along with the
+`strafe-forensics-aim1500-one-plan-20260904`, along with the
 seeded full/bounded trials. It was a useful diagnostic, not accepted corrected
 runtime evidence: the command-context bug was still present.
 
@@ -128,8 +128,8 @@ not commit to importing the Unreal atlas or to baking another route library.
 ## Reproduction
 
 ```powershell
-python -B tools/strafe_recovery_matrix.py --build .codex-research/strafe-build-forensics-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/forensics-NEW --port 29880 --cases aim1500 phase3 --decision-seed 1 --capture-state
-python -B tools/strafe_flag_runner.py --build .codex-research/strafe-build-forensics-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/choice-NEW --tape tools/fixtures/strafe_flag/kejim_red_i2_guide.csv --mode runtime --fps 40 --port 29885 --interrupt-ms 2500 --phase 3 --jump-plan-mode 1 --decision-seed 1 --capture-state --probe-time 2500 --probe-seed 12345
+python -B tools/strafe_recovery_matrix.py --build strafe-build-forensics-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --out forensics-NEW --port 29880 --cases aim1500 phase3 --decision-seed 1 --capture-state
+python -B tools/strafe_flag_runner.py --build strafe-build-forensics-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --out choice-NEW --tape tools/fixtures/strafe_flag/kejim_red_i2_guide.csv --mode runtime --fps 40 --port 29885 --interrupt-ms 2500 --phase 3 --jump-plan-mode 1 --decision-seed 1 --capture-state --probe-time 2500 --probe-seed 12345
 ```
 
 `tools/strafe_state_compare.py` compares captured command/state histories and

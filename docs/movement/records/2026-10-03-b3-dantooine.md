@@ -3,7 +3,7 @@
 Owner: "do 1-4" from the handoff's next list: (1) the 4v4 on Dantooine v3, (2) the 4v4 frame cost, (3) the one
 frozen world in 16 (`runcamp/off-4`), (4) score the standoff (hold times, both flags held, how it breaks).
 
-Evidence: `.codex-research/b3dan-20261003-a/` (`run.sh`, `run_fixed.sh`, `timing.sh`, `framecost.py`, `riders.py`,
+Evidence: `b3dan-20261003-a/` (`run.sh`, `run_fixed.sh`, `timing.sh`, `framecost.py`, `riders.py`,
 `replay/`, `compare*.txt`, `standoff*.txt`, `framecost.txt`). Builds `b3dan-build-20261003-b` (HEAD 47e682ba plus a
 `CARRY_SAMPLE melee=` diagnostic) and `-c` (plus the brace fix and a `RESPAWN` diagnostic, below). All worlds seeded
 (`--seed` = world number), 600 game s, the B3 arguments of `runcamp`, four at once except timing.
@@ -160,7 +160,7 @@ steps a millisecond at about 11 traces a step, and the large ones are 2,000 to 3
 cells. Splitting the bots over threads would help only the third of slow frames where two or more bots coincide;
 a search has to leave the frame it starts in.
 
-## Proposal: searches off the game frame (owner question, "is it time to get an AI thread?")
+## Proposal: searches off the game frame (a thread for the AI?)
 
 Owner (2026-10-03): no loss of strafe or other bot quality, but the hitching must go.
 

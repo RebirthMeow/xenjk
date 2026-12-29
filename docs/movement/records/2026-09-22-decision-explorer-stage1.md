@@ -24,7 +24,7 @@ No search campaign: stage 2 is not this.
 
 ## Binding
 
-Build `.codex-research/decision-tape-build-20260922-f`, manifest
+Build `decision-tape-build-20260922-f`, manifest
 `20260922T061108642831Z.sources.json`: all **1,117 source hashes matched the
 working tree** before and after collection, so no rebuild was needed and the
 control cell did not have to be re-established.
@@ -32,10 +32,10 @@ control cell did not have to be re-established.
 `jampgamex86.dll` sha256 `52238e80ac58c09508acbe754562e2a971d6d1d191a03a9aa458a669be6b0e2c`.
 No C source was touched by this work at all.
 
-Worlds are retained under `.codex-research/decision-explorer-stage1-20260922-a/`
+Worlds are retained under `decision-explorer-stage1-20260922-a/`
 (`run_stage1.py`, `run_stage1b.py`, `summarize_stage1.py`, `progress.jsonl`,
 `summary.json`) and the explorer's smoke runs under
-`.codex-research/decision-explorer-smoke-20260922-{a,b}/`. Every world runs the
+`decision-explorer-smoke-20260922-{a,b}/`. Every world runs the
 decision-tape record's own
 [settings block](2026-09-22-decision-tape.md#the-settings-every-world-runs),
 case `red_out_L1_stand`, the 2026-09-16 seeded graph, `--edges --parity 256`,
@@ -45,7 +45,7 @@ campaign was launched detached with its progress file.
 ## 1. Index forcing is reproducible within a class
 
 **Where the branch is.** In every retained class-75 transfer world
-(`.codex-research/decision-tape-transfer-20260922-b/tape-c75-*`) the tape's
+(`decision-tape-transfer-20260922-b/tape-c75-*`) the tape's
 entry 0 is hit at level 4325, which the commit line numbers `commit_nth=1`. The
 commit that follows it is the leg's second, `commit_nth=2` at level 6850: 24
 candidates, 12 of them admitted, and the tape's entry 1 among the refused. So
@@ -96,7 +96,7 @@ The release teleports the runner, so nothing about the trip depends on what the
 override did before it - but a reader that does not filter by the release
 reports every branch as a branch that did not happen, which is exactly what the
 explorer's first smoke run did
-(`.codex-research/decision-explorer-smoke-20260922-a/`, retained). The reader
+(`decision-explorer-smoke-20260922-a/`, retained). The reader
 now takes the leg's commit and has a regression.
 
 ## 2. The wall clock of a world
@@ -210,7 +210,7 @@ nine worlds here). The explorer reads the leg up to that commit, records its
 level, and branches no further; the decisions before it are exactly the ones a
 prefix can carry. Nothing about the tape format or the identity rule changed.
 
-**The smoke run**, `.codex-research/decision-explorer-smoke-20260922-b/`, class
+**The smoke run**, `decision-explorer-smoke-20260922-b/`, class
 75, depth 1, three branches of the first decision:
 
 | World | Branch | Forced | Completed |

@@ -45,8 +45,8 @@ finished some other route and its time means nothing.
 ## Measured
 
 Build `move-build-routeplay-20260918-d`, worlds under
-`.codex-research/route-approve-20260918-a`, assets under
-`.codex-research/route-assets-20260918`.
+`route-approve-20260918-a`, assets under
+`route-assets-20260918`.
 
 | route | recorded | executed | delta | max drift | median drift | marks |
 |---|---:|---:|---:|---:|---:|---:|

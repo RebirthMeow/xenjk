@@ -137,7 +137,7 @@ refusals for off/on. The new proposal is not a parity qualification.
 
 ## Bindings and next work
 
-Main evidence: `.codex-research/successor-aim-20260920-a/`, including protocol,
+Main evidence: `successor-aim-20260920-a/`, including protocol,
 `summary-confirm-final.json`, `confirmation-binding-check-1.json`,
 `fast-trace-match-1.json`, `summary-ablation-final.json` and
 `ablation-binding-check-1.json`. The local `summarize.py` and `fast_trace.py`
@@ -148,10 +148,10 @@ a better replacement. `qualification-summary-2.json` verifies all 74 outcomes;
 its predecessor is retained with a corrected validator false positive about
 the deliberately different seeded and unseeded graph bindings.
 
-Build: `.codex-research/successor-aim-build-20260920-a`, manifest
+Build: `successor-aim-build-20260920-a`, manifest
 `20260920T082745909836Z.sources.json`, with 1,117 native inputs. Focused C test:
-`.codex-research/successor-aim-test-20260920T082956Z-e4f651a2`.
-The rejected run-up evidence is `.codex-research/short-runup-20260920-a/`,
+`successor-aim-test-20260920T082956Z-e4f651a2`.
+The rejected run-up evidence is `short-runup-20260920-a/`,
 including `summary-pilot-1.json`, `experimental-source` and `baseline-source`;
 its build is `short-runup-build-20260920-a`. No evidence was deleted.
 

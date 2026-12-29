@@ -8,7 +8,7 @@ not qualify a production planner or modify installed gameplay.
 ## Declared measurement
 
 The frozen protocol is
-`.codex-research/strafe-maneuver-search-cost-20260906/protocol.json`.
+`strafe-maneuver-search-cost-20260906/protocol.json`.
 Five fresh processes run one at a time, using the same nominal generated
 geometry, resting root `(0, 0, 24.125)`, 40 Hz and continuation scorer. Each first
 exports the usual eight candidates, then repeats the same search from the same
@@ -31,9 +31,9 @@ DLL/executable/BSP bytes and source declarations. All five repetitions remain.
 
 ## Result
 
-Build: `.codex-research/strafe-build-maneuver-search-cost-20260906`.
+Build: `strafe-build-maneuver-search-cost-20260906`.
 Passed audit:
-`.codex-research/strafe-maneuver-search-cost-audit-v2-20260906.json`.
+`strafe-maneuver-search-cost-audit-v2-20260906.json`.
 
 | Guarded search, five repetitions | Milliseconds |
 |---|---:|
@@ -50,7 +50,7 @@ On the same final build, the full twelve-case reuse regression also passes
 (1,920 steps) with every outcome and work count unchanged. Its audit and
 comparison are `strafe-maneuver-reuse-cost-regression-audit-20260906.json` and
 `strafe-maneuver-reuse-cost-regression-comparison-20260906.json` under
-`.codex-research`. The prior v5 single-replan +100 airborne case passes another
+the local research folder. The prior v5 single-replan +100 airborne case passes another
 160 steps at `strafe-maneuver-search-cost-v5-regression-20260906`. Thus the
 final build has 2,880 matched live steps across v4, v5 and v6 captures.
 

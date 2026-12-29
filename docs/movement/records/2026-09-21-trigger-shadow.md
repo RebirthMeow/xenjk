@@ -6,7 +6,7 @@ at the same simulated frame. **No admission rule changed**, nothing was
 installed, and no speed was claimed or measured.
 
 Protocol, driver, analyser and evidence in
-`.codex-research/trigger-shadow-20260921-a/`; summaries
+`trigger-shadow-20260921-a/`; summaries
 `summary-shadow-1.json` and `summary-phases-1.json`.
 
 ## The four boundaries that differ
@@ -197,7 +197,7 @@ refused.
 Source manifest `build/20260921T050844823203Z.sources.json` (1,117 files, all
 unchanged since the build). Focused-test artifacts, including both generated
 programs and the negative control's failure log, in
-`.codex-research/trigger-shadow-test-20260921T052121Z-998d4e1c/`.
+`trigger-shadow-test-20260921T052121Z-998d4e1c/`.
 
 Every attempt world is retained, hit or miss. **Miss worlds keep their censuses
 and are deliberately not pooled** into the summaries - a world that did not

@@ -61,10 +61,10 @@ server's own G2 evaluations there; not changed here, see "Owner decisions").
 ## Verification
 
 All runs: localhost, `net_enabled 0`, `s_initsound 0` (no audio device), hidden window, below-normal priority,
-private homepath `.codex-research/g2blend-20261012/home`, one client at a time. Exe reused:
-`.codex-research/vulkan-port-20261012/build-df960cc8/RelWithDebInfo/xenjk.x86.exe` (= installed GameData exe); this
+private homepath `g2blend-20261012/home`, one client at a time. Exe reused:
+`vulkan-port-20261012/build-df960cc8/RelWithDebInfo/xenjk.x86.exe` (= installed GameData exe); this
 branch's renderers staged next to it as `rd-g2bvk_x86.dll` / `rd-g2bvan_x86.dll` (`+set cl_renderer`), nothing
-replaced. Scripts and logs: `.codex-research/g2blend-20261012/{scripts,logs}`.
+replaced. Scripts and logs: `g2blend-20261012/{scripts,logs}`.
 
 ### Gameplay unchanged (listen server)
 
@@ -98,7 +98,7 @@ Results (`r_g2BlendStats 1`, stock and new evaluated from the same inputs every 
 - The visible effect: stock collapses the rotation, so arms are pulled in toward the body and travel a shortcut
   through it mid-blend; the right hand sits up to 8.8 units (a hand length) closer to the body than the full-length
   arm (`logs/showD.log`, linear curve so timing matches stock).
-- Videos (`.codex-research/g2blend-20261012/out`, local): `g2blend_3up_slow5x.mp4` / `_realtime.mp4` and `_small`
+- Videos (`g2blend-20261012/out`, local): `g2blend_3up_slow5x.mp4` / `_realtime.mp4` and `_small`
   copies (stock | ease-out | smoothstep; recorded before the blade fix, so the new arms show the floating blade);
   same-instant stills `frames/pair_*.png` (stock vs new with stock timing, after the blade fix).
 

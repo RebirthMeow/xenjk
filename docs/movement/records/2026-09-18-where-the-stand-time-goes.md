@@ -4,7 +4,7 @@ The [tap measurement record](2026-09-18-tap-onward-measurement.md) showed that
 admitting the continuation does not move the stand times, and asked where the
 deficit actually is. This record answers that from the retained worlds alone.
 No native run was made for it: `tools/movement_replay.py` over the twelve
-control stand runs of `.codex-research/tap-budget-20260918-a`, plus each
+control stand runs of `tap-budget-20260918-a`, plus each
 world's own `[SPIKE]` and `[MOVE]` telemetry.
 
 ## The bot is not standing around; it is flying slowly

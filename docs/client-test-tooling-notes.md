@@ -2,7 +2,7 @@
 
 Notes for building better scripted client tests later. Source: the client checks of 2026-10-14
 ([record](movement/records/2026-10-14-client-checks.md)), which took about 20 runs to get 9 results. The harness
-used is `.codex-research/client-checks-20261014-a/cc.py`. Each item below is a problem we hit, then a tool that
+used is `client-checks-20261014-a/cc.py`. Each item below is a problem we hit, then a tool that
 would remove it.
 
 ## Placing players

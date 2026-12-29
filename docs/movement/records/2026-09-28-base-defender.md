@@ -1,15 +1,14 @@
 # Base defender, 2026-09-28
 
-Owner, 2026-09-28: "position around the flag, shoot the bad guy, if he takes
-your flag chase him, if he is getting too far pull him, ideally shooting and
-pulling". The owner also asked to study it from demos, including 2v2 games.
+What a base defender does (2026-09-28): it takes a position around the flag and shoots the attacker; if they take the flag it chases them,
+and pulls them when they get too far away, ideally shooting and pulling together. It was also studied from demos, including 2v2 games.
 The demo study is [its own record](2026-09-28-base-defender-study.md).
 
 This builds on the [strafing chaser](2026-09-28-strafing-chaser.md): the
 defender moves with the runner's own searches as a guest, and has Speed.
 
 Build `defender-build-20260928-i`. Worlds and the analysis are in
-`.codex-research/basedef-20260928-b/` (`campaign.sh`, `analyse.py`).
+`basedef-20260928-b/` (`campaign.sh`, `analyse.py`).
 Build `-h`'s campaign (`basedef-20260928-a`) is kept; it counted a pressed
 fire button as a shot (below).
 

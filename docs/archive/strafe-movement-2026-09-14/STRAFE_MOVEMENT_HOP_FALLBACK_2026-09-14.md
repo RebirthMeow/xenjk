@@ -72,7 +72,7 @@ live. No historical state is restored between commands.
 
 ## Evidence and interpretation
 
-Local root: `.codex-research/bounded-hop-20260914-a/`.
+Local root: `bounded-hop-20260914-a/`.
 
 - `before-source`, `before-fallback`, `scope.json`: preserved starting sources.
 - `native-a`, `cases.json`, `collect.py`: repaired-predictor twelve paired cases.
@@ -85,7 +85,7 @@ Local root: `.codex-research/bounded-hop-20260914-a/`.
 - `policy-portable-check`: compiled sequencing/refusal checks from the real
   policy. Portable entry point: `tools/strafe_hop_fallback_check.py --out <new>`.
 
-The current build is `.codex-research/strafe-build-bounded-hop-20260914-e`.
+The current build is `strafe-build-bounded-hop-20260914-e`.
 Build A measured the predictor fixes; C measured the fixed-side supplement.
 Builds B and D compiled intermediate code but collected no native outcomes.
 All were unique builds; measured native sources were frozen during collection.

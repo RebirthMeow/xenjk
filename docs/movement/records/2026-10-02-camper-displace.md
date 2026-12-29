@@ -1,7 +1,7 @@
 # Milestone B1: the camper's displacement throw (2026-10-02)
 
 Plan: [MILESTONE_B.md](../MILESTONE_B.md), B1 open item "pushing a respawning base away". Build
-`displace-build-20261002-a` (base c88a6fb7 plus this change), `.codex-research/displace-20261002-a/` (`run.sh`,
+`displace-build-20261002-a` (base c88a6fb7 plus this change), `displace-20261002-a/` (`run.sh`,
 `displace_summ.py`, `summary.txt`). Control: `camper-20261002-b/ce` (build `camper-build-20261002-e`, same sources
 without the change). Kejim laps worlds of ten game minutes with the milestone A defenders and the camper, 8 worlds an
 arm, one at a time; every world distinct, no crashes.

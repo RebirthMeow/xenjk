@@ -96,12 +96,12 @@ degrees. The latter must demonstrate a command mismatch while the individual
 cloned-state physics comparison still passes. Expected mismatches return an
 ordinary failed-fixture result, not a native application crash.
 
-The authoritative final rerun uses `.codex-research/strafe-build-feedback-verified-20260904`
-and `.codex-research/strafe-feedback-matrix-tap-20260904`. Its `plan.json`
+The authoritative final rerun uses `strafe-build-feedback-verified-20260904`
+and `strafe-feedback-matrix-tap-20260904`. Its `plan.json`
 records source hashes; `summary.json` includes every outcome. Each episode
 retains binary hashes, captures, decoded states, native metadata and logs.
 
-Final audited results are in `.codex-research/strafe-feedback-final-20260904/report.json`:
+Final audited results are in `strafe-feedback-final-20260904/report.json`:
 
 | Check | Result |
 |---|---|
@@ -192,8 +192,8 @@ retrospectively assigned a root cause without its own dump.
 ## Reproduce and next step
 
 ```powershell
-python -B tools/strafe_fixture_build.py --out .codex-research/strafe-feedback-build-NEW
-python -B tools/strafe_fixture_matrix.py --build .codex-research/strafe-feedback-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/strafe-feedback-matrix-NEW --port 29350
+python -B tools/strafe_fixture_build.py --out strafe-feedback-build-NEW
+python -B tools/strafe_fixture_matrix.py --build strafe-feedback-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out strafe-feedback-matrix-NEW --port 29350
 python -B -m unittest discover -s tools -p 'test_*.py' -v
 ```
 

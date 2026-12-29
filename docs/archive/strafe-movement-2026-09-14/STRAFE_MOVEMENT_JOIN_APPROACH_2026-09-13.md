@@ -34,15 +34,15 @@ or route-ID special cases.
 
 The first approach aimed at the sample with diminishing target speed. Both R5
 preflights joined, but each gained eleven below-50 u/s frames (275 ms) during the
-approach. This is retained at `.codex-research/takeover-a3fa9a86cffa4f16b928d6bb3af25c63/preflight`, with source snapshots under
+approach. This is retained at `takeover-a3fa9a86cffa4f16b928d6bb3af25c63/preflight`, with source snapshots under
 `approach-v1/` and its build in `v1-build-path.txt`. It was not promoted into the
 scored candidate. The second preflight removed that stopping behavior.
 
 ## Frozen evidence and checks
 
-- Evidence root: `.codex-research/takeover-a3fa9a86cffa4f16b928d6bb3af25c63`.
-- Final build: `.codex-research/strafe-build-takeover-c1047a5fb3e3413b99db77e61fa820e7`.
-- Baseline: `.codex-research/speed-guard-20260912/v1/candidate-r{1,2,3}`.
+- Evidence root: `takeover-a3fa9a86cffa4f16b928d6bb3af25c63`.
+- Final build: `strafe-build-takeover-c1047a5fb3e3413b99db77e61fa820e7`.
+- Baseline: `speed-guard-20260912/v1/candidate-r{1,2,3}`.
 - Same twenty cases, three repetitions, assets, 55-second observation setting,
   timescale 5 and owner-level momentum tap. At most four isolated worlds; sources
   frozen throughout compilation and collection. No timing claim from these runs.

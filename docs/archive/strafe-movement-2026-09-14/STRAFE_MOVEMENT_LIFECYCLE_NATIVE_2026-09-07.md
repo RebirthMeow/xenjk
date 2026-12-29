@@ -9,7 +9,7 @@ deferred. This protocol constructs each of those paths with one declared
 intervention per run, records what the adapter did, and measures the one-slot
 preparation schedule under genuine same-frame contention.
 
-All evidence is local under `.codex-research/`; nothing was installed or
+All evidence is local under the local research folder; nothing was installed or
 promoted and both flight controls stay off by default.
 
 ## What changed in the adapter (contracts now in place)
@@ -139,7 +139,7 @@ with `waited=25` while a lower-numbered newcomer is deferred behind it, and a
 two-frame ticket expiry) and by the new telemetry, not by a native frame.
 Every construction was retained, with what it showed:
 
-| Arm (`.codex-research/strafe-flight-cost-r4-20260907/`) | What it constructed | Result |
+| Arm (`strafe-flight-cost-r4-20260907/`) | What it constructed | Result |
 |---|---|---|
 | `baseline/` (8 bots, build `…-65dba039…`) | Distinct-spawn workload; reproduces the R3 event timeline exactly (21100/22500/27325/27650 ms…) | 8 preparations, busiest frame 1, no deferral; movement p95 0.284 / **max 5.112 ms** (the same six-forecast preparation R3 measured at 3.72 ms; 4.97 ms of it forecast time) - fails the 5 ms maximum on this sample |
 | `contention-hold/` (8 bots, holds 6:1400 4:2425) | Two clients time-shifted onto the baseline's contended frames | Every timeline changed, including unheld blue clients: eight clients couple through flag state; 7 preparations, no deferral |
@@ -164,13 +164,13 @@ stands on the two passing samples only with that variance stated.
 ## Reproduction
 
 ```bash
-python tools/strafe_flight_lifecycle_campaign.py --action freeze --build .codex-research/strafe-build-r4-lifecycle-65dba03922fd42d6a80304a379cd8d5b --artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --first-port <port> --phase 2
+python tools/strafe_flight_lifecycle_campaign.py --action freeze --build strafe-build-r4-lifecycle-65dba03922fd42d6a80304a379cd8d5b --artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --first-port <port> --phase 2
 python tools/strafe_flight_lifecycle_campaign.py --action run --out .codex-research/<fresh>
 python tools/strafe_flight_lifecycle_report.py --campaign .codex-research/<fresh> --out .codex-research/<fresh>-report
 ```
 
 ```bash
-python tools/strafe_cost_runner.py --build .codex-research/strafe-build-r4-lifecycle-65dba03922fd42d6a80304a379cd8d5b --assets "game_directory/Jedi Academy/GameData" --catalog tools/fixtures/strafe_flag/kejim_m1_20260905/catalog.txt --bots 8 --supported-hop 2 --supported-corners 2 --flight-artifact .codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --port <port> --flight-adapter --forecast-guard --hold "6:1400 4:2425"
+python tools/strafe_cost_runner.py --build strafe-build-r4-lifecycle-65dba03922fd42d6a80304a379cd8d5b --assets "game_directory/Jedi Academy/GameData" --catalog tools/fixtures/strafe_flag/kejim_m1_20260905/catalog.txt --bots 8 --supported-hop 2 --supported-corners 2 --flight-artifact strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/flight.txt --out .codex-research/<fresh> --port <port> --flight-adapter --forecast-guard --hold "6:1400 4:2425"
 python tools/strafe_cost_report.py --run .codex-research/<fresh> --out .codex-research/<fresh>-audit
 ```
 

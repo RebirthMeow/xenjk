@@ -1,7 +1,6 @@
 # What the HUD and console tell a player: bot knowledge audit and the first uses (2026-10-03)
 
-Owner (2026-10-03): "unseen pickups can be reacted to, HUD and console message communicates that. maybe look for
-other 'ignored' things that should be known via similar methods."
+A bot can react to pickups it does not see, because the HUD and the console tell a player about them. This looks for other ignored things that could be known the same way (2026-10-03).
 
 The bots' knowledge boundary was perception: sight (`Visible`, `RunnerCanSee`: PVS and a trace), a reaction delay
 (`Perceived`), and hearing as distance (`Known`, `bot_defenderHearRange` 1,500 u). A human also has the HUD flag

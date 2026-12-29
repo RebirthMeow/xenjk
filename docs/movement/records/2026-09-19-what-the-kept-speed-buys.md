@@ -12,19 +12,19 @@ of three distinct trajectories are withdrawn. The earlier 4 Hz distance-bin,
 correlation and fast/slow tables are also withdrawn pending a reproducible,
 leg-bounded analysis; neither a coarse bin nor its mean establishes identical
 geometry or rules out heading as a discriminator. The original document is
-retained in [the review snapshot](../../../.codex-research/momentum-review-20260920-a/original-docs/records/2026-09-19-what-the-kept-speed-buys.md).
+retained in the review snapshot.
 
 No native runs were needed for this correction. The three retained worlds are
-`.codex-research/mom-on-r1..r3/red_out_L1_stand`, built with
+`mom-on-r1..r3/red_out_L1_stand`, built with
 `move-momentum-build-a`, on the unguided no-spend stationary red outbound case.
-[The audit](../../../.codex-research/momentum-review-20260920-a/audit-v2.json)
+The audit
 binds each result, server log and play CSV by SHA-256 and contains each accepted
 landing, its window, committed hop count and category.
 
 Reproduce with a fresh output path:
 
 ```powershell
-python tools/movement_momentum_audit.py .codex-research/mom-on-r1/red_out_L1_stand .codex-research/mom-on-r2/red_out_L1_stand .codex-research/mom-on-r3/red_out_L1_stand --out .codex-research/momentum-review-NEW/audit.json
+python tools/movement_momentum_audit.py mom-on-r1/red_out_L1_stand mom-on-r2/red_out_L1_stand mom-on-r3/red_out_L1_stand --out momentum-review-NEW/audit.json
 python -m unittest discover -s tools -p test_movement_momentum_audit.py -v
 ```
 

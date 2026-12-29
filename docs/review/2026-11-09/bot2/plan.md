@@ -1,6 +1,6 @@
 # Bot2 review 2026-11-09, lane: graph, planner, forecast and routes
 
-Target: commit 6fe7bb2f, read only from `.codex-research/wt-review-6fe7bb2f`. Read in full: `bot2_graph.c/.h`,
+Target: commit 6fe7bb2f, read only from `wt-review-6fe7bb2f`. Read in full: `bot2_graph.c/.h`,
 `bot2_forecast.c/.h`, `bot2_route_play.c`, `bot2_route_record.c`, `bot2_probe.c`, `tools/movement_graph_merge.py`;
 the planner's call sites in `bot2_move.c` as an interface; `bot2_movecost.c` only for its inactive fast paths.
 Nothing was built, launched or edited. Line numbers are at 6fe7bb2f.

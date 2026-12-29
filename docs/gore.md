@@ -6,7 +6,7 @@ flowing blood pools (studied from a Cyberpunk 2077 mod, not copied) later.
 
 ![A rocket kill and a saber kill on duel1 with cg_gore 2: limbs thrown, blood sprayed and pooling](media/gore.gif)
 
-## Phase 1: blood (done; installed with the game modules since Install 141)
+## Phase 1: blood (done; in the game modules)
 
 Flesh hits throw ballistic drops (`cgame/cg_gore.c`). Each drop flies under gravity, passes
 through bodies and leaves a mark where it lands: a splat on floors and ceilings, a run that
@@ -42,7 +42,7 @@ Engine changes that go with it:
   renderer must be installed together.** With the old 600 cap, a bloody fight hits
   `r_max_polys` and drops marks and effect particles.
 
-Look 2 (owner: v1 "looks a little cartoonish"; redesigned 2026-11-26 after a side-by-side with a
+Look 2 (v1 looked a little cartoonish; redesigned 2026-11-26 after a side-by-side with a
 Cyberpunk 2077 gore mod's decals). Real spatter is hundreds of specks, clumps and thin drips
 covering about a metre, not a few solid shapes, so a landing drop no longer stamps its own small
 mark. It paints one large decal for the spot, and drops landing near a fresh one (2 s) add nothing:
@@ -64,7 +64,7 @@ directional sprays, a body mark, each world mark with a `_wet` shader), the raw-
 six meat-chunk models and their texture, the pool texture and its reflected room, and six
 footprints (three loads per foot). No other art is used, and no reference art ships. Without the pack the shaders don't register and the blood is skipped.
 
-Verification (2026-11-26, local record `.codex-research/gore-20261126/`):
+Verification (2026-11-26, local record `gore-20261126/`):
 
 - `gore_check.py` runs the installed 64-bit client with this cgame and the pack in a private
   home, hidden and muted, on localhost.

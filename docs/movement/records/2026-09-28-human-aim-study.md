@@ -38,7 +38,7 @@ Written before the report was run, to be checked, not defended.
 ## Tool and corpus
 
 Tool `tools/human_aim_study.py` (`extract`, `report`); outputs
-`.codex-research/human-aim-study-20260928/` (`report.txt`, `fires.csv` with
+`human-aim-study-20260928/` (`report.txt`, `fires.csv` with
 one row per attributed fire, `extract-v4-pilot`). Corpus, 120 demos: the 40
 4v4 base POVs and the 40 capped 2v2 demos of the base defender study, and
 the position pilot's 40 offense and chase demos re-extracted to v4 here

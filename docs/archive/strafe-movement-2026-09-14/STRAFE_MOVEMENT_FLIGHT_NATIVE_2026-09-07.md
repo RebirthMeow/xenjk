@@ -32,16 +32,16 @@ iteration and what it did and did not establish.
 
 | Input | Path |
 |---|---|
-| Build, iteration 1 | `.codex-research/strafe-build-adapter-v2-cd03b1a9d0d2483097fda500cbeb73a8` |
-| Build, iteration 2 | `.codex-research/strafe-build-flight-skew-v2-20260907` (superseding `…-skew-20260907`) |
-| Build, iteration 3 | `.codex-research/strafe-build-flight-recover-20260907`, then `…-skew2-20260907` |
-| Payload, both | `.codex-research/strafe-flight-artifact-4a724cbaf7da4b9b92f790a672313738/flight.txt` (9,207 bytes, sha256 `0b4c9b03…8703`) |
-| Outcome collection, iteration 1 | `.codex-research/strafe-flight-native-20260907` |
-| Outcome collection, iteration 2 | `.codex-research/strafe-flight-native-skew-v2-20260907` (and `…-skew-20260907`) |
-| Outcome collections, iteration 3 | `.codex-research/strafe-flight-native-recover-20260907`, `…-native-skew2-20260907` |
-| Cost collections | `.codex-research/strafe-flight-cost-20260907`, `…-cost-skew-v2-20260907`, `…-cost-skew2-20260907` |
-| Adapter checks | `.codex-research/strafe-flight-adapter-check-lf-20260907`, `…-check-skew2-20260907` |
-| Setup smoke check, not evidence | `.codex-research/strafe-flight-native-smoke-20260907` |
+| Build, iteration 1 | `strafe-build-adapter-v2-cd03b1a9d0d2483097fda500cbeb73a8` |
+| Build, iteration 2 | `strafe-build-flight-skew-v2-20260907` (superseding `…-skew-20260907`) |
+| Build, iteration 3 | `strafe-build-flight-recover-20260907`, then `…-skew2-20260907` |
+| Payload, both | `strafe-flight-artifact-4a724cbaf7da4b9b92f790a672313738/flight.txt` (9,207 bytes, sha256 `0b4c9b03…8703`) |
+| Outcome collection, iteration 1 | `strafe-flight-native-20260907` |
+| Outcome collection, iteration 2 | `strafe-flight-native-skew-v2-20260907` (and `…-skew-20260907`) |
+| Outcome collections, iteration 3 | `strafe-flight-native-recover-20260907`, `…-native-skew2-20260907` |
+| Cost collections | `strafe-flight-cost-20260907`, `…-cost-skew-v2-20260907`, `…-cost-skew2-20260907` |
+| Adapter checks | `strafe-flight-adapter-check-lf-20260907`, `…-check-skew2-20260907` |
+| Setup smoke check, not evidence | `strafe-flight-native-smoke-20260907` |
 
 At iteration 1 the tree still hashed identically to that build's 1,100-entry
 source manifest, so those runs measure the code as compiled; iteration 2 was
@@ -280,7 +280,7 @@ reaches `targetAlong`, the launch check never fires, and the client walks off.
 ## Second iteration: the skew compensated
 
 Three changes to `ai_bot2_flight.c`, built as
-`.codex-research/strafe-build-flight-skew-20260907`:
+`strafe-build-flight-skew-20260907`:
 
 1. `FLIGHT_BOUNDARY_SKEW 1` — both prepared boundaries move one frame back from
    the last grounded prefix state, handing the adapter back the frame it loses to
@@ -297,7 +297,7 @@ three-state one does, and the first executed command is asserted to carry
 `dt = 25 ms`.
 
 The identical frozen case set was re-run on that build
-(`.codex-research/strafe-flight-native-skew-20260907`, ports 31620–31631). Same
+(`strafe-flight-native-skew-20260907`, ports 31620–31631). Same
 payload, same controls, same twelve cases.
 
 It was then collected a **second** time. The first skew build was compiled from
@@ -305,8 +305,8 @@ sources a patching script had rewritten with CRLF line endings, against the LF
 the rest of the tree uses; normalising them changed every touched file's hash and
 so broke the freeze the collection was bound to. Rather than argue that the
 content was equivalent, the build and all twelve cases were redone from the
-normalised sources as `.codex-research/strafe-build-flight-skew-v2-20260907` and
-`.codex-research/strafe-flight-native-skew-v2-20260907` (ports 31640–31651).
+normalised sources as `strafe-build-flight-skew-v2-20260907` and
+`strafe-flight-native-skew-v2-20260907` (ports 31640–31651).
 **Every case reproduced exactly** — the same pickup, capture and death times, the
 same 71 entries, 43 completions, 26 refusals and 2 falling refusals — which is
 also a useful determinism check on the collection itself. The numbers below are
@@ -359,7 +359,7 @@ four preparation frames (15.4–16.8 ms), against a control whose worst frame is
 2.5 ms. One earlier adapter cost run is retained and **not** used: two of its
 frames advanced 250 ms and 50 ms instead of 25, a host stall, so
 `frame_samples_verified` is false
-(`.codex-research/strafe-flight-cost-skew-20260907/adapter`).
+(`strafe-flight-cost-skew-20260907/adapter`).
 
 ## Third iteration: a release floor, and the margin the residual actually needed
 
@@ -380,7 +380,7 @@ instead of handing it to `Bot2_PathCommand`, and releases with `recovered`,
 either grounded and harmless, or it enters recovery.
 
 Measured on the same frozen case set
-(`.codex-research/strafe-flight-native-recover-20260907`): **every case is
+(`strafe-flight-native-recover-20260907`): **every case is
 identical to iteration 2 — same times, same three deaths.** Recovery engaged
 exactly three times, on exactly the three fatal entries, and refused immediately
 each time.
@@ -400,7 +400,7 @@ rather than pretending.
 The residual is therefore the same lip problem as before, just rarer: one frame
 of margin absorbed ten of thirteen, not all of them. `FLIGHT_BOUNDARY_SKEW` was
 raised to **2** and the frozen case set re-run
-(`.codex-research/strafe-flight-native-skew2-20260907`, ports 31680–31691). This
+(`strafe-flight-native-skew2-20260907`, ports 31680–31691). This
 is a declared two-point comparison of a constant whose meaning is known — how
 much execution drift the prepared boundary absorbs — and both points are reported.
 
@@ -485,7 +485,7 @@ retry clock and preparing on the very next frame.
 That scenario is load-bearing rather than vacuous. With
 `FLIGHT_PREPARATIONS_PER_FRAME` widened to 8 and nothing else changed, the check
 fails at exactly that assertion; the failing run is retained in
-`.codex-research/strafe-flight-schedule-counterexample-20260907/` with its
+`strafe-flight-schedule-counterexample-20260907/` with its
 `check.log` and a note.
 
 **Natively, the schedule has never engaged.** Across the eight-bot cost run and
@@ -499,9 +499,9 @@ scenario is what establishes the mechanism.
 ### Cost, now measured directly rather than inferred from frame maxima
 
 Eight-bot timing pair on build
-`.codex-research/strafe-build-flight-schedule-20260907`, run alone and
+`strafe-build-flight-schedule-20260907`, run alone and
 sequentially with telemetry off, ports 31721/31741
-(`.codex-research/strafe-flight-cost-schedule-20260907`).
+(`strafe-flight-cost-schedule-20260907`).
 
 | Metric | Control | Adapter | Plan gate |
 |---|---|---|---|
@@ -534,7 +534,7 @@ this iteration was about.
 
 ### The frozen twelve cases, re-run: outcomes unchanged
 
-`.codex-research/strafe-flight-native-schedule-20260907`, ports 31760-31771,
+`strafe-flight-native-schedule-20260907`, ports 31760-31771,
 same frozen plan shape, same payload, same twelve cases.
 
 | Measure | Skew 2 | Schedule | Control |
@@ -655,9 +655,9 @@ can still require six forecast runs. Everything else improves.
 
 ### Measured: the typical preparation is a third cheaper
 
-Eight-bot timing pair on `.codex-research/strafe-build-flight-prefix-20260907`,
+Eight-bot timing pair on `strafe-build-flight-prefix-20260907`,
 run alone and sequentially with telemetry off, ports 31781/31801
-(`.codex-research/strafe-flight-cost-prefix-20260907`).
+(`strafe-flight-cost-prefix-20260907`).
 
 | Metric | Schedule build | Prefix build |
 |---|---|---|
@@ -676,7 +676,7 @@ matched control passes (movement p95 0.493 ms, max 0.910 ms; frame max 1.741 ms)
 
 ### The frozen twelve, again: identical outcomes, a third less work
 
-`.codex-research/strafe-flight-native-prefix-20260907`, ports 31820-31831.
+`strafe-flight-native-prefix-20260907`, ports 31820-31831.
 
 | Measure | Skew 2 | Schedule | Prefix | Control |
 |---|---|---|---|---|
@@ -888,7 +888,7 @@ magnitude.
 ## Seventh: complete accounting (R1), and what the corrected number is
 
 Executed after the runtime review, on a fresh build
-(`.codex-research/strafe-build-r1-accounting-65095a074e25442da4aefde6f39f6627`,
+(`strafe-build-r1-accounting-65095a074e25442da4aefde6f39f6627`,
 1,100 native sources bound). No control policy, candidate order, physics or
 threshold changed; only measurement, reporting and tests.
 
@@ -906,7 +906,7 @@ metadata declares `accounting=complete_movement_v2` and the measured clock
 read cost (0.028 us). A capture without the declaration is dispatch-only and
 cannot qualify anything.
 
-**Evidence.** `.codex-research/strafe-flight-cost-r1-20260907-v2/`, eight bots,
+**Evidence.** `strafe-flight-cost-r1-20260907-v2/`, eight bots,
 timing alone, adapter and control arms on the same build and payload.
 
 | Arm | Complete movement p95 / max | Dispatch alone p95 / max | Preparation max | Server frame max | Budget |
@@ -923,12 +923,12 @@ adapter's bookkeeping. Both arms kept all eight clients alive and dispatched on
 all 800 frames; the review's 224 lost-client frames did not recur here and are
 not explained by this work.
 
-The first collection on this change, `.codex-research/strafe-flight-cost-r1-20260907/`
+The first collection on this change, `strafe-flight-cost-r1-20260907/`
 (build `…-d7eb8507…`, adapter max 13.776 ms), is retained; its build differs
 from the final one only by a header comment.
 
 **Audit.** `tools/strafe_flight_native_report.py` over the review's twelve
-frozen cases (`.codex-research/strafe-flight-native-report-20260907-v1/`)
+frozen cases (`strafe-flight-native-report-20260907-v1/`)
 recomputes from raw CSV and logs: 79 prepared and entered, 53 completed, 25
 released `refused` after entry, one airborne recovery refused; 21 entries
 refused before preparation and 19 candidate rollouts refused; 13 entries into
@@ -969,7 +969,7 @@ scan over 200,000 cases (large drifted yaws, zero to 2,000 deg/s turn budgets,
 identical commands, yaw and work.
 
 **Native cost, four arms on one build** (`strafe-build-r2-guard-b72e8685…`,
-`.codex-research/strafe-flight-cost-r2-20260907-v2/`), eight bots, timing alone,
+`strafe-flight-cost-r2-20260907-v2/`), eight bots, timing alone,
 complete accounting, eight preparations per adapter arm, the same windows in
 each, all eight clients alive on all 800 frames:
 
@@ -1012,7 +1012,7 @@ across the six first trips; 280 adapter idle frames fell within 3 s after a
 refused release and its remaining idle was lower than control's. The one
 adapter trip with no refusal was 12.3% faster than its control.
 
-**Latency model** (`.codex-research/strafe-flight-native-r3-20260907/`).
+**Latency model** (`strafe-flight-native-r3-20260907/`).
 Rollouts start from the issued command; refusals report phase and geometry;
 grounded refusals after the first landing try the receiver resume. Result on
 the twelve development cases: 78 prepared, 72 complete, 6 still in flight when
@@ -1031,7 +1031,7 @@ at 1 of 9 roots against ids 1, 4, 5 at 9 of 9; window 26's listed ids at 2 or
 fewer of 6 against 0, 4, 5 at 6 of 6. That is the list deficiency the review
 named as the condition for a re-bake.
 
-**Re-bake** (`.codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/`).
+**Re-bake** (`strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/`).
 `strafe_flight_artifact.py --runtime-oracle` reproduces the measured payload
 byte-for-byte, then re-ranks the 13 windows met at three or more roots by
 runtime completion with the original anchor rule; only `red:f06:v1` (window
@@ -1057,7 +1057,7 @@ in every pair; every frozen predicate and the full-route gate pass. The
 receiver-resume path was never exercised because no refusal after entry
 occurred in any R3 collection.
 
-**Cost with the re-baked artifact** (`.codex-research/strafe-flight-cost-r3-20260907/`,
+**Cost with the re-baked artifact** (`strafe-flight-cost-r3-20260907/`,
 build `strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464`): complete movement p95 0.314 / max 3.889 ms, server frame max
 4.193 ms, all eight clients alive on every frame, one preparation spending six
 forecasts (both prefixes and four candidates) in 3.72 ms - the maximal case

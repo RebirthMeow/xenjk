@@ -35,7 +35,7 @@ not record seeds, so it is not a demonstrated retrospective cause.
 
 Compare defended movement continuity on `mp/ctf_kejim` between the fixed
 baseline build
-`.codex-research/strafe-build-stall-fix-lateral-20260906` and one candidate
+`strafe-build-stall-fix-lateral-20260906` and one candidate
 fresh build named by the lead. Each build gets the same 12 declared case slots:
 three repetitions for each runner team (`red`, `blue`) at each rate (`1`, `5`).
 Every case observes 600 native game seconds after all actors and the requested
@@ -85,7 +85,7 @@ Before collection, validate the tools and build without launching a world:
 python -m py_compile tools/strafe_play_smoke.py tools/strafe_opposition_audit.py
 python tools/strafe_opposition_audit.py --self-test
 python tools/strafe_play_smoke.py --help
-$baselineBuild = Resolve-Path -LiteralPath '.codex-research/strafe-build-stall-fix-lateral-20260906'
+$baselineBuild = Resolve-Path -LiteralPath 'strafe-build-stall-fix-lateral-20260906'
 $sourceManifests = Get-ChildItem -LiteralPath $baselineBuild.Path -Filter '*.sources.json' -File
 if ($sourceManifests.Count -ne 1) { throw "Expected one source manifest, found $($sourceManifests.Count)" }
 $sourceManifests | Select-Object FullName, Length
@@ -97,9 +97,9 @@ declared 600 game seconds; an early watchdog or process exit is a retained faile
 case.
 
 ```powershell
-$campaignRoot = '.codex-research/strafe-continuity-baseline-20260906'
+$campaignRoot = 'strafe-continuity-baseline-20260906'
 $portBase = 29600
-$baselineBuild = (Resolve-Path -LiteralPath '.codex-research/strafe-build-stall-fix-lateral-20260906').Path
+$baselineBuild = (Resolve-Path -LiteralPath 'strafe-build-stall-fix-lateral-20260906').Path
 
 function Start-ContinuityCase {
     param([string]$Build, [string]$Root, [string]$Team,

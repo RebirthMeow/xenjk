@@ -66,7 +66,7 @@ combat/tactics, per-player obstacle probes, network and logging costs. The
 dispatch benchmark still uses the fixture for initial setup and capture; it
 calls normal movement dispatch, not the complete `Bot2_Think` match loop.
 
-Artifacts: `.codex-research/strafe-shared-{slow,fast}-20260904`,
+Artifacts: `strafe-shared-{slow,fast}-20260904`,
 `strafe-runtime-landtimer-20260904`, and `strafe-runtime-budget32-20260904`.
 
 The final 12-case dispatch matrix passes: all actual pickups, identical
@@ -79,9 +79,9 @@ based on approach speed (256–512 units). This changes when the adapter yields,
 not the pickup criterion or the controller's commands. The corrected case
 again matches the 7.825 s reference exactly.
 
-Final matrix: `.codex-research/strafe-runtime-accepted-matrix-20260904`.
+Final matrix: `strafe-runtime-accepted-matrix-20260904`.
 Independent raw-CSV/hash audit and frozen source snapshot:
-`.codex-research/strafe-runtime-accepted-audit-20260904`.
+`strafe-runtime-accepted-audit-20260904`.
 The largest per-episode p95 dispatch cost is 0.133 ms and largest individual
 sample is 2.332 ms, including load/preprocessing on the first command.
 A fresh native build, subsequent guard-correction build, 36 Python tests,
@@ -103,7 +103,7 @@ prediction chains. The new route kernel avoids that work while it owns
 movement, but handing control back can expose it. Therefore this is an
 experimental live-dispatch component, not a claim that the whole bot already
 meets a live-match frame budget. Artifact:
-`.codex-research/strafe-runtime-aim-handoff-20260904`.
+`strafe-runtime-aim-handoff-20260904`.
 
 The next live-match performance work should budget recovery/proposal work
 across frames or preprocess/cache alternatives, with a cheap current-command
@@ -137,7 +137,7 @@ configuration was changed by this work.
 For a fresh isolated dispatch run:
 
 ```powershell
-python -B tools/strafe_flag_runner.py --build .codex-research/strafe-build-live-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/runtime-NEW --tape tools/fixtures/strafe_flag/kejim_red_i2_guide.csv --mode runtime --fps 40 --port 29712
+python -B tools/strafe_flag_runner.py --build strafe-build-live-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --out runtime-NEW --tape tools/fixtures/strafe_flag/kejim_red_i2_guide.csv --mode runtime --fps 40 --port 29712
 ```
 
 Add `--budget-bots 32` for the differential kernel batch, or
@@ -148,5 +148,5 @@ production controller's per-frame implementation.
 To repeat the adapter comparison against the preserved acceptance traces:
 
 ```powershell
-python -B tools/strafe_runtime_matrix.py --build .codex-research/strafe-build-live-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --reference .codex-research/strafe-flag-final-matrix-20260904 --out .codex-research/runtime-matrix-NEW --port 29750
+python -B tools/strafe_runtime_matrix.py --build strafe-build-live-final-20260904 --assets 'game_directory/Jedi Academy/GameData' --reference strafe-flag-final-matrix-20260904 --out runtime-matrix-NEW --port 29750
 ```

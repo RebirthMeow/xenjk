@@ -2,13 +2,13 @@
 
 Phase 2 of the CP2077 Watson port ([levelport-watson.md](levelport-watson.md) section 4): make the gameplay collision
 map for the whole district fit the BSP format and the engine. This is the record of what was measured, what was
-chosen and how it was gated. Evidence, scripts and logs: `.codex-research/levelport/look/collision-20261030/`
+chosen and how it was gated. Evidence, scripts and logs: `levelport/look/collision-20261030/`
 (local only, like every converted map); its regenerable maps and BSPs (18.4 GB, the synthetic district's mostly) are
-in `.codex-trash/20261031T0438-levelport-collision-bulk/` (`python tools/research_shed.py --restore
+in `20261031T0438-levelport-collision-bulk/` (`python tools/research_shed.py --restore
 20261031T0438-levelport-collision-bulk`).
 More of its regenerable bulk (the synthetic district, measurement 1's maps, the gates' map copies, the census exports
-and client-home pk3 copies) went on 2026-10-31 to `.codex-trash/20261031T094506-levelport-collision-bulk/`, and
-superseded builds to `20261031T094438-levelport-retain/` (`research_shed.py --research .codex-research/levelport
+and client-home pk3 copies) went on 2026-10-31 to `20261031T094506-levelport-collision-bulk/`, and
+superseded builds to `20261031T094438-levelport-retain/` (`research_shed.py --research levelport
 --restore <stamp>`); results, corpora and logs stayed.
 Builds: map-24 to map-30 are `build/cp_kabuki_col-24` to `-30`, slice-8 to slice-12 `build/cp_watson_slice_col-8` to
 `-12` (renamed from `cp_kabuki-<n>` / `cp_watson_slice-<n>` on 2026-10-31, the tile runner's names); 25, 26, 28, 8
@@ -264,7 +264,7 @@ It fits Watson; it does not leave room for much more in one map: the next distri
   results straight to the file if it does not fit beside the other sessions.
 - **The bevel snap** stays available (`--slim-snap 1`, 4% fewer bytes) if bytes ever matter more than grazing contacts.
 - **Beyond Watson:** the whole city is past one map's coordinates and past the format (about 9x Watson): per-tile
-  BSPs, as both district reviews of 2026-10-31 recommend (`.codex-research/levelport/look/district-consult-20261031/`);
+  BSPs, as both district reviews of 2026-10-31 recommend (`levelport/look/district-consult-20261031/`);
   `colmerge.py split` already makes the tiles.
 
 ## 8. City coordinates (measurement 1 of the Watson doc's section 14, 2026-10-31)
@@ -321,8 +321,7 @@ renderer's).
 
 ## 9. Collision chunks in the engine (2026-10-31)
 
-Owner: "before the census, build the chunk-local runtime piece and prove measurement 1 passes with it in the
-engine". The first piece of section 14's runtime (world-level dispatch over chunk clip maps), in `codemp/qcommon`:
+Before the census the chunk-local runtime piece is built, to prove that measurement 1 passes with it in the engine. The first piece of section 14's runtime (world-level dispatch over chunk clip maps), in `codemp/qcommon`:
 
 - **Chunks** (`cm_local.h` `cmChunk_t`, `cm_load.cpp` `CM_LoadChunk`): a BSP loaded by the ordinary loader into a
   clip map of its own, placed at a whole-unit origin (anything else is refused: whole units keep the move exact).
@@ -568,7 +567,7 @@ compare and drop. Kabuki only; the district-wide resolution rate follows from th
 
 ## 14. A chunk compiled alone, as the whole compile (q3map2 `-exactplanes`, 2026-10-31)
 
-Owner: "q3map2 can be whatever we need it to be". Section 11's per-chunk differences had three causes in q3map2,
+q3map2 may be changed as needed. Section 11's per-chunk differences had three causes in q3map2,
 found and patched in turn (`tools/levelport/q3map2/exact_planes.patch`, build
 `../Xenmap/.tools/netradiant-custom-20260114-xenjk5/`; both options off by default):
 
@@ -630,8 +629,7 @@ through the same working levelcheck (map-27 again as `gate-kabuki/map27x`):
 **Passes** every item. The two drops past 1/64 u: a sloped landing 0.019 u apart, and the grazing corner contact of
 section 14 (-2,598 -120, on the slanted face), which lands on the ledge in one map and the floor in the other.
 
-**Ruling on buried starts** (2026-10-31; the owner delegated it to the pipeline session: "its whatever you think is
-best"; option B): a start buried in solid counts like a touching start, so a contents difference on a start that is
+**Ruling on buried starts** (2026-10-31; option B): a start buried in solid counts like a touching start, so a contents difference on a start that is
 all-solid at fraction 0 in both does not count. No engine change; the dispatch keeps a fixed chunk order (the
 manifest's), so a build always answers the same way. Endpoints, fractions and the contents of entered brushes stay
 strict. Re-scored (`m4_amended.py`, `m4/m4_amended.json`, `m4x/m4_amended.json`):
@@ -1338,7 +1336,7 @@ worst load of about 0.3 s here); a saturated disk or a faster mover is what the 
 8,192 u is shorter than JA's longest hitscan, so a long shot can meet an unloaded box before its range ends (in this
 walk the first difference at 6,400 came at 8,551 u, past it, because placed bounds spill past their tiles).
 
-**The owner's choice (2026-11-01): "Keep 9,600".** `cm_chunkLoadDist` stays 9,600 u (evict at 19,200). Memory comes down
+**Decided 2026-11-01: 9,600 stays.** `cm_chunkLoadDist` stays 9,600 u (evict at 19,200). Memory comes down
 through a compact cooked chunk format (proposal c) and a spatial index (a), not through range.
 
 ## 25. A spatial index for the chunks (proposal a, 2026-11-01)
@@ -1377,7 +1375,7 @@ the index buys.
 Ordered by the pipeline session on the owner's delegation; the gate was fixed before the code, and the pipeline
 session's conditions were added before the code too (`look/collision-20261030/res/GATE-cooked-chunks.md`). Engine
 uncommitted, not installed; landing waits for the owner to see the results. (Part 1 landed with the rest of the engine
-work as 970dbb8c, 2026-11-01, the owner: "Yes, commit it".)
+work as 970dbb8c, 2026-11-01.)
 
 **Where a chunk's memory goes.** Planes are 20 bytes and brush sides were 16 (an 8-byte plane pointer each); brushes
 were 48 (a sides pointer), nodes 16 (a plane pointer), leaves 40 (two 64-bit offsets). Tag 2's largest chunk has
@@ -1655,7 +1653,7 @@ pipeline session with `--col-walk-lod`. Walkable surfaces keep the LOD that walk
 - **ct1000:** `--col-tris 1000`, 24.0 M.
 
 This session compiled them (xenjk7, `--col-chunk --exact-planes`, one q3map2 per arm, idle priority) into
-`.codex-research/collision-arms/build/cp_watson_colchunks-6` and `-7` (on D:: C: was short of space then). Each arm's
+`collision-arms/build/cp_watson_colchunks-6` and `-7` (on D:: C: was short of space then). Each arm's
 full pack is its 34 chunks plus colchunks-5's other 55, under tag 3's manifest:
 `look/collision-20261030/merge/<arm>/zz_cp_watson_colchunks.pk3`. The packs are on C:, as tag 3's reference was
 measured there.
@@ -1690,8 +1688,7 @@ faces held. It would be gated the same way.
 
 ## 31. The round 2 review: fixes and exact memory (2026-11-01; built, not committed)
 
-The second review of the streamed collision (`look/review-20261101b`: Fable's report C and Codex's), done in the
-order the owner approved ("Yes, that order"). Every gate was fixed before its code; the gate files are in
+The second review of the streamed collision (`look/review-20261101b`: Fable's report C and Codex's), done in the agreed order. Every gate was fixed before its code; the gate files are in
 `look/collision-20261030/c1/` and `mem/`.
 
 **C1: the brush check counter's wrap** (the review's D1; `c1/GATE-checkcount.md`). `cbrush_t.checkcount` is 16
@@ -1812,7 +1809,7 @@ the lever left, as a different collision architecture with a geometric gate (sec
 
 ## 32. A shorter respawn freeze (P6) (2026-11-01; built, not committed)
 
-Owner, through the pipeline session: "Build the shorter respawn freeze", round 1's P6 on top of de01a42d. The gate
+The shorter respawn freeze, round 1's P6 on top of de01a42d. The gate
 was fixed before the runs: `look/collision-20261030/mem/GATE-p6.md` (build `mem/bin_p6`).
 
 **The change** (`sv_client.cpp` SV_ChunkHeld, `cm_load.cpp` CM_ChunksMissingNear):
@@ -1856,7 +1853,7 @@ C4's committed run was 3.78 s on 9 chunks.
 
 ## 33. The round 2 open items (2026-11-01; built or measured, not committed)
 
-The owner, through the pipeline session: "work through all the feedback items from fable and astra". The tracker is
+All the feedback items of the two reviews are worked through. The tracker is
 `look/review-20261101b/OPEN_ITEMS.md`; this session's items are C-a to C-d and M-1 to M-5. Gates:
 `mem/GATE-c5.md` (build `mem/bin_c5`: P6 plus C-a to C-c) and `mem/GATE-m5.md` (`mem/bin_m5`: plus M-5).
 
@@ -1964,7 +1961,7 @@ the pipeline session's). This session compiles and measures it when the converte
 ## 34. A 128 k world for the joined map (2026-11-03; built and tested, not committed)
 
 Watson and the next area (WISHLIST 15, AREAS 'night_city') play as one map in Watson's frame. The far edge is
-112.8 k u out, past the engine's +-64 k. Worktree `.codex-research/wt-world128` (83b7b748), four edits:
+112.8 k u out, past the engine's +-64 k. Worktree `wt-world128` (83b7b748), four edits:
 
 - `q_shared.h`: MAX/MIN_WORLD_COORD +-128 k (131,072). Float spacing at 113 k is 0.0078 u.
 - `cm_polylib.h`: MAX_MAP_BOUNDS (65535) is now MAX_WORLD_COORD. This was the one hidden collision limit:
@@ -2119,7 +2116,7 @@ build_watson.py's collision stage calls it:
   xenjk8 makes other chunk BSPs than xenjk7 (below), as section 8 found for coordinates far out, because
   world_coords' larger base windings round other float bevels.
 
-**The check** (`.codex-research/collision-colkit/`: `compare.py`, `compare-*.json`, `check*.out`). Tiles tag `10colck`
+**The check** (`collision-colkit/`: `compare.py`, `compare-*.json`, `check*.out`). Tiles tag `10colck`
 is tag 10's 268 collision parts, copied, so tag 10's own outputs are the reference:
 
 | Check | Result |
@@ -2159,7 +2156,7 @@ dev-night-29's layout, and the residency smoke ran on that layout (section 35).
 
 ## 37. Collision cooker A: chunk BSPs from brush records (2026-11-07; built and gated, branch collision/brushcook)
 
-The owner's direction after section 36's scope ("Option 1: keep format", then "ok go" on cooker A): the chunks'
+The direction after section 36's scope (option 1, keep the format, with cooker A): the chunks'
 brushes are made by q3map2's own brush code from binary records, with no .map text, no split into tiles on disk and
 no q3map2 BSP; the BSP format, the engine and colmerge's tree are unchanged. The chunk BSPs had already been our own
 container since section 14 (colmerge.merge keeps only q3map2's shaders, planes, brushes and sides and writes its own
@@ -2196,7 +2193,7 @@ binary records give q3map2 the same snapped points as the text. Everything after
 tile its own. q3map2 kept every brush it read (93,225,562 of 93,225,562 across the 195 chunks), and the only order it
 adds is the opaque/translucent split.
 
-**Gate 1: byte identity** (`.codex-research/collision-cook/gate11/`, `gate.py`, `summary.json`). Every placed chunk
+**Gate 1: byte identity** (`collision-cook/gate11/`, `gate.py`, `summary.json`). Every placed chunk
 of tag 11 cooked from its glb against kit baseline-11's packs:
 
 | | |
@@ -2231,7 +2228,7 @@ Not changed: the hub (still q3map2 -bsp with world_coords, xenjk8) and its 1.1 M
 
 ## 38. Collision options C and A: compressed installed chunks and a slab package (2026-11-08; built and gated, branch collision/brushcook)
 
-The owner chose from section 37's measurements: "can we do a and c", then "Yes, that way": **C first**, the installed
+Chosen from section 37's measurements, A and C: **C first**, the installed
 chunks compressed (the engine decodes them to today's exact BSP), then **A**, the chunks shipped as their brushes'
 inputs and expanded once to C's form. The package is moved to `.codex-trash/` after a verified expansion (195 of 195
 byte-identical) and kept if the check fails. zstd's window stays at level 19's own (windowLog 23, 8 MB): no long-range
@@ -2303,14 +2300,14 @@ slabs now go to the workers as array slices and come back as arrays.
 
 ### The driver: four workers and a reused hub (2026-11-08)
 
-The owner's "Yes, both": a fourth chunk worker, kept only if it gains, and the hub compiled once and reused on an exact
+Both are built: a fourth chunk worker, kept only if it gains, and the hub compiled once and reused on an exact
 key of its inputs.
 
 - **Workers**: `--workers` defaults to 4. S1's start gate is unchanged: each start waits until its own peak plus 2 GB
   fits beside the running compiles' outstanding growth.
 - **Hub cache**: the hub's key is a sha256 over the hub glb, the driver's own scripts (`tools/levelport/*.py`), every
   file of the hub's q3map2 folder, its arguments (the map, the hub's gltf2map arguments, `--exact-planes`, the grid
-  limit) and the GameData listing. A compiled hub is kept under `.codex-research/levelport/cache/hub/<key>/` (the pack
+  limit) and the GameData listing. A compiled hub is kept under `levelport/cache/hub/<key>/` (the pack
   and `hub_compile.json` with its sha256) and copied in when the key matches exactly; `--no-hub-cache` compiles anyway.
   Editing any of those scripts, this one included, changes the key, so the next run compiles the hub again.
 

@@ -5,7 +5,7 @@ Source: an export of the community's public Discord channels (the `#ctf-discussi
 2020 to 2026; the forum threads "Offense Survival Meta/Protect" (1,691,
 November 2023 to June 2024), "CTF Dictionary", "Drain", "Golan", "Grip";
 the Kothis-changes thread). Converted to text and read in eight parts;
-per-part notes in `.codex-research/position-pilot-20260927/discussions/`
+per-part notes in `position-pilot-20260927/discussions/`
 (`notes-*.md`). Claims are the community's until a demo check below says
 otherwise; each is marked by how it was stated there. Dates matter: several
 rules changed during the period, so an older claim can be true of older

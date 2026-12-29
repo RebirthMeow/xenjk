@@ -2,10 +2,10 @@
 
 Overnight queue item 1 ([overnight-tests.md](../../overnight-tests.md)), and the start of item 2 before the owner
 cancelled it. Fresh build `nighttests-build-20261009-a` (HEAD 49f77220), research directory
-`.codex-research/nighttests-20261009-a/` (`run.sh` item 1, `item2.sh` item 2, `lib.sh` lock and pre-launch checks,
+`nighttests-20261009-a/` (`run.sh` item 1, `item2.sh` item 2, `lib.sh` lock and pre-launch checks,
 `carrier.py`, `mods.py`; compare files `compare-*.txt`, `carrier-*.txt`, `mods-*.txt`).
 
-Laps settings: the C and D strings of `.codex-research/be-combat-20261008-a/run.sh` (4v4 two-sided, camper, base and
+Laps settings: the C and D strings of `be-combat-20261008-a/run.sh` (4v4 two-sided, camper, base and
 chase defenders, `--rate 25`, 600 game s). Arm `stock` passes every value of
 `tools/fixtures/competitive/stock_force_profile.cfg` with `--set`; arm `default` passes nothing. Dantooine v3 seeds
 1-8, Kejim seeds 1-16, at most four worlds at once. No first-launch stall (one `Runner_v2` per world in the first
@@ -57,6 +57,6 @@ pursued.
 ## Not done here
 
 Queue items 3-5 (Dantooine bench and level gates, Talravin seed rebuild, renderer timedemo bench) were handed to
-another agent; the prepared scripts are `item3.sh`, `item4.sh` and `.codex-research/gate-20261009-a/` (the
+another agent; the prepared scripts are `item3.sh`, `item4.sh` and `gate-20261009-a/` (the
 gate-20261005-e harness rebound to this build), described in
-`.codex-research/orchestration-20261009/status.md`.
+`orchestration-20261009/status.md`.

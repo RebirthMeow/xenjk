@@ -70,7 +70,7 @@ Builds (each 1102 source inputs, sources frozen during collection):
 
 ## Pursuing-body protocol
 
-Declared before collection in `.codex-research/strafe-q1-shadow-20260909/plan.json`:
+Declared before collection in `strafe-q1-shadow-20260909/plan.json`:
 the three R9 static placements that actually blocked the runner (red west and
 south at (2550,5582,1913) yaw −110; blue north at (53,−1450,1913) yaw 70),
 force 0, carrying, no Speed, candidate arms (`--supported-corners 2`, flight
@@ -83,7 +83,7 @@ was cut at one packet, the runner could not see the START marker and quit the
 already-mutated world. The reader was corrected and those four cases were
 collected again unchanged in `strafe-q1-shadow-20260909-b`. All eight cases are
 complete with clean shutdown; the input-bound summary is
-`.codex-research/strafe-q1-analysis-20260909/shadow-summary.json`.
+`strafe-q1-analysis-20260909/shadow-summary.json`.
 
 | Case | Episodes (steps) | `corner_continue` | Proxy ≤96 u (of 120 samples) | Confinement | Travel idle % | Capture |
 |---|---|---|---|---|---|---|
@@ -143,7 +143,7 @@ unsampled continuity; no pass gate is applied.
   (−517,+6) in one frame while client 4 jumps up from the landing area; client
   1 then drops along the platform face and lands on z=1368 with 13 damage.
   Client 3 repeats the same contact with client 4 at 23975. The re-audit is
-  `.codex-research/strafe-q1-analysis-20260909/` (`r9-sample1` contacts).
+  `strafe-q1-analysis-20260909/` (`r9-sample1` contacts).
 - A pure drop from that contact height to z=704 takes about 1.7 s, which is
   consistent with the implied entry time. The `adapter-s4` world recorded no
   positions, so whether its deflection missed the z=1368 floor cannot be shown.
@@ -154,7 +154,7 @@ unsampled continuity; no pass gate is applied.
 
 ### Captured fall on the instrumented build (`sample-1`)
 
-`.codex-research/strafe-q1-falltrace-20260909/sample-1` (build `falltrace`,
+`strafe-q1-falltrace-20260909/sample-1` (build `falltrace`,
 identical declared setup to the R9 trace worlds) records a complete pit entry:
 
 | Elapsed | Event |
@@ -221,7 +221,7 @@ The R9 baseline for both suites is 30/30 and 26/26.
 
 ### Final-revision pursuing-body collection and variance
 
-`.codex-research/strafe-q1-shadow-20260909-final5` repeats all eight declared
+`strafe-q1-shadow-20260909-final5` repeats all eight declared
 cases on the final Q1 revision `…e8f1…` (summary `shadow-summary-final5.json`):
 8/8 complete, 25 episodes, 10 `corner_continue` events, eight of them followed
 within two seconds by 51..251 units of displacement and a smaller objective
@@ -258,11 +258,11 @@ or escape classification; Q3's defended cohort remains the quality gate.
 
 ## Retained evidence
 
-- `.codex-research/strafe-q1-shadow-20260909/` (four valid cases, four invalid attempts), `-b` (four reruns), `-final` … `-final5` (eight cases each on every intermediate build; `-final5` is the final revision), `strafe-q1-analysis-20260909/shadow-summary*.json`.
-- `.codex-research/strafe-q1-falltrace-20260909/` (`plan.json` … `plan-5.json`, `sample-1` … `sample-5`, audits; `sample-1` holds the captured pit entry).
-- `.codex-research/strafe-q1-regression-20260909/`, `-b`, `-c`, `-d` (retained failed attempts) and `-e` (final: 30 resource cases, 26 temporary-body cases).
+- `strafe-q1-shadow-20260909/` (four valid cases, four invalid attempts), `-b` (four reruns), `-final` … `-final5` (eight cases each on every intermediate build; `-final5` is the final revision), `strafe-q1-analysis-20260909/shadow-summary*.json`.
+- `strafe-q1-falltrace-20260909/` (`plan.json` … `plan-5.json`, `sample-1` … `sample-5`, audits; `sample-1` holds the captured pit entry).
+- `strafe-q1-regression-20260909/`, `-b`, `-c`, `-d` (retained failed attempts) and `-e` (final: 30 resource cases, 26 temporary-body cases).
 - Mocked checks: `strafe-recovery-episode-check-20260909-q1a`, `localnav-reentry-q1-5d2c1b7e9a3f4c8d`, `strafe-route-resume-check-20260909-l` (earlier letters bound superseded gates).
-- Launchers: `.codex-research/strafe-q1-shadow-launch.py`, `strafe-q1-shadow-rerun-launch.py`, `strafe-q1-shadow-final*-launch.py`, `strafe-q1-regression-launch*.py`.
+- Launchers: `strafe-q1-shadow-launch.py`, `strafe-q1-shadow-rerun-launch.py`, `strafe-q1-shadow-final*-launch.py`, `strafe-q1-regression-launch*.py`.
 
 ## Status and next decision
 
@@ -270,7 +270,7 @@ Q1 is executed. Its deliverables are the pursuing-body fixture and audits,
 native `corner_continue` execution evidence with displacement and objective
 progress under pressure, the trace columns and pit-entry/contact audit, the
 corrected route rejoin policy with its mocked check, and the retained
-regressions (resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`.codex-research/strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced). The R8 `adapter-s4` death remains unclassified as to
+regressions (resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced). The R8 `adapter-s4` death remains unclassified as to
 avoidability, with the mid-air body contact as the documented candidate
 mechanism; capture instrumentation is in place for any recurrence.
 

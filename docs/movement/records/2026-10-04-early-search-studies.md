@@ -1,7 +1,7 @@
 # Early search studies: why it misses in the 4v4, and player-body refusals (2026-10-04)
 
 Follow-up to [the early search in the 4v4](2026-10-04-search-budget.md). Owner: study first, refine the proposal
-after; the 20-minute version (short worlds, overlapped). Research directory `.codex-research/study-20261004-a/`
+after; the 20-minute version (short worlds, overlapped). Research directory `study-20261004-a/`
 (`s1.sh`, `s2.sh`, `s2_bodies.py`). Build `study-build-20261004-a` adds the not-ready reasons to the `[BUDGET]` tally
 (`notready idle= predicted= judging= ready_ahead= ready_passed=`); Study 2 ran on `rng-build-20261004-d`.
 
@@ -46,7 +46,7 @@ the 20-minute pass.
 
 ## Study 2, full: eight 600 s worlds (Dantooine and Kejim seeds 1-4)
 
-`.codex-research/study-20261004-b/` (`run.sh`, `bodies.py`, `bodies.txt`), study-build-20261004-a, four at a time.
+`study-20261004-b/` (`run.sh`, `bodies.py`, `bodies.txt`), study-build-20261004-a, four at a time.
 The Dantooine worlds ran short of 600 game s under the logging (463-579 s; the wall-clock cap), Kejim 581-606 s.
 
 13% of candidate rollouts are refused on a body contact on both maps (77,129 of 575,781 Dantooine, 88,049 of 667,328

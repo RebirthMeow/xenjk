@@ -36,9 +36,9 @@ assertion. These checks prove the bookkeeping/commit repair, not native physics.
 
 Retained evidence:
 
-- [Repaired regression](../../../.codex-research/movement-reroute-test-20260920T063612Z-e59d2ee4/result.json).
-- [Pre-fix regression](../../../.codex-research/movement-reroute-test-20260920T063653Z-5ccbbc56/result.json).
-- [Exact reconstructed pre-fix source](../../../.codex-research/review-arrival-before-20260920T0639.c).
+- Repaired regression.
+- Pre-fix regression.
+- Exact reconstructed pre-fix source.
 
 ### Build and native checks
 
@@ -64,8 +64,8 @@ second-pass arrival; that specific branch is covered by the deterministic
 regression above. The native runs exercise ordinary replacement and default
 execution without claiming native coverage of the repaired arrival case.
 
-- [Enabled native results](../../../.codex-research/review-arrival-native-on-20260920T0636/result.json).
-- [Default native results](../../../.codex-research/review-arrival-native-off-20260920T0638/result.json).
+- Enabled native results.
+- Default native results.
 
 The existing movement-bench Python suite also passes all 22 tests.
 
@@ -79,7 +79,7 @@ counts and the claim that all three recorded runs were distinct trajectories.
 The handoff, plan, evidence and lessons use the corrected interpretation.
 Original recordings remain unchanged.
 
-The [reproducible audit](../../../.codex-research/momentum-review-20260920-a/audit-v2.json)
+The reproducible audit
 contains 58 pooled landings, or 39 after keeping each distinct trace once.
 The pooled airborne/grounded split is 33/25; the distinct-trace split is
 22/17. True internal chain continuations are 26/26 airborne (18/18 distinct).

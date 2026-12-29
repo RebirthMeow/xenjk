@@ -32,10 +32,10 @@ This probe covers one static known map and exact decoded compatibility fields. D
 
 ## Result: acceptance hypothesis rejected
 
-Fresh build: `.codex-research/strafe-build-native-coverage-20260906`, log
+Fresh build: `strafe-build-native-coverage-20260906`, log
 `20260906T113017663043Z.log`. The frozen campaign is
-`.codex-research/strafe-coverage-native-20260906`; the current audit is
-`.codex-research/strafe-coverage-native-audit-v3-20260906.json`.
+`strafe-coverage-native-20260906`; the current audit is
+`strafe-coverage-native-audit-v3-20260906.json`.
 Earlier audit files remain. The audit correction reads v4 root FNV directly
 from raw bytes and exposes refusal/outcome telemetry; it does not change the
 selector, case set, scores or acceptance rules. Both auditor hashes are recorded.
@@ -69,7 +69,7 @@ The failed cell already exposes fragile preparation: candidate 6 has only
 by finish time discarded useful information about robustness.
 The independently decoded failure analysis, raw candidate hashes, exact roots
 and training clearance margins are retained in
-`.codex-research/strafe-coverage-native-failure-analysis-20260906.json`.
+`strafe-coverage-native-failure-analysis-20260906.json`.
 
 The build has 8,960 matched live steps in this campaign (including the failed
 clearance trajectory) and 160 more in the separate v6 regression, totaling

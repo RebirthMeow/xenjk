@@ -10,20 +10,20 @@ flight, the owner's decisions and the next actions. Character rendering has its 
 1. **Read first:** [AGENTS.md](../AGENTS.md), INTEGRATION.md,
    [levelport-scene.md](levelport-scene.md) (the scene format and renderer) and
    [levelport-watson.md](levelport-watson.md) (the city port; its "Resume here" is older than this document).
-2. **Where the code is:** worktree `.codex-research/wt-vram-b1`, branch `renderer/perf-2` at 87e37a5f
-   (`baseline/1` with `claude/cpm-freestyle` merged). **Everything is uncommitted** (section "Commit split"). Modified:
+2. **Where the code is:** worktree `wt-vram-b1`, branch `renderer/perf-2` at 87e37a5f
+   (`baseline/1` with `cpm-freestyle` merged). **Everything is uncommitted** (section "Commit split"). Modified:
    `scene.frag`, `scene.vert`, `scene_cull.comp`, `scene_fx.vert`, `spirv/scene_shader_data.c`, `vk_scene.cpp`,
    `tools/levelport/cp2gltf.py`, `cp77mat.py`, `patch_materials.py`; new: `tools/levelport/cp77_meshlod.py`,
    `make_xlod.py`, `tag_probesky.py`. Do not edit these while a build or a collection runs.
-3. **Where the evidence is:** `.codex-research/levelport/look/reports-20261109/` (a junction to
+3. **Where the evidence is:** `levelport/look/reports-20261109/` (a junction to
    `<levelport root>\levelport`). Its `HANDOFF.md` has the harness, run names and commands; `src/apply_*.py` are the
    patch scripts that produced the diff, applied in the order r1 (`look/perf-20261109/src`), r2, placeholders, r3, r4,
    r5, r6, r6b; `dll/<build>/` holds each DLL with `SHA256.txt` and `source_87e37a5f.diff`; `view/` holds the owner's
    report shots and every A/B sheet.
-4. **Kits:** `.codex-research/levelport/build/cp_watson_baseline-11*`; each `KIT.txt` lists the chain. **11z is
+4. **Kits:** `levelport/build/cp_watson_baseline-11*`; each `KIT.txt` lists the chain. **11z is
    current** (11y + R6b + the day env pack). Not installed.
 5. **Owner rules that apply here:** localhost only. Game clients go through
-   `.codex-research/anime-batch-20261030/scripts/game_lock.py`, hidden, one at a time, and no timed runs while the
+   `anime-batch-20261030/scripts/game_lock.py`, hidden, one at a time, and no timed runs while the
    owner plays. Look changes go to the owner as an A/B behind a cvar. Fix classes, not views: find the differing
    input, and read the report's own words and run the debug views (`r_sceneDebug` 5 ambient, 6 lights, 8 material,
    9 rain) before forming a hypothesis. Flicker is judged by per-frame counts. Hashes come only from `sha256sum`
@@ -38,7 +38,7 @@ The owner's words and shots are in `view/2026110*_*.jpg` (the file names carry t
 | --- | --- | --- | --- | --- |
 | 1 | Smoke in a straight line | `scene_fx.vert` added the acceleration undamped while damping the velocity: the steam coasted 231 m | R3, `r_sceneFxAccelDrag` 1 (terminal velocity a/k); 125 emitters | owner picked it as the default; in kits since 11v |
 | 2 | Pagoda window not blacked out as in CP2077 | CP2077's fake interior (`window_parallax_interior`, EmissiveEV 4); the day xenv's `r_sceneEmissiveExposure 0` held window rooms at night brightness. Not interior lighting | R6/R6b, `r_sceneWindowExposure` (-1 as before, 0.3 CP2077 exposureScale, 1 physical), an xenv look value; 411 materials, 205,218 instances | owner picked 1 by day; in 11z (day xenv only; dawn and night unchanged) |
-| 3 | Ground z-fighting under the plaza tiles | paving `ml_street_a_02_masksset` coplanar with `Terrain_material` at CP2077 z 23.2 | R2, terrain flag 0x1000, renderer code 128, `r_sceneTerrainPush` | **not reproduced** on 11s or 11y (push 0/1, 2000 px and 4K, near and far, turning and walking). The owner said "turn camera i believe, and walk". Waits for the owner's demo |
+| 3 | Ground z-fighting under the plaza tiles | paving `ml_street_a_02_masksset` coplanar with `Terrain_material` at CP2077 z 23.2 | R2, terrain flag 0x1000, renderer code 128, `r_sceneTerrainPush` | **not reproduced** on 11s or 11y (push 0/1, 2000 px and 4K, near and far, turning and walking). It was seen while turning the camera and walking. Waits for a demo |
 | 4 | Solid fences and grates | the `metal_base_det` tiled detail carried the openings and was dropped | detail baked in as a cutout (`cp77mat.detail_cutout_image`, `patch_materials --detail-cutout`); 432 records | owner picked it; in kits since 11v |
 | 5, 6 | DEBUG textures on rocks | materials on CP2077's placeholder `multilayer_default.mlsetup` | a sibling's setup (`cp77mat.placeholder_setups`); 55 records | in kits since 11v |
 | 7 | Facade flicker | LOD switch at about 40 m; LOD0 has openings, LOD1 closes them; `SCENE_LOD_SCREEN` gives every mesh the same thresholds | R4, dithered crossfade `r_sceneLodFade` 0.25 (needs `r_sceneHideFade`); pops become ramps, no measurable cost | in kits since 11x. CP2077's own `lodLevelInfo` is extracted (`meshlod/`, `maps/cp_watson.xlod`); the renderer reader is not built |

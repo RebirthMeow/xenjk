@@ -55,8 +55,8 @@ remain equal on the observed prefix.
 
 ## Evidence and reproduction
 
-The fresh native build is `.codex-research/strafe-build-forecast-20260904`.
-The prespecified matrix is `.codex-research/strafe-forecast-matrix-20260904`;
+The fresh native build is `strafe-build-forecast-20260904`.
+The prespecified matrix is `strafe-forecast-matrix-20260904`;
 its `plan.json` records cases and source hashes before launching the episodes.
 Each case stages its own engine, game DLL and matching symbols, verifies the
 loaded module path, and preserves raw captures, decoded records and logs.
@@ -93,15 +93,15 @@ Construction currently exceeds the provisional 2 ms decision target; neither
 32-candidate search throughput nor multi-bot cost has been established.
 
 A separate nominal 20 Hz smoke check, recorded after the matrix in
-`.codex-research/strafe-forecast-fps20-20260904`, passes all 80 commands and
+`strafe-forecast-fps20-20260904`, passes all 80 commands and
 movement checkpoints. It is additional cadence coverage, outside the original
 matrix. The earlier `strafe-forecast-nominal-20260904` smoke check predates the
 final timing boundary and bias-provenance logging; it is preserved separately
 and is not included in the matrix statistics.
 
 ```powershell
-python -B tools/strafe_fixture_build.py --out .codex-research/strafe-forecast-build-NEW
-python -B tools/strafe_fixture_matrix.py --build .codex-research/strafe-forecast-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/strafe-forecast-matrix-NEW --port 29450
+python -B tools/strafe_fixture_build.py --out strafe-forecast-build-NEW
+python -B tools/strafe_fixture_matrix.py --build strafe-forecast-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out strafe-forecast-matrix-NEW --port 29450
 python -B -m unittest discover -s tools -p 'test_*.py' -v
 ```
 

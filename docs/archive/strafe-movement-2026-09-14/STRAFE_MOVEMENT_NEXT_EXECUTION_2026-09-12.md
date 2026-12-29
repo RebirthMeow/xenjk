@@ -45,9 +45,9 @@ Do not start combat/aiming expansion or a dedicated-thread redesign in this cycl
 - Inspect the relevant working diff; preserve all existing uncommitted work.
   Locate controller ownership using the Bot2 README before editing code.
 - Use seam v3 as the baseline for NEW repairs, not its older corridor control:
-  `.codex-research/seam-fix-20260912/v3/candidate-r{1,2,3}` and
+  `seam-fix-20260912/v3/candidate-r{1,2,3}` and
   `comparison.json`. Its measured build is
-  `.codex-research/strafe-build-seam3-53a5fcfaf4964c438257a4419b667c9c`.
+  `strafe-build-seam3-53a5fcfaf4964c438257a4419b667c9c`.
   Verify source bindings before native reuse. Collect any missing controls before
   edits, or preserve an independently bound checkout for later collection.
 - Use the [phase attribution](STRAFE_MOVEMENT_T5_PHASES_2026-09-12.md) to locate

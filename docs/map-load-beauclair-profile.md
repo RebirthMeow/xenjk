@@ -1,6 +1,6 @@
 # Beauclair map load: where the time goes after threaded images (2026-12-09)
 
-Branch `claude/project-thread-gopbyp` (local, not pushed), on master 703cbe619. Follows
+Branch a side branch (local, not pushed), on master 703cbe619. Follows
 [renderer-threaded-image-load.md](renderer-threaded-image-load.md), which took the image phase from 7.8 s to 3.9 s.
 
 ## Method
@@ -8,7 +8,7 @@ Branch `claude/project-thread-gopbyp` (local, not pushed), on master 703cbe619. 
 - **`com_loadMarks 1`** (new, default 0) prints `LOADMARK <label> <ms>` at the load's steps: server spawn,
   `FS_Restart`, the collision map's read, checksum and lumps, game init, the hunk users (renderer, sound, UI),
   and every step of `UI_Init` and `CG_Init`. A mark labels the end of its step.
-- **Stack samples.** A sampler (`.codex-research/loadprof/lp/sampler.py`, local) suspends the client's main
+- **Stack samples.** A sampler (`loadprof/lp/sampler.py`, local) suspends the client's main
   thread every ~2 ms and walks its stack with DbgHelp and the build's PDBs. It needs no admin rights or ETW.
   It was used only to split the marked steps, not for their times.
 - **Runs.** One process per build loads `w3_city` twice with Play_Beauclair's cvars, at 1920x1080 windowed, in

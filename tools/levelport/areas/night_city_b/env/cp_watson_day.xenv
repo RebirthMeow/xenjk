@@ -1,5 +1,5 @@
 xenv 1
-# Night City by day (owner 2026-11-04: "im gonna need a sunlit version"). The day kit runs cp_watson with
+# Night City by day (2026-11-04). The day kit runs cp_watson with
 # +set r_sceneEnv maps/cp_watson_day.xenv. CP2077's clear day at 13:00: its master environment
 # base\weather\24h_basic\cp2077_master_env_ep1_v006.env (24h_weather_sunny changes only emitters and wind), read and
 # interpolated at 13:00 by the pipeline's research. The CP2077 values are in the comments; the renderer session maps
@@ -68,7 +68,7 @@ r_sceneClouds 0.35
 # CP2077's window at 13:00, ExposureAreaSettings exposureMin / exposureMax in EV about r_sceneExposure
 r_sceneExposureWindow -1.2 5.38
 
-# (2026-11-09, renderer R6b; the owner's pick from sheet_winab, kit 11s report 2: "this window is blacked out in
-# CP2077") the lit rooms behind windows (window_parallax_interior) follow the exposure as physical lights by day:
+# (2026-11-09, renderer R6b; picked from side-by-sides: the reported window is blacked out in
+# CP2077) the lit rooms behind windows (window_parallax_interior) follow the exposure as physical lights by day:
 # CP2077's EmissiveEV 4 rooms read nearly black at 13:00. Dawn and night keep the cvar's -1 (r_sceneEmissiveExposure's).
 r_sceneWindowExposure 1

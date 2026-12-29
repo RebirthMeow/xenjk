@@ -15,7 +15,7 @@ master is copied. Microsoft documents a limit of 1,023 additional links:
 [CreateHardLink](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinka).
 
 For research outputs, the campaign root is the first directory below
-`.codex-research`. Separate subprocess runners below that root share the cache.
+the local research folder. Separate subprocess runners below that root share the cache.
 For outputs elsewhere, the conservative default is a cache beside the staged
 binary; Python callers can supply `campaign_root` explicitly for shared storage.
 A standalone research world therefore has its own cache, with no cross-world
@@ -75,13 +75,13 @@ installed files, or prior symbol archives were converted or deleted.
   hash identity, isolation from later build changes, rollover, four-process
   concurrent staging, reported copy fallback, existing/racing destination
   refusal, and corrupted-master refusal. Fixtures are retained under
-  `.codex-research/test-staged-binary-20260921T014057Z-d9fabf41`.
+  `test-staged-binary-20260921T014057Z-d9fabf41`.
 - All 57 affected movement benchmark/build-binding and continuous/cost runner
   regression tests pass. Temporary-fixture deletion was disabled for this run;
-  fixtures remain under `.codex-research/staging-runner-tests-f68f14d4`.
+  fixtures remain under `staging-runner-tests-f68f14d4`.
 - AST parsing passes for the thirteen consumers; diff whitespace checks pass.
 - Native startup smoke retained at
-  `.codex-research/hardlink-native-smoke-c8852dc2`: one copied and two linked
+  `hardlink-native-smoke-c8852dc2`: one copied and two linked
   worlds loaded `jampgamex86.dll`, initialized `mp/ffa3`, shut down normally
   and exited zero with identical EXE/DLL hashes. This reused the retained
   `select-override-build-20260920-a` binaries solely for a loader smoke, not

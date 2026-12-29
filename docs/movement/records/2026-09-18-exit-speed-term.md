@@ -30,7 +30,7 @@ only change which admitted candidate wins. That is also its limit; see below.
 
 ## Measured
 
-`.codex-research/exit-speed-20260918-a`, build
+`exit-speed-20260918-a`, build
 `move-build-exitspeed-20260918-a`, seeded graph, parity horizon 256, level 1,
 18 repetitions per arm per stand.
 

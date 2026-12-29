@@ -88,9 +88,9 @@ the public entry point, which closes the instance first, and
 
 ## Evidence
 
-Frozen before the first world: `.codex-research/pkgD-tapfix-20260912/manifest.json`
+Frozen before the first world: `pkgD-tapfix-20260912/manifest.json`
 (2026-09-12T02:46:35Z). Build
-`.codex-research/strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`. Assets,
+`strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`. Assets,
 cases, flight artifact and world settings byte-identical to step 4, so the
 comparison is against the **step-4 candidate arm** and nothing else was
 re-collected. Three repetitions of all twenty cases, sixty worlds, every one
@@ -261,7 +261,7 @@ that remain are entered from slower states.
    the authored line leaves the floor there or the runner leaves the line, then
    decide between fixing the line, gating the entry on what the runner can fly,
    and letting the executor close on the guide instead of releasing. Evidence:
-   `.codex-research/pkgD-tapfix-20260912/candidate-r{1,2,3}/R{4,6b}-{red,blue}`,
+   `pkgD-tapfix-20260912/candidate-r{1,2,3}/R{4,6b}-{red,blue}`,
    whose play CSVs carry the height and whose `[MOMENTUM]` traces carry the
    descent.
 2. **The rejoin at the branch's end** now refuses 2-5 times per repetition where
@@ -283,7 +283,7 @@ file's hash off the one the build recorded and `strafe_play_smoke.py` refused
 sixteen of the twenty worlds with `build sources differ from checkout`. The check
 did exactly its job. The edit was reverted byte-for-byte and repetition 3 was
 collected again. Retained at
-`.codex-research/pkgD-tapfix-20260912/candidate-r3-sourcedrift/` with its own
+`pkgD-tapfix-20260912/candidate-r3-sourcedrift/` with its own
 `WHY_RETAINED.txt`; its four good worlds are not part of any scored arm.
 
 **Two.** After all three repetitions were collected on
@@ -299,7 +299,7 @@ were collected again. The superseded arms are retained as
 difference between the two builds is one comment; treat them as two samples.
 
 **Three, not retained.** The tapfix2 regression outputs were deleted rather than
-renamed before the tapfix3 suites were run, so `.codex-research/pkgD-tapfix-regression`
+renamed before the tapfix3 suites were run, so `pkgD-tapfix-regression`
 now holds only the tapfix3 run. Both runs gave the same result (26/26 body,
 30/30 resources), and that is recorded here, but the tapfix2 bytes are gone. That
 is a break with the project's retain-everything convention and it is recorded as
@@ -309,14 +309,14 @@ one rather than passed over.
 
 | What | Path |
 |---|---|
-| Frozen declaration, runner, scorers | `.codex-research/pkgD-tapfix-20260912/{manifest.json,freeze_manifest.py,run_cases.py,collect.sh,collect-r3.sh,score.sh,regressions.sh,tap_losses.py,summarize.py,verify_hashes.py,check_links.py}` |
-| Three repetitions, 60 worlds | `.codex-research/pkgD-tapfix-20260912/candidate-r{1,2,3}/` |
-| Audits, losses, windows, falls | `.codex-research/pkgD-tapfix-20260912/candidate-r{1,2,3}-{audit,losses,windows,falls}.json` |
-| Step-4 arm re-read with today's tools | `.codex-research/pkgD-tapfix-20260912/step4-candidate-r{1,2,3}-{audit,losses}.json` |
-| Scored comparison | `.codex-research/pkgD-tapfix-20260912/report-tapfix.{json,log}`; every table in this record reproduces from `summarize.py` |
-| Superseded arms on the pre-comment build, retained | `.codex-research/pkgD-tapfix-20260912/tapfix2-candidate-r{1,2,3}/` + `WHY_TAPFIX2_RETAINED.txt` |
-| Retained failed repetition | `.codex-research/pkgD-tapfix-20260912/candidate-r3-sourcedrift/` + `WHY_RETAINED.txt` |
-| Preflight recipe world (first build, retained) | `.codex-research/pkgD-tapfix-20260912/preflight` |
-| Regressions | `.codex-research/pkgD-tapfix-regression/` (26/26 body, 30/30 resources) |
-| Pure checks | `.codex-research/pkgD-tap-checks/{fast-return-v12,catalog-v5,route-resume-v4}`, all three bound to the scored hash by `pkgD-tapfix-20260912/verify_hashes.py`; falsification at `.codex-research/pkgD-tap-checks/falsify-old-rule` |
+| Frozen declaration, runner, scorers | `pkgD-tapfix-20260912/{manifest.json,freeze_manifest.py,run_cases.py,collect.sh,collect-r3.sh,score.sh,regressions.sh,tap_losses.py,summarize.py,verify_hashes.py,check_links.py}` |
+| Three repetitions, 60 worlds | `pkgD-tapfix-20260912/candidate-r{1,2,3}/` |
+| Audits, losses, windows, falls | `pkgD-tapfix-20260912/candidate-r{1,2,3}-{audit,losses,windows,falls}.json` |
+| Step-4 arm re-read with today's tools | `pkgD-tapfix-20260912/step4-candidate-r{1,2,3}-{audit,losses}.json` |
+| Scored comparison | `pkgD-tapfix-20260912/report-tapfix.{json,log}`; every table in this record reproduces from `summarize.py` |
+| Superseded arms on the pre-comment build, retained | `pkgD-tapfix-20260912/tapfix2-candidate-r{1,2,3}/` + `WHY_TAPFIX2_RETAINED.txt` |
+| Retained failed repetition | `pkgD-tapfix-20260912/candidate-r3-sourcedrift/` + `WHY_RETAINED.txt` |
+| Preflight recipe world (first build, retained) | `pkgD-tapfix-20260912/preflight` |
+| Regressions | `pkgD-tapfix-regression/` (26/26 body, 30/30 resources) |
+| Pure checks | `pkgD-tap-checks/{fast-return-v12,catalog-v5,route-resume-v4}`, all three bound to the scored hash by `pkgD-tapfix-20260912/verify_hashes.py`; falsification at `pkgD-tap-checks/falsify-old-rule` |
 | Builds | `strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3` (scored), `strafe-build-tapfix2-14294c8f4dd44cd09670e393de98bc41` (superseded arms), `strafe-build-tapfix-707c807912164e4094ff121ce124400b` (preflight only) |

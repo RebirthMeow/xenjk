@@ -11,7 +11,7 @@ flag-to-flag run (lift shafts *12 and *21), 624-640 at the other four lifts.
 one boundary the runner is placed at declared poses and a sweep of scripted
 inputs is rolled out through the forecast (native Pmove), one `[WALLPROBE]`
 line per rollout, `[WALLPROBEF]` per frame for a chosen rollout; the live state
-is restored. Worlds: `.codex-research/wallprobe-20260924-a/` (build
+is restored. Worlds: `wallprobe-20260924-a/` (build
 `wallprobe-build-20260924-g`). Runner: Force Jump rank 3, saber, pool 100.
 
 ## The run up a wall cannot be sustained at 25 ms commands
@@ -55,7 +55,7 @@ rounded up to `pmove_msec` multiples (`g_active.c:2044`), so 8 ms is the
 finest cadence that exists; below it commands merge.
 
 Probe on build `finecmd-build-20260924-a`
-(`.codex-research/wallprobe-20260924-a/fine1/`), ctf4 *12 wall, x=736:
+(`wallprobe-20260924-a/fine1/`), ctf4 *12 wall, x=736:
 
 | Start (y, distance to wall) | Timings | Climbs started | Ended on the upper floor (+384) |
 | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ The highest point reached is 462 units. A climb needs the re-press when the
 wall is within the entry's 32 units, which is why the timing window narrows
 with distance.
 
-Regression on the same build (`.codex-research/finecmd-20260924-a/`): Kejim
+Regression on the same build (`finecmd-20260924-a/`): Kejim
 production floor 36/36 and Dantooine 36/36; the Kejim library stand run
 13,625 / 14,125 / 13,400 / 14,075 ms at classes 75 / 100 / 125 / 150, identical
 to build `k` (class 75 missed its class once and passed on the rerun).
@@ -104,7 +104,7 @@ Movement that never enters a climb is unchanged.
   a rollout. Kejim and Dantooine have no `trigger_multiple`; ctf4 has 14, all
   lift calls.
 
-| Floor (`.codex-research/climb-20260924-c/`) | L1 | L2 | L3 | Cases with a climb |
+| Floor (`climb-20260924-c/`) | L1 | L2 | L3 | Cases with a climb |
 | --- | --- | --- | --- | --- |
 | ctf4, 1 | 11/12, median 18.4 s | 12/12, 13.1 | 12/12, 12.8 | 35 |
 | ctf4, 2 | 12/12, 18.4 | 12/12, 13.0 | 12/12, 13.2 | 36 |
@@ -112,7 +112,7 @@ Movement that never enters a climb is unchanged.
 
 Kejim production floor 36/36 and its library stand run 13,625 / 14,125 /
 13,400 / 14,075 ms, identical to build `k`. Before this work ctf4 was 0/36
-(`.codex-research/maps-full-20260923-b/ctf4-1`).
+(`maps-full-20260923-b/ctf4-1`).
 
 The one failure, `red_ret_L1_stand` in floor 1, is the blue base's drop next to
 lift *12: every candidate touched the lift platform resting at the bottom

@@ -1,7 +1,7 @@
 # Character rendering review: cloth simulation
 
 Target: commit 6fe7bb2f (`renderer/install68-models`), read from
-`.codex-research/wt-review-6fe7bb2f`. Static analysis only: nothing was built, run or timed.
+`wt-review-6fe7bb2f`. Static analysis only: nothing was built, run or timed.
 All `file:line` references are at 6fe7bb2f. Paths are relative to the worktree root.
 
 Scope read in full: `codemp/rd-common/cloth/cloth_asset.{c,h}`, `skirt_sim.{c,h}`,
@@ -103,7 +103,7 @@ the GPU solver resets itself after a non-finite step (`cloth_step.comp:868-892`)
 
 ### CL-5: `r_clothDrawLead 1` draws a discontinuous position at every step, visible when fps is not the step rate
 - bug (frame-rate dependence), **med**, confirmed (mechanism; the +18 % jerk at 240 fps is already
-  recorded in `docs/renderer-vulkan-in-xenjk.md`, Install 33)
+  recorded in `docs/renderer-vulkan-in-xenjk.md`)
 - `codemp/rd-common/tr_cloth.cpp:801-807`, `835`; `shaders/glsl/cloth_draw.comp:41-45`
 - With the lead on, the draw is `A + t (B - A)` with t in [1, 2): a linear extrapolation of the last
   two step states. Just before a step the drawn position is `2B - A`; just after, it is the new state
@@ -128,7 +128,7 @@ the GPU solver resets itself after a non-finite step (`cloth_step.comp:868-892`)
   file. `skirt_replay` carries its own copy of the asset reader that accepts only SKA version 1, has
   no bounds checks, and ignores the SKA2 parameter block; `--mats` replay also starts from solver
   defaults, not from `r_clothProfile 1`, so its `game_maxdiff` column is wrong unless every profile
-  and asset knob is passed with `--set`. SKA2 arrived with Vincent's cape (Install 16 record in
+  and asset knob is passed with `--set`. SKA2 arrived with Vincent's cape (record in
   `docs/renderer-vulkan-in-xenjk.md`); garments built that way cannot be replayed at all.
 - No tool compares the GPU solver with the CPU solver at all, although the shader is a hand-written
   mirror of about 1,000 lines.
@@ -279,7 +279,7 @@ the GPU solver resets itself after a non-finite step (`cloth_step.comp:868-892`)
 - A finger capsule of 1 cm (+0.5 thickness) is thinner than the particle spacing of a 2,600-particle
   sheet, and a hand at 5 m/s moves 4 cm per substep, so capsules pass between particles and between
   samples. Likewise knees and elbows sharper than the sheet's resolution come through between
-  particles (the accepted "knee or flap in a jump tuck" note in the Install 33 record).
+  particles (the accepted "knee or flap in a jump tuck" note in the install record).
 - These are constraints on the real body, in line with the owner's rule; the gap is sampling. Options:
   test each particle against the capsule swept from its old to its new ends; add the sheet's edge
   midpoints as extra collision samples for the body; scale `thickness` by local edge length.

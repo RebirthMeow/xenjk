@@ -1,7 +1,7 @@
 # Milestone A defaults on ctf4 and Dantooine v3 (2026-10-02)
 
 Owner request: test the latest runner and defenders on ctf4, then Dantooine. Build `maps-build-20261002-a` (e9458384,
-which includes the unmeasured mine/rocket sight fix), `.codex-research/maps-laps-20261002-a/` (`run.sh`, `summ.py`,
+which includes the unmeasured mine/rocket sight fix), `maps-laps-20261002-a/` (`run.sh`, `summ.py`,
 `summary.txt`). Arms as `protect-20261002-a/run2.sh` "po" (runner defaults: protect on, absorb off, self-kill after a
 capture; defenders rearm, reset, two mines, weapons `8a,11,10a`, `bot_defender 2`), 8 laps worlds of ten game minutes a
 map, then 8 Kejim worlds on the same build. Every world distinct, no crashes.

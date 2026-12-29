@@ -2,14 +2,13 @@
 
 ## Pit kill
 
-Owner: mirror the legacy Bot2's rule, "as long as it's triggered after for sure being in the pit (trigger_hurt
-activation)". `bot_pitKill` (ai_bot2.c `PitKill`, default 1 in play mode, `bot_movementOnly 2`): a runner, camper or
+The legacy Bot2's rule is mirrored, triggered only once the bot is surely in the pit (trigger_hurt activation). `bot_pitKill` (ai_bot2.c `PitKill`, default 1 in play mode, `bot_movementOnly 2`): a runner, camper or
 declared defender whose `ps.fallingToDeath` is set - only a fall-to-blackness `trigger_hurt` sets it, and the game
 always kills it `FALL_FADE_TIME` (3,000 ms) later - takes that same native kill at once: `G_Damage` 9,999,
 `MOD_FALLING`, credited to a recent pusher (`otherKiller`). Kill credit and fall counts are unchanged; the respawn
 comes about 3 s sooner. `[MOVE] PIT_KILL` lines (falling_ms 25: one frame after the touch).
 
-Measured (build `pitkill-build-20261003-b`, `.codex-research/pitkill-20261003-a/` and `rep2/`, 4v4 Kejim, 32 worlds an
+Measured (build `pitkill-build-20261003-b`, `pitkill-20261003-a/` and `rep2/`, 4v4 Kejim, 32 worlds an
 arm pooled, per world):
 
 | | off | on | difference |
@@ -39,7 +38,7 @@ wall clock batched. The first split traced was one repeater-alt hit landing in o
 - `bot_stateTrace "from to"`: every client's state, its last command and every missile, exact, each frame.
 
 Two 180 s 4v4 worlds on seed 12345 (build `seed-build-20261003-d`) are identical: 120,535 state lines, the same game
-log hash. Tools in `.codex-research/seed-20261003-a/` (`pair.sh`, `statediff.py`, `consolediff.py`, `diverge.py`).
+log hash. Tools in `seed-20261003-a/` (`pair.sh`, `statediff.py`, `consolediff.py`, `diverge.py`).
 
 The pit-kill pair (seed 12345, `p0`/`p1`) is identical to 31,175 ms, the first pit kill (the blue runner, pulled by
 the red chase D). The runner then respawns at a different spawn point (spawn choice draws on the random state) and the

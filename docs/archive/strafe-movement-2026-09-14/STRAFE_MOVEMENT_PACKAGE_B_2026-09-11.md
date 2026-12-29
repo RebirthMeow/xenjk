@@ -30,17 +30,17 @@ first arm below.
 
 | What | Where |
 |---|---|
-| Control arm (Package C sources, build `131d3e82…`) | `.codex-research/depleted-return-20260910-d` |
-| Arm B, pre-join admission without resource projection | `.codex-research/depleted-return-20260911-b` |
-| Arm C, projection added | `.codex-research/depleted-return-20260911-c` |
-| Arm D, a later launch vetoes the join on any reason | `.codex-research/depleted-return-20260911-d` |
-| Arm E, a later launch vetoes only on momentum | `.codex-research/depleted-return-20260911-e` |
-| Arm F, the bounded lookahead aimed at the launch ahead | `.codex-research/depleted-return-20260911-f` |
-| **Arm G, the shipped configuration, bound to these sources** | `.codex-research/depleted-return-20260911-g` |
-| Case driver (adds `--momentum-tap`) | `.codex-research/depleted-return-20260911-b/run_cases.py` |
+| Control arm (Package C sources, build `131d3e82…`) | `depleted-return-20260910-d` |
+| Arm B, pre-join admission without resource projection | `depleted-return-20260911-b` |
+| Arm C, projection added | `depleted-return-20260911-c` |
+| Arm D, a later launch vetoes the join on any reason | `depleted-return-20260911-d` |
+| Arm E, a later launch vetoes only on momentum | `depleted-return-20260911-e` |
+| Arm F, the bounded lookahead aimed at the launch ahead | `depleted-return-20260911-f` |
+| **Arm G, the shipped configuration, bound to these sources** | `depleted-return-20260911-g` |
+| Case driver (adds `--momentum-tap`) | `depleted-return-20260911-b/run_cases.py` |
 
 Every arm ran the same twenty declared cases from
-`.codex-research/depleted-return-20260910-a/cases.json` in the same world
+`depleted-return-20260910-a/cases.json` in the same world
 configuration as the 2026-09-10 arms, plus `bot_fastReturnMomentumTap 1`.
 Every world is retained. Arm G's build manifest matches the working tree on
 all 1104 sources, so the result below is bound to the code this record
@@ -163,11 +163,11 @@ Both obligations from the plan, rerun on the shipped build
 
 | Suite | Result | Evidence |
 |---|---|---|
-| 26 temporary-body cases (frozen M2 suite, evaluation partition, accelerated) | **26 / 26 pass**, 0 failures | `.codex-research/pkgB-regression-20260911/temporary-body` |
-| 30 resource cases, fast return off (accelerated, supported corners 2, staged flight adapter) | **30 / 30, `passed: true`**, every case exit 0 | `.codex-research/pkgB-regression-20260911/resources`, report in `resource-report/summary.json` |
+| 26 temporary-body cases (frozen M2 suite, evaluation partition, accelerated) | **26 / 26 pass**, 0 failures | `pkgB-regression-20260911/temporary-body` |
+| 30 resource cases, fast return off (accelerated, supported corners 2, staged flight adapter) | **30 / 30, `passed: true`**, every case exit 0 | `pkgB-regression-20260911/resources`, report in `resource-report/summary.json` |
 
 Both match the last recorded status for these suites (30/30 and 26/26 on
-`…e8f1…`, `.codex-research/strafe-q1-regression-20260909-e`), so Package B
+`…e8f1…`, `strafe-q1-regression-20260909-e`), so Package B
 costs nothing on either. The commands are the ones retained in that run's
 `plan.json`, against the new build.
 

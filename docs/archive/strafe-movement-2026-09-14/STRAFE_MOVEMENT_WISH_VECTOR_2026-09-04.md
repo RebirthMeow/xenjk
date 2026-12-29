@@ -7,7 +7,7 @@ fixed-aim pairs produced 6/7 pickups versus mode 1's 7/7: five faster pickups,
 one slower pickup, and a death in the -50 Y impulse case. Sideways aim produced
 1/2 pickups for mode 2 versus 2/2 for mode 1; rotating aim also produced 1/2
 versus 2/2. Geometry correctness did not establish safe native recovery.
-Artifacts are preserved under `.codex-research/strafe-wishvector-pairs-20260904`,
+Artifacts are preserved under `strafe-wishvector-pairs-20260904`,
 `strafe-wishvector-sideways-20260904` and `strafe-wishvector-rotating-20260904`.
 Further aiming work is outside the current movement-only project milestone.
 
@@ -54,8 +54,8 @@ preceding mode-1 checks also passed (158,720 cases). The fixture verifies that
 the helper preserves the remaining command fields. These are geometry/input
 scaling checks, not native collision or combat validation.
 
-Build: `.codex-research/strafe-build-wishvector-20260904`.
-Geometry artifact: `.codex-research/strafe-wishvector-geometry-20260904`.
+Build: `strafe-build-wishvector-20260904`.
+Geometry artifact: `strafe-wishvector-geometry-20260904`.
 
 ## Native protocol
 
@@ -72,7 +72,7 @@ the same 1,024/2,048/4,096 candidate/dispatch/server-frame limits. Decision seed
 flag pickup alive within 20 seconds.
 
 ```powershell
-python -B tools/strafe_aimframe_matrix.py --build .codex-research/strafe-build-wishvector-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/vector-pairs-NEW --port 30000 --modes 1 2
-python -B tools/strafe_aimframe_matrix.py --build .codex-research/strafe-build-wishvector-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/vector-sideways-NEW --port 30020 --modes 1 2 --cases phase3 phase6 --aim-yaw 90
-python -B tools/strafe_aimframe_matrix.py --build .codex-research/strafe-build-wishvector-20260904 --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/vector-rotating-NEW --port 30030 --modes 1 2 --cases phase3 phase6 --aim-yaw-rate 120
+python -B tools/strafe_aimframe_matrix.py --build strafe-build-wishvector-20260904 --assets 'game_directory/Jedi Academy/GameData' --out vector-pairs-NEW --port 30000 --modes 1 2
+python -B tools/strafe_aimframe_matrix.py --build strafe-build-wishvector-20260904 --assets 'game_directory/Jedi Academy/GameData' --out vector-sideways-NEW --port 30020 --modes 1 2 --cases phase3 phase6 --aim-yaw 90
+python -B tools/strafe_aimframe_matrix.py --build strafe-build-wishvector-20260904 --assets 'game_directory/Jedi Academy/GameData' --out vector-rotating-NEW --port 30030 --modes 1 2 --cases phase3 phase6 --aim-yaw-rate 120
 ```

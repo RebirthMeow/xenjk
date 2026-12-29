@@ -33,12 +33,12 @@ walking entry, not a general high-speed interception planner.
 
 ## Verification
 
-Build: `.codex-research/strafe-build-handoff-approach-20260914-a`, manifest
+Build: `strafe-build-handoff-approach-20260914-a`, manifest
 `20260914T051646221819Z.sources.json`.
-Study: `.codex-research/handoff-approach-20260914-a`.
+Study: `handoff-approach-20260914-a`.
 The preceding candidate C's 1107 native source inputs were hash-verified and
 copied to `baseline-source/` before edits. Its native cohort remains under
-`.codex-research/handoff-contract-20260914-a/candidate-c`.
+`handoff-contract-20260914-a/candidate-c`.
 
 The original eight-case `cohort.json` is unchanged. Native sources were frozen
 through build and collection. Both teams, two ordinary-spawn seeds and two

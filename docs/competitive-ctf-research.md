@@ -81,9 +81,9 @@ knocked-down players, team energize to the living, protect 0.70, the TH/TE bind 
 (shared movement code). `g_fixForceTimers` (owner, 2026-10-08) is ported with the forecast mirror: at 40 fps it
 ends a bot's power two frames sooner and a human's one (the rounding is a no-op); its rage-recovery `<=` in shared
 code is not. Off, Dantooine laps 1-4 replay; on, the 24 Kejim bench cases pass with zero parity mismatches
-(`.codex-research/be-timers-20261008-a/`). The drain feature flag is written to configstring 25 (`rwd2`).
+(`be-timers-20261008-a/`). The drain feature flag is written to configstring 25 (`rwd2`).
 
-Measured (`.codex-research/be-force-20261008-a/`, `be-force-build-20261008-a`): with the profile off, Dantooine laps
+Measured (`be-force-20261008-a/`, `be-force-build-20261008-a`): with the profile off, Dantooine laps
 seeds 1-4 replay the merge's worlds exactly. With it on, against the area 8 worlds: team captures Dantooine 5.18 -> 4.38
 (-0.80 +- 0.56), Kejim 3.94 -> 3.91 (-0.03 +- 0.36); runner falls Dantooine 2.47 -> 3.70, Kejim 7.40 -> 8.81 and Kejim
 runner weapon deaths 30.51 -> 32.11 (each within noise alone, all one way: a knocked-down runner can now be thrown into
@@ -108,11 +108,11 @@ inspected, so this is xenjk's own rendering): `codemp/cgame/cg_be.c`/`.h`, with 
   powers. With the profile on, drain rework's 1 ms one-shot ended before it fired: drain never fired. Fixed
   (`BE_FixPowerDuration`); bots use no drain, grip or lightning, so the earlier bench and laps checks were unaffected.
 
-Checked on a private, muted local listen server (`.codex-research/be-client-test-20261008-a/`, profile on): the drain hits
+Checked on a private, muted local listen server (`be-client-test-20261008-a/`, profile on): the drain hits
 an NPC, costs 30 health at level 3, shows the line for about six frames and a 4 s red shell; speed and rage show
 counting timers (20 -> 19, 8 -> 7) with shrinking bars. Not seen: the victim's own debuff icon (no bot drains) and a
 spectator following a player.
-Server check (`.codex-research/be-ctfclient-20261008-a/`, fresh `be-ctfclient-build-20261008-a`): profile off, Dantooine
+Server check (`be-ctfclient-20261008-a/`, fresh `be-ctfclient-build-20261008-a`): profile off, Dantooine
 laps 1-4 replay `be-force-20261008-a/off` exactly; profile on with `g_sendForceTimers 1`, a full 600 s world, no crash.
 
 ## Profile on by default (2026-10-08)
@@ -128,8 +128,8 @@ hooks marked `// NewJK:`, default 1 by the owner's choice, 0 is stock; manifest
 `docs/ports/newjk.json`, followed by `tools/upstream_watch.py`). A usercmd carries one generic command, so stock keeps
 only the last of several pressed in one frame; the fix queues the rest, one per packet. Checked on the private listen
 server with `force_speed; force_rage` on one line: off, only rage starts; on, speed and then rage one server frame
-later (`.codex-research/be-client-test-20261008-a/run5/`). Client engine only: no effect on bots or the dedicated server.
-Checked (`.codex-research/be-defaults-20261008-a/`, fresh `be-defaults-build-20261008-a`): Dantooine laps seed 1 with no
+later (`be-client-test-20261008-a/run5/`). Client engine only: no effect on bots or the dedicated server.
+Checked (`be-defaults-20261008-a/`, fresh `be-defaults-build-20261008-a`): Dantooine laps seed 1 with no
 settings replays `be-ctfclient-20261008-a/on/dan-1` exactly; with `stock_force_profile.cfg`'s values it replays `off/dan-1`.
 
 ## Fights, weapons and spawns ported (2026-10-08)
@@ -145,7 +145,7 @@ settings replays `be-ctfclient-20261008-a/on/dan-1` exactly; with `stock_force_p
 - Declined: `g_fixFlagPickup` (nearest player gets a contested flag): the community found it broken, upstream turned it
   off without a reason, and its positions come from different commands.
 
-Checked (`.codex-research/be-combat-20261008-a/`, fresh `be-combat-build-20261008-a`): with the new settings at stock
+Checked (`be-combat-20261008-a/`, fresh `be-combat-build-20261008-a`): with the new settings at stock
 values, Dantooine laps seed 1 replays `be-defaults-20261008-a/defaults/dan-1` exactly; on, a full world without a crash.
 Deferred to the end (owner): the 8 Dantooine + 16 Kejim comparison of the bots under these defaults (defender rockets
 now home more often; a runner's pull now stops a defender's held fire).
@@ -159,7 +159,7 @@ On by default: friction on players' heads, roll from 100 u/s, roll-under-ceiling
 lock, flip/DFA need jump, DEMP during a saber pull, no fire anim on an empty click, disruptor alt at 5 ammo; grip
 rework 2's victim slow and the rage-recovery `<=` follow `g_gripRework 2` and `g_fixForceTimers`. Not taken:
 pmove_float/gravity 760 (owner keeps 40/800), the pad double-jump cvar (stock upstream too), newmod's move disabling.
-Checked (`.codex-research/be-move-20261008-a/`, fresh `be-move-build-20261008-a`): with the nine new settings 0,
+Checked (`be-move-20261008-a/`, fresh `be-move-build-20261008-a`): with the nine new settings 0,
 Dantooine seed 1 replays the previous build's world; on, the 24 Kejim bench cases pass with zero parity mismatches.
 Longer runs are queued in [overnight-tests.md](overnight-tests.md).
 
@@ -171,5 +171,5 @@ with best-on-team colouring, the capture timeline, `/stats` (`/ctfstats`, `/stat
 `help`) also in intermission, rcon `stats`, tables at intermission (`g_autoStats`), CTF region time and base/chase/
 offense detection. Bots count (marked BOT). Players are keyed by ja_guid instead of upstream's database sessions;
 accounts, pugs, ratings, racemode and the machine-readable dump are dropped. `g_beStats 0` turns it off. Checked
-(`.codex-research/be-stats-20261008-a/`): with stats on, Dantooine laps seed 1 replays the previous build's world
+(`be-stats-20261008-a/`): with stats on, Dantooine laps seed 1 replays the previous build's world
 exactly (passive); `/stats` and `/stats dmg` print on a local CTF listen server.

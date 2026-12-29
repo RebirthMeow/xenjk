@@ -47,7 +47,7 @@ that arm's worlds:
 
 **95 of 95 shared pairs identical**, 108 of 108 passed, world-seconds halved
 (1,800 to 861), and each arm ran in 80-100 s wall at four worlds
-(`.codex-research/deferpin-20260925-b`, `-c`). Deferred starts landed from
+(`deferpin-20260925-b`, `-c`). Deferred starts landed from
 3,050 to 6,050 and matched the rcon arm's worlds that started elsewhere in the
 class, which is the class stratum again. The two extra Kejim worlds were ones
 whose runner came up after level 7,000 (graph load); the game refused the
@@ -83,7 +83,7 @@ the same stand. Over every class-pinned arm retained from 2026-09-24/25:
 selected, on the maps in `movement_bench_lib.TWIN_SKIPPABLE`, keeping Kejim's
 stands and Taloraan's L3 respawns; an unlisted map runs everything, and a test
 fails if a fixture map is missing from the table. 216 cases a class become
-118. Smoke (`.codex-research/twins-20260925-a`): ctf4 class 50, 18/18 passed,
+118. Smoke (`twins-20260925-a`): ctf4 class 50, 18/18 passed,
 18/18 identical to `deferpin-20260925-b`, 41 s. For comparison arms only;
 gates and floors keep both twins. The comparison recipe is now in
 [PLAN](../PLAN.md#cheap-comparisons-owner-order-2026-09-25).

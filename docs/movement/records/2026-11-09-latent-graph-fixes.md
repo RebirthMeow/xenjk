@@ -1,7 +1,7 @@
 # 2026-11-09: latent fixes BP-3, BP-4, BP-10, BP-11 and BA-3/O19
 
-Branch `claude/bot2-review-next` (cut from `renderer/pbr-materials` 161d1423, with `claude/bot2-replan-budget-be5722`
-and `claude/bot2-exec-deep-bab45d` merged in), commit bb4c06dd. Review items in
+Branch `bot2-review-next` (cut from `renderer/pbr-materials` 161d1423, with `bot2-replan-budget`
+and `bot2-exec-deep` merged in), commit bb4c06dd. Review items in
 [docs/review/2026-11-09-bot2.md](../../review/2026-11-09-bot2.md); lane report
 [plan.md](../../review/2026-11-09/bot2/plan.md) for BP-*, [ai.md](../../review/2026-11-09/bot2/ai.md) for BA-3.
 Each fix is latent on the prepared maps: none should change a laps world, so they are checked by replay, not by a
@@ -41,8 +41,8 @@ live arcs as before (`arcs=303248 merged=548866` on Kejim's load).
 (1-7), a cost of at least 1 ms, finite floats and, for a lift, an inline model in 1..511; otherwise the file is
 refused as `edge_invalid` (and, by BP-3, kept). The merge tool refuses caches of different versions (the version is
 now in its binding) and a folded result over the game's 131,072-edge cap. Every prepared seed and every staged
-world cache on this machine passes: 12 seeds in `.codex-research/mapprep-20260927-a/seeds/` and 40 world caches, 0
-bad edges (`.claude/worktrees/bot2-review-next/.codex-research/latent/seedcheck.py`; Kejim costs 50-3,787 ms).
+world cache on this machine passes: 12 seeds in `mapprep-20260927-a/seeds/` and 40 world caches, 0
+bad edges (`.claude/worktrees/bot2-review-next/latent/seedcheck.py`; Kejim costs 50-3,787 ms).
 
 **BP-11, routes longer than 1,024 cells** (`PathSearch`, `StateResult`, `PathFromTable`). All three returned 0,
 the answer for unreachable. Now they return the first 1,024 cells with the whole route's cost, the bot replans on
@@ -67,9 +67,9 @@ kept=1`, leave the staged file byte for byte, and write a `.rebuilt.txt`.
 
 ## Measurement
 
-Build `.codex-research/review-next-build-20261109-c` (bb4c06dd), evidence `.codex-research/latent-20261109-a/`
+Build `review-next-build-20261109-c` (bb4c06dd), evidence `latent-20261109-a/`
 (`runlatent.py`, `run.sh`, `chain.log`, `kejim_truncated_seed.txt`, `worlds/`, `bench-truncated/`). The bench world's
-sources are bound to the frozen worktree `.codex-research/wt-review-next-c` (bb4c06dd), since the branch kept moving.
+sources are bound to the frozen worktree `wt-review-next-c` (bb4c06dd), since the branch kept moving.
 
 ## Measured (2026-11-09)
 

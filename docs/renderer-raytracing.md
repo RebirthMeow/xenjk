@@ -90,7 +90,7 @@ manner of A-SVGF's adaptive history (Schied et al. 2018; not its temporal gradie
 reprojected history is clipped to this frame's raw 3x3 neighbourhood mean plus or minus that many deviations, and its
 frame count cut in step. It is off by default: at one ray a texel, sparse bounce light (a saber's, small sunlit
 patches) leaves whole neighbourhoods dark, and the clip then darkens and speckles it
-(`.codex-research/rt-check/m10-ffa3-clamp`, 2 against 0). With Ray Reconstruction running, the sun passes send raw rays
+(`rt-check/m10-ffa3-clamp`, 2 against 0). With Ray Reconstruction running, the sun passes send raw rays
 and DLSS denoises.
 
 ## 4. Cvars
@@ -139,7 +139,7 @@ First-pass figures; the second pass's costs are in section 9.
 Measured 2026-12-14 with `tools/rt_check.py` (`r_gpuTimes`, mean over about 28 frames, 1920x1080, no DLSS), one run each;
 the GPU is shared and clocks vary, so treat these as one sample, not a benchmark.
 
-**cp_kabuki (render scene), view `1215 -2343 79 90`, `r_sceneClock 15`** (`.codex-research/rt-check/m10-kabuki-a`):
+**cp_kabuki (render scene), view `1215 -2343 79 90`, `r_sceneClock 15`** (`rt-check/m10-kabuki-a`):
 
 | pass | ms |
 |---|---|
@@ -154,7 +154,7 @@ the GPU is shared and clocks vary, so treat these as one sample, not a benchmark
 | whole frame, all on | 8.5 |
 | whole frame, `r_rt 1` with sun, lights, GI and reflections off | 8.1 |
 
-**mp/ffa3 (classic BSP), third person with a lit saber** (`.codex-research/rt-check/m10-ffa3-a`):
+**mp/ffa3 (classic BSP), third person with a lit saber** (`rt-check/m10-ffa3-a`):
 
 | pass | ms |
 |---|---|
@@ -212,7 +212,7 @@ CORTAO (Daniel Isheden, MIT) is included with its licence. Full list:
 Build: `cmake --build build/rt-x64 --config Release --target rd-vulkan_x86_64` after
 `python tools/rt_spirv.py` (RT shaders) or `tools/scene_spirv.py` (scene), with glslang from `GLSLANG_EXE`, else
 `PATH`. One in-game check: `tools/rt_check.py --dll <dll> --tag <new> --map cp_kabuki|mp/ffa3 --set "r_rt 1" --shot NAME
-"commands"` (one run at a time); outputs go to `.codex-research/rt-check/<tag>/`.
+"commands"` (one run at a time); outputs go to `rt-check/<tag>/`.
 
 ## 9. Second pass (2026-12-14): making the traced light matter
 
@@ -243,7 +243,7 @@ nothing below runs; the lit shaders' new camera fields and material binding are 
 5. **gen_frag reads the traced sun**: BSP surfaces with a q3gl2 sun and characters (on render scenes too) take last
    frame's traced visibility (`VK_MAT_RT_SUN`, the mask; on render scenes the occlusion image is copied into it),
    reprojected through the camera's new `rtSunPrevViewProj`, the cascades where no texel had the surface.
-6. **Sheets**: `.codex-research/rt-check/compares2/` - `1_kabuki_rt0_vs_rt1.jpg` (22:00), `2_beau_rt0_vs_rt1.jpg`
+6. **Sheets**: `rt-check/compares2/` - `1_kabuki_rt0_vs_rt1.jpg` (22:00), `2_beau_rt0_vs_rt1.jpg`
    (w3_city noon, third person with a saber), `3_ffa3_rt0_vs_rt1.jpg` (saber), `4_beau_rr_vs_own_filters.jpg`,
    `5_beau_saber_raster_vs_traced.jpg`; each with the bounce-only (`r_rtDebug 11`) and traced-lights-only
    (`r_rtDebug 10`) views. Runs: `c2-*`, `z0-*`, `l2-*`..`l5-*`, `rr1-*`.
@@ -276,7 +276,7 @@ Owner's ask: a Cornell-box style map showing light and reflections (metal and mi
 and a way to know the traced light is *better*, not just different.
 
 1. **Showcase map `rt_showcase`** (`tools/levelport/rt_showcase.py` writes the glTF, `.xenv` and cameras; built as a BSP
-   by `gltf2map.py` and a render scene by `gltf2scene.py`; packs in `.codex-research/levelport/rt_showcase/bsp-2` and
+   by `gltf2map.py` and a render scene by `gltf2scene.py`; packs in `levelport/rt_showcase/bsp-2` and
    `scene-4`, not installed). A 448 x 448 x 320 unit Cornell box (red left wall, green right, white elsewhere, a doorway,
    an emissive ceiling panel and a shadow-casting point light under it) holding a mirror sphere (rough 0.02, metal),
    gold (0.15, metal), rough aluminium (0.45, metal), a glossy blue dielectric (0.08), a matte sphere and a tall box;
@@ -312,7 +312,7 @@ and a way to know the traced light is *better*, not just different.
    the hit mask. Cost per path: 2.5 ms in the box, 7.1 ms on Beauclair at 1080p; ~1,500 paths in 15-40 s.
    Capture with `r_DynamicGlow 0; r_sceneGlow 0; r_sceneGrade 0; r_sceneFog 0; r_sceneAutoExposure 0` (the meter would
    expose r_rt 0 and r_rt 1 differently), and `r_ssaoWorld 0` for the reference and mask shots (world SSAO is blended
-   after the frame). Metric script `.codex-research/rt-check/showcase/ref_error.py`: over the mask, the 8-bit captures
+   after the frame). Metric script `rt-check/showcase/ref_error.py`: over the mask, the 8-bit captures
    decoded with gamma 2.2, RMSE/MAE relative to the reference's mean. The captures are tone mapped (ACES), so these are
    display-referred approximations of light ratios, not HDR measurements. The reference has no light sampling toward
    emissive geometry (paths find the panel by hitting it), so its bounce counts are one off for the panel's light.
@@ -348,7 +348,7 @@ and a way to know the traced light is *better*, not just different.
    water (its shaders' environment stages; a traced reflection there would need the world's geometry records to carry
    the lightmap so off-screen hits are lit, with the probe as the miss).
 
-Sheets are in `.codex-research/rt-check/showcase/` (`run.sh`, `sheet.py`, `ref_error.py` beside them). Costs measured in
+Sheets are in `rt-check/showcase/` (`run.sh`, `sheet.py`, `ref_error.py` beside them). Costs measured in
 the showcase box: r_rt 0 frame 1.38 ms, r_rt 1 2.2 ms (rt gi 0.26, rt sun 0.13, rt lights 0.13, rt sun filter 0.09,
 rt composite 0.07, rt tlas 0.07, rt reflect 0.06).
 
@@ -439,7 +439,7 @@ NGX, not NVIDIA: `vk_dlss_start` falls back to Super Resolution), our own denois
 
 Measured against `r_rtReference 1` (6 bounces, 2500 paths a pixel) in linear light (`rt_dumpAccum`, `hdr_error.py`)
 and flicker as the mean temporal coefficient of variation of an 8-frame burst (`stability.py`). Sheets in
-`.codex-research/rt-check/showcase2/`.
+`rt-check/showcase2/`.
 
 | step | result |
 |---|---|
@@ -468,7 +468,7 @@ Super Resolution is about 4 ms cheaper at 1440p Quality.
 ### 11.4 Showcase bays (B)
 
 Four bays south of the box in `rt_showcase` (`tools/levelport/rt_showcase.py`, `build_bays`), each with a fixed camera
-(`setviewpos`), each sheet by `.codex-research/rt-check/showcase2/example.py NAME "x y z yaw"`: raster (`r_rt 0`), RT
+(`setviewpos`), each sheet by `rt-check/showcase2/example.py NAME "x y z yaw"`: raster (`r_rt 0`), RT
 with our denoiser, RT with Ray Reconstruction as DLAA (1080p), the reference, and both RT tiers' error against it.
 Numbers below are display brightness and rel RMSE against the reference, burst flicker, and linear brightness / MAE of
 our filtered mean (`ex_NAME.txt`). The GPU column is from 8-frame screenshot bursts, which inflate it by 1-4 ms; the
@@ -650,7 +650,7 @@ Not yet covered: the lit pass skips its terrain virtual-texture requests on trac
 A test light both renderers see (`r_rtTestLight "x y z radius r g b"`, `r_rtTestLightOrbit`, `r_rtTestLightStep`
 degrees a frame, `r_rtTestLightAngle`; added in `RE_RenderScene` as cgame's dynamic lights are; `r_rtTestLights` is
 the older trace-only fixture). Measured in the Cornell box (`0 -40 24 90`, light `0 224 200`, radius 500, orange) by
-`.codex-research/rt-check/showcase2/movelight.py TAG DLL [TIERS]`: the light circles 400 frames and stops ('stop'), or
+`rt-check/showcase2/movelight.py TAG DLL [TIERS]`: the light circles 400 frames and stops ('stop'), or
 is off 400 frames and switches on ('on'); 12 screenshots a few frames apart are compared with the image 900 frames
 later (display mean abs error, 0..255), and the grain while it moves (the stop burst's first shots: mean abs of the
 image less a 5 x 5 blur) beside the settled image's. Sheets `showcase2/ml1_settle.jpg` (before), `ml5_settle.jpg`.
@@ -693,7 +693,7 @@ not match.
 ### 11.9 Sun through a doorway, foliage, glass and water (2026-12-15, builds f5, g1)
 
 Three more bays north of the box (`tools/levelport/rt_showcase.py`, `build_north_bays`; packs
-`.codex-research/levelport/rt_showcase/bsp-5` and `scene-6`), seen from the south toward the sun, sheets by
+`levelport/rt_showcase/bsp-5` and `scene-6`), seen from the south toward the sun, sheets by
 `showcase2/example.py` (now on these packs and build g1):
 
 | bay, camera | raster | RT own | RT RR | own, linear | flicker own / RR |
@@ -810,12 +810,12 @@ GPU frame, ms. `rt shade` 7.0-7.7 ms in every view but the first, DI 2.0-2.4, RR
 - Against the owner's target (about 60 fps at 1440p DLSS Quality, 16.7 ms): our denoiser meets it on the ring
   (60-63 fps) and misses on the raised view (49 fps); RR misses everywhere (46-51 fps; RR alone is 6 ms).
 - `r_rtShade` stays 0 by default until the owner decides (it only matters with `r_rt 1`), and with it whether RR
-  (`r_rtDlssRR`, default 1) stays the default denoiser under it. Decided 2026-12-16 (owner, "Rt and rr"): `r_rtShade` 1
+  (`r_rtDlssRR`, default 1) stays the default denoiser under it. Decided 2026-12-16 (ray tracing with Ray Reconstruction): `r_rtShade` 1
   by default, RR its denoiser where it runs (11.12).
 
 ### 11.12 RT defaults and refraction through thick glass (2026-12-16, build j2)
 
-**Defaults (owner, "Rt and rr, refraction yes").** `r_rtShade` now defaults to 1: with `r_rt 1` a render scene gets the
+**Defaults (ray tracing with Ray Reconstruction, refraction on).** `r_rtShade` now defaults to 1: with `r_rt 1` a render scene gets the
 full-resolution shading, and Ray Reconstruction (`r_rtDlssRR`, already 1) is its denoiser wherever RR runs: DLSS on
 (`r_renderScale 6`) and NGX's RR available. Without DLSS, or where RR cannot be made (no `nvngx_dlssd.dll`, not NVIDIA,
 an old driver: `vk_dlss_start` falls back to Super Resolution), the pass uses our own denoiser. `r_rt 0` is unchanged:
@@ -916,7 +916,7 @@ on/off differs no more than two identical runs do (street slightly above). The R
 than the raster's; not resolved. The raster with `r_sceneFog 0` keeps its glints, so its haze in missed reflections
 (`reflectedLight()`) is not the cause; a likely one, unverified, is the raster wet ground's ripple normals, which
 `rtWet` lacks. Still open at the lens after settling: RR 0.86 on the sphere and 0.91 on the clear pane where our
-denoiser is about 0.99 (RR-specific); what needs more than 0.4 s to settle is not identified. Sheets and numbers: `.codex-research/rt-check/showcase_final2/` (local).
+denoiser is about 0.99 (RR-specific); what needs more than 0.4 s to settle is not identified. Sheets and numbers: `rt-check/showcase_final2/` (local).
 
 ### 11.14 Kabuki's streak and blotch, the wet road's detail layer, traced water (2026-12-16, builds k5-k13)
 
@@ -944,7 +944,7 @@ map load). k5 alone barely showed (ringS, detail 0 against 1: mean difference un
 `r_rtAccum`): its level came from the ray cone's long side, which at a street's grazing angle blurred the layer to its
 flat mean; forcing level 0 made it match the raster. k10 takes the footprint's short side (as an anisotropic filter
 picks its level) and k11 subtracts 1.5 levels (DLSS's texture bias, NVIDIA's guide: log2 render/output width less 1).
-Now the RT road has the raster's broken glints (`.codex-research/rt-check/waterfall/07_kabuki_wet_road_crop.jpg`).
+Now the RT road has the raster's broken glints (`rt-check/waterfall/07_kabuki_wet_road_crop.jpg`).
 Cost at 1440p DLSS Quality, ringS: rt shade 7.22 ms (k11) against 6.94 (k4), GPU frame 20.1 against 20.0.
 New: `r_rtSceneShadows` (1: unshadowed lights' rays halfway, as before; 0 none; 2 full length) and
 `r_rtSceneShadowGap` (9.375 units short of a shadowing light).
@@ -965,7 +965,7 @@ read the screen pass's values where there had been no water and, with the camera
 DLSS Quality. Proof that the reflected figure is the traced character: `r_rtCharacters 0` removes it
 (`waterfall/05_reflection_crop.jpg`).
 
-**The waterfall garden** (`tools/levelport/rt_waterfall.py`; live packs `.codex-research/levelport/rt_waterfall/bsp-c5`
+**The waterfall garden** (`tools/levelport/rt_waterfall.py`; live packs `levelport/rt_waterfall/bsp-c5`
 collision, `bsp-r6` baked render BSP, `scene-6` render scene): a pond, a red taiko-bashi bridge, a waterfall
 (an opaque pale sheet the trace sees, and a scrolling blend sheet over it through a `.xw3b` flow record, kind 3),
 stepping stones, rocks, maples and pines (alpha-tested cards), five stone lanterns (emissive windows and a warm
@@ -977,7 +977,7 @@ ripples remain). 1440p DLSS Quality GPU frame: raster 2.5-3.0 ms, RT+RR 10.8-13.
 baked BSP 1.8-2.3 ms. The baked column is q3map2 `-light full` (`gltf2map.py --light full`, emissive lights 20,
 lightmap scale 0.5) with the yavin sky; it has no water reflection and no dusk sky colours, so it is the BSP path's
 best on this content, not a like-for-like with the render scene. Stills, the reflection crop and a 7 s orbit:
-`.codex-research/rt-check/waterfall/` (local). Left: her reflection is dark (dusk: one light sample and ambient on her
+`rt-check/waterfall/` (local). Left: her reflection is dark (dusk: one light sample and ambient on her
 reflected side), and `give all; weapon 2` shows a pistol in her hand (melee is weapon 2 in bg_weapons.h; not chased).
 
 Gotcha: `rt_check.py` with 8 `--set` loses `+devmap`/`+exec` (the 32 command-line commands) and looks exactly like a
@@ -1022,14 +1022,14 @@ toggle reset accumulation. Until fixed, use `r_rtShadeCache 0` with MSAA. (Fixed
 Other open items: `r_rtShadeEarly 0` without DLSS is dark and blocky; Tifa's saber blade draws detached from the
 hilt, and the saber's light is very bright in raster too.
 
-**Scene v2** (`tools/levelport/rt_waterfall.py`, untracked; build `.codex-research/levelport/rt_waterfall/scene-9`,
+**Scene v2** (`tools/levelport/rt_waterfall.py`, untracked; build `levelport/rt_waterfall/scene-9`,
 `bsp-c9`): procedural mossy rocks with normal maps (moss tops, cracks, lichen, wet base), grass with alpha tufts,
 ~90 irises at the pond edge, ~60 lily pads, ~40 floating leaves kept off her reflection, 4 more trees, an unshadowed
 hero lantern (`HERO_LANTERN`, power 60) on her water side, water ripple 0.012. Env: `WF_TIFA_TOP`, `WF_RIPPLE`,
 `WF_SKIP` (debug). Captures: Tifa unarmed via `give weaponnum 2; wait 50; weapprev` (melee); `rt_check.py --cfg
 "cvar value"` writes autoexec.cfg (more than 7 `--set` lost the `+devmap`).
 
-Deliverables in `.codex-research/rt-check/waterfall2/`: `01_hero`, `02_side`, `05_wide` (raster 4x MSAA | RT + 4x
+Deliverables in `rt-check/waterfall2/`: `01_hero`, `02_side`, `05_wide` (raster 4x MSAA | RT + 4x
 MSAA cache off | RT + RR), `03_hair_crop`, `04_edge_crop`, `06_orbit_rt_msaa.mp4` (cache off), `dll/m3.dll`.
 
 ### 11.16 Tifa's reflection in the pond, the radiance cache's specks (2026-12-16, build n4)
@@ -1069,10 +1069,10 @@ its own depth (the character drawn again at output resolution, the world's from 
 target with alpha to coverage, resolved and composited in RR's output space; the hair lit by the raster character
 light (not traced). Estimated 4-8 h of implementation and checks. Not started.
 
-Deliverables `.codex-research/rt-check/waterfall3/`: `01_hero`, `02_side`, `05_wide` (raster 4x MSAA | RT + 4x MSAA,
+Deliverables `rt-check/waterfall3/`: `01_hero`, `02_side`, `05_wide` (raster 4x MSAA | RT + 4x MSAA,
 cache on | RT + RR), `04_reflection_crop` (no hair crop: at this scene's low camera the old hair framing sat in the
 bridge; waterfall2's stands), `06_orbit_rt_msaa_cache_on.mp4`, `07_cache_fix_ab`,
-`dll/n4.dll`. Packs: `.codex-research/levelport/rt_waterfall/scene-13`, `bsp-c13`.
+`dll/n4.dll`. Packs: `levelport/rt_waterfall/scene-13`, `bsp-c13`.
 Cost at 2560x1440, hero (GPU shared with other work; read the ratios): raster 4x MSAA 3.2-7.7 ms, RT + 4x MSAA
 25-33 ms, RT + RR DLSS Quality 16.5-17.7 ms.
 
@@ -1080,7 +1080,7 @@ Cost at 2560x1440, hero (GPU shared with other work; read the ratios): raster 4x
 
 Content only: no shader, renderer or converter change (`r_rt 0` is the same renderer; n4.dll). Generator
 `tools/levelport/rt_waterfall.py` (v3) with a new kit `tools/levelport/rt_waterfall_art.py`; everything procedural
-(credits: `.codex-research/levelport/rt_waterfall/scene-20/CREDITS.md`; nothing downloaded). v2's script is kept at
+(credits: `levelport/rt_waterfall/scene-20/CREDITS.md`; nothing downloaded). v2's script is kept at
 `src-13/rt_waterfall_v2_scene13.py`.
 
 - **Materials:** 36 in the scene: 34 generated, of which 20 are full PBR sets (albedo + normal from height + ORM
@@ -1123,20 +1123,20 @@ Content only: no shader, renderer or converter change (`r_rt 0` is the same rend
   most there); the cliff texture repeats on its wide flat stretches; the far pines read as tiers; raster still shows
   little of Tifa in the water (11.16), RT her whole figure.
 
-Deliverables `.codex-research/rt-check/waterfall4/`: `01_hero`, `02_wide`, `03_bridge`, `04_rocks` (raster 4x MSAA |
+Deliverables `rt-check/waterfall4/`: `01_hero`, `02_wide`, `03_bridge`, `04_rocks` (raster 4x MSAA |
 RT + 4x MSAA | RT + RR), `05_reflection_crop` (her stone and reflection in all three), `rt_msaa_*_2560.jpg`
 (full-resolution RT + 4x MSAA), `06_orbit_rt_msaa.mp4` (160 frames, 30 fps); capture, rebuild and compose scripts in
-`waterfall4/work/`. Packs: `.codex-research/levelport/rt_waterfall/scene-20`, `bsp-c20` (texture cache
+`waterfall4/work/`. Packs: `levelport/rt_waterfall/scene-20`, `bsp-c20` (texture cache
 `texcache-v3`). Runs: `rt-check/wf4-j-*` (final), earlier looks `wf4-a..i`, calibration `wf4-cal-*`.
 Superseded builds 14-19, the runs' pack copies and the orbits' raw frames were moved (by hand, in research_shed.py's
-manifest format) to `.codex-trash/20261216-145744-wf4-superseded` (4.9 GiB with 11.18's; restore: `python tools/research_shed.py
+manifest format) to `20261216-145744-wf4-superseded` (4.9 GiB with 11.18's; restore: `python tools/research_shed.py
 --restore 20261216-145744-wf4-superseded`); the runs' renderer copies on C: to
 `$XENJK_RT_DLLDIR/.trash-20261216-wf4` (3.1 GiB, MANIFEST.tsv with the original paths).
 
 ### 11.18 CC0 scans on the cliff, rocks, shore and bark (2026-12-16, scene 21)
 
 Owner's yes to CC0 downloads (2026-12-16). Eight Poly Haven sets (CC0 1.0, 2k JPG diffuse, OpenGL normal, roughness;
-79 MB, md5-checked) in `.codex-research/levelport/rt_waterfall/cc0/polyhaven/` (`credits.tsv`: file URLs; credits
+79 MB, md5-checked) in `levelport/rt_waterfall/cc0/polyhaven/` (`credits.tsv`: file URLs; credits
 table: `scene-21/CREDITS.md`, also `cc0/CREDITS.md`). `tools/levelport/rt_waterfall_scans.py` turns them into the
 `WF_ASSETS` folder `cc0/assets-1024`: plainly tiling materials take a scan toned (cliff: Rock Face 03 desaturated, the
 fall's wet face darkened; shore: Ganges River Pebbles wet-darkened; bed: River Small Rocks; bark: Trident Maple Bark,
@@ -1149,14 +1149,14 @@ Result: the cliff, the boulders, the shore and the stepping stones read as real 
 geometry and cost unchanged within the shared GPU's noise: raster 4x MSAA 4.7-5.9 ms, RT + 4x MSAA 34.2-41.6 ms
 (rt shade 22.1-27.9), RT + RR Quality 21.2-23.7 ms (RR 6.1). Rebuild: see `scene-21/CREDITS.md`.
 
-Deliverables `.codex-research/rt-check/waterfall5/`: `01_hero`, `02_wide`, `03_bridge`, `04_rocks` (raster 4x MSAA |
+Deliverables `rt-check/waterfall5/`: `01_hero`, `02_wide`, `03_bridge`, `04_rocks` (raster 4x MSAA |
 RT + 4x MSAA | RT + RR), `rt_msaa_*_2560.jpg`, `06_orbit_rt_msaa.mp4`, `07_procedural_vs_scans_rt_msaa` (scene 20 |
 21), `08_rocks_crop_procedural_vs_scans`. Packs: `scene-21`, `bsp-c21`. Runs `rt-check/wf4-k-*`. Scene 20 (procedural
 only) and the runs' bulk went to the trash stamps named in 11.17 (appended).
 
 ### 11.19 The dynamic-light showcase: a night walk with a lit saber (2026-12-17, scene 22, build o1)
 
-Owner's ask: more dynamic light, "a little candle floating or have lightsaber on and her walk across the bridge".
+More dynamic light: a small floating candle, or a lit lightsaber on a walk across the bridge.
 
 - **Night scene** (`WF_NIGHT=1` in `tools/levelport/rt_waterfall.py`; packs `scene-22`, `bsp-c22`): `XENV_NIGHT`, a cool
   moon high in the north-east, little ambient, deep blue sky; the stone lanterns at 0.35 power (`WF_LAMP`); nine
@@ -1198,19 +1198,19 @@ Owner's ask: more dynamic light, "a little candle floating or have lightsaber on
   34.2 (walk's end), 38.4-39.3 (on her stone under the bridge; rt shade 17.2-23.3); RT + RR DLSS Quality 22.1 / 23.3
   / 25.0 (rt shade 10.3-12.7, RR 6.0-6.2); raster 4x MSAA 4.4 / 4.7 / 5.7.
 
-Deliverables `.codex-research/rt-check/waterfall6/`: `01_walk_rt_msaa4.mp4`, `02_walk_rt_rr_dlssq.mp4`,
+Deliverables `rt-check/waterfall6/`: `01_walk_rt_msaa4.mp4`, `02_walk_rt_rr_dlssq.mp4`,
 `03_walk_raster_msaa4.mp4` (2560x1440, 25 fps), `04_split_raster_vs_rt.mp4` (left half raster, right half RT + MSAA,
 the same frame), `05_side_by_side_raster_vs_rt.mp4`; `13_stone_rt_msaa4.mp4`, `14_stone_rt_rr_dlssq.mp4`, `15_stone_side_by_side_raster_vs_rt.mp4` (10 s); stills `06`/`07` (on her stone: raster | RT + MSAA | RT + RR),
 `08_hero_stone_rt_msaa_2560`, `09_hero_closeup_rt_msaa_2560`, `10_hero_deck_shadows_rt_msaa_2560`,
 `11_closeup_raster_vs_rt`, `12_walk_contact_rt_msaa`; `dll/o1.dll`; scripts in `work/` (`walk.sh TAG MODE`,
 `stills.sh`, `encode.sh`). Frame runs `rt-check/wf6-g-*` (walk) and `wf6-st-*` (stone; raw frames kept for re-encodes), stills `wf6-h-*`.
-Preview runs, the first (unlocked) walk render `wf6-f-*`, `wf6-s-*` and the runs' renderer copies were moved to `.codex-trash/20261217-022914-wf6-previews` (4.3 GiB; `python tools/research_shed.py --restore
+Preview runs, the first (unlocked) walk render `wf6-f-*`, `wf6-s-*` and the runs' renderer copies were moved to `20261217-022914-wf6-previews` (4.3 GiB; `python tools/research_shed.py --restore
 20261217-022914-wf6-previews`) and `$XENJK_RT_DLLDIR/.trash-20261217-022914-wf6-previews` (3.2 GiB), each with a MANIFEST.tsv.
 
 ### 11.20 Exposure, the blade in the traced pond, waterfall v4, drifting toro nagashi (2026-12-17, scene 23, build p4)
 
-Owner's ask after 11.19: fix the blown-out saber and lanterns, show the blade in the traced reflection, clean the
-speckled traced water, upgrade the waterfall ("looks very low quality compared to the rest") and make the toro
+After 11.19: fix the blown-out saber and lanterns, show the blade in the traced reflection, clean the
+speckled traced water, upgrade the waterfall (much poorer than the rest) and make the toro
 nagashi drift.
 
 - **Exposure**: `r_sceneDlightLevel` does nothing in a render scene (`Scene_FrameLight()` is off); the lever is
@@ -1277,7 +1277,7 @@ nagashi drift.
   of them had built up). `place()` now keeps one copy of each distinct file in `xenjk-rt-dll/_store/<sha1>` and
   hard-links it into the run's folder (checked with RT + RR: NGX loads through the links).
 
-Deliverables `.codex-research/rt-check/waterfall7/`: `01_walk_rt_msaa4.mp4`, `02_walk_rt_rr_dlssq.mp4`,
+Deliverables `rt-check/waterfall7/`: `01_walk_rt_msaa4.mp4`, `02_walk_rt_rr_dlssq.mp4`,
 `03_walk_raster_msaa4.mp4`, `04_split_raster_vs_rt.mp4`, `05_side_by_side_raster_vs_rt.mp4` (21 s); `13_stone_rt_msaa4.mp4`,
 `14_stone_rt_rr_dlssq.mp4`, `15_stone_side_by_side_raster_vs_rt.mp4` (10 s); stills `06`/`07` (raster | RT + MSAA | RT +
 RR), `08_hero_stone_rt_msaa_2560`, `09_waterfall_closeup_rt_msaa_2560`, `10_hero_stone2_waterfall_rt_msaa_2560`,
@@ -1285,7 +1285,7 @@ RR), `08_hero_stone_rt_msaa_2560`, `09_waterfall_closeup_rt_msaa_2560`, `10_hero
 `16_toro_drift_before_after_rt_msaa`, `17_stone_clip_frame150_wf6_vs_wf7_rt_msaa`; `dll/p4.dll` (the renders), `dll/p5.dll`, `dll/p6.dll` (current: the saber sort fix; `01`/`04` rendered on it); scripts in `work/` (`walk.sh`, `stills.sh`, `encode.sh`, `rebuild.sh
 N`, `blade.sh`, `fall_i2.sh`). Scene packs `levelport/rt_waterfall/{src,bsp-c,scene}-23` (credits `scene-23/CREDITS.md`:
 no new downloads). Runs `rt-check/wf7-{s,w,st}-*`, `wf7-h3`, `wf7-i2*`, `wf7-base-rtmsaa`. Preview runs and builds p1-p3
-moved to `.codex-trash/20261217-045117-wf7-previews` (1.5 GiB) and the runs' renderer copies to
+moved to `20261217-045117-wf7-previews` (1.5 GiB) and the runs' renderer copies to
 `$XENJK_RT_DLLDIR/.trash-20261217-045117-wf7-previews` (4.0 GiB), each with a MANIFEST.tsv.
 
 ### 11.21 RT + 4x MSAA cost pass: sparse paths (2026-12-17, scene 23, build p7)
@@ -1370,14 +1370,14 @@ one-line change for the next build).
 render scenes with `r_rtShadeSparse 1` (the archived default for all of them). `docs/xenjk-cvars.md` regenerated:
 besides `r_rtShadeSparse` it picked up 13 cvars other work had registered since the last regeneration.
 
-Deliverables (`.codex-research/rt-check/waterfall7/`): `01_walk_rt_msaa4.mp4` re-rendered on p7 (`01_walk_rt_msaa4_p6.mp4`
+Deliverables (`rt-check/waterfall7/`): `01_walk_rt_msaa4.mp4` re-rendered on p7 (`01_walk_rt_msaa4_p6.mp4`
 the p6 one); `03_walk_raster_msaa4.mp4` re-encoded from the p6 raster frames (`wf7-w6-raster`: the saber sort fix; the
 earlier `03_*_p4.mp4` was the p4-era frames); `04_split_raster_vs_rt.mp4` and `05_side_by_side_raster_vs_rt.mp4` from
 the p6 raster and p7 RT frames (`04_*_p6`, `*_p4` the earlier); `18_walk_p6_vs_p7_rt_msaa.jpg`, `18b_walk_p6_vs_p7_crops_8.4s.jpg`;
 `dll/p7.dll` (current; `p6.dll` kept). Scripts and probe logs `waterfall8/work/` (`prof.sh` the probes, `ab.sh` the
 one-run A/B, `encode7.sh`); p6's RT sources (untracked) copied to `waterfall8/work/src-p6/`. Runs `rt-check/wf8-prof*`,
 `wf8-t*`, `wf8-ab-p7`, `wf8-wp6-rtmsaa`, `wf8-w7-rtmsaa`. Probe builds, interim walks and encodes moved to
-`.codex-trash/20261217-062044-wf8-probes` and the runs' renderer copies to
+`20261217-062044-wf8-probes` and the runs' renderer copies to
 `$XENJK_RT_DLLDIR/.trash-20261217-062044-wf8-probes`, each with a MANIFEST.tsv.
 
 ### 11.22 Waterfall close-up v5, the sawtooth cliff, saber glare, sparse by scene (2026-12-17, scene 24, build p8)
@@ -1475,7 +1475,7 @@ seen flat on; `setviewpos` near the pond still sinks her (fallA, fallT and the c
 shoulders, both builds). Not checked: raster on p8 + scene 24 (the saber light's raster path, the vertex-coloured foam,
 mist and spray), RT + RR on p8.
 
-Deliverables (`.codex-research/rt-check/waterfall9/`): `01_walk_rt_msaa4.mp4` (p8, scene 24, 21 s; the p7 one stays at
+Deliverables (`rt-check/waterfall9/`): `01_walk_rt_msaa4.mp4` (p8, scene 24, 21 s; the p7 one stays at
 `waterfall7/01_walk_rt_msaa4.mp4`), `02_falls_closeup_rt_msaa4.mp4` (6 s: the camera behind her at the plunge pool's
 edge through `cg_fov 50`, drifting left to right; the fall, the skirts and the foam fill the frame),
 `03_p7_vs_p8_before_after.jpg`, `04_fall_closeup_p8_rt_msaa_2560.png`; `dll/p8.dll` (rebuilt once for a cvar
@@ -1484,7 +1484,7 @@ description's wording, no change in behaviour). Scripts `waterfall9/work/` (`sti
 `waterfall8/work/src-p7/`. Runs `rt-check/wf9-s4-p7`, `wf9-s4-p8`, `wf9-w7-rtmsaa`, `wf9-w8-rtmsaa`, `wf9-f8-rtmsaa`,
 `wf9-sab`, `wf9-env-p8s23`. Credits `scene-24/CREDITS.md` (no new downloads: the water is procedural).
 `docs/xenjk-cvars.md` regenerated (`r_rtShadeSparse`'s default, `r_sceneSaberLight`). Moved to the trash, each with a
-MANIFEST.tsv: `.codex-trash/20261217-152920-wf9-interim` and `.codex-trash/20261217-154848-wf9-interim2` (1.0 and
+MANIFEST.tsv: `20261217-152920-wf9-interim` and `20261217-154848-wf9-interim2` (1.0 and
 1.6 GiB: the interim scene-24 builds, superseded stills and walk runs, clip framing tests); their renderer copies to
 `$XENJK_RT_DLLDIR/.trash-20261217-152920-wf9-interim` and `.trash-20261217-154848-wf9-interim2`.
 
@@ -1494,7 +1494,7 @@ Ask (`docs/rendering-optimization-research.md` items 0-2, plus one 4K timing): l
 DLSS; give Ray Reconstruction real guides on the raster's pixels, the specular hit distance and the camera matrices; draw
 the hair after the DLSS upscale at the output's size with 4x MSAA; time 3840 x 2160 with DLSS Performance. The long-term
 aim is 4K at 60 fps with RT on an RTX 3080, where MSAA is wanted only for the hair. Build p9
-(`.codex-research/rt-check/waterfall10/dll/p9.dll`; p8 kept at `waterfall9/dll/p8.dll`, its sources copied to
+(`rt-check/waterfall10/dll/p9.dll`; p8 kept at `waterfall9/dll/p8.dll`, its sources copied to
 `waterfall10/work/src-p8/`). Scene pack 24 is unchanged. Nothing committed.
 
 **0. `r_charHairCoverage 1` under DLSS (p8, 2560 x 1440, DLSS Quality 1706 x 960; sheet `waterfall10/00_hair_coverage_p8.jpg`).**
@@ -1623,7 +1623,7 @@ reflection of the fall, in the hairF framing as she leans forward.
   - the regenerated SPIR-V (`rt_shader_data.c`, `shader_data_*.c`).
 - Scripts: `waterfall10/work/` (`hair10.sh`, `walk10.sh`, `gen_walk.py`, `sheet10.py`).
 - Moved to the trash, each with a `MANIFEST.tsv`:
-  - `.codex-trash/20261218-011756-wf10-interim/`: the framing and tuning runs `wf10-h0-msaa` and `wf10-htune*`, and the
+  - `20261218-011756-wf10-interim/`: the framing and tuning runs `wf10-h0-msaa` and `wf10-htune*`, and the
     interim DLLs `p9a.dll` (item 1 alone) and `p9b.dll` (identical to `p9.dll`).
   - `$XENJK_RT_DLLDIR/.trash-20261218-011756-wf10-interim/`: the per-run renderer copies.
 - `docs/xenjk-cvars.md` regenerated for the three new cvars. It also picks up `r_sceneSaberLight`'s description
@@ -1632,7 +1632,7 @@ reflection of the fall, in the hairF framing as she leans forward.
 ### 11.24 Toward 4K60 with DLSS SR: the hair pass cropped, coarse mist, first-hit shadow rays, the SR model (2026-12-18, scene 24, build p10)
 
 Ask: the four next levers from 11.23 toward 4K at 60 fps with RT on the RTX 3080 over DLSS Super Resolution
-Performance (1920 x 1080 to 3840 x 2160). Build p10 (`.codex-research/rt-check/waterfall11/dll/p10.dll`; p9 kept at
+Performance (1920 x 1080 to 3840 x 2160). Build p10 (`rt-check/waterfall11/dll/p10.dll`; p9 kept at
 `waterfall10/dll/p9.dll` as the backup). Scene pack 24 unchanged. Nothing committed.
 
 **Timing caveat.** Every run in this section shared the GPU with other desktop work: `nvidia-smi` read 2-100% busy
@@ -1718,7 +1718,7 @@ of these totals.
 `vk_scene.cpp`, `vk_scene_local.h`, `scene.vert`, `scene_ssr.comp`; `vk_rt.cpp`, `rt_common.glsl`, `rt_trace.glsl`,
 `rt_restir_spatial.comp`, `rt_restir_temporal.comp`; `vk_dlss_ngx.cpp`; the regenerated SPIR-V; `tools/levelport/rt_waterfall.py`;
 `docs/xenjk-cvars.md` regenerated (4 new cvars). Scripts: `waterfall11/work/hair11.sh`, `falls11.sh`. Interim DLLs
-p10a-p10i (p10 is p10i plus the once-a-frame set writes and the xenv look entry) in `.codex-trash/20261218-020829-wf11-interim/`, the per-run renderer copies in
+p10a-p10i (p10 is p10i plus the once-a-frame set writes and the xenv look entry) in `20261218-020829-wf11-interim/`, the per-run renderer copies in
 `$XENJK_RT_DLLDIR/.trash-20261218-020829-wf11-interim/`.
 
 **Still open:** the idle-GPU timing; a scene pack rebuild to carry the coarse list. The blue patch and the presets' motion
@@ -1757,26 +1757,26 @@ outside such a hole.
 
 **Check (frame-locked, p10 vs p11, 4K SR):** the patch is gone in hairF3, and hairF2 and hairF4 are unchanged. At 1:1
 the filled region reads as the falls' reflection, a little darker in one spot above her head. There is no edge where
-the fill meets the surrounding water. Sheet: `.codex-research/rt-check/waterfall11/13_pond_patch_p10_vs_p11_hairF3_1to1.jpg`;
+the fill meets the surrounding water. Sheet: `rt-check/waterfall11/13_pond_patch_p10_vs_p11_hairF3_1to1.jpg`;
 runs `wf11-bp-p10`, `wf11-bp-p11c`.
 
 **The SR presets in motion.** These are frame-locked falls clips, 300 frames at `fixedtime 20` with every second frame
 kept (25 fps), at 4K SR from p10 with the xenv coarse list. Preset M is the NGX default; K and E were set by
 `r_dlssSrPreset`, and each log confirms its preset. The video is
-`.codex-research/rt-check/waterfall11/12_dlss_sr_presets_M_K_E_falls_motion_share.mp4`: full frames on top, 1:1 4K
+`rt-check/waterfall11/12_dlss_sr_presets_M_K_E_falls_motion_share.mp4`: full frames on top, 1:1 4K
 crops of her hair, the waterline and the falls below. It went to the owner to pick the default. The owner saw no difference between the three and picked **K** (2026-12-18): `r_dlssSrPreset` now defaults to K (build p12). Empty or 0 still gives NGX's default, M. Check: run `wf11-p12` logs "preset K" with nothing set, and DLSS SR takes 1.80-1.82 ms in the close-up; p11dbg4 runs with M in the same shot took 3.9-4.3 ms.
 
 **Debugging notes for next time.** Put a diagnostic where the visible value is read, with a control tint, before
 probing the passes that write it. And check which passes run (the `r_gpuTimes` line) before probing a mode.
 
 Builds: p11 in `waterfall11/dll/` (p10 kept as the backup). The diagnostic builds p11b and p11dbg1-7, their runs, the
-first p11's run and the clips' raw frames are in `.codex-trash/20261218-032549-wf11-patch/`, about 2.5 GB. The per-run
+first p11's run and the clips' raw frames are in `20261218-032549-wf11-patch/`, about 2.5 GB. The per-run
 renderer copies, about 2.5 GB, are in `$XENJK_RT_DLLDIR/.trash-20261218-032549-wf11-patch/`.
 
 ### 11.26 Raster chasing the RT look: R0, R2 the scene in the water, R1 probe GI from our path tracer (2026-12-18, scene 24, build p13)
 
 The raster lane of `docs/rendering-optimization-research.md` section 5, judged against `r_rt 1` at the falls with
-`.codex-research/rt-check/waterfall11/work/r0.sh` (1440p, 4x MSAA, `fixedtime 20`; two views: stone, the spawn,
+`rt-check/waterfall11/work/r0.sh` (1440p, 4x MSAA, `fixedtime 20`; two views: stone, the spawn,
 third-person; falls, `setviewpos -60 20 40 90`, `cg_fov 50`). The owner asked for features and quality checks, not
 timings: the PC was shared, so every time below is rough.
 
@@ -1837,7 +1837,7 @@ triangles. A synthetic file (red east, blue west, a strong +x lobe;
   -0.26 to 0.42 / +0.10 (flat 0.46 / +0.18), the cliff beside the fall 0.41 / -0.40 to 0.13 / -0.10, the sheet 0.37 /
   -0.31 to 0.21 / -0.06; the stone 0.614 to 0.579. Stricter inside tests (a back share of 0.15 or 0.08 in place of
   0.3) changed nothing that matters. Sheet: `waterfall11/19_r1_probes_blends_flat_p15.jpg`.
-- Superseded 2026-12-20 (Xen: the probes built as the technique is meant to work, not tuned to a map's look; map
+- Superseded 2026-12-20 (the probes built as the technique is meant to work, not tuned to a map's look; map
   tweaks belong in the assets). Both rules above are gone, and the probe blend changed:
   - Blends sample the probes like every other material. A probe holds the light arriving at a point, whatever surface
     stands there; that the baking rays never met a blend says nothing about the light at it.
@@ -1856,7 +1856,7 @@ triangles. A synthetic file (red east, blue west, a strong +x lobe;
   every run that loads it has the probes. The rt_waterfall scene pack itself does not carry it yet: the scene-25
   rebuild should add `maps/rt_waterfall.xple`.
 
-**R2 follow-up, the reflection's look (build p16).** Xen asked to bring the water's reflection closer to RT.
+**R2 follow-up, the reflection's look (build p16).** The water's reflection is brought closer to RT.
 - `r_sceneWaterSceneBlends` (default 0): the mirror no longer draws the blended materials. RT's reflection rays pass
   through blends (glass-only geometry), so the traced water mirrors the falls' opaque core: streaks with dark gaps. The
   raster mirror drew the blended sheets over it as an even bright veil, which also made the falls view's reflection

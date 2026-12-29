@@ -138,7 +138,7 @@ the study; they are not the next implementation queue.
 
 ## Evidence and verification
 
-Study: `.codex-research/movement-sequences-20260914-a/`.
+Study: `movement-sequences-20260914-a/`.
 
 - `trace/`, `speed-a/`, `comparison-speed-a.json`: primary unchanged cohort.
 - `trace-decisions-v2.json`, `speed-a-decisions-v2.json`: exact walking
@@ -157,14 +157,14 @@ Study: `.codex-research/movement-sequences-20260914-a/`.
   rejected chord implementation and all failures.
 
 Current native build:
-`.codex-research/strafe-build-speed-sequence-20260914-a`, manifest
+`strafe-build-speed-sequence-20260914-a`, manifest
 `20260914T081651702425Z.sources.json`.
 Diagnostic control:
-`.codex-research/strafe-build-sequence-trace-20260914-a`.
+`strafe-build-sequence-trace-20260914-a`.
 
 The rejected query test was archived from
 `tools/strafe_sequence_clearance_check.py` to
-`.codex-archive/20260914T082100Z/tools/strafe_sequence_clearance_check.py`;
+`20260914T082100Z/tools/strafe_sequence_clearance_check.py`;
 the parent archive manifest records its original absolute path. Restore by
 moving it back to that original path when unused. Its matching prototype
 source must also be selected to run that historical test.

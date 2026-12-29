@@ -98,7 +98,7 @@ script is written and its launch procedure is in
 >   duplicated 680.
 > - **The depth-1 beam found 17,925 ms**, confirmed by a tape-only replay.
 >
-> Build `.codex-research/planner-directives-build-20260922-a`. 1,117 source
+> Build `planner-directives-build-20260922-a`. 1,117 source
 > hashes and both binaries matched before the first world and after the last.
 
 ## What was asked
@@ -134,15 +134,15 @@ script is written and its launch procedure is in
 
 | Item | Value |
 | --- | --- |
-| Build | `.codex-research/planner-directives-build-20260922-a`, manifest `20260922T191855538886Z.sources.json` sha256 `ad5018b2904fb07f6989ce55413a7c8d5da17e0542e788580e267b1cd355a838`; `openjkded.x86.exe` `421853134a9ace11...`, `jampgamex86.dll` `bc22b1622416369...` |
-| Sources | 1,117 hashes and both binaries matched before the first world (`manifest-before.json`), between the collection and the smoke (`manifest-mid.json`) and after the smoke (`manifest-after.json`), all under `.codex-research/planner-directives-20260922-a/` |
+| Build | `planner-directives-build-20260922-a`, manifest `20260922T191855538886Z.sources.json` sha256 `ad5018b2904fb07f6989ce55413a7c8d5da17e0542e788580e267b1cd355a838`; `openjkded.x86.exe` `421853134a9ace11...`, `jampgamex86.dll` `bc22b1622416369...` |
+| Sources | 1,117 hashes and both binaries matched before the first world (`manifest-before.json`), between the collection and the smoke (`manifest-mid.json`) and after the smoke (`manifest-after.json`), all under `planner-directives-20260922-a/` |
 | Changed C sources | `bot2_graph.c`, `bot2_graph.h`, `bot2_move.c`, `bot2_move.h` |
 | Graphs | seed `g1-98eb1e97c24a4e21`, v1 `g1-0e5af7aba9b5e908`, v2 `g1-9631cbeaef2e5ba8`, **v3 `g1-9a85d509075ecbc1`**, each read from `[GRAPH] map_load` |
-| Cache v3 | `.codex-research/production-graph-20260922-c/production-graph.txt`, sha256 `f5f58c014caca371c96e09c27d037f7dc21c219dcbe8cf261956bca5bf085e9d`, 1,272,550 bytes; manifest `manifest.json` sha256 `73c08a6aa52d1f8d...`, which binds the base, the output, both tools and each input world's `server.log`, `result.json` and saved cache by sha256 |
+| Cache v3 | `production-graph-20260922-c/production-graph.txt`, sha256 `f5f58c014caca371c96e09c27d037f7dc21c219dcbe8cf261956bca5bf085e9d`, 1,272,550 bytes; manifest `manifest.json` sha256 `73c08a6aa52d1f8d...`, which binds the base, the output, both tools and each input world's `server.log`, `result.json` and saved cache by sha256 |
 | Settings | the decision-tape record's block, `--edges`; pinned cells use `--corner-class` in the window 3,000 to 5,500; library off; search budget off; the seeded cells and tape replays use `--parity 256` |
 | Campaign | `run.py` `d378e50c9db7c580...`, `run.sh` `91bf0728a5e8b4d9...`, `analyse.py` `02f0934d9a827c32...`, `progress.jsonl` `f0b2302528da3cb0...`; `analysis.txt` and `analysis.json` beside them |
 | Tools | `tools/movement_graph_enrich.py` `238a525ccfec9e44...`, `tools/movement_decision_explore.py` `b19f9624f629557d...` |
-| Launch | `Start-Process "C:\Program Files\Git\bin\bash.exe" -l run.sh <phases> <marker>`, hidden: phases `RZT` (`rzt.done`), `R` again (`r2.done`) and `FGSP` (`fgsp.done`), each exiting 0; the smoke from `.codex-research/decision-explorer-v3-smoke-c75-20260922-a.sh` (`.done` exit 0) |
+| Launch | `Start-Process "C:\Program Files\Git\bin\bash.exe" -l run.sh <phases> <marker>`, hidden: phases `RZT` (`rzt.done`), `R` again (`r2.done`) and `FGSP` (`fgsp.done`), each exiting 0; the smoke from `decision-explorer-v3-smoke-c75-20260922-a.sh` (`.done` exit 0) |
 
 ## 1. The deferred save by default
 
@@ -173,7 +173,7 @@ autosave's content.
 ### The cells
 
 The R worlds ran at every default. Each is compared with the `D-*` world of
-`.codex-research/safety-save-20260922-a/`.
+`safety-save-20260922-a/`.
 
 | Cell | R | D (safety-save) | Leg decisions | Cache |
 | --- | --- | --- | --- | --- |
@@ -284,9 +284,9 @@ v3 was produced with that flag, from the four case directories only (the miss
 worlds are not inputs):
 
 ```
-python tools/movement_graph_enrich.py .codex-research/production-graph-20260922-b/production-graph.txt \
-  --out .codex-research/production-graph-20260922-c/production-graph.txt \
-  --manifest .codex-research/production-graph-20260922-c/manifest.json \
+python tools/movement_graph_enrich.py production-graph-20260922-b/production-graph.txt \
+  --out production-graph-20260922-c/production-graph.txt \
+  --manifest production-graph-20260922-c/manifest.json \
   --routes <T-seed-c75, T-seed-c100-a2, T-seed-c150, T-seed-c125>/red_out_L1_stand --routes-leg
 ```
 
@@ -437,7 +437,7 @@ tests pass unchanged, and one new test asserts it.
 
 ### The smoke
 
-`.codex-research/decision-explorer-v3-smoke-c75-20260922-a/` ran class 75 on v3
+`decision-explorer-v3-smoke-c75-20260922-a/` ran class 75 on v3
 with the c75 seeded tape as reference, `--max-depth 1 --max-branches 2
 --beam 2 --route-branches 5`, detached from its `.sh`. It ran 16 worlds, one
 at a time, and stopped at `max depth 1`.
@@ -477,7 +477,7 @@ at a time, and stopped at `max depth 1`.
 
 - **Task 5, the eight-class chain on v3, was not launched**, by owner
   decision during the session. Its script is written but has never run:
-  `.codex-research/decision-explorer-v3-chain-20260922-a.sh`, sha256
+  `decision-explorer-v3-chain-20260922-a.sh`, sha256
   `da79279333d80b17...`. [HANDOFF](../HANDOFF.md) gives the launch and its
   pre-launch checks.
 - **A directive-carrying tape in the library.** A route root's result is a
@@ -505,11 +505,11 @@ at a time, and stopped at `max depth 1`.
 From the repo root:
 
 ```
-python tools/strafe_fixture_build.py --out .codex-research/planner-directives-build-20260922-a
-python .codex-research/planner-directives-20260922-a/verify_sources.py .codex-research/planner-directives-20260922-a/manifest-before.json
-# detached: Start-Process "C:\Program Files\Git\bin\bash.exe" -l .codex-research/planner-directives-20260922-a/run.sh RZT rzt
+python tools/strafe_fixture_build.py --out planner-directives-build-20260922-a
+python planner-directives-20260922-a/verify_sources.py planner-directives-20260922-a/manifest-before.json
+# detached: Start-Process "C:\Program Files\Git\bin\bash.exe" -l planner-directives-20260922-a/run.sh RZT rzt
 # then the enrichment command above, then run.sh FGSP fgsp, then the smoke .sh
-python .codex-research/planner-directives-20260922-a/analyse.py
+python planner-directives-20260922-a/analyse.py
 python -m unittest discover -s tools -p "test_*.py"
 ```
 

@@ -13,7 +13,7 @@ collection reads but the game does not. K07 remains open.
 ## What was frozen, and why first
 
 `tools/strafe_branch_manifest.py` wrote
-`.codex-research/pkgD-control-20260911/manifest.json` before the first world
+`pkgD-control-20260911/manifest.json` before the first world
 started. It binds, by hash: the twenty declared cases, the control build and its
 1104 source hashes, the staged flight artifact, the three play fixtures, and the
 analysis tools themselves. It declares, in advance:
@@ -95,9 +95,9 @@ distinct ports and homepaths). Every world is retained.
 
 | Repetition | Evidence |
 |---|---|
-| r1 | `.codex-research/pkgD-control-20260911/r1` |
-| r2 | `.codex-research/pkgD-control-20260911/r2` |
-| r3 | `.codex-research/pkgD-control-20260911/r3` |
+| r1 | `pkgD-control-20260911/r1` |
+| r2 | `pkgD-control-20260911/r2` |
+| r3 | `pkgD-control-20260911/r3` |
 
 All three are collected: 20 / 20 worlds per repetition, every case exit 0, 60
 worlds retained. The driver is retained beside the evidence as

@@ -18,7 +18,7 @@ one-shot corner setup, 45 game seconds at 5x, no enemies, and native movement
 after setup. The fixture resets initial velocity, heading and active powers;
 these controls isolate geometry and are not exact combat-history replays:
 
-| Output under `.codex-research/` | Team | XYZ | Force | Carrying |
+| Output under the local research folder | Team | XYZ | Force | Carrying |
 |---|---|---|---:|---:|
 | `continuity-control-red-20260906` | red | 2557.472,5728.349,1912.125 | 24 | 1 |
 | `continuity-control-blue-stand-20260906` | blue | 51.272,-1536.429,1912.125 | 26 | 1 |
@@ -67,7 +67,7 @@ Before accepting the candidate:
 ## First candidate results
 
 To preserve baseline collection, candidate development uses the isolated source
-copy `.codex-research/continuity-arrival-source-20260906`; original checkout C
+copy `continuity-arrival-source-20260906`; original checkout C
 sources remain unchanged. Build `strafe-build-recovery-arrival-v2-20260906`
 contains the single recovery intent change, arrival/timeout transition logging,
 and a declared Speed-expiry option for the one-shot corner fixture. The first
@@ -84,7 +84,7 @@ sampled grounded idle 2.25 seconds. The baseline full-window control had a
 6.25-second confined episode. This closes the reproduced double-margin fault
 in these controls; it does not establish defended continuity.
 
-Evidence under `.codex-research/`: `continuity-controls-fullwindow-audit-20260906-v2.json`,
+Evidence under the local research folder: `continuity-controls-fullwindow-audit-20260906-v2.json`,
 `continuity-arrival-low-off-audit-20260906.json`, and
 `continuity-arrival-low-speed-audit-20260906.json`. The corresponding run
 directories retain setup, hashes, CSVs, demos and transition logs. The corrected
@@ -596,7 +596,7 @@ cases pass (`continuity-terminal-hop-regression-evidence-20260906.json`). The
 isolated non-trace eight-bot check passes p95 1.1397 ms/max 2.3166 ms, with all
 eight alive and 141/800 frames fully moving; see
 `continuity-terminal-hop-cost8-report-20260906/summary.json`. These artifact
-paths are under `.codex-research/`. Resource and broad defended checks on this
+paths are under the local research folder. Resource and broad defended checks on this
 build remain unrun; the change is neither integrated nor installed.
 
 The owner's subsequent architectural direction supersedes the local tuning

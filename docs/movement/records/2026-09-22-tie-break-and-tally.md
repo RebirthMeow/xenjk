@@ -131,7 +131,7 @@ world, and the last tally of a world being its count.
 
 ### The four-class campaign's two zero-count worlds, from their own logs
 
-`.codex-research/tape-library-four-20260922-a`, `c75-ctl-1` and `c75-ctl-3`,
+`tape-library-four-20260922-a`, `c75-ctl-1` and `c75-ctl-3`,
 read-only and not re-run:
 
 - **All three class-75 controls carry the same six armed coverage lines**, with
@@ -204,7 +204,7 @@ rather than assume.
 
 ## Binding
 
-Build `.codex-research/tie-break-build-20260922-a`, manifest
+Build `tie-break-build-20260922-a`, manifest
 `20260922T103836816430Z.sources.json`, `openjkded.x86.exe` sha256
 `83d7a60d700560c06fa6bb39334a802c20d31fb58066fb910b41cf528c201157`,
 `jampgamex86.dll` sha256
@@ -215,14 +215,14 @@ after the last** (`verify_sources.py`, `manifest-before.json`,
 
 The library is the four-class campaign's own, copied beside this campaign and
 bound by hash (`manifest-library.json`): all six files identical to
-`.codex-research/tape-library-four-20260922-a/library/mp_ctf_kejim_-1301924053/`,
+`tape-library-four-20260922-a/library/mp_ctf_kejim_-1301924053/`,
 `index.txt` sha256
 `64b6e5ef112f22b97c6a76d4e577e38151beab1fbeab6376a02c7fa9b1a593cc`, the same
 four keys under leg `t1e83`, cell 0, phases 75, 100, 125 and 150. **No tape was
 re-extracted**: the tapes are byte-for-byte the ones that hit 4 and 2 entries
 on the previous build, and only the engine's tie rule changed.
 
-Worlds under `.codex-research/tie-break-tally-20260922-a/`, every one retained,
+Worlds under `tie-break-tally-20260922-a/`, every one retained,
 one bench call each, sequential, one detached campaign (`run.py`, `run.sh`,
 `progress.jsonl`, `campaign.out.txt`, `campaign.done`). Every world runs the
 decision-tape record's own

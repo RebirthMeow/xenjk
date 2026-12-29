@@ -35,7 +35,7 @@ rather than stopping on it.
 Build `move-build-walkthrough-20260918-a`, seed
 `move-explore-20260916-b/seed.txt` (sha `3e5b1a9dda53`), the standard
 configuration `--edges --parity 256 --level 1`, worlds under
-`.codex-research/wtc-seed-{off,on}-r{1,2}`.
+`wtc-seed-{off,on}-r{1,2}`.
 
 | arm | rep | passed | total ms | commits | mismatches |
 |---|---:|---|---:|---:|---:|

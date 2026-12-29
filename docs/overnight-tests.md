@@ -5,7 +5,7 @@ for an overnight slot. Run them in order, at most four worlds at once, after che
 results in a dated record under `docs/movement/records/` and tick the item here.
 
 Each laps arm is 8 Dantooine (`ctf_dantooine_v3`) + 16 Kejim (`mp/ctf_kejim`) worlds with the settings of
-`.codex-research/be-combat-20261008-a/run.sh` (C/D strings), compared with `tools/laps_compare.py`. About 20 minutes
+`be-combat-20261008-a/run.sh` (C/D strings), compared with `tools/laps_compare.py`. About 20 minutes
 per arm on one fresh build.
 
 ## Queue
@@ -39,7 +39,7 @@ per arm on one fresh build.
    at a few hundred fps is a minute or two each). Not yet tried: the first build or run may need fixes.
    **Done 2026-10-09** (same record): four candidates in the default set, fps 520-760; runner fixed to find forks' console logs.
 
-6. **Level-1 gate rows 2 and 4 on master** (added 2026-10-13): `python .codex-research/gate-rows-20261013-a/run.py`
+6. **Level-1 gate rows 2 and 4 on master** (added 2026-10-13): `python gate-rows-20261013-a/run.py`
    from the repo root (class 150 stand runs, library and control, and the diag arm; red_out_L1_stand library on/off x3;
    about 15 worlds on `master-build-20261013-a`). If row 2's tail (18,250 against 18,000) or row 4's red_out_L1_stand
    (19,325 against 18,250) still miss, go to item 7.
@@ -47,7 +47,7 @@ per arm on one fresh build.
    `night-build-20261014-a`: the 10-13 build was refused as stale): row 4 now met (library median 15,925 against control
    16,350); row 2 still 18,250 against 18,000 in every world, library and control alike. Item 7 started.
 7. **Re-explore the level-1 library on the current defaults** (HANDOFF Open 2): copy
-   `.codex-research/defer-chain-20261005-a.sh` with the current build and new explorer names (the `explorer-defer-*`
+   `defer-chain-20261005-a.sh` with the current build and new explorer names (the `explorer-defer-*`
    cells are not reusable), confirm with its own stand worlds. A few hours, unattended.
    **Done 2026-10-14** (same record): eight cells in an hour; level-1 stands 13,375-14,450, level-2 8,200-9,675;
    Kejim floor 36/36. Item 6's rows re-run with it: row 2 14,450 (met), row 4 met. Owner switched production to
@@ -56,7 +56,7 @@ per arm on one fresh build.
    timing worlds (`defense_laps.py --cpus spec`), one at a time, idle machine (owner off the PC), about 30 minutes.
 
 9. **Every movement/bot check on HEAD with the production library** (owner, 2026-10-14). One hidden chain,
-   `.codex-research/night-20261014-c.sh` (launch with Git Bash `-l`, Start-Process hidden; log
+   `night-20261014-c.sh` (launch with Git Bash `-l`, Start-Process hidden; log
    `night-20261014-c.log`): fresh build `night-build-20261014-c`; the full level-1/level-2 gate `gate-20261014-c`
    (copy of gate-20261009-a: floors ctf4 and dantooine_v3, rows 1-4, level-2 rows, row 5 cost, source verify before
    and after, `analyse.py`) with `reexplore-chain-20261014-b`; then the 4v4 laps check `laps-check-20261014-c`

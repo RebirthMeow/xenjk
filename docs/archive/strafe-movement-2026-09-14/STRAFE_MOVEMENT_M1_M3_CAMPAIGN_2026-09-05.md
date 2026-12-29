@@ -197,7 +197,7 @@ The body was detected by the native route body sweep; physical contact was
 zero. Broader recovery, clean regression requalification and fresh cost tests
 remain required before accepting this working revision.
 
-Key retained artifacts under `.codex-research/`:
+Key retained artifacts under the local research folder:
 
 - `strafe-m1-red2-requalification-20260905`, `strafe-m1-red3-qualification-20260905`,
   `strafe-m1-blue2-qualification-20260905`, `strafe-m1-blue3-requalification-20260905`

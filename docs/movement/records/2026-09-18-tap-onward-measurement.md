@@ -34,7 +34,7 @@ evidence of a hop it had already measured.
 
 ## The corrected arm
 
-`.codex-research/tap-onward-20260918-b`, build
+`tap-onward-20260918-b`, build
 `move-build-tap-20260918-g`, seeded graph
 `move-explore-20260916-b/seed.txt`, parity horizon 256, level 1, six to
 seven repetitions per arm per stand. Stand medians in ms:
@@ -81,7 +81,7 @@ nothing: the hold that actually ends the rollout is `straightStopTime`, which
 `launch=33 frames=68` with a 96-frame allowance proved it. The budget is now
 added to that hold too, at the frame the successor leaves the ground.
 
-`.codex-research/tap-budget-20260918-a`, build
+`tap-budget-20260918-a`, build
 `move-build-tapbudget-20260918-b`, same fixture settings, six repetitions:
 
 | arm | red_out_L1_stand | blue_out_L1_stand | deaths |

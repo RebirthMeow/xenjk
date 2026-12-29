@@ -8,7 +8,7 @@ re-measured on the build that passed the [level-1 gate](2026-09-24-level1-gate.m
 | --- | --- |
 | Build | `gate-build-20260924-d` (commit 69d0243d) |
 | Configuration | production: seed graph, build-`k` library, harness off, `bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1` |
-| Worlds | `.codex-research/l2-confirm-20260924-a/` (72), `.codex-research/dash2-l2-20260924-a/` (4) |
+| Worlds | `l2-confirm-20260924-a/` (72), `dash2-l2-20260924-a/` (4) |
 | Sources | 1,125 hashes and both binaries matched before the first world and after the last |
 
 ## dash2, the base case

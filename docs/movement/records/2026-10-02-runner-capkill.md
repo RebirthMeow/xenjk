@@ -1,11 +1,11 @@
 # Runner self-kill after a capture (2026-10-02)
 
-Owner: "make runner self kill after capping to replenish force". `bot_runnerCapKill 1` (ai_bot2.c, default 0): on a
+The runner kills itself after a capture to get its Force back. `bot_runnerCapKill 1` (ai_bot2.c, default 0): on a
 new native capture (`PERS_CAPTURES`), a movement-only runner with Force under `bot_runnerCapKillForce` (default 100)
 calls `G_Kill` (`[RUNNER] CAPKILL`). Plan: [MILESTONE_A.md](../MILESTONE_A.md), step 1b.
 
 Build `capkill-build-20261002-b`, current defender defaults, errands hopped, `bot_defender 2`, 16 laps worlds an arm
-(`.codex-research/capkill-20261002-a/`):
+(`capkill-20261002-a/`):
 
 | arm | captures (se) | runner pickups | runner deaths | capture → next pickup, median / mean | Force at that pickup |
 |---|---|---|---|---|---|

@@ -2,9 +2,9 @@
 
 Recorded 2026-09-20. **No native source change, no rebuild** - `bot_moveExitSpeed`
 is a cvar and every world is the frozen reference build
-`.codex-research/successor-aim-build-20260920-a`. One Python tool change, below.
+`successor-aim-build-20260920-a`. One Python tool change, below.
 Evidence, protocol, driver and analyser in
-`.codex-research/exit-speed-pin-confirm-20260920-a/`; the summary this record
+`exit-speed-pin-confirm-20260920-a/`; the summary this record
 quotes is `summary-confirm-1.json`.
 
 This is the confirmation the [review corrections](2026-09-20-opus-review-fixes.md)
@@ -175,7 +175,7 @@ Analysis only, from the retained worlds; writes a fresh output path and
 refuses to overwrite:
 
 ```powershell
-python .codex-research/exit-speed-pin-confirm-20260920-a/analyse.py `
+python exit-speed-pin-confirm-20260920-a/analyse.py `
   --out <new unique output.json>
 ```
 
@@ -183,10 +183,10 @@ One world of the confirmation grid, from the workspace root, on an unused port:
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/successor-aim-build-20260920-a `
+  --build successor-aim-build-20260920-a `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 35800 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=500 --set bot_moveSuccessorAim=1 `

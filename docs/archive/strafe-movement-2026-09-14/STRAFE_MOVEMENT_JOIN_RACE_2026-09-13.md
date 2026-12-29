@@ -146,18 +146,18 @@ ones.
 
 ## Evidence
 
-`.codex-research/join-phase-20260913`, indexed by its own `README.md`:
+`join-phase-20260913`, indexed by its own `README.md`:
 `phase_pool.py` enumerates every retained R5-blue and R5-red world with its build,
 phase, join and capture; `join_reach.py` measures the approach to the lane samples;
 `join_race.py` measures the race over the eighteen retained worlds and asserts the
 same-frame join and the 0-of-18 approach result; `instrumented.py` collects the
-eight worlds on `.codex-research/strafe-build-joinscan-20260913` and checks the
+eight worlds on `strafe-build-joinscan-20260913` and checks the
 written-down prediction against the scan's own refusals; `pooled.py` reports the
 separation over all twenty-six. The telemetry is in `ai_bot2_route.c`
 (`FastReturnJoinScanRecord`), and `strafe_fast_return_check/` is that file's own
 admission check passing on it.
 
-The arm this cycle compares against, `.codex-research/speed-guard-20260912/v1`, was
+The arm this cycle compares against, `speed-guard-20260912/v1`, was
 collected before the telemetry landed. Its `verification.json` is the
 collection-time binding and names `ai_bot2_route.c` as the one source the checkout
 has drifted in since; its driver now versions a differing re-run beside that record

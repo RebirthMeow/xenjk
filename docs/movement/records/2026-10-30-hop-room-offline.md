@@ -4,7 +4,7 @@ Owner question (2026-10-30): could a small learned model help route choice? The 
 in the planner's cost, because guided routes were cheaper by that cost yet hopped less
 ([frame-cost record](2026-10-06-frame-cost.md), "preloaded goal tables": Kejim -7% hops, -9% chained, -15 u/s).
 This is the offline check that comes first: no native runs, no source change. Evidence and scripts:
-`.codex-research/hoproom-20261030-a/` (`run.sh`, `extract.py`, `analyze.py`, `results.txt`, `samples.csv`,
+`hoproom-20261030-a/` (`run.sh`, `extract.py`, `analyze.py`, `results.txt`, `samples.csv`,
 `calibration.csv`, `inputs/MANIFEST.txt`).
 
 ## Data
@@ -133,7 +133,7 @@ Limits:
   geometry differs.
 - Small per-window counts for hops and chained hops.
 
-## Native follow-up: guide off/on on paired Kejim seeds (2026-10-30, owner: "run the guided on/off Kejim pair")
+## Native follow-up: guide off/on on paired Kejim seeds (2026-10-30)
 
 Build `hoproom-build-20261030-a` (`tools/strafe_fixture_build.py`, HEAD 97c25de3; game sources unchanged since
 2763e8ce). `runarms.py` ran one 60 s warm-up world first, against the fresh-build first-launch stall: it started
@@ -199,7 +199,7 @@ being acted on.
 Files: `runarms.py`, `arms.py`, `arms.txt`, `compare.txt`, `arms.csv`, `calibration-arms.csv`, and `worlds/` (16 arm
 worlds plus the warm-up, 1.4 GB).
 
-## Re-enable checks: pinned Kejim timing and a Dantooine outcome pair (2026-10-30, owner: "run the pinned timing pair alone on this build and a Dantooine guide off/on outcome pair")
+## Re-enable checks: pinned Kejim timing and a Dantooine outcome pair (2026-10-30)
 
 `runphase2.py`, same build. Both parts used `laps_campaign.COMMON` plus `--two-sided`, 600 game s at rate 25.
 

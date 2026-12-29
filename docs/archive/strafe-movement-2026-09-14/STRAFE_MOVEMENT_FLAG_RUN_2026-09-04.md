@@ -58,7 +58,7 @@ native XenJK. Its finish region is also broader than an actual flag pickup.
 The fair native pre-planned baseline is the complete command sequence from
 an earlier successful development feedback run, frozen before the comparison:
 
-`.codex-research/strafe-flag-frugal-feedback40-aligned-20260904/home/base/flag_live.csv`
+`strafe-flag-frugal-feedback40-aligned-20260904/home/base/flag_live.csv`
 
 Byte-identical copies of both references are included under
 `tools/fixtures/strafe_flag/`, with provenance, for self-contained reproduction.
@@ -101,7 +101,7 @@ are explicitly injected disturbance tests, separate from clean solo episodes;
 they are not claims about full rocket explosions or body-blocking recovery.
 The runner rejects other clients, NPCs and missiles.
 
-Development failures are preserved under `.codex-research/strafe-flag-*`.
+Development failures are preserved under `strafe-flag-*`.
 They exposed incorrect reuse of backward-adjusted speed, native saber
 backflips, phase-sensitive platform clearance, missed takeoff windows after
 late landings, and overlong jumps after adding uniform clearance. The final
@@ -112,9 +112,9 @@ estimate.
 
 ## Final clean-build results
 
-The final matrix is `.codex-research/strafe-flag-final-matrix-20260904`;
+The final matrix is `strafe-flag-final-matrix-20260904`;
 the independent passed audit and route plot are in
-`.codex-research/strafe-flag-final-audit-20260904`. The latter also preserves
+`strafe-flag-final-audit-20260904`. The latter also preserves
 the source version that produced the result, before live-match integration.
 Every runtime retains its exact executable, DLL, symbols, inputs, native
 CSV, settings readback, checksum, loaded-module path and logs.
@@ -146,7 +146,7 @@ Python tests pass. The original 30 Hz/fixed-integration fixture passes 122
 live/predicted movement, command, policy and contact checkpoints with zero
 movement-contract mismatches. Its two previously documented excluded fields
 still differ; this does not establish general full-server-state parity.
-The regression is `.codex-research/strafe-flag-final-regression-20260904`.
+The regression is `strafe-flag-final-regression-20260904`.
 The build has existing warnings in unrelated Bot2/wallrun and stock code;
 none are reported for the new flag-run source. All test servers exited.
 
@@ -155,9 +155,9 @@ none are reported for the new flag-run source. All test servers exited.
 Run from the repository root; every output name must be fresh.
 
 ```powershell
-python -B tools/strafe_fixture_build.py --out .codex-research/flag-build-NEW
-python -B tools/strafe_flag_matrix.py --build .codex-research/flag-build-NEW --assets 'game_directory/Jedi Academy/GameData' --tape tools/fixtures/strafe_flag/kejim_red_i2_guide.csv --native-commands tools/fixtures/strafe_flag/kejim_red_i2_planned.csv --out .codex-research/flag-matrix-NEW --port 29650
-python -B tools/strafe_flag_report.py --matrix .codex-research/flag-matrix-NEW --out .codex-research/flag-audit-NEW
+python -B tools/strafe_fixture_build.py --out flag-build-NEW
+python -B tools/strafe_flag_matrix.py --build flag-build-NEW --assets 'game_directory/Jedi Academy/GameData' --tape tools/fixtures/strafe_flag/kejim_red_i2_guide.csv --native-commands tools/fixtures/strafe_flag/kejim_red_i2_planned.csv --out flag-matrix-NEW --port 29650
+python -B tools/strafe_flag_report.py --matrix flag-matrix-NEW --out flag-audit-NEW
 python -B -m unittest discover -s tools -p 'test_strafe*.py'
 python -B -m unittest discover -s tools -p 'test_bot_test_runner.py'
 ```

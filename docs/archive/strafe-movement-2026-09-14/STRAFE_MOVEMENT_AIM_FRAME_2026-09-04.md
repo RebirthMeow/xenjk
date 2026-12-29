@@ -38,7 +38,7 @@ live contact remain untested.
 
 ### Seven paired bounded native runs
 
-Artifact: `.codex-research/strafe-aimframe-bounded-matrix-20260904`.
+Artifact: `strafe-aimframe-bounded-matrix-20260904`.
 The corrected steering picked up in **7/7**, compared with **4/7** for legacy
 steering. These are seven deterministic development cases, not an estimate of
 match success probability. Both arms use bounded planning and decision seed 1.
@@ -74,7 +74,7 @@ dispatches ranged from 5.487 to 6.889 ms. These are solo fixture measurements,
 not evidence that a server can afford that cost for every bot every frame.
 
 The initial two-case exhaustive/capped recheck is also preserved at
-`.codex-research/strafe-aimframe-fixed-pairs-20260904`: corrected exhaustive
+`strafe-aimframe-fixed-pairs-20260904`: corrected exhaustive
 planning picked up at 19.825 s for the 1.500-second handoff and 15.075 s for
 phase 3, with worst dispatches 65.402 and 54.648 ms. Corrected bounded repeats
 picked up at 18.750 and 15.000 s, with worst dispatches 7.808 and 9.136 ms.
@@ -85,17 +85,17 @@ More exhaustive work was not necessary to obtain either pickup here.
 The final clean-route regression, with the correction enabled, passed all 12
 cases with exact commands, position, velocity, pickup and clock equality at
 all **3,248 checkpoints**. Nominal pickup remains **6.700 s**. Artifact:
-`.codex-research/strafe-aimframe-clean-matrix-20260904`.
+`strafe-aimframe-clean-matrix-20260904`.
 
 The clean build, 36 strafe Python tests, four server-launcher tests, geometry
 check and whitespace check passed. No native servers remained afterward.
-`.codex-research/strafe-aimframe-audit-20260904/audit.json` verifies all 14 paired
+`strafe-aimframe-audit-20260904/audit.json` verifies all 14 paired
 recovery arms and 12 clean arms, source snapshots and hashes, staged module
 hashes, operation limits and the two complete-state-identical improvement
 roots. No installed DLLs or server configurations were changed.
 
 Fresh dedicated engine/game build with symbols:
-`.codex-research/strafe-build-aimframe-20260904`.
+`strafe-build-aimframe-20260904`.
 
 `tools/strafe_steering_check.py` compiles the production helper against a minimal
 engine API. Its independent world-vector reconstruction passed 158,720 cases
@@ -112,10 +112,10 @@ only in the steering cvar. It reports full state equality rather than assuming
 that nominally identical spawns contain identical structs.
 
 ```powershell
-python -B tools/strafe_fixture_build.py --out .codex-research/aimframe-build-NEW
-python -B tools/strafe_steering_check.py --out .codex-research/aimframe-geometry-NEW
-python -B tools/strafe_aimframe_matrix.py --build .codex-research/aimframe-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out .codex-research/aimframe-pairs-NEW --port 29930
-python -B tools/strafe_runtime_matrix.py --build .codex-research/aimframe-build-NEW --assets 'game_directory/Jedi Academy/GameData' --reference .codex-research/strafe-flag-final-matrix-20260904 --out .codex-research/aimframe-clean-NEW --port 29950 --aim-move-frame 1
+python -B tools/strafe_fixture_build.py --out aimframe-build-NEW
+python -B tools/strafe_steering_check.py --out aimframe-geometry-NEW
+python -B tools/strafe_aimframe_matrix.py --build aimframe-build-NEW --assets 'game_directory/Jedi Academy/GameData' --out aimframe-pairs-NEW --port 29930
+python -B tools/strafe_runtime_matrix.py --build aimframe-build-NEW --assets 'game_directory/Jedi Academy/GameData' --reference strafe-flag-final-matrix-20260904 --out aimframe-clean-NEW --port 29950 --aim-move-frame 1
 ```
 
 Native conditions remain Kejim red-i2, sv_fps 40, fixed 8 ms floating movement,

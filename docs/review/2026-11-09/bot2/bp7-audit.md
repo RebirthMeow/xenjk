@@ -1,6 +1,6 @@
 # BP-7 audit: every writer of what the deferred save snapshot copies
 
-Read-only audit of worktree `claude/bot2-review-next` at `bc503e8f` plus the uncommitted working change another
+Read-only audit of worktree `bot2-review-next` at `bc503e8f` plus the uncommitted working change another
 session is making in `GuideFold`/`GuideFor` (+20 lines at ~2303; it touches no edge writer). Line numbers are the
 working tree's `codemp/game/bot2_graph.c` unless noted; subtract 20 for HEAD past line 2303. Nothing was built or run.
 

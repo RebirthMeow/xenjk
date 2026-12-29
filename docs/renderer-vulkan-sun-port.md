@@ -3,9 +3,9 @@
 Owner order: after the JKSunny speed fixes (one MSAA resolve with post-processing at 1x, SSAO cost, bloom and HDR
 settings). Measurement background: [renderer-bench.md](renderer-bench.md).
 
-- **Reference:** rend2, `.codex-research/renderer-bench/src/somaz-prof/shared/rd-rend2` (branch `perf/rend2`),
+- **Reference:** rend2, `renderer-bench/src/somaz-prof/shared/rd-rend2` (branch `perf/rend2`),
   written R below.
-- **Target:** JKSunny, `.codex-research/renderer-bench/src/jksunny-perf/codemp/rd-vulkan` (branch `perf/vulkan`),
+- **Target:** JKSunny, `renderer-bench/src/jksunny-perf/codemp/rd-vulkan` (branch `perf/vulkan`),
   written V below.
 - Line numbers are from the 2026-10-08 trees.
 
@@ -63,7 +63,7 @@ settings). Measurement background: [renderer-bench.md](renderer-bench.md).
   diffuse now collapse with their lightmap stage as in rend2, which fixed most of the model brightness gap
   (8b679a8e5); `colorScale` on unlit stages and the sky (8b679a8e5). Left: the police car's remaining gap, (f), (g).
   Details and numbers in [renderer-bench.md](renderer-bench.md).
-- **2026-10-09 (R4):** the owner's "urban shadows softer and fainter" was not in the shadow inputs (cascades,
+- **2026-10-09 (R4):** the report of softer and fainter urban shadows was not in the shadow inputs (cascades,
   bias, sampler, depth range, sun colour and overbright are identical; the shadow-value views match). rend2 turns each
   lightmap style stage into a lit copy of the stage, so a surface with N styles gets the sun N+1 times; urban's street
   carries 3 styles. `r_sunStylePasses` (default 1) copies that (b24362a11). Also: cascades cull faces by the light

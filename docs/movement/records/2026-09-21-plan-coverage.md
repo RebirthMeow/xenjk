@@ -4,11 +4,11 @@ Recorded 2026-09-21. Read-only analysis of retained evidence. No native run,
 no source change, no rebuild. Tool:
 [movement_plan_coverage.py](../../../tools/movement_plan_coverage.py) with
 [its unit test](../../../tools/test_movement_plan_coverage.py); reports in
-`.codex-research/plan-coverage-20260921-a/`; inputs are the sixteen
+`plan-coverage-20260921-a/`; inputs are the sixteen
 successor-aim confirmation worlds
-(`.codex-research/successor-aim-20260920-a/confirm-{0,1}-r{1..8}/red_out_L1_stand`),
+(`successor-aim-20260920-a/confirm-{0,1}-r{1..8}/red_out_L1_stand`),
 the 2026-09-16 seeded graph cache
-(`.codex-research/move-review-20260916-seeded-b/red_out_L1_stand`) and each
+(`move-review-20260916-seeded-b/red_out_L1_stand`) and each
 world's own written cache, all bound by hash in the report.
 
 This is the [plan-coverage diagnostic](../../archive/movement-2026-10-05/PLAN.md#the-plan-coverage-diagnostic)

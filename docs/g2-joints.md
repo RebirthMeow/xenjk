@@ -1,6 +1,6 @@
 # Ghoul2 models bent about their own joints (r_g2Joints), 2026-10-18
 
-Owner decision 2026-10-18 (option A of `.codex-research/ff7r-chars-20261015/EXPLORE_20261018.md`): converted
+Owner decision 2026-10-18 (option A of `ff7r-chars-20261015/EXPLORE_20261018.md`): converted
 characters keep their own proportions and the renderer bends them about their own joints, client side, so they look
 right on any server and with any mod's cgame.
 
@@ -65,13 +65,13 @@ model's own parent (`lhand`), it rides her hand.
 - `plan["joints_file"]`: write `model.joints`. `plan["finger_chains"] = "descend"`: fill each digit's JKA finger
   joints along one chain (standard Tifa's glove knuckle helper `L_KnuckleMiddleA_Spo` took `d4_j2` under the depth
   rule, leaving middle/ring/pinky with one joint). Both opt-in; converter defaults unchanged.
-- The FF7R pipeline (`.codex-research/ff7r-chars-20261015/run_char.py`) sets both; `make_pack.py` packs the file.
+- The FF7R pipeline (`ff7r-chars-20261015/run_char.py`) sets both; `make_pack.py` packs the file.
 
 ## Verification (2026-10-18, FF7R Tifa, BOTH_STAND1, dev DLL)
 
 - The game's own mesh dump (charshadowdump) against an independent Python port of the same math
-  (`.codex-research/ff7r-chars-20261015/cycles_grid/g2joints_ref.py`, Blender + the JKA GLM importer): median 0.3 mm,
+  (`ff7r-chars-20261015/cycles_grid/g2joints_ref.py`, Blender + the JKA GLM importer): median 0.3 mm,
   p95 0.4 mm; `r_g2Joints 0` against stock Blender: the same; the crossed pairs differ by 20-24 mm at p95.
 - Bind-pose face shots are unchanged; vertices move up to 4.3 cm in the stand pose; soles rise 3 mm.
 - The saber hilt stays in the corrected hand (surface bolt).
-- Record: `.codex-research/ff7r-chars-20261015/EXPLORE_20261018.md` section 4.
+- Record: `ff7r-chars-20261015/EXPLORE_20261018.md` section 4.

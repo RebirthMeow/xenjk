@@ -19,7 +19,7 @@ General aiming remains paused. The current provisional normal MP installation
 is recorded below; earlier installation statements are historical.
 
 The preceding documents are preserved in the
-[review archive](../.codex-archive/20260907T194324685Z/manifest.json).
+review archive.
 Historical protocols retain all experiments, including failed evidence.
 
 ## Current position
@@ -231,7 +231,7 @@ next AI starts from the
   samples, so a single twenty-case arm cannot resolve them. Three refuted
   designs are retained with their measured costs. Both regression suites pass
   on the same build: 26/26 temporary-body and 30/30 resource cases
-  (`.codex-research/pkgB-regression-20260911`). Record:
+  (`pkgB-regression-20260911`). Record:
   [Package B](STRAFE_MOVEMENT_PACKAGE_B_2026-09-11.md).
 
 - **Package A — attribution, not a fix.** New telemetry (`[FASTRETURN]
@@ -245,7 +245,7 @@ next AI starts from the
   depends on where the runner stands rather than on the launch, so churn itself
   lifts the reserve; a refused takeoff costs about 360 u/s within 100 ms; and
   the 250 u/s cap dominates every stretch without Force Speed. Record:
-  [attribution](../.codex-research/depleted-return-20260910-a/attribution.md).
+  attribution.
 - **Package C — corner momentum, implemented and measured.** New ground-turn
   speed law with the lateral bound *selected* by a new pure check
   (`tools/strafe_corner_track_check.py`) rather than assumed, pass-through
@@ -257,7 +257,7 @@ next AI starts from the
   landed (`strafe_route_resume_check.py`, `strafe_catalog_check.py`) were
   repaired and pass. Record and honest gaps, including the unmeasured T4 and
   the untouched body/resource regressions:
-  [corner momentum](../.codex-research/corner-momentum-20260910/record.md).
+  corner momentum.
 
 **Owner review identified unresolved return blockers (September 10).** The
 seven issues below remain the work order; A and C address issues 1, 4 and 5 in
@@ -419,7 +419,7 @@ complete fall from a cached-route rejoin at a 1170 u/s takeoff made from about
 a gap, a deep drop or a climb that ground momentum cannot make (mocked check
 passes; a first momentum-only gate failed 17/26 temporary-body cases and three later variants two more each; all were replaced before the retained regressions). The
 R8 `adapter-s4` death remains unclassified; the retained traces show a mid-air
-body contact with client 4 as the candidate mechanism. Regressions on the final Q1 revision: resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`.codex-research/strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced. Timing remains measured failed (R8).
+body contact with client 4 as the candidate mechanism. Regressions on the final Q1 revision: resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced. Timing remains measured failed (R8).
 K07 remains unqualified; Q2–Q5 follow in order.
 
 ### Previous R9 checkpoint
@@ -473,7 +473,7 @@ finished at 13:39 UTC; no timing arms ran. **K07 remains unqualified.**
 ### Previous R6 checkpoint
 
 R6 (September 8) executed the K07 review's packets and qualified one
-revision on `.codex-research/strafe-build-r6-freeze-20260908b`
+revision on `strafe-build-r6-freeze-20260908b`
 (committed as `4414eddc`: `ai_bot2_localnav.c` continuation policy,
 `ai_bot2_route.c` observe-only jump reserve; integrated into local `master`
 on September 8). The
@@ -532,7 +532,7 @@ remains open.
 The new motion is native-tested through production dispatch in private test
 worlds. Normal MP still uses the older installed Runner_v2; nothing has been
 promoted. Current native sources match the 1,102-input manifest in
-`.codex-research/strafe-build-r4-lifecycle-a5a81bcd5a554bbc89eb423fc4fe950b`
+`strafe-build-r4-lifecycle-a5a81bcd5a554bbc89eb423fc4fe950b`
 (cost/contention arms); the lifecycle campaign ran on
 `strafe-build-r4-lifecycle-65dba03922fd42d6a80304a379cd8d5b`, which differs
 only by the cost fixture's two-client world, hold-relative impulse and blue
@@ -661,32 +661,32 @@ Paths are repository-relative; use exact paths for ignored research outputs.
 
 | Purpose | Artifact |
 |---|---|
-| **Tap repair: declaration, three repetitions, scored comparison** | `.codex-research/pkgD-tapfix-20260912/`: `manifest.json` (frozen 2026-09-12T02:46:35Z), `run_cases.py`, `collect.sh`, `collect-r3.sh`, `score.sh`, `regressions.sh`, `tap_losses.py`, `summarize.py`, `verify_hashes.py`, `candidate-r{1,2,3}/` (60 worlds) with `-audit/-losses/-windows/-falls` outputs, the step-4 arm re-read as `step4-candidate-r{1,2,3}-*`, `report-tapfix.json`, `preflight/`, and two retained failures: `candidate-r3-sourcedrift/` (sixteen worlds refused after a mid-collection comment edit) and `tapfix2-candidate-r{1,2,3}/` (three complete repetitions superseded when that comment was corrected). Build `strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`; regressions `.codex-research/pkgD-tapfix-regression/`; checks `.codex-research/pkgD-tap-checks/` including the `falsify-old-rule` build that fails the new assertions |
-| **Branch step 3 (BR-B) manifest, arms and report** | `.codex-research/pkgD-step3-20260911/`: `manifest-v2.json` (frozen before collection), `cases.json` (12 seeded from recorded grounded states), `run_cases.py`, `connector_stations.py` + `connector-stations.json` (the station fit), `author-brb/` (assets and `author.json`), `assets/` (30-route catalog + 4-declaration sidecar), `control-r{1,2,3}/` and `candidate-r{1,2,3}/` (72 worlds) with `*-audit.json`, `report.json`, and `bra-recheck/` (BR-A's own four cases on this build). Builds `strafe-build-bra4-31a4ef26…` (control) and `strafe-build-brb3-680c73cc…` (candidate). Checks `.codex-research/pkgD-step3-checks/`, `pkgD-step3-catalog-check3/`, `pkgD-step3-fr-check3/`; regressions `.codex-research/pkgD-step3-regression/` |
-| **K07 (R5) freeze and arms** | Build `.codex-research/strafe-build-k07-freeze-20260907` (1,102 sources); cost `strafe-k07-cost-20260907/{adapter-s1..s4,control,sixteen,adapter-rendezvous-8,sixteen-rendezvous-8}/` with `*-audit/summary.json`; lifecycle `strafe-k07-lifecycle-20260907/` + `-report/`; supported `strafe-k07-supported-adapter-20260907/` + `-report/`; full-route `strafe-k07-fullroute-20260907-v2/` + `-report/` (`-v1/` retained, three runner processes failed to start); continuity `strafe-k07-continuity-{candidate,baseline}-20260907/` (`aggregate.json`, `opposition-audit.json`); candidate play smoke `strafe-k07-play-candidate-smoke-20260907/`; M2 `strafe-k07-m2-evaluation-20260907/` + `-audit/` (`-aborted/` retained); mocked checks `strafe-{flight-adapter,forecast-guard,movecontrol,flight}-check-k07-20260907-v1/` |
-| **R4 lifecycle campaign and audit** | `.codex-research/strafe-flight-lifecycle-r4-20260907-v3/` (frozen plan, 18 cases) and `…-v3-report/{report,summary}.json`; `…-v2/` with `-v2-report-v1/` (frozen under the literal 3 s reaction gate, two cases failed it) and `…-r4-20260907/` (earlier build, blocker over the gap, first audit's defect) retained; smoke `strafe-flight-lifecycle-smoke-20260907/` |
-| R4 cost and contention arms | `.codex-research/strafe-flight-cost-r4-20260907/{baseline,baseline-b7,control-b7,sixteen,contention-hold,pair-baseline*,pair-hold-*}/` with `*-audit/summary.json`; clustered-start smokes `strafe-cost-contention-smoke-20260907/` |
-| R4 mocked and pure checks | `.codex-research/strafe-flight-adapter-check-r4-20260907-v5/` (74 scenarios; `-v1-failed`, `-v4-linkfail` retained), `strafe-forecast-guard-check-r4-20260907/`, `strafe-movecontrol-check-r4-20260907/`, `strafe-flight-check-r4-20260907/` |
-| R4 builds | `.codex-research/strafe-build-r4-lifecycle-a5a81bcd…` (current: cost arms, per-team spawn), `…-65dba039…` (lifecycle campaigns v2/v3, eight-bot `baseline`), `…-7c6c754a…` (two-client world, pair arms), `…-0b8e6bce…` (campaign v1), `…-89436f6c…` (smokes), `…-fafd3cbb…` and `…-144bf517…` (intermediate, the latter identical in source to `…-7c6c754a…`); each with its build log and source manifest |
-| Independent current review | `.codex-research/strafe-direction-review-20260907-v1/review.json` and `review.py`; hashed inputs, raw CSV/log recomputation |
-| Latest runtime cases and frozen predicates | `.codex-research/strafe-flight-native-audit-20260907/plan.json`, twelve case directories with CSV, report and server log |
-| K05 holdout campaign and audit | `.codex-research/strafe-flight-native-r3-holdout-20260907/` (frozen plan, phases 1/4/7, `--forecast-guard`) and `…-holdout-20260907-report/summary.json` |
-| R3 development campaigns | `.codex-research/strafe-flight-native-r3-20260907/` (latency model), `…-r3-oracle-20260907/` (`--flight-exhaustive 2`), `…-r3-rebake-20260907/` (re-baked artifact), each with a `-report/` audit |
-| Re-baked runtime artifact | `.codex-research/strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/{flight.txt,artifact.json}` with `runtime_rerank` bindings to the oracle campaign |
-| Eight-bot cost with the re-baked artifact | `.codex-research/strafe-flight-cost-r3-20260907/{adapter-guard,control}/` and `*-audit/` |
-| Latest eight-bot evidence (R2 guard comparison) | `.codex-research/strafe-flight-cost-r2-20260907-v2/{adapter-guard,adapter-guard-exhaustive,adapter-legacy,control}/` with `*-audit/summary.json`, build `strafe-build-r2-guard-b72e8685…`; `…-r2-20260907/` (guard only, before the controller pruning) and `…-r2-20260907-v3/` (final-tree rebind) retained |
-| R1 eight-bot evidence (legacy guard, complete accounting) | `.codex-research/strafe-flight-cost-r1-20260907-v2/{adapter,control,adapter-audit,control-audit}/`; the earlier `…-r1-20260907/` collection on build `…-d7eb8507…` is retained and differs only by a header comment |
-| Guard and controller harnesses | `.codex-research/strafe-forecast-guard-check-20260907/result.json`, `.codex-research/strafe-movecontrol-check-r2-20260907/result.json`, `.codex-research/strafe-flight-adapter-check-r2-20260907-v3/result.json` |
-| Campaign outcome audit | `.codex-research/strafe-flight-native-report-20260907-v1/summary.json` over the twelve reviewed cases |
-| R3 native build | `.codex-research/strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464/` (1,100 sources); R2 build `strafe-build-r2-guard-a84f1f87…`, R1 build `strafe-build-r1-accounting-65095a07…` and review build `strafe-build-flight-audit-20260907/` retained |
-| Review-time eight-bot evidence (dispatch-only) | `.codex-research/strafe-flight-cost-audit-20260907/{adapter,control,adapter-audit,control-audit}/` |
-| Runtime artifact (offline bake, superseded for runtime by the re-bake above) | `.codex-research/strafe-flight-artifact-4a724cbaf7da4b9b92f790a672313738/{flight.txt,artifact.json}` |
-| R3 mocked adapter check | `.codex-research/strafe-flight-adapter-check-r3-20260907-v3/result.json` (61 scenarios: accounting hooks, scoped guard, issued-command contract, skew override, refusal resume, oracle diagnostic) |
-| K03 offline phase gate | `.codex-research/strafe-chain2-phasegate-6df2e0f20b5748baaa692bc683cdd1a8/speed-gate.json` |
-| K02 development/selection | `.codex-research/strafe-chain2-development-b754d07ed53f4033902165e3d3c6f2ca/` |
-| K01 native focus | `.codex-research/strafe-chain2-focus-v1-20260907/campaign/chain-report-v4.json`; failedv1 retained |
-| Expanded88 seed evidence | `.codex-research/strafe-window-seed-v2-20260907/seed-report-v1.json` |
-| Diagnostic guard profile | `.codex-research/strafe-flight-diag-20260907/`; separate reverted diagnostic build, not current timing qualification |
+| **Tap repair: declaration, three repetitions, scored comparison** | `pkgD-tapfix-20260912/`: `manifest.json` (frozen 2026-09-12T02:46:35Z), `run_cases.py`, `collect.sh`, `collect-r3.sh`, `score.sh`, `regressions.sh`, `tap_losses.py`, `summarize.py`, `verify_hashes.py`, `candidate-r{1,2,3}/` (60 worlds) with `-audit/-losses/-windows/-falls` outputs, the step-4 arm re-read as `step4-candidate-r{1,2,3}-*`, `report-tapfix.json`, `preflight/`, and two retained failures: `candidate-r3-sourcedrift/` (sixteen worlds refused after a mid-collection comment edit) and `tapfix2-candidate-r{1,2,3}/` (three complete repetitions superseded when that comment was corrected). Build `strafe-build-tapfix3-94d7f4640ef74bce82a13f833aecfbf3`; regressions `pkgD-tapfix-regression/`; checks `pkgD-tap-checks/` including the `falsify-old-rule` build that fails the new assertions |
+| **Branch step 3 (BR-B) manifest, arms and report** | `pkgD-step3-20260911/`: `manifest-v2.json` (frozen before collection), `cases.json` (12 seeded from recorded grounded states), `run_cases.py`, `connector_stations.py` + `connector-stations.json` (the station fit), `author-brb/` (assets and `author.json`), `assets/` (30-route catalog + 4-declaration sidecar), `control-r{1,2,3}/` and `candidate-r{1,2,3}/` (72 worlds) with `*-audit.json`, `report.json`, and `bra-recheck/` (BR-A's own four cases on this build). Builds `strafe-build-bra4-31a4ef26…` (control) and `strafe-build-brb3-680c73cc…` (candidate). Checks `pkgD-step3-checks/`, `pkgD-step3-catalog-check3/`, `pkgD-step3-fr-check3/`; regressions `pkgD-step3-regression/` |
+| **K07 (R5) freeze and arms** | Build `strafe-build-k07-freeze-20260907` (1,102 sources); cost `strafe-k07-cost-20260907/{adapter-s1..s4,control,sixteen,adapter-rendezvous-8,sixteen-rendezvous-8}/` with `*-audit/summary.json`; lifecycle `strafe-k07-lifecycle-20260907/` + `-report/`; supported `strafe-k07-supported-adapter-20260907/` + `-report/`; full-route `strafe-k07-fullroute-20260907-v2/` + `-report/` (`-v1/` retained, three runner processes failed to start); continuity `strafe-k07-continuity-{candidate,baseline}-20260907/` (`aggregate.json`, `opposition-audit.json`); candidate play smoke `strafe-k07-play-candidate-smoke-20260907/`; M2 `strafe-k07-m2-evaluation-20260907/` + `-audit/` (`-aborted/` retained); mocked checks `strafe-{flight-adapter,forecast-guard,movecontrol,flight}-check-k07-20260907-v1/` |
+| **R4 lifecycle campaign and audit** | `strafe-flight-lifecycle-r4-20260907-v3/` (frozen plan, 18 cases) and `…-v3-report/{report,summary}.json`; `…-v2/` with `-v2-report-v1/` (frozen under the literal 3 s reaction gate, two cases failed it) and `…-r4-20260907/` (earlier build, blocker over the gap, first audit's defect) retained; smoke `strafe-flight-lifecycle-smoke-20260907/` |
+| R4 cost and contention arms | `strafe-flight-cost-r4-20260907/{baseline,baseline-b7,control-b7,sixteen,contention-hold,pair-baseline*,pair-hold-*}/` with `*-audit/summary.json`; clustered-start smokes `strafe-cost-contention-smoke-20260907/` |
+| R4 mocked and pure checks | `strafe-flight-adapter-check-r4-20260907-v5/` (74 scenarios; `-v1-failed`, `-v4-linkfail` retained), `strafe-forecast-guard-check-r4-20260907/`, `strafe-movecontrol-check-r4-20260907/`, `strafe-flight-check-r4-20260907/` |
+| R4 builds | `strafe-build-r4-lifecycle-a5a81bcd…` (current: cost arms, per-team spawn), `…-65dba039…` (lifecycle campaigns v2/v3, eight-bot `baseline`), `…-7c6c754a…` (two-client world, pair arms), `…-0b8e6bce…` (campaign v1), `…-89436f6c…` (smokes), `…-fafd3cbb…` and `…-144bf517…` (intermediate, the latter identical in source to `…-7c6c754a…`); each with its build log and source manifest |
+| Independent current review | `strafe-direction-review-20260907-v1/review.json` and `review.py`; hashed inputs, raw CSV/log recomputation |
+| Latest runtime cases and frozen predicates | `strafe-flight-native-audit-20260907/plan.json`, twelve case directories with CSV, report and server log |
+| K05 holdout campaign and audit | `strafe-flight-native-r3-holdout-20260907/` (frozen plan, phases 1/4/7, `--forecast-guard`) and `…-holdout-20260907-report/summary.json` |
+| R3 development campaigns | `strafe-flight-native-r3-20260907/` (latency model), `…-r3-oracle-20260907/` (`--flight-exhaustive 2`), `…-r3-rebake-20260907/` (re-baked artifact), each with a `-report/` audit |
+| Re-baked runtime artifact | `strafe-flight-artifact-r3-e45e351d2d1d4ec6be2d05360f17d160/{flight.txt,artifact.json}` with `runtime_rerank` bindings to the oracle campaign |
+| Eight-bot cost with the re-baked artifact | `strafe-flight-cost-r3-20260907/{adapter-guard,control}/` and `*-audit/` |
+| Latest eight-bot evidence (R2 guard comparison) | `strafe-flight-cost-r2-20260907-v2/{adapter-guard,adapter-guard-exhaustive,adapter-legacy,control}/` with `*-audit/summary.json`, build `strafe-build-r2-guard-b72e8685…`; `…-r2-20260907/` (guard only, before the controller pruning) and `…-r2-20260907-v3/` (final-tree rebind) retained |
+| R1 eight-bot evidence (legacy guard, complete accounting) | `strafe-flight-cost-r1-20260907-v2/{adapter,control,adapter-audit,control-audit}/`; the earlier `…-r1-20260907/` collection on build `…-d7eb8507…` is retained and differs only by a header comment |
+| Guard and controller harnesses | `strafe-forecast-guard-check-20260907/result.json`, `strafe-movecontrol-check-r2-20260907/result.json`, `strafe-flight-adapter-check-r2-20260907-v3/result.json` |
+| Campaign outcome audit | `strafe-flight-native-report-20260907-v1/summary.json` over the twelve reviewed cases |
+| R3 native build | `strafe-build-r3-oracle-7851ea4040a949fe90b10b3dd3465464/` (1,100 sources); R2 build `strafe-build-r2-guard-a84f1f87…`, R1 build `strafe-build-r1-accounting-65095a07…` and review build `strafe-build-flight-audit-20260907/` retained |
+| Review-time eight-bot evidence (dispatch-only) | `strafe-flight-cost-audit-20260907/{adapter,control,adapter-audit,control-audit}/` |
+| Runtime artifact (offline bake, superseded for runtime by the re-bake above) | `strafe-flight-artifact-4a724cbaf7da4b9b92f790a672313738/{flight.txt,artifact.json}` |
+| R3 mocked adapter check | `strafe-flight-adapter-check-r3-20260907-v3/result.json` (61 scenarios: accounting hooks, scoped guard, issued-command contract, skew override, refusal resume, oracle diagnostic) |
+| K03 offline phase gate | `strafe-chain2-phasegate-6df2e0f20b5748baaa692bc683cdd1a8/speed-gate.json` |
+| K02 development/selection | `strafe-chain2-development-b754d07ed53f4033902165e3d3c6f2ca/` |
+| K01 native focus | `strafe-chain2-focus-v1-20260907/campaign/chain-report-v4.json`; failedv1 retained |
+| Expanded88 seed evidence | `strafe-window-seed-v2-20260907/seed-report-v1.json` |
+| Diagnostic guard profile | `strafe-flight-diag-20260907/`; separate reverted diagnostic build, not current timing qualification |
 
 The [native experiment log](STRAFE_MOVEMENT_FLIGHT_NATIVE_2026-09-07.md) retains
 iteration detail; its old cost/guard conclusions are corrected by this review.

@@ -111,7 +111,7 @@ without establishing Kejim completion or eight-active-bot affordability.
 ## Result — gate remains open
 
 The frozen declaration is retained with
-`.codex-research/strafe-adverse-regions-20260906/`. All eight cells trigger
+`strafe-adverse-regions-20260906/`. All eight cells trigger
 their reserved second wave, producing 155 training roots. Independent raw
 reconstruction reproduces both refinement decisions and the final bake.
 All 48 previous evaluation roots now pass, but four of 32 unseen roots refuse
@@ -129,9 +129,9 @@ an active-travel improvement. Among 76 executed pairs, mean pre-finish walking
 increases about 0.99 percentage points and active idle is essentially unchanged.
 
 The independent audit is
-`.codex-research/strafe-adverse-independent-audit-20260906.json`; detailed
+`strafe-adverse-independent-audit-20260906.json`; detailed
 refusal and travel analysis is
-`.codex-research/strafe-adverse-failures-20260906.json`. The separate auditor
+`strafe-adverse-failures-20260906.json`. The separate auditor
 normalizes integer candidate keys through JSON before semantic comparison;
 the frozen campaign helper's integer/string mismatch is retained. It compares
 substantive bake contents and raw artifact hashes without treating rebuilt

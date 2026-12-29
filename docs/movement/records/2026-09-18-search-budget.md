@@ -37,7 +37,7 @@ Windows, so the resolution is real.
 ## Measured
 
 Build `move-build-step0-20260918-a`, case `red_out_L1_stand`, `--rounds 3`,
-worlds under `.codex-research/step0-batch{4,32}-20260918`.
+worlds under `step0-batch{4,32}-20260918`.
 
 | arm | wall s | rollout CPU s | CPU % | rollouts/s wall | sim frames/s CPU | x real time |
 |---|---:|---:|---:|---:|---:|---:|

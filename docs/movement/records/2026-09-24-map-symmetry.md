@@ -4,7 +4,7 @@ Recorded 2026-09-24. Analysis only: no source or binary changed, no native
 world run. Follows the [respawn4 mirror record](2026-09-24-respawn4-mirror.md),
 which traced a 2.5 s red/blue gap on Kejim to the 32-unit graph grid.
 Scripts and the full scan are retained in
-`.codex-research/map-symmetry-20260924-a/`.
+`map-symmetry-20260924-a/`.
 
 ## Method
 

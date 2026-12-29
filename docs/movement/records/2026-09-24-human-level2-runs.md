@@ -2,7 +2,7 @@
 
 Recorded 2026-09-24. The owner recorded four red-stand to blue-flag runs with
 `tools/human_route_record.py` (session
-`.codex-research/human-route-20260924T153631627402Z/`, recordings under
+`human-route-20260924T153631627402Z/`, recordings under
 `server/base/bot2-route/`). Human client commands are 8 ms (`pmove_msec 8`);
 bots send 25 ms commands outside climbs.
 
@@ -34,5 +34,5 @@ the upper route (entry 1 roots near (180, -765, 1912)).
 
 Diagnostic and target only; nothing of the recording is replayed or given to
 the planner. The next explorer run
-(`.codex-research/explorer-l2rb-chain-20260924-a.sh`) requires the state
+(`explorer-l2rb-chain-20260924-a.sh`) requires the state
 edges of each class's level-1 tape, a route the bot found itself.

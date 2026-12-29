@@ -57,10 +57,10 @@ Results will be recorded here and summarized in the active scorecard.
 
 ## First outcome and representation correction
 
-Build `.codex-research/strafe-build-corners-v1-20260906`, source snapshot
-`.codex-research/strafe-corners-v1-source-20260906`, paired smoke
-`.codex-research/strafe-corners-smoke-v1-20260906`, audits
-`.codex-research/strafe-corners-smoke-v1-audit-20260906`.
+Build `strafe-build-corners-v1-20260906`, source snapshot
+`strafe-corners-v1-source-20260906`, paired smoke
+`strafe-corners-smoke-v1-20260906`, audits
+`strafe-corners-smoke-v1-audit-20260906`.
 Baseline passes; candidate fails the unchanged two-capture gate. Both teams
 remain alive without the audited ten-second stalls, but first trips slow from
 57.400/57.025 to75.500/75.875 seconds and idle rises to24.11/24.09%.
@@ -96,9 +96,9 @@ further handle families or relaxing clearance gates.
 
 ## Second outcome and support representation review
 
-Build `.codex-research/strafe-build-corners-v2-20260906`, source snapshot
-`.codex-research/strafe-corners-v2-source-20260906`, smoke/audits at
-`.codex-research/strafe-corners-smoke-v2[-audit]-20260906`.
+Build `strafe-build-corners-v2-20260906`, source snapshot
+`strafe-corners-v2-source-20260906`, smoke/audits at
+`strafe-corners-smoke-v2[-audit]-20260906`.
 Both arms pass the existing native/resource/lifecycle smoke audit. Candidate
 first trips are57.275/57.350 seconds, idle5.456/5.187%, walking54.038/53.182%.
 There are still zero accepted connections. The idle bug no longer occurs, but
@@ -135,9 +135,9 @@ execute without contract departures and produce useful complete-trip movement.
 
 ## Third outcome and continuation
 
-Build `.codex-research/strafe-build-corners-v3-20260906`, smoke
-`.codex-research/strafe-corners-smoke-v3-20260906`, audits
-`.codex-research/strafe-corners-smoke-v3-audit-20260906`.
+Build `strafe-build-corners-v3-20260906`, smoke
+`strafe-corners-smoke-v3-20260906`, audits
+`strafe-corners-smoke-v3-audit-20260906`.
 Native preparation accepts four connections and refuses four per direction,
 matching the independent BSP explanation. Both teams finish two native trips;
 all existing smoke gates pass and neither records an interval-contract release.
@@ -176,7 +176,7 @@ justifies the unchanged30-case resource campaign and defended development.
 
 ## Fourth outcome and Speed command regulation
 
-Build `.codex-research/strafe-build-corners-v4-20260906` passes both native
+Build `strafe-build-corners-v4-20260906` passes both native
 30-case resource arms. The same-build smoke is faster for both teams:
 56.675/56.500 seconds versus57.400/57.025, with idle4.279/4.381% and
 walking57.962/57.832%. Eight curves execute per first trip. One gentle curve
@@ -187,7 +187,7 @@ strafe acceleration there. Roughly one second of preparation now overlaps
 105–114 units of useful motion; that is the primary elapsed-time gain.
 
 Resource comparison at
-`.codex-research/strafe-corners-resource-v4-audit-20260906/comparison.json`:
+`strafe-corners-resource-v4-audit-20260906/comparison.json`:
 mean time56.934→56.583s, idle5.244→4.933%, walking59.218→57.244%.
 All30 walking comparisons improve, but two blue Speed8000/phase3,6 cases
 regress by3.950/4.250s. Phase0 also has the same contract departure despite
@@ -202,7 +202,7 @@ correctly releases. Two cases then interrupt replanning with corner recovery.
 
 All four v4 pit/reachable-drop regressions pass. The static body case also
 completes with its existing sampled progress audit. Evidence:
-`.codex-research/strafe-corners-regression-v4-20260906`.
+`strafe-corners-regression-v4-20260906`.
 
 Version5 adds optional legal analog ground throttle to the local command
 selector. `Bot2_MoveControlLimited` uses
@@ -221,7 +221,7 @@ The fixed defended qualification and cost checks remain open.
 
 The fresh v5 blue Speed8000/phase0,3,6 controls all pass native audit with zero
 contract releases; first trips53.900/55.100/53.650 seconds. Evidence:
-`.codex-research/strafe-corners-speed-v5-20260906` and its `-audit` sibling.
+`strafe-corners-speed-v5-20260906` and its `-audit` sibling.
 Phase3 still waits0.525s at a retained short bevel, until Speed expires.
 Its remaining next-goal distance is approximately24.96, just outside the
 24-unit arrival set. The requested speed around51.85 is below half a full
@@ -240,7 +240,7 @@ unchanged.
 
 ## Sixth outcome and recovery connection handoff
 
-Build `.codex-research/strafe-build-corners-v6-20260906` passes all three
+Build `strafe-build-corners-v6-20260906` passes all three
 retained blue Speed controls, both full 30-case resource arms, and all four
 drop controls. The old API's baseline travel is unchanged. Solo mean idle is
 5.244→4.219%, walking 59.218→57.592%, trip time 56.934→56.613 seconds.
@@ -261,10 +261,10 @@ contain per-frame trace refusal reasons; the exact collision mechanism remains
 a hypothesis. A separate trace-enabled defended diagnostic retains additional
 horizontal-bound and floor-missing refusals, and is not an exact replay.
 
-Evidence: `.codex-research/strafe-corners-resource-v6-audit-20260906/`,
-`.codex-research/strafe-corners-regression-v6-20260906/`,
-`.codex-research/strafe-corners-defended-v6-20260906/`, and
-`.codex-research/strafe-corners-defended-v6-trace-red-20260906/`.
+Evidence: `strafe-corners-resource-v6-audit-20260906/`,
+`strafe-corners-regression-v6-20260906/`,
+`strafe-corners-defended-v6-20260906/`, and
+`strafe-corners-defended-v6-trace-red-20260906/`.
 
 Next declared correction: optional `bot_recoveryAlign=1` makes the command
 honor a straight recovery connection. Turn toward the freshly revalidated
@@ -297,7 +297,7 @@ full qualification. The original defended failure remains retained regardless
 of the static controls' outcome.
 
 The alignment experiment is complete on
-`.codex-research/strafe-build-recovery-align-v1-20260906`. All eight contact
+`strafe-build-recovery-align-v1-20260906`. All eight contact
 setups and observations are valid. Both arms escape without sampled confinement
 or recovery aborts; first 64-unit displacement is 3.775s in all four controls
 and 4.275/4.025/4.025/4.025s with alignment. Static bodies did not reproduce the
@@ -314,14 +314,14 @@ also coast rather than using the old active braking command, and native slick
 or moving/body support can prevent lateral settling before the unchanged
 timeout. A future general connection executor must validate the actual short
 commanded movement against current clearance, not assume alignment is enough.
-Evidence: `.codex-research/strafe-recovery-align-contact-v1-20260906/` and
-`.codex-research/strafe-recovery-align-defended-v1-20260906/`.
+Evidence: `strafe-recovery-align-contact-v1-20260906/` and
+`strafe-recovery-align-defended-v1-20260906/`.
 
 The unchanged drop/body regressions additionally reject alignment for
 promotion. Red-low reaches 64 units at 3.175s, failing its existing 3s deadline;
 blue-high/red-high/reachable pass at 1.175/1.175/0.900s. The original static-body
 control crosses 64 units at 4.025s without sampled confinement. The retained
-audit is `.codex-research/strafe-recovery-align-regression-v1-20260906/`.
+audit is `strafe-recovery-align-regression-v1-20260906/`.
 Do not weaken the deadline or expand the measured set to hide this failure.
 
 This closes this local candidate comparison, not Kejim movement. The main speed

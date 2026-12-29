@@ -1,9 +1,9 @@
 # Knock replays: fall scenarios that reproduce the knock (2026-10-01)
 
-Owner: "fix the replays so they reproduce the knock". This record follows the scenario fixture of
+The replays have to reproduce the knock. This record follows the scenario fixture of
 [defender falls and route](2026-09-30-defender-falls-and-route.md) (`tools/defense_laps.py --scenario`,
-`scenarios.json`). Campaign: `.codex-research/knock-20261001-a/` (`runknock.py`, arms `lead400`, `lead200`,
-`atknock`). Generator: `.codex-research/falls3-20260930-a/make_knock_scenarios.py`. Builds
+`scenarios.json`). Campaign: `knock-20261001-a/` (`runknock.py`, arms `lead400`, `lead200`,
+`atknock`). Generator: `falls3-20260930-a/make_knock_scenarios.py`. Builds
 `knock-build-20261001-a` (state restore) and `knock-build-20261001-b` (+ declared knock). Uncommitted.
 
 ## The first scenario set reproduced nothing
@@ -45,7 +45,7 @@ laps worlds replay deterministically, so a repetition is not a second sample.
 
 **Why not most: the knock is partly chance even from the exact moment.** Over the source worlds, a close splash shot
 knocks its own shooter only 17-44% of the time (base D flechette alt under 120 u 36%, rocket 42%; chase D 31-44%;
-`baserate.py` in the campaign folder, run from `.codex-research`). The replays' 51% is already above that.
+`baserate.py` in the campaign folder, run from the local research folder). The replays' 51% is already above that.
 Not the cause: aim noise (none inside 200 u, `bot2_defender.c` close aim), sample lag between clients (no relation),
 shot distance or burst distance (same in knock and miss replays). 14 of 33 fired-without-hit replays took a ground
 knock the brace absorbed (`BRACE_KNOCK`), below the movement's hit threshold.
@@ -73,7 +73,7 @@ grounded have no floor within 4 u.
 ## Use
 
 ```
-KNOCK_SCEN=<scenario file> python .codex-research/knock-20261001-a/runknock.py <build> <tag> 1 6
+KNOCK_SCEN=<scenario file> python knock-20261001-a/runknock.py <build> <tag> 1 6
 ```
 
 One repetition per scenario (repetitions replay). Compare arms scenario by scenario on `fell`; a fall fix should turn
@@ -97,7 +97,7 @@ After the knock nothing helps because the knock's size decides: 9 of 12 knock-fr
 or more fall, 3 of 15 under 300. The lever is before the shot, and the knock-safety check is the one fix with a
 measured effect.
 
-**Its misses: the flechette alt estimate is too low.** `kspredict.py` (campaign folder, run from `.codex-research`)
+**Its misses: the flechette alt estimate is too low.** `kspredict.py` (campaign folder, run from the local research folder)
 compares `SelfKnock` with the knock each braced close shot gave, over the falls3 worlds of builds h..t (13,773
 braced shots, 5,109 knocked). The estimate is above the actual knock for 86% of knocked shots, but for none of the
 114 knocks of 600 u/s or more, and those are the flechette alt's:
@@ -119,7 +119,7 @@ both burst on the shooter). Seven of the 14 knock-set falls of 400 u/s or more w
 `knock-build-20261001-c`; control build b. Nothing else differs.
 
 Before-shot replays (42, one each): own knocks 23 to 19, falls 0 to 1 (the control has none to remove, so this set
-only shows no harm). Full laps worlds (`.codex-research/fit-20261001-a/`, `run.sh`, `compare.py`): the falls3 run17
+only shows no harm). Full laps worlds (`fit-20261001-a/`, `run.sh`, `compare.py`): the falls3 run17
 configuration, 600 game s, 16 worlds an arm, two of each arm in every wave; no duplicate game logs, no crashes.
 
 | Per arm (161 game minutes each) | Control | Refit |
@@ -137,7 +137,7 @@ figures (0.55-0.7 a world); judge against the paired control only. Runner floor 
 
 ## Chase D's five falls in `fit-16` (2026-10-01)
 
-Scripts in `.codex-research/fit-20261001-a/`: `timeline.py` (one defender's events around a departure),
+Scripts in `fit-20261001-a/`: `timeline.py` (one defender's events around a departure),
 `braceslow.py`, `falltax.py` (the falls3 classifier, pointed at this campaign). Not one defect: five falls, four
 mechanisms, and the world is otherwise ordinary (168 chase D hops, 68 chases; its low kills and high captures follow
 from the falls).
@@ -164,7 +164,7 @@ by the hold and walk_fast classes.
 
 ## Speed when a plan ends: both candidates tried, neither kept (2026-10-01)
 
-Build `plan-build-20261001-a`, campaign `.codex-research/plan-20261001-a/` (`run.sh`, `compare.py`, `falltax.py`);
+Build `plan-build-20261001-a`, campaign `plan-20261001-a/` (`run.sh`, `compare.py`, `falltax.py`);
 the code is kept as `plan-fixes.patch` there and was reverted from the tree. Two guest-only settings:
 `bot_moveGuestShed` (a guest whose committed sequence ends early - a knock, a declined run-up, an objective reset -
 brakes on its walk until within 25 u/s of its wishspeed) and `bot_moveGuestRunup` (bot_moveArriveSafe's objective
@@ -203,7 +203,7 @@ trace from its origin starts solid. Each replan found a route home and the walk'
 it is clear (a trace that starts touching a wall but is not allsolid counts), and hops toward it from the third bail.
 Prints `reason=stuck_bail`.
 
-Test (`.codex-research/bail-20261001-a/`, `stuck.json`, build `bail-build-20261001-b`): the wedge pose itself is
+Test (`bail-20261001-a/`, `stuck.json`, build `bail-build-20261001-b`): the wedge pose itself is
 refused by the corner start (solid), so the fall is replayed from the sample before landing (`fall_355275`, airborne,
 carrying, 31 health). Bail off: lands at (-741.9, -335.1, 1380.4) and stays the whole 40 s. Bail on: two blocked walk
 bails, then the hop; out of the wedge 7.5 s after landing. Runner floor (Kejim classes 150 and 50): 24 of 24 each,

@@ -63,7 +63,7 @@ All cells use the seed and the bound library, with the harness off.
 ## 1. Attribution
 
 Build `row5-build-20260922-a`. It carries the link-rung removal and the v3
-columns; nothing else changed. Worlds are under `.codex-research/row5-20260922-a/`
+columns; nothing else changed. Worlds are under `row5-20260922-a/`
 and are read by `analyse_cost.py` there.
 
 | World | p95 | p99 | Worst | Planner | Rollouts | Planner per call | Expansions per call | us per expansion |
@@ -87,7 +87,7 @@ budget never divided. The 671 ms frame is the synchronized first search.
 
 ## 2. The planner, exactly
 
-Build `row5-build-20260922-b`; worlds under `.codex-research/row5-20260922-c/`.
+Build `row5-build-20260922-b`; worlds under `row5-20260922-c/`.
 (The `-b` directory is one stopped world, recorded in its `STOPPED.txt`.)
 
 **What changed** (`bot2_graph.c`, `bot2_move.c`):
@@ -138,7 +138,7 @@ because it is rollouts.
 
 ## 3. The finish phase, resumable
 
-Build `row5-build-20260922-c`; worlds under `.codex-research/row5-20260922-d/`.
+Build `row5-build-20260922-c`; worlds under `row5-20260922-d/`.
 
 **What changed** (`StraightJudge`, `bot2_move.c`):
 - The judge's phases are now candidates, reroute pass, tap pass, finish.
@@ -184,7 +184,7 @@ Build `row5-build-20260922-c`; worlds under `.codex-research/row5-20260922-d/`.
 
 Build `row5-build-20260922-d` adds five counters to the cost row: budget
 searches, hits, not ready, refused at the state compare, and other refusals.
-Worlds are under `.codex-research/row5-20260922-e/`.
+Worlds are under `row5-20260922-e/`.
 
 | World | Searches | Served | Not ready | Refused, state | Refused, other |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -247,10 +247,10 @@ the world's timings invalid.
 - So the budget is decision-identical in the fixture as well, and there is a
   **spawn start that kills the bot**. That is a movement-safety item for the
   strafe-quality work, outside the benchmark's cases.
-- Worlds: `.codex-research/row5-20260922-f/`.
+- Worlds: `row5-20260922-f/`.
 
 **One bot, budget off and on** (build e; only worlds that live, which pick up
-the flag at about 15 s; `.codex-research/row5-20260922-g/`):
+the flag at about 15 s; `row5-20260922-g/`):
 
 | Budget | p99 | Worst | Frames over 25 ms | Served / searches |
 | --- | ---: | ---: | ---: | ---: |

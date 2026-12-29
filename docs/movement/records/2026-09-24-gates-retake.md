@@ -7,9 +7,9 @@ was adopted and the libraries re-explored under it.
 | --- | --- |
 | Build | `ownflag-build-20260924-c` (commit 7049d7ae) |
 | Graph | research seed `g1-98eb1e97c24a4e21` |
-| Library | `.codex-research/ownflag-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (level 1 `t1e83`, level 2 `t1e83s1`) |
+| Library | `ownflag-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (level 1 `t1e83`, level 2 `t1e83s1`) |
 | Settings | `bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1`, everything else default (own flag on, search budget 4); harness off except the diagnostic arms |
-| Worlds | `.codex-research/gate-20260924-e/`: `run.py` (167 worlds; the build-`d` phases plus level-2 phases E, F, G), `cost.py`, `analyse.py` |
+| Worlds | `gate-20260924-e/`: `run.py` (167 worlds; the build-`d` phases plus level-2 phases E, F, G), `cost.py`, `analyse.py` |
 | Sources | 1,125 hashes and both binaries matched before the first world and after the last (`verify-before.json`, `verify-after.json`) |
 
 Start-class misses before release were retried by the runner and reached no
@@ -58,7 +58,7 @@ descent; at classes 100 and 125 at 626 u/s on the upper ledge at (235, -708),
 90 units past the takeoff of the next strafe chord (edge 26663, takeoff
 (201, -793)). Every candidate from that landing aims back along the path
 through the passed takeoff and curls into the chasm's `trigger_hurt`
-(`bot_forecastTriggerLog 1`, `.codex-research/l2-walked-20260924-a/`), so all
+(`bot_forecastTriggerLog 1`, `l2-walked-20260924-a/`), so all
 are refused (correctly); the walked check fires only when the landing hold
 ends, 325 ms later, and the replan takes 375 ms more before a hop.
 
@@ -68,7 +68,7 @@ then lands at (2118, 3613) past a takeoff and is avoided as `walked` at
 slower through several landings under 420 u/s, not one event.
 
 **Two repairs tested and withdrawn** (`bot_moveLandPast`, test only, removed;
-v1 reconstructed as `.codex-research/landpast-20260924-a/landpast-v1.snippet.c`,
+v1 reconstructed as `landpast-20260924-a/landpast-v1.snippet.c`,
 its diff not saved before v2 replaced it; v2 as `landpast-20260924-b/landpast-v2.patch`), production library on:
 
 | | L2 75 | L2 100 | L2 125 | L2 150 | L1 75 | L1 100 | L1 125 | L1 150 |

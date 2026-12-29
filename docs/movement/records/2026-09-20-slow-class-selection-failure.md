@@ -13,8 +13,8 @@
 
 Recorded 2026-09-20. **No native source change, no rebuild** - `bot_moveExitSpeed`
 is a cvar and every world is the frozen reference build
-`.codex-research/successor-aim-build-20260920-a`. Evidence, protocol, driver
-and analyser in `.codex-research/slow-class-selection-20260920-a/`; the summary
+`successor-aim-build-20260920-a`. Evidence, protocol, driver
+and analyser in `slow-class-selection-20260920-a/`; the summary
 quoted here is `summary-selection-1.json`, pooled with the class-75 worlds of
 [the pinned confirmation](2026-09-20-exit-speed-pinned-confirmation.md) and of
 the 100-world sweep.
@@ -98,9 +98,9 @@ movement state's reset, which the corner start performs. The override runs
 after `StatePreferred` - the last thing that can change the winner - and
 before the route is installed, so the forced candidate keeps its own route and
 every later check, and it can only select a candidate the judge already
-admitted. Build `.codex-research/select-override-build-20260920-a`, sources
+admitted. Build `select-override-build-20260920-a`, sources
 frozen and hash-verified; evidence
-`.codex-research/select-override-20260920-a/summary-override-1.json`.
+`select-override-20260920-a/summary-override-1.json`.
 
 Four arms, three repetitions each, start class 75 pinned, **`bot_moveExitSpeed`
 2000 in every arm**, so the policy at every other decision is identical and
@@ -195,7 +195,7 @@ Analysis only, from retained worlds; writes a fresh output and refuses to
 overwrite:
 
 ```powershell
-python .codex-research/slow-class-selection-20260920-a/analyse.py `
+python slow-class-selection-20260920-a/analyse.py `
   --out <new unique output.json>
 ```
 
@@ -203,10 +203,10 @@ One world at the slow class, from the workspace root, on an unused port:
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/successor-aim-build-20260920-a `
+  --build successor-aim-build-20260920-a `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 37600 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=1000 --set bot_moveSuccessorAim=1 `
@@ -217,7 +217,7 @@ The frame is the third sequence commit, at `corner_level + 4775`; its
 candidate rollouts are the `[SPIKE]` lines at that level.
 
 The forced arms swap the build for
-`.codex-research/select-override-build-20260920-a`, fix
+`select-override-build-20260920-a`, fix
 `--set bot_moveExitSpeed=2000`, and add
 `--set bot_moveSelectNth=3 --set bot_moveSelectCand=1`. With
 `bot_moveSelectNth=0`, the default, the build is the reference build's

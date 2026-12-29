@@ -36,11 +36,11 @@ The average improves while the observed tail worsens. Start distributions
 differ, so these means also do not replace the planned matched confirmation.
 
 Corrected retained summary:
-`.codex-research/opus-review-fixes-20260920-a/official-sweep.json`.
+`opus-review-fixes-20260920-a/official-sweep.json`.
 
 ```powershell
 python tools/movement_sweep_summary.py `
-  .codex-research/exit-speed-sweep-20260920-a `
+  exit-speed-sweep-20260920-a `
   --arms 250 500 750 1000 2000 --rounds 20 `
   --strata 3300 3325 3350 --out <new unique output.json>
 ```
@@ -66,7 +66,7 @@ planning. A single grounded sample alone does not establish a tap command.
 Fresh eight-world LEG_BUDGET2 evidence reports 341 precommit, 132 uncommitted,
 213 run-up, 102 single-grounded, 80 start and 4 committed-non-run-up frames
 (total 872). All eight pass complete coverage. Evidence:
-`.codex-research/opus-review-fixes-20260920-a/leg-budget-aim-on-v2.json`.
+`opus-review-fixes-20260920-a/leg-budget-aim-on-v2.json`.
 Do not treat the old percentages as causal attribution.
 
 Entry speed now uses the first grounded sample, not the preceding airborne

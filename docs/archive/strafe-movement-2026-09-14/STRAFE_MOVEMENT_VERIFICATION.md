@@ -11,7 +11,7 @@ For native movement qualification after C/C++/header/CMake changes, create a
 fresh, uniquely named build without deleting or cleaning an existing one:
 
 ```powershell
-$movementBuild = '.codex-research/strafe-build-' + [guid]::NewGuid().ToString('N')
+$movementBuild = 'strafe-build-' + [guid]::NewGuid().ToString('N')
 python tools/strafe_fixture_build.py --out $movementBuild
 ```
 

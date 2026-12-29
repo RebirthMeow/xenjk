@@ -55,7 +55,7 @@ merely because the next task is flag travel.
 ## First measurement
 
 Reused the existing no-power primitive fixture on the current compiled build,
-without C changes: `.codex-research/strafe-no-speed-primitive-baseline-20260905/`.
+without C changes: `strafe-no-speed-primitive-baseline-20260905/`.
 Four native game seconds, 40 Hz, fixed 8 ms floating Pmove, base speed 250,
 gravity 800, no active/known force powers, WP_BLASTER and one ordinary jump.
 All 160 native samples match one-step prediction; independent feedback and
@@ -97,13 +97,13 @@ expire grounded; all six hopping expiry cases expire airborne and retain
 horizontal momentum (479–735 before, 482–736 units/s after). Ground controls
 slow under native physics. No mid-run state reset or forced power clear occurs.
 
-Evidence: `.codex-research/strafe-hop-pulse-audit-20260905/summary.json`.
+Evidence: `strafe-hop-pulse-audit-20260905/summary.json`.
 The audit checks case inventory, capture/source hashes, loaded module path,
 current sources against the build manifest, resources and matched walking
 gates. Module SHA256:
 `43597a7d672e3f0510c1c3903a4259e300736612081d59a24ee0dbe133177ea9`.
-Frozen geometry/plan: `.codex-research/strafe-hop-corridor-20260905/`.
-Native recordings: `.codex-research/strafe-hop-pulse-matrix-20260905/`.
+Frozen geometry/plan: `strafe-hop-corridor-20260905/`.
+Native recordings: `strafe-hop-pulse-matrix-20260905/`.
 
 The failed initial smoke remains in `strafe-hop-smoke-20260905/` and its
 analysis directory. Its jump input of 1 was below Pmove's threshold of 10;
@@ -144,13 +144,13 @@ Airborne horizontal speed across expiry is 479-735 before, 482-736 units/s
 after. Ground controls slow under native physics. There are no mid-run state
 resets or forced power clears.
 
-Audit: `.codex-research/strafe-hop-pulse-audit-20260905/summary.json`.
+Audit: `strafe-hop-pulse-audit-20260905/summary.json`.
 Checks include exact case inventory, capture/source hashes, loaded module
 path, current sources against build manifest, resources and matched controls.
 Build: `strafe-build-hops-pulse-20260905`; module SHA256:
 `43597a7d672e3f0510c1c3903a4259e300736612081d59a24ee0dbe133177ea9`.
-Frozen plan/map: `.codex-research/strafe-hop-corridor-20260905/`.
-Recordings: `.codex-research/strafe-hop-pulse-matrix-20260905/`.
+Frozen plan/map: `strafe-hop-corridor-20260905/`.
+Recordings: `strafe-hop-pulse-matrix-20260905/`.
 
 The failed initial smoke remains in `strafe-hop-smoke-20260905/` and its
 analysis directory. Jump input 1 was below native Pmove's threshold of 10;
@@ -194,10 +194,10 @@ count alone must not be interpreted as jump count. Hop peak speed is 530-535
 units/s. All four runs arrive, pick up, stay alive, spend no force and activate
 no powers. Native regeneration is allowed after the initial debounce.
 
-Evidence: `.codex-research/strafe-hop-kejim-geometry-20260905/` and
-`.codex-research/strafe-hop-kejim-path-20260905/`; audit in
-`.codex-research/strafe-hop-kejim-path-audit-v2-20260905/summary.json`.
-Fresh build: `.codex-research/strafe-build-hop-kejim-path-20260905/`.
+Evidence: `strafe-hop-kejim-geometry-20260905/` and
+`strafe-hop-kejim-path-20260905/`; audit in
+`strafe-hop-kejim-path-audit-v2-20260905/summary.json`.
+Fresh build: `strafe-build-hop-kejim-path-20260905/`.
 
 This is a useful map traversal baseline, about 15% faster than walking that
 same path. It is not yet a matched-resource planned/TAS comparison or full
@@ -216,4 +216,4 @@ successful native pickups, no deaths and no force expenditure across 19,200
 samples. The hop time benefit is 13.4-15.3% against matched walking. Phase
 sensitivity remains visible (red hopping changes by 0.600 s); this is not a
 full eight-phase or disturbance qualification. Confirmation audit:
-`.codex-research/strafe-hop-kejim-path-phase6-audit-20260905/summary.json`.
+`strafe-hop-kejim-path-phase6-audit-20260905/summary.json`.

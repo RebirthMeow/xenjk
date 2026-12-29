@@ -1,8 +1,8 @@
 # 2026-11-09: strafe edges never flown are not charged (`bot_moveChargeFlown`, review BM-3)
 
-Branch `claude/bot2-exec-deep-bab45d` (base 011e4501). Review item BM-3
-(`.codex-research/review-bot2-20261109/move.md`, verified in `review-20261109-SUMMARY.md`); the second read of the
-executor that went with it is `.codex-research/review-bot2-20261109/exec-deep.md` (BX-1..10).
+Branch `bot2-exec-deep` (base 011e4501). Review item BM-3
+(`review-bot2-20261109/move.md`, verified in `review-20261109-SUMMARY.md`); the second read of the
+executor that went with it is `review-bot2-20261109/exec-deep.md` (BX-1..10).
 
 ## What was wrong
 
@@ -20,7 +20,7 @@ stand's only strafe edge killed by "walked".
 
 ## Before: retained worlds
 
-`.codex-research/hoproom-20261030-a` (build 97c25de3, the 4v4, 16 worlds a map), counted with
+`hoproom-20261030-a` (build 97c25de3, the 4v4, 16 worlds a map), counted with
 `tools/laps_edge_charges.py` (an avoid line is paired with the graph line before it). A world, runners only (the
 six guests of the 4v4 never charge):
 
@@ -56,8 +56,8 @@ that found a walking deferral still in the cache). A counter and a print; no dec
 
 ## Measurement
 
-Build `.codex-research/chargeflown-build-20261109-b` (`tools/strafe_fixture_build.py` from the branch at 1d2e7dea;
-manifest in the build folder). Campaign `.codex-research/chargeflown-20261109-b/` (`runarms.py`, `run.sh`,
+Build `chargeflown-build-20261109-b` (`tools/strafe_fixture_build.py` from the branch at 1d2e7dea;
+manifest in the build folder). Campaign `chargeflown-20261109-b/` (`runarms.py`, `run.sh`,
 `work.py`, `compare-*.txt`, `work.txt`, `charges-*.txt`): the milestone-B 4v4 (`laps_campaign.COMMON`,
 `--two-sided`), 600 game s at rate 25, frame meter on, seeds 3-22, Kejim and Dantooine v3, arms `ctl` (defaults)
 and `cf` (`bot_moveChargeFlown=1`), interleaved by seed, at most four servers on the machine (shared with the
@@ -137,5 +137,5 @@ Default stays 0 (the brief: off until measured; the measurement does not decide 
 ## Tools
 
 - `tools/laps_edge_charges.py <world>...`: avoids by reason and what each charged.
-- `.codex-research/chargeflown-20261109-b/work.py` (work meter and event counts, paired), `falls.py` (runner falls by
+- `chargeflown-20261109-b/work.py` (work meter and event counts, paired), `falls.py` (runner falls by
   the runner's last movement event), `analyse.sh`.

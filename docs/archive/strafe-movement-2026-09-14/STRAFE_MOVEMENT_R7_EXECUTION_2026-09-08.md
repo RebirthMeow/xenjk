@@ -8,7 +8,7 @@ untracked research, archives and unrelated local files were preserved.
 
 Three blue 1x 600-game-second runs, candidate corners/flight/guard settings plus
 supported tracing, on the unchanged R6 freeze-2 build. Evidence:
-`.codex-research/strafe-r7-supported-trace-898886919d374c2db50fc15fd0456625/`
+`strafe-r7-supported-trace-898886919d374c2db50fc15fd0456625/`
 (`launch.json`, per-run provenance/CSV/server log/summary,
 `opposition-audit.json`, and `inspect_trace.py`). All three completed, roles and
 rate confirmed, with clean native shutdown. These are diagnostic observations,
@@ -32,7 +32,7 @@ The first attempted collection was refused before native launch because Git
 checkout changed line endings in 83 build-listed files. Every mismatch was
 verified as newline-only against the retained source snapshot and restored to
 the exact frozen bytes. Failed launcher logs remain in
-`.codex-research/strafe-r7-supported-trace-4af806da73074ad8a56229a6974d5453/`.
+`strafe-r7-supported-trace-4af806da73074ad8a56229a6974d5453/`.
 No provenance check was bypassed.
 
 ## Repetition correction
@@ -47,20 +47,20 @@ diversity, not a claim of deterministic paired matches or map-load seeding.
 Verification:
 
 - Python seed/campaign suites: 16 checks pass; retained test artifacts include
-  `.codex-research/continuity-seed-tests-2q0qv9hn/`.
+  `continuity-seed-tests-2q0qv9hn/`.
 - Extracted native seed parser/admission: 54 mocked cases pass in
-  `.codex-research/play-seed-check-c4731995b2f74b6a87c028cf0eff228e/`.
+  `play-seed-check-c4731995b2f74b6a87c028cf0eff228e/`.
 - Three blue 5x 600-second observations on
   `strafe-build-r7-seeds-0b14256759d54a4ebdab049111d440f6` acknowledged seeds
   2026090810..2026090812 at native level 1075 and produced distinct tapes.
   All complete, roles/rate confirmed, clean shutdown, no distant confinement.
-  Evidence: `.codex-research/strafe-r7-seed-native-223e5b5ae02a432a90297acaa0b93475/`
+  Evidence: `strafe-r7-seed-native-223e5b5ae02a432a90297acaa0b93475/`
   (`seed-validation.json`, `opposition-audit.json`). This is a seed verification
   cohort, not full continuity qualification. Its unseeded lower-corner probe
   also had no confinement; the clean pose did not reproduce the live stall.
 - A repeated seeded `addrunner` request during a live native solo run was
   refused before another seed or actor was queued:
-  `.codex-research/strafe-r7-seed-admission-97c66b5ef9864291a526da2dc7f956cb/reseed-rejection.json`.
+  `strafe-r7-seed-admission-97c66b5ef9864291a526da2dc7f956cb/reseed-rejection.json`.
   An earlier attempt after the completed three-run world had closed received
   no response; that failed check is retained in the seed cohort directory.
 
@@ -76,7 +76,7 @@ guard. New timeout handoffs restore the incoming command and use the existing
 rejection/backoff. No resource, objective or native lifecycle reset was added.
 
 Fresh frozen build:
-`.codex-research/strafe-build-r7-waits-a4a18cf49d5e4abe97faf39a578bd1da/`.
+`strafe-build-r7-waits-a4a18cf49d5e4abe97faf39a578bd1da/`.
 Game-module SHA-256:
 `ed71f19f182669894a23f89a48f0eee568e0cacd941c594d411b8fb57e95c592`.
 Source-manifest SHA-256:
@@ -87,22 +87,22 @@ loaded-module hashes bind the R7 measurement, not that older version string.
 Focused verification:
 
 - Full extracted supported dispatch/wait harness passes:
-  `.codex-research/supported-wait-check-b269b81bf4c4432191065d3ccbb57dcb/`.
+  `supported-wait-check-b269b81bf4c4432191065d3ccbb57dcb/`.
   This is mocked ownership evidence, not a reproduced native three-second wait.
 - Existing adapter 82, guard 17, movecontrol 200000 equivalence, and flight
-  checks pass in `.codex-research/strafe-r7-wait-checks-7c2de66a99d44a0ca4c9fd5a7712f25c/`.
+  checks pass in `strafe-r7-wait-checks-7c2de66a99d44a0ca4c9fd5a7712f25c/`.
 - Corner matrix: ten admissible cases complete alive, every carrying case
   captures, no distant confinement. The two old blue solid-pose refusals are
   retained together with the previously declared replacement poses:
-  `.codex-research/strafe-r7-wait-corners-0a97679680d54994adce2889874f6249/`
+  `strafe-r7-wait-corners-0a97679680d54994adce2889874f6249/`
   (`admitted-audit.json`, `setup-refusals.json`).
 - The twelve-case M2 reproduction matches R6 in setup, outcome, elapsed time,
   frames and validity: nine passes, two known skipped-jump deaths at 5625 ms,
   one blue5 approach impulse preempted by pickup at 9775 ms. Evidence:
-  `.codex-research/strafe-r7-wait-m2-subset-20260908/summary.json`.
+  `strafe-r7-wait-m2-subset-20260908/summary.json`.
 
 Full qualification runs through
-`.codex-research/strafe-r7-chain-20260908/chain.sh`, with `20260908r7` outputs
+`strafe-r7-chain-20260908/chain.sh`, with `20260908r7` outputs
 and the fresh wait build above. Every runner retains source/binary verification;
 no timing arms run. Read `chain.log` for current stage completion. M0 retains
 12/12 pickup, ownership and time outcomes; exact-trace remains 0/12 and its raw
@@ -129,14 +129,14 @@ retain the chain's `strafe-r6-` prefix with the distinct `20260908r7` suffix.
 | Defended candidate/baseline | All 24 cases valid, seeds confirmed and tapes distinct within each cell. Candidate has four distant stalls (24.75 s); baseline also has four (33.25 s), including three in its final blue 1x run. Idle improves in every cell; walking regresses in red 1x by 0.2920 percentage points. Pooled idle 6.8757% vs 7.9369%, walking 33.8856% vs 36.1740%. Continuity fails. |
 | Corners-only ablation | All 12 cases valid, seeds match the other arms and recordings are distinct. Pooled idle 6.6672%, walking 39.7031%; walking exceeds the candidate in every cell. Two stalls total 12.25 s. |
 
-Evidence: `.codex-research/strafe-r6-m0-regression-20260908r7/summary.json`,
+Evidence: `strafe-r6-m0-regression-20260908r7/summary.json`,
 `strafe-r6-m1-qualified-20260908r7/summary.json`,
 `strafe-r6-supported-adapter-20260908r7-report/summary.json`,
 `strafe-r6-lifecycle-20260908r7-report/summary.json`,
 `strafe-r6-fullroute-20260908r7-report/summary.json`, and
 `strafe-r6-m2-v2-evaluation-20260908r7-audit/summary.json` /
 `strafe-r6-m2-v3-evaluation-20260908r7-audit/summary.json` (all under
-`.codex-research/`). Shell exit zero does not supersede a false audit predicate.
+the local research folder). Shell exit zero does not supersede a false audit predicate.
 
 The v2 improvement comprises two settling-sensitive route admissions at
 blue_respawn_0/y-1 and red_respawn_0/y+1. The other 32 nonpasses match R6 in
@@ -147,7 +147,7 @@ of the supported-wait change.
 
 The candidate finished at 12:37 UTC, baseline at 13:08 and corners-only at
 13:39. All 36 cases and audits are complete. The retained three-arm comparison
-is `.codex-research/strafe-r7-review-20260908/continuity-comparison.json`, with
+is `strafe-r7-review-20260908/continuity-comparison.json`, with
 input and reporting-script hashes. Its `passed` field concerns candidate versus
 baseline; ablation validity is explicit and separate. No source changed during
 the chain. Do not repeat these completed runs merely to reconstruct context.
@@ -156,7 +156,7 @@ The three v3 startup failures were recollected together with their successful
 fourth offset sibling, using the unchanged build and frozen declarations,
 one world at a time. All four finish valid pickups with native pose/module
 verification: x-1 11950 ms, x+1 11975 ms, y-1 12800 ms, y+1 12875 ms.
-Evidence: `.codex-research/strafe-r7-m2-blue1-offset-recollection-20260908/`
+Evidence: `strafe-r7-m2-blue1-offset-recollection-20260908/`
 and `strafe-r7-review-20260908/m2-recollection-review.json`. The original
 780-case collection and false audit remain unchanged; this is linked separate
 recollection, not replacement of failed observations or a rewritten full audit.
@@ -171,7 +171,7 @@ finishes at 243150/237650 respectively. The second runner subsequently dies
 to the defender's alternate pistol at sampled 243025. These remain failures;
 body pressure is not a gate exemption. Untraced logs cannot identify every
 clearance refusal or prove whether a wait expired. Evidence:
-`.codex-research/strafe-r7-review-20260908/candidate-red1-audit.json` and the
+`strafe-r7-review-20260908/candidate-red1-audit.json` and the
 complete candidate case directories.
 
 The completed red 5x r3 also stalls at 551125..557625 (6.5 s), near
@@ -208,7 +208,7 @@ differ. The candidate's shorter episode is not a controlled causal gain.
 ## Targeted native follow-up
 
 Four declared traces completed with roles/rates/durations confirmed and clean
-shutdown in `.codex-research/strafe-r7-pressure-trace-20260908/`: candidate
+shutdown in `strafe-r7-pressure-trace-20260908/`: candidate
 red/blue 5x seeds 2026090806/2026090811 for 600 game seconds, the same-seed
 blue baseline control, and a 120-second baseline red 1x seed 2026090802
 goal-wait probe. `plan.json` records commands and scope. Outcome audits clip
@@ -237,7 +237,7 @@ recovery step completes at 209450 and supported preparation succeeds at
 The runner itself was not reset or killed by the fixture.
 
 Evidence: `opposition-audit.json` in the trace root and
-`.codex-research/strafe-r7-review-20260908/pressure-trace-attribution.json`.
+`strafe-r7-review-20260908/pressure-trace-attribution.json`.
 The other three probes have no audited distant confinement; seeds did not
 reproduce identical combat timelines. A floor sweep can include bodies, and
 the current refusal trace omits the hit entity/contents. Next discriminate

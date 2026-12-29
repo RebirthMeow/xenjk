@@ -11,8 +11,8 @@
 > latency and the "only remaining lever" claim below as hypotheses, not settled
 > causes.
 
-Recorded 2026-09-20. Build `.codex-research/search-rate-build-20260920-a`;
-evidence `.codex-research/search-rate-20260920-a`. The source change is
+Recorded 2026-09-20. Build `search-rate-build-20260920-a`;
+evidence `search-rate-20260920-a`. The source change is
 **reverted** and all 1,117 manifest sources hash-match the reference build.
 Nothing is installed.
 

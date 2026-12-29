@@ -2,8 +2,8 @@
 
 Owner: look into the tail (p99 about 52-56 ms against the 25 ms frame; records/2026-10-04-bodyms-and-search-alone.md).
 Retained-evidence analysis only, no new build: the P2-default confirmation worlds (`alone-build-20261004-b`,
-`.codex-research/alone-20261004-b/default/`, frame meter on, four worlds at a time, so microseconds are indicative and
-steps exact). Scripts in `.codex-research/tail-20261004-a/` (`slow.py`, `landing.py`).
+`alone-20261004-b/default/`, frame meter on, four worlds at a time, so microseconds are indicative and
+steps exact). Scripts in `tail-20261004-a/` (`slow.py`, `landing.py`).
 
 ## Slow bot-frames by what the bot planned in them
 
@@ -68,7 +68,7 @@ is unmeasured. Gap-edge and climb searches (~13%) and landing searches (~10% of 
 **Measure:** `[BUDGET]` take/refusal tallies and over-25 ms frames and p99 in one-at-a-time timing worlds (Dantooine
 seeds 1-2, K = 2/3/4); then 16 paired laps worlds a map for outcomes (captures, falls, pickups), as for P2.
 
-## Check: does a short prediction get taken more often? (owner: "ok check")
+## Check: does a short prediction get taken more often? 
 
 The deferred walking search is the early search's machinery with a shorter horizon, so it only helps if short
 predictions are taken far more often than long ones. Build `horizon-build-20261004-a` adds a diagnostic tally to
@@ -76,7 +76,7 @@ predictions are taken far more often than long ones. Build `horizon-build-202610
 boundary), landing or cadence, and whether each was served or refused on the bot's own state/executor or on the
 candidate set/context. Decision-identical: Dantooine seed 1 replays `bodyms-20261004-a/off/dan-1` exactly. Four
 worlds with P2 off (`bot_moveSearchAlone 0`), early search 4, Dantooine and Kejim seeds 1-2
-(`.codex-research/horizon-20261004-a/`, `horizon.py`, `horizon.txt`).
+(`horizon-20261004-a/`, `horizon.py`, `horizon.txt`).
 
 | prediction | horizon (frames) | taken | served | refused: own state | refused: candidates/context |
 |---|---|---|---|---|---|
@@ -102,7 +102,7 @@ prediction diverges a quarter of the time and why the candidate set changes; a f
 player-state or executor field (with the origin and velocity difference), or candidate index and plan field, plus the
 nearest other player; a tracker records the first live frame that left the predicted walk and whether the command
 before it was the predicted one, and which command fields differed. Builds `why-build-20261004-a/-b/-c`, worlds
-`.codex-research/why-20261004-a/-b/-c/` (`why.py`, `cmd.py`), P2 off, early search 4, Dantooine and Kejim seeds 1-2.
+`why-20261004-a/-b/-c/` (`why.py`, `cmd.py`), P2 off, early search 4, Dantooine and Kejim seeds 1-2.
 With the cvar on and before the fix, Dantooine seed 1 replays `bodyms-20261004-a/off/dan-1` exactly.
 
 **Candidate refusals were bookkeeping.** All of them (51% of walking and 65% of landing refusals) differed only in
@@ -123,7 +123,7 @@ animation fields); 13-21% are the winner's re-validation. Of the own-state refus
 pitch) and remap their move keys to keep travelling, which the forecast's movement policy does not model; the runner
 had 21. Exact prediction there would need a forecast of the aim layer and its targets.
 
-**Timing with the fix** (`.codex-research/idfix-20261004-a/`, one world at a time, Dantooine seeds 1-2):
+**Timing with the fix** (`idfix-20261004-a/`, one world at a time, Dantooine seeds 1-2):
 
 | setting | mean ms | p99 ms | over 25 ms | early-search hits |
 |---|---|---|---|---|
@@ -140,7 +140,7 @@ early search was designed to do); with P2 at 2048 it serves about 100-130 search
 `bot_moveProfile 1` (diagnostic, with the frame meter on) runs the cost capture's section timers and counters in any
 world and prints `[PROFILE]` beside `[FRAMECOST]` (bot2_movecost.c). Build `prof-build-20261004-b`; Dantooine seed 1
 with it on replays `idfix-20261004-a/r2048/w-1` exactly. One world at a time, P2 default, Dantooine and Kejim seed 1
-(`.codex-research/prof-20261004-a/`, `prof.py`, `prof.txt`). A profiled step costs 15.0-16.8 us (the per-phase clock
+(`prof-20261004-a/`, `prof.py`, `prof.txt`). A profiled step costs 15.0-16.8 us (the per-phase clock
 reads inflate it a little).
 
 | part of a step | Dantooine | Kejim |
@@ -225,7 +225,7 @@ next search follows); a ready winner from the construction is rebuilt by the sam
 construction) from the live state and judged alone - its rollout, walk references and reroute - and committed if
 admitted. Anything else is deferred anew as before. Not exact (the winner was ranked from the predicted state). Build
 `rescue-build-20261004-a`; with deferral off, Dantooine seed 1 replays `walk-20261004-a/off/w-1` exactly.
-Research directory `.codex-research/rescue-20261004-a/` (`run.sh`, `timing.py`, `compare.txt`).
+Research directory `rescue-20261004-a/` (`run.sh`, `timing.py`, `compare.txt`).
 
 Timing, K = 6 pool 12 with rescue, one world at a time, Dantooine:
 
@@ -263,7 +263,7 @@ and level-2 floors and gates (a lone bot's walking searches are deferred too), a
 
 Owner: the target is **4v4 p99 under 25 ms**; quick tests of the smaller sizes. Default build
 `walkdefault-build-20261005-a`, Dantooine seeds 1-2, one world at a time, same defender arguments
-(`.codex-research/sizes-20261005-a/`, `run.sh`, `sizes.py`, `sizes.txt`). "Solo" is mislabelled: `defense_laps.py`
+(`sizes-20261005-a/`, `run.sh`, `sizes.py`, `sizes.txt`). "Solo" is mislabelled: `defense_laps.py`
 always adds its `--roles` (default base,chase), so that row is the runner against a base defender and a chaser, three
 bots (corrected 2026-10-05); 2v2 a runner and a chaser a side; 3v3 a runner, a base defender and a chaser a side; 4v4 adds a camper (the `rescue-20261004-a/timing`
 worlds, identical to this default).
@@ -283,7 +283,7 @@ straight searches with their reroute, and climbs (about 4,100 steps each), then 
 ## The remaining slow searches on the default (2026-10-05; owner: check into them)
 
 Slow single-bot frames (over 25 ms) joined to the search that ran in them, both 4v4 default worlds
-(`rescue-20261004-a/timing`), `.codex-research/tail-20261004-a/kinds.py`:
+(`rescue-20261004-a/timing`), `tail-20261004-a/kinds.py`:
 
 | search in the slow frame | share of slow time | steps (median) | candidates |
 |---|---|---|---|
@@ -324,7 +324,7 @@ reaches, a later rollout cut at that frame count cannot win (it must be strictly
 
 ## Drop deferral and the climb bound (owner: "Ok do", 2026-10-05)
 
-Build `drop-build-20261005-a`, committed dd97cdae; research directories `.codex-research/drop-20261005-a/` (identity,
+Build `drop-build-20261005-a`, committed dd97cdae; research directories `drop-20261005-a/` (identity,
 timing) and `drop-20261005-b/` (outcomes, `compare.txt`).
 
 - **Refactor:** `DropPlanSearch` is now build / evaluate / finish (`DropBuild`, `DropEvaluate`, `DropFinish`). With
@@ -374,7 +374,7 @@ pool (one world: 1,723 starved chunk frames, 393 late deferrals of 7,376).
 Captures in the 4v4 also measure the defenders. The solo bench measures the runner alone: all 36 Dantooine v3 cases
 (outbound and return legs, levels 1-3, stand and respawn starts), pinned classes 50 and 150, `--edges --parity 256
 --linger 4 --set bot_navmeshOff=1`, drop-build-20261005-a with walk deferral and the climb bound on in both arms
-(`.codex-research/dropsolo-20261005-a/`, `run.sh`, `compare.py`, `drops.py`, `compare.txt`).
+(`dropsolo-20261005-a/`, `run.sh`, `compare.py`, `drops.py`, `compare.txt`).
 
 - Every case passes in both arms (36/36 per class).
 - 72 paired legs: 58 identical, 12 slower with deferral, 2 faster. Every difference is a stand start: +100 to +1,050
@@ -390,7 +390,7 @@ least MOVE_GAP_RETRY near other players.
 ## Drop deferral on by default, with no ledge waits (owner, 2026-10-05)
 
 Owner: no real solo cap-time impact and a performance saving, so default on; fix the ledge waits. Build
-`drop-build-20261005-b`, `.codex-research/dropfix-20261005-a/` (`run.sh`, `compare.txt`, `laps-compare.txt`, `timing/`).
+`drop-build-20261005-b`, `dropfix-20261005-a/` (`run.sh`, `compare.txt`, `laps-compare.txt`, `timing/`).
 
 - `bot_moveDropDefer` defaults to 6 (0 turns it off).
 - The take tries the best three ready recipes, best first, each rebuilt from the live state and rolled out once, and

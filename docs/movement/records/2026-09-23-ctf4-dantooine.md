@@ -16,14 +16,14 @@ reproduces Kejim's `cases.json` field for field
 cells (`--graph-world`): an offline brush trace put Dantooine's respawns over a
 pit 256 units down, because the floor there is not a brush, and every respawn
 case died of `MOD_FALLING` at 3,075 ms (retained as
-`.codex-research/maps-full-20260923-a-badpose/`, not a movement result). The
+`maps-full-20260923-a-badpose/`, not a movement result). The
 two methods agree on every brush floor. Fixtures:
 `tools/fixtures/movement/ctf4/cases.json`, `tools/fixtures/movement/dantooine_v3/cases.json`
 (map `ctf_dantooine_v3`, which has a navmesh; `mp/ctf_dantooine` is not tested).
 
 ## Dantooine v3: 108 of 108
 
-Three floors (`.codex-research/maps-full-20260923-b/dant-{1,2,3}`), 36/36 each,
+Three floors (`maps-full-20260923-b/dant-{1,2,3}`), 36/36 each,
 zero deaths, owners `move` and `jumppad` only. Median per level over all
 cases and repetitions: L1 **20,325 ms**, L2 14,688, L3 14,888. Level-1 cases
 run 17.6-24.1 s. One outlier: `blue_ret_L2_stand` 37,800 ms once (14,225 and

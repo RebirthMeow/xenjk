@@ -2,7 +2,7 @@
 
 Build `gate-build-20261005-a` (HEAD fc061d1e sources): the defaults of 2026-10-05 (`bot_moveSearchAlone` 2048,
 walk deferral K = 6 pool 12 with rescue, drop deferral K = 6, climb bound). Retained under
-`.codex-research/gate-20261005-a/`, `gate-20261005-b/`, `kejfalls-20261005-a/`, `edgeprobe-20261005-a/`.
+`gate-20261005-a/`, `gate-20261005-b/`, `kejfalls-20261005-a/`, `edgeprobe-20261005-a/`.
 
 ## Gates
 
@@ -68,7 +68,7 @@ default, 16 paired Kejim 4v4 seeds:
 | team captures | 4.07 | 3.82 | -0.25 +- 0.38 |
 | pickups | 29.82 | 27.62 | -2.19 +- 0.75 |
 
-**Every bot (owner: "apply it to all"), measured and withdrawn.** `bot_moveEdgeHull` (default 4) on every bot,
+**Every bot, measured and withdrawn.** `bot_moveEdgeHull` (default 4) on every bot,
 48f932da, build `edgeall-build-20261005-b`, gates `gate-20261005-c`: Kejim floor **35/36**, one death -
 `blue_out_L1_respawn4` braked at the lip of its own drop every frame (`walk brake why=floor_missing`, creeping
 1 u per 50 ms) until it fell; one-bot p99 17.0 / 18.0 -> 25.9 / 23.9 ms (10 and 8 frames over 25 ms); level-1 tail
@@ -85,7 +85,7 @@ pickups -0.89 +- 0.81, base D falls +0.12 +- 0.22 (0.44 a world off: Dantooine h
 A situation test from 24 recorded ramp moments (`based-ramp-20261005-a`) did not reproduce the fall (one base D fall
 in each arm): a fall is rare per ramp run, so only whole worlds measure it.
 
-**Reverted (owner, same day):** "if something breaks offense I think that is bad enough to remove from all" - the gates
+**Reverted (same day):** what breaks offense is removed for every bot. The gates
 cover Kejim offense only, and a probe that stalls a planned lip departure there can do so for any bot on any map. Both
 commits reverted (c0d62612, 1bbb23a2); the sources are those of `gate-build-20261005-a` again, so `gate-20261005-b`
 is the gate of the current state. The walkway falls stay open: a fix must keep planned departures from lips.
@@ -109,7 +109,7 @@ target past the lip. Suspect, unmeasured: defender goals (block, chase sighting)
 
 ## Takeoff-window entry searches deferred (`bot_moveWindowDefer`, 60df886b, default 0)
 
-Kejim's slow frames (four default 4v4 worlds, `kejfalls-20261005-a/default`, `.codex-research/tail-20261004-a/window.py`):
+Kejim's slow frames (four default 4v4 worlds, `kejfalls-20261005-a/default`, `tail-20261004-a/window.py`):
 takeoff-window straight searches that find nothing are 957 a world and 16.4 s of the 31.1 s of slow-frame bot time;
 those that commit, 142 (2.1 s). The cadence repeats in a window were already deferrable; the window's first frame
 (`m->state.edge != edge`) ran whole. `bot_moveWindowDefer 1` lets `WalkDeferrable` take that frame too: the walk

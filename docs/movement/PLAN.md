@@ -29,7 +29,7 @@ expiry nor drowning damage. When it matters, keep shallow water supported and mo
 
 ## Gates
 
-Both gates are Kejim, taken by the harness in `.codex-research/gate-<date>/`: copy the last one and rebind the build
+Both gates are Kejim, taken by the harness in `gate-<date>/`: copy the last one and rebind the build
 (about 30 min). Its level-1 library must be the one explored at the current strafe skill (90 since 2026-09-26)
 and defaults: `reexplore-chain-20261014-b` since 2026-10-14 (owner; it met rows 2 and 4 where `skill90-chain-20260926-a`
 missed row 2); the older `slowdrop-chain` library makes row 2 fail on any build. Last met: 2026-09-26
@@ -83,5 +83,5 @@ For a new map: (1) cases from the BSP (`tools/movement_cases_from_bsp.py`, heigh
 (2) level-1 and level-2 floors at two pinned classes, `--linger 4`; (3) a prepared seed from those worlds
 (`tools/movement_graph_prepare.py <campaigns> --map <map> --out <seed dir>/<map>_<checksum>.txt`): the built graph
 minus pads, drops, jumps and climbs that failed and never succeeded; (4) a third class seeded against unseeded, which
-must lose no case. Seeds live in `.codex-research/mapprep-20260927-a/seeds/` and are bound to the graph build: rebuild
+must lose no case. Seeds live in `mapprep-20260927-a/seeds/` and are bound to the graph build: rebuild
 them when candidate discovery changes.

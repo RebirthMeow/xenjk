@@ -29,7 +29,7 @@ group-1 landing platform. It is no evidence for this line. The episodes that
 *flew* group 1 and then stood on that platform are, and there are 24 of them
 across the three retained control repetitions.
 
-`.codex-research/pkgD-step3-20260911/connector_stations.py` reads their grounded
+`pkgD-step3-20260911/connector_stations.py` reads their grounded
 tracks. What it finds is a single flat floor at **z = 1808.1** running without a
 break from the landing platform to the rejoin, walked at a median 425–430 u/s:
 
@@ -146,7 +146,7 @@ isolated worlds. Every case is seeded from a **recorded grounded state** of the
 retained control worlds — the world, level time and distance from the lane
 sample it stands for are in the case file, and blue is the exact half-turn.
 The manifest, its correction and the audit rules were frozen before collection:
-`.codex-research/pkgD-step3-20260911/manifest-v2.json`.
+`pkgD-step3-20260911/manifest-v2.json`.
 
 - **control**: the BR-A build `strafe-build-bra4-31a4ef26…` and its BR-A-only
   sidecar, collected *before* any source or asset change, because the smoke
@@ -303,10 +303,10 @@ still reproduces BR-A's two assets **byte for byte** after the refactor that
 added BR-B, which is what keeps BR-A's native evidence attached to the asset it
 was collected on.
 
-Evidence under `.codex-research/pkgD-step3-20260911` (manifest, cases, driver,
+Evidence under `pkgD-step3-20260911` (manifest, cases, driver,
 station fit, author output, assets, 72 worlds, three audits per arm, report),
-`.codex-research/pkgD-step3-checks`, `pkgD-step3-catalog-check3`,
-`pkgD-step3-fr-check3` and `.codex-research/pkgD-step3-regression`. Every
+`pkgD-step3-checks`, `pkgD-step3-catalog-check3`,
+`pkgD-step3-fr-check3` and `pkgD-step3-regression`. Every
 `codemp/` hash recorded in those `result.json` files matches the working tree,
 so each pass is bound to the sources this record describes.
 

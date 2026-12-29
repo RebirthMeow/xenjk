@@ -1,6 +1,6 @@
 # Character materials and shading review (lane SH)
 
-Target: commit 6fe7bb2f, read from `.codex-research/wt-review-6fe7bb2f`. Paths below are under
+Target: commit 6fe7bb2f, read from `wt-review-6fe7bb2f`. Paths below are under
 `codemp/rd-vulkan/` unless they start with `shaders/`, which is `codemp/rd-vulkan/shaders/glsl/`.
 Static reading only: nothing was built, launched or measured. "Confirmed" means confirmed by
 reading the code path end to end; "plausible" means the code allows it but the visible effect

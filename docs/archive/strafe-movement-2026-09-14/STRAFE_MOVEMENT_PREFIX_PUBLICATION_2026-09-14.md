@@ -95,11 +95,11 @@ different refusal path and should not simply be repeated.
 
 ## Evidence and checks
 
-Root: `.codex-research/prefix-publication-20260914-a`.
+Root: `prefix-publication-20260914-a`.
 
-- Diagnostic build: `.codex-research/strafe-build-prefix-trace-20260914-a`;
+- Diagnostic build: `strafe-build-prefix-trace-20260914-a`;
   `trace/`, `fixture/`, `trace-verification.json`, `supported-trace-source.c`.
-- Current treatment build: `.codex-research/strafe-build-prefix-runup-20260914-a`;
+- Current treatment build: `strafe-build-prefix-runup-20260914-a`;
   `candidate/`, `candidate-fixture/`, `normal/`, `candidate-verification.json`,
   `outcomes.json`, `supported-runup-source.c`.
 - Both builds bind 1105 native sources at collection. Current verification

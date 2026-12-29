@@ -40,7 +40,7 @@ incomplete recording instead of presenting it as a successful timed route.
 The launcher prints the session directory:
 
 ```text
-.codex-research/human-route-<UTC timestamp>/
+human-route-<UTC timestamp>/
   session.json                 settings, loaded binary binding, local server information
   build.sources.json           frozen source/binary manifest
   server/base/bot2-route/
@@ -104,7 +104,7 @@ isolated copy. A recorded older binary remains bound to its source manifest
 even if the working checkout later changes. Build new native code with:
 
 ```powershell
-$humanBuild = '.codex-research/move-build-human-route-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+$humanBuild = 'move-build-human-route-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
 python tools/strafe_fixture_build.py --out $humanBuild
 ```
 

@@ -10,17 +10,17 @@ fastest-time search. No human trace was measured in this review.
 
 The four stand worlds in exploration `b` report final abstract graph costs
 of 13.762--14.088 seconds, each with 17 strafe edges:
-[red outbound](../../../.codex-research/move-explore-20260916-b/red_out_L1_stand/server.log),
-[red return](../../../.codex-research/move-explore-20260916-b/red_ret_L1_stand/server.log),
-[blue outbound](../../../.codex-research/move-explore-20260916-b/blue_out_L1_stand/server.log),
-[blue return](../../../.codex-research/move-explore-20260916-b/blue_ret_L1_stand/server.log).
+red outbound,
+red return,
+blue outbound,
+blue return.
 These costs are planner estimates, not native executions or proof that a
 sub-15-second chain exists. Exploration also began before the requested
 fixture in those retained runs, so their initial-state binding is defective.
 
-[Benchmark b](../../../.codex-research/move-explore-20260916-bench-b/result.json)
+Benchmark b
 records stand executions of 19.125--20.750 seconds with only 5--8 state-plan
-commits. [Benchmark d](../../../.codex-research/move-explore-20260916-bench-d/result.json)
+commits. Benchmark d
 records 19.525--23.000 seconds for its three completed stand cases; red
 outbound is incomplete. Its complete verdict is seven passes, one death and
 four runner errors. These different builds/runs are retained diagnostic
@@ -39,7 +39,7 @@ being edited during this investigation.
   checked speed and heading only when an edge required a landing-frame tap.
   Other edges could inherit their measured exit speed and flight-only cost
   from an incompatible entry state. In
-  [red outbound benchmark b](../../../.codex-research/move-explore-20260916-bench-b/red_out_L1_stand/server.log),
+  red outbound benchmark b,
   level 6375, edge 22975 passes the envelope at live speed 61.8 although its
   recorded entry speed is 250.5; its replay candidates fail or lose to the
   walk. The current [graph source](../../../codemp/game/bot2_graph.c)
@@ -88,7 +88,7 @@ being edited during this investigation.
 
 ## Gap death: admission ended before the danger was observed
 
-In the [blue outbound respawn-5 log](../../../.codex-research/move-explore-20260916-bench-d/blue_out_L1_respawn5/server.log),
+In the blue outbound respawn-5 log,
 gap plan 4 is committed at level 11825. It lands at level 14000, z1368.1,
 speed370.4, and immediately brakes for `floor_missing`. At level 14450 it is
 declared complete at z1287.8, already about 80 units below the landing, with
@@ -108,18 +108,18 @@ case.
 ## Fresh validation and search experiment
 
 Native sources were frozen for build
-`.codex-research/move-build-review-20260916-a`; campaign results link its
+`move-build-review-20260916-a`; campaign results link its
 source/binary manifest and record settings, case and seed hashes. No
 installed game files changed. Timing worlds ran serially on localhost.
 
 | Arm | Result | Limits |
 |---|---|---|
-| [Unseeded floor](../../../.codex-research/move-review-20260916-floor-a/result.json), `--edges --parity 256` | 36/36, no deaths, zero parity mismatches or short walk comparisons, only `move` ownership | Regression floor, not fastest-time qualification |
-| [Exploration seed b, level 1](../../../.codex-research/move-review-20260916-seeded-b/result.json), same flags | 12/12, no deaths, zero mismatches or short comparisons; former fatal blue outbound respawn-5 completes in 20.825 s | Two cases include legacy ownership; mean time is 2.085 s slower than the retained greedy Speed-edge arm, so the full state-planner gate is not met |
+| Unseeded floor, `--edges --parity 256` | 36/36, no deaths, zero parity mismatches or short walk comparisons, only `move` ownership | Regression floor, not fastest-time qualification |
+| Exploration seed b, level 1, same flags | 12/12, no deaths, zero mismatches or short comparisons; former fatal blue outbound respawn-5 completes in 20.825 s | Two cases include legacy ownership; mean time is 2.085 s slower than the retained greedy Speed-edge arm, so the full state-planner gate is not met |
 
 Matched stationary outbound cases in the seeded arm take **19.150 s red**
 and **19.925 s blue**. Both fail the owner's under-15-second target; this is
-recorded separately in the [target assessment](../../../.codex-research/move-review-20260916-seeded-b/no-force-target.json).
+recorded separately in the target assessment.
 Unseeded stationary outbound times are 21.450 and 21.275 s. These native
 runs do not establish a sub-15-second policy.
 
@@ -128,7 +128,7 @@ accidentally omitted `--edges`, disabling gap discovery. They are retained:
 the latter has 9 passes and 3 deaths. They are off-configuration diagnostics,
 not the matched qualification arm. No failed evidence was removed.
 
-The [offline comparison](../../../.codex-research/move-review-20260916-search-compare-a/results.json)
+The offline comparison
 extracts the actual current loader, admission and `Graph_PlanState` code,
 and changes only the heuristic to zero for its Dijkstra arm. Source, seed,
 fixture hashes and both paths are retained. No native gameplay is involved.
@@ -150,20 +150,20 @@ The review also corrected the campaign comparison tool: `time_ms` on a
 failed case can mean time to death, so failures are now excluded from
 completion-time means/deltas and explicitly labeled in case tables. They
 remain in the verdict. All 22 benchmark-helper tests pass, including this
-regression. The [isolated graph regression](../../../.codex-research/graph-fixes-20260916-unit/README.md)
+regression. The isolated graph regression
 passes capacity round trips above 16 MiB, LF/CRLF/EOF parsing and entry
 speed/heading checks. A 94,711-edge cache loaded in about 0.3 s in the new
 native run, compared with 88 s in the retained pre-fix run; this is an
 observed startup improvement, not a controlled microbenchmark.
 
-The [fresh exploration smoke](../../../.codex-research/move-review-20260916-explore-a/result.json)
+The fresh exploration smoke
 uses red outbound level 1, one round, 32-unit corridor radius and eight
 entry states per batch. Its retained server log orders the fixture command
 before `set bot_moveExplore 1`, then `[EXPLORE] begin` (lines 345, 367 and
 369). It explores 549 cells, learns 5,416 strafe edges, finishes without
 overflow/error, and writes/merges its 5,426-edge cache in a 76-second world.
 The abstract final cost is 15.006 s, not a native route time. The
-[native replay](../../../.codex-research/move-review-20260916-explore-replay-a/result.json)
+native replay
 of this newly bound seed passes at **19.775 s**, only rewrite ownership,
 zero parity mismatches and no short walk comparisons. This verifies the
 fixture-to-exploration-to-cache-to-execution workflow; the deliberately

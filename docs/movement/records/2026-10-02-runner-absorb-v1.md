@@ -2,14 +2,14 @@
 
 Plan: [MILESTONE_A.md](../MILESTONE_A.md) steps 0-1. Step 0 (loadout absorb 3 + protect 3, 1d29e520): Kejim runner
 floor 24/24 at classes 150 and 50 in both arms and **48 of 48 completion times identical** with and without the new
-powers (`.codex-research/step0-20261002-b/`, old runner file swapped in for the control on the same build). The bench
+powers (`step0-20261002-b/`, old runner file swapped in for the control on the same build). The bench
 now sets `bot_runnerCapKill 0` (e89bbe68): with the play default on, the first identity run counted the self-kill at
-each capture as a death after the objective (`.codex-research/step0-20261002-a/`, 9 return-leg failures).
+each capture as a death after the objective (`step0-20261002-a/`, 9 return-leg failures).
 
 Step 1, `bot_runnerAbsorb` (branch `movement/runner-absorb`, not merged): perceived enemies within 1,024 u, a soft Force
 estimate per enemy life (50, -20 a seen throw, regeneration), exposure as a pull or push applied now and swept under
 gravity into a lethal fall or hurt volume, activation only. 16 laps worlds an arm on the current defender defaults
-(`.codex-research/absorb-20261002-a/`, `summ.py`):
+(`absorb-20261002-a/`, `summ.py`):
 
 | arm | captures (se) | runner deaths | falling | pulls hit | throw → pit | presses | absorb up | Speed while carrying |
 |---|---|---|---|---|---|---|---|---|

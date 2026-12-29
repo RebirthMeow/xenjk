@@ -17,7 +17,7 @@ damage is not supported by this workload. No active-flight preparation or
 entry for client 1 appears in the original buffered log.
 
 Four diagnostic eight-client worlds on frozen R8 are retained at
-`.codex-research/strafe-r9-fall-traces-20260909/`. Each contains 6400 pre/post
+`strafe-r9-fall-traces-20260909/`. Each contains 6400 pre/post
 rows, no death and no between-frame discontinuity. They reproduce the same
 physical trajectory, differing only in native short-angle encoding; these are
 not four diverse successes. Client 1 jumps at elapsed 8775 from approximately
@@ -64,7 +64,7 @@ before returning false from preparatory scanning. The ordinary-navigation caller
 uses its selected destination after that false return, so the write could brake
 movement and suppress a valid sidestep. Independent review caught this contract
 violation. The original collection in
-`.codex-research/strafe-r9-outcomes-20260909/` was stopped, and all partial/completed
+`strafe-r9-outcomes-20260909/` was stopped, and all partial/completed
 recordings retained with `aborted.json`; they are not qualification passes.
 The scheduler was terminated and its native worlds shut down before correction.
 The fix removes that false-return write. The harness now asserts an unchanged
@@ -73,7 +73,7 @@ sentinel destination on every tested false path, including failed admission.
 ## Frozen verification
 
 Final behavior build:
-`.codex-research/strafe-build-r9-recovery-691d9d112f0440e7bc89313574862f62`.
+`strafe-build-r9-recovery-691d9d112f0440e7bc89313574862f62`.
 Manifest SHA256:
 `5545eb190aa1c1ea8abdd774b937440aa3eb65b8faf206fa4a279d9aa06afa70`;
 game DLL SHA256:
@@ -83,14 +83,14 @@ iteration and the build containing the reviewed false-return defect.
 
 `tools/strafe_recovery_episode_check.py` extracts the actual ground-corridor and
 recovery code into a Win32 harness with mocked collision/nav boundaries. The
-final check passes at `.codex-research/strafe-recovery-episode-check-20260908-c/`:
+final check passes at `strafe-recovery-episode-check-20260908-c/`:
 warm preparation ownership, unchanged false-return destinations, moving-blocker
 revalidation, safe continuation, clear-route release, step/time limits, timeout
 priority, visited history, floor/topology refusals and the shared frame budget.
 This establishes policy contracts, not native pressure escape or timing.
 
 The fixed native declaration is
-`.codex-research/strafe-r9-outcomes-fixed-20260909/plan.json`: red 1x repetitions
+`strafe-r9-outcomes-fixed-20260909/plan.json`: red 1x repetitions
 2/3, red 5x repetition 3 and blue 5x repetition 2, all former R7 stalled cases
 at their original seeds/rates and 600 game seconds. Also retain all ten previously
 admitted corner poses with unchanged resources/body setup. These are targeted
@@ -111,7 +111,7 @@ There are 14 initial recovery steps across the four pressure cases, but **zero
 arrived steps; their sampled defenders are already at least about 780 units
 away at arrival, so those steps do not prove escape from sustained nearby
 pressure. The blue fifth step ends on objective change. Input-bound review is
-`.codex-research/strafe-r9-analysis-20260909/defended-continuation-review.json`.
+`strafe-r9-analysis-20260909/defended-continuation-review.json`.
 
 All ten retained admissible corner cases finish without distant confinement or
 death, and carrying cases capture. The sampled first displacement beyond 64
@@ -122,12 +122,12 @@ The comparison is retained in `corner-comparison.json` in the R9 analysis root.
 
 All 30 adapter-armed resource cases pass the existing audit with exactly the
 same pickup/capture event sequences as R8. All 26 frozen temporary-body cases
-are valid and pass. Evidence is `.codex-research/strafe-r9-regression-20260909/`.
+are valid and pass. Evidence is `strafe-r9-regression-20260909/`.
 Those regressions use two workers while the two long pressure cases finish;
 the total never exceeds four native worlds. This does not requalify full M2.
 
 Ten additional static pressure/control cases are declared and retained in
-`.codex-research/strafe-r9-static-pressure-20260909/`: red (2550,5582,1913),
+`strafe-r9-static-pressure-20260909/`: red (2550,5582,1913),
 yaw -110; blue (53,-1450,1913), yaw 70; each with four cardinal 36-unit body
 offsets and a no-body control. Force 0, carrying, no Speed, 20 game seconds.
 All ten admit, survive, and cross 64 units within 1275..3275 ms with no sampled

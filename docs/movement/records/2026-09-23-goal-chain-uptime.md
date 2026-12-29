@@ -29,8 +29,8 @@ straight race map.
 
 Build `chain-build-d6bf930b`, reference-cell settings, level 1, Force 0,
 with the seed graph on Kejim and no graph on dash2. There are four worlds
-per case (`.codex-research/chain-smoke-20260923-a`,
-`.codex-research/chain-reps-20260923-a`).
+per case (`chain-smoke-20260923-a`,
+`chain-reps-20260923-a`).
 
 **Kejim, red.** The route is our repeater, our disruptor, our thermal, the
 enemy repeater, then the enemy flag and the capture.
@@ -69,7 +69,7 @@ Jump) have to be checked first.
 ## Follow-up the same day: landing jump, follow-through, flight mode
 
 The builds are `landjump-build-3bfdc7bc` and `flight-build-9793f9c3`. The
-worlds are under `.codex-research/landjump-20260923-a`,
+worlds are under `landjump-20260923-a`,
 `force-pool-20260923-a`, `flight-20260923-b` and `flight-sweep-20260923-a`.
 
 - **Landing jump (`bot_moveLandingJump`).** A flight whose next hop is a
@@ -131,7 +131,7 @@ worlds are under `.codex-research/landjump-20260923-a`,
 
 ## Lip guard, the same day
 
-Build `lip-build-9ce428af`; worlds under `.codex-research/lip-20260923-a`
+Build `lip-build-9ce428af`; worlds under `lip-20260923-a`
 and `lip-sweep-20260923-a`.
 
 - **Cause of the two class-175 deaths.** The momentum brake looked ahead

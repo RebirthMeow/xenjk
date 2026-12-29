@@ -38,7 +38,7 @@ Build `strafe-build-df9b250735b9421cb942c446abb93413` (commit `c02210ee` plus
 the fixture). Settings as the production floors (`--edges --parity 0
 --momentum-trace`, exit speed 500, state preference, reroute). There is one
 control per map on the same build. Worlds are under
-`.codex-research/kick-20260924-a/`, with each arm's pairing in
+`kick-20260924-a/`, with each arm's pairing in
 `<arm>.report.json`.
 
 The three kicks are all knockback 100, a rocket's direct hit (400 u/s along

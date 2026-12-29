@@ -43,7 +43,7 @@ Written before the report was run, to be checked, not defended.
 
 Tool `tools/base_defender_study.py` (`select`, `extract`, `report`;
 `scan2v2`, `select2v2`, `extract2v2`, `report2v2 [--uncapped]`). Outputs
-`.codex-research/base-defender-study-20260928/` (`report.txt`,
+`base-defender-study-20260928/` (`report.txt`,
 `report2v2.txt`, `report2v2-all.txt`, `fires.csv`, `pulls.csv`,
 `posts.csv` and their `2v2_` twins, `scan2v2.csv`).
 

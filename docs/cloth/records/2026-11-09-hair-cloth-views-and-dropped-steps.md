@@ -1,7 +1,7 @@
 # Hair and cloth: one decision per frame, and steps that stay on the pose (2026-11-09)
 
-Branch `claude/hair-cloth-views-295e8b`, on 6fe7bb2f (`renderer/install68-models`). Not merged, not installed.
-Source review: `.codex-research/review-20261109-SUMMARY.md` and `review-charrender-20261109/{hair,cloth}.md`
+Branch `hair-cloth-views`, on 6fe7bb2f (`renderer/install68-models`). Not merged, not installed.
+Source review: `review-20261109-SUMMARY.md` and `review-charrender-20261109/{hair,cloth}.md`
 (findings HR-1, HR-2, HR-8, CL-1, CL-3).
 
 ## What was wrong (confirmed on this branch by reading, line numbers at 6fe7bb2f)
@@ -184,13 +184,13 @@ Reading:
 ### In game
 
 **Setup.** `tools/hair/simcheck_run.py`: one launch of the installed `GameData/xenjk.x86.exe` with this branch's
-renderer (RelWithDebInfo, fresh build tree `.codex-research/hair-cloth-views-20261109/build`), hidden, muted, no
+renderer (RelWithDebInfo, fresh build tree `hair-cloth-views-20261109/build`), hidden, muted, no
 mouse grab, private home, network off, through the shared game lock. Map `xenjk_showcase` (sun cascades, models
 cast), 1280x720, `com_maxfps 125`. The player's own model `aerith` (hair chains: 51 particles, 801 collision pairs;
 dress: 3,629 cloth particles) runs a circle in third person; `cg_thirdPersonHorzOffset 700` slides the camera
 sideways, which takes the model out of the main view while the cascades still draw it. Each arm sets
 `r_simPerFrame` / `r_simSteps` / `r_clothGpu` live; each phase is one `r_simCheck` window. The player moved (32
-distinct positions sampled). Nothing was timed. Runs: `.codex-research/hair-cloth-views-20261109/runs/T4` (the tables),
+distinct positions sampled). Nothing was timed. Runs: `hair-cloth-views-20261109/runs/T4` (the tables),
 `T2` and `T6` (repeats, same pattern), `T5dump`.
 
 Arms: **before** = `r_simPerFrame 0, r_simSteps 0`; **after** = `1, 1` (the defaults).

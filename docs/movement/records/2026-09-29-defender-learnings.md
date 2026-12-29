@@ -1,6 +1,6 @@
 # Defenders updated from the owner's 1v1 (2026-09-29)
 
-Owner: "update defenders based on learnings". The learnings come from the
+The defenders, updated from what was learned. The learnings come from the
 [human defense session](2026-09-29-human-defense-session.md), and the role
 split was agreed in chat:
 
@@ -43,7 +43,7 @@ a cvar; the bench and laps options below set them.
   only).
   - **Spots:** `posts.json` `mine_spots`, three per stand at 186-323 u. These
     are the runner's approach corridors: k-means over its samples 120-380 u
-    from the stand before the pickup. The owner laid his six at 100-409 u.
+    from the stand before the pickup. The human player laid six at 100-409 u.
   - **When:** it keeps a live own mine on up to N spots while its flag is home
     and the runner is over 1,200 u from the stand.
   - **How:** walk onto the spot, look down (pitch 80) and alt-fire once. The
@@ -71,7 +71,7 @@ a cvar; the bench and laps options below set them.
 ## Measured
 
 Builds `learn-build-20260929-a..e`; worlds are in
-`.codex-research/learn-20260929-a/`.
+`learn-20260929-a/`.
 
 **The first laps worlds found three faults, fixed in build e.**
 - **Rearming:** the chaser walked to rocket launchers 3,300 u away (a weapon
@@ -136,7 +136,7 @@ defenders armed and mines fresh at the release):
 
 ## Second round: the three gaps (builds f and g)
 
-Owner: "try to address those 3 issues".
+The three issues are addressed here.
 
 **1. Gunfire.** The diagnosis above was wrong: the aim gate held only 0-4%
 of the pre-pickup frames. The per-frame no-fire reasons (`PRESHOT`) were

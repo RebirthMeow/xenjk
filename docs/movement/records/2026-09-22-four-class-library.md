@@ -49,7 +49,7 @@ move, and none did.
 
 ## Binding
 
-Build `.codex-research/tape-library-build-20260922-b`, manifest
+Build `tape-library-build-20260922-b`, manifest
 `20260922T081924845983Z.sources.json` sha256
 `663852e1ca365af4dfda76d7627a7d595ea079f7a3044c95a319426ab9b32a43`,
 `openjkded.x86.exe` sha256
@@ -65,10 +65,10 @@ The four tapes, each bound to the campaign that produced it
 
 | Phase | Tape | sha256 | From | That campaign's control / best |
 | ---: | --- | --- | --- | --- |
-| 75 | `c75-best.tape`, 11 entries | `401cdce9...a52e066` | `.codex-research/decision-explorer-c75-20260922-a`, 175 worlds, 163 completed, depth 3 | 21,125 / **15,950 ms** |
-| 100 | `c100-best.tape`, 11 entries | `ca076e87...728e9d54` | `.codex-research/decision-explorer-c100-20260922-a`, 167 worlds, 150 completed, depth 3 | 19,375 / **16,725 ms** |
-| 150 | `c150-best.tape`, 10 entries | `24ce31a5...18105ae4` | `.codex-research/decision-explorer-c150-20260922-a`, 151 worlds, 140 completed, depth 2 | 17,575 / **15,975 ms** |
-| 125 | `c125-self.tape`, 11 entries | `f51fa0f1...9412e459` | `.codex-research/decision-tape-verify-20260922-g` | 15,925 / **15,925 ms** |
+| 75 | `c75-best.tape`, 11 entries | `401cdce9...a52e066` | `decision-explorer-c75-20260922-a`, 175 worlds, 163 completed, depth 3 | 21,125 / **15,950 ms** |
+| 100 | `c100-best.tape`, 11 entries | `ca076e87...728e9d54` | `decision-explorer-c100-20260922-a`, 167 worlds, 150 completed, depth 3 | 19,375 / **16,725 ms** |
+| 150 | `c150-best.tape`, 10 entries | `24ce31a5...18105ae4` | `decision-explorer-c150-20260922-a`, 151 worlds, 140 completed, depth 2 | 17,575 / **15,975 ms** |
+| 125 | `c125-self.tape`, 11 entries | `f51fa0f1...9412e459` | `decision-tape-verify-20260922-g` | 15,925 / **15,925 ms** |
 
 Two facts about that table a reader needs. The class-75 tape was produced on
 build `decision-tape-build-20260922-f` and the other three on
@@ -81,7 +81,7 @@ only in the source comment line. The class-150 tape has ten entries, not
 eleven, because its leg ended on an arriving hop whose decision no tape can
 name (`tape_unnameable_level=18575`).
 
-Library `.codex-research/tape-library-four-20260922-a/library/mp_ctf_kejim_-1301924053/`,
+Library `tape-library-four-20260922-a/library/mp_ctf_kejim_-1301924053/`,
 built with `tools/movement_tape_library.py`, `index.txt` sha256
 `64b6e5ef112f22b97c6a76d4e577e38151beab1fbeab6376a02c7fa9b1a593cc`:
 
@@ -91,7 +91,7 @@ built with `tools/movement_tape_library.py`, `index.txt` sha256
     key t1e83 0 150 c150-best.tape
     key t1e83 0 125 c125-self.tape
 
-Worlds under `.codex-research/tape-library-four-20260922-a/`, every one
+Worlds under `tape-library-four-20260922-a/`, every one
 retained, one bench call each, sequential, one detached campaign
 (`run_four.py`, `run_four.sh`, `progress.jsonl`, `campaign.out.txt`,
 `campaign.done`). Every world runs the decision-tape record's own

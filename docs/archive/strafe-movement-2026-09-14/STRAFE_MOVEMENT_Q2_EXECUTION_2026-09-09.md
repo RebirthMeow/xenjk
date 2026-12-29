@@ -210,7 +210,7 @@ Checks on these sources: `strafe-refpath-check-20260909-b` (pass, 43 refusals;
 `-a` is the same check with a miscounted expectation), `test_strafe_reference_path`
 (8 tests) and `test_strafe_supported_report` (4 tests) pass.
 
-Build: `.codex-research/strafe-build-q2-refpath-38e5638bd38c48ac9b04e210a79f5973`
+Build: `strafe-build-q2-refpath-38e5638bd38c48ac9b04e210a79f5973`
 (1104 source inputs, sources frozen during every collection below). Warnings
 are the pre-existing ones in other files; none in the changed files.
 
@@ -237,7 +237,7 @@ objective change; zero refusals; pickups at 24.900/74.725 s, captures at
 
 ## Selection (`strafe-q2-selection-20260909-a`)
 
-Launcher `.codex-research/strafe-q2-selection-launch.py`; three batches of 30
+Launcher `strafe-q2-selection-launch.py`; three batches of 30
 accelerated worlds (phases 1/4/7, both teams, five conditions), four at a
 time, about nine seconds of wall time per world; then
 `strafe_reference_path.py select`. All 90 worlds completed with two captures,
@@ -262,7 +262,7 @@ read by the selection.
 
 ## Evaluation (`strafe-q2-evaluation-20260909-a`)
 
-Launcher `.codex-research/strafe-q2-evaluation-launch.py`: 30 candidate worlds
+Launcher `strafe-q2-evaluation-launch.py`: 30 candidate worlds
 (`candidate/`, ports 41600+) then 30 reference worlds (`reference/`, ports
 41700+, frozen `selection/payloads`), phases 0/3/6, accelerated, four at a
 time, about nine seconds each; then the pair audit. The first audit
@@ -305,7 +305,7 @@ K07 is a plan decision to take before Q5.
 
 | Path | Content |
 |---|---|
-| `.codex-research/strafe-build-q2-refpath-38e5638bd38c48ac9b04e210a79f5973` | Q2 build, 1104 inputs |
+| `strafe-build-q2-refpath-38e5638bd38c48ac9b04e210a79f5973` | Q2 build, 1104 inputs |
 | `strafe-refpath-check-20260909-a`, `-b` | Mocked loader check (`-a` miscounted expectation, `-b` pass) |
 | `strafe-q2-proposals-20260909-a` .. `-d` | Proposal history; `-d` declared |
 | `strafe-q2-smoke-20260909-a` | One native smoke world of the reference arm |

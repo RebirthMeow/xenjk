@@ -2,7 +2,7 @@
 
 Owner report on the class-125 stand video (build `default-lj-build-c172baa7`,
 19,550 ms): the flight visibly jitters and the trip is slow. Worlds under
-`.codex-research/video-kejim-20260923-a/`; metrics from its `airq.py`
+`video-kejim-20260923-a/`; metrics from its `airq.py`
 (flight quality) and `loss.py` (speed gained and lost by phase).
 
 ## The jitter, measured
@@ -96,7 +96,7 @@ admitted continuation sheds the speed first.
 Owner direction: switches should stay centred (lean out, lean back), a
 collision on an open lane is not a reason to refuse, and more jumps should be
 chained. Builds `flight2-build-20260923-c` to `-k`; worlds under
-`.codex-research/video-kejim-20260923-a/` (`dash2*`, `f2d` to `f2k`).
+`video-kejim-20260923-a/` (`dash2*`, `f2d` to `f2k`).
 
 Changes, all in the defaults of build `k`:
 

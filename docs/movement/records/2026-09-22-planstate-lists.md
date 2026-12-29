@@ -2,9 +2,9 @@
 
 Recorded 2026-09-22. This is the first exact candidate from the
 [search-speed handoff](../HANDOFF.md). All worlds use the seed and the library.
-They are under `.codex-research/planstate-20260922-a/`, built from
-`.codex-research/row5-build-20260922-o`. The comparison arm is build `n`
-(`.codex-research/search-speed-20260922-e/`). The sources matched build `o`
+They are under `planstate-20260922-a/`, built from
+`row5-build-20260922-o`. The comparison arm is build `n`
+(`search-speed-20260922-e/`). The sources matched build `o`
 before and after collection (`sources-before.json`, `sources-after.json`).
 
 ## Change

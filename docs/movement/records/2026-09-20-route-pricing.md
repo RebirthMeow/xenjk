@@ -10,8 +10,8 @@
 > claims. The current next action is pinned confirmation of the provisional
 > exit-speed setting, followed by reassessment of continuation ranking.
 
-Recorded 2026-09-20. Builds `.codex-research/route-price-build-20260920-a`
-and `-b`; evidence `.codex-research/route-price-20260920-a` and `-b`. The
+Recorded 2026-09-20. Builds `route-price-build-20260920-a`
+and `-b`; evidence `route-price-20260920-a` and `-b`. The
 source change is **reverted**; the working tree is hash-verified back to the
 reference manifest (`bot2_move.c` sha256 `93ab9285...`). Nothing is installed
 and no flag survives.
@@ -119,7 +119,7 @@ because the incumbent is not rolled out.
   115 lone LF. A Python rewrite with `newline="\\n"`, or a blanket
   `\\n` -> `\\r\\n` repair, changes every byte and breaks the build's source
   binding while the content is identical. Restore from
-  `.codex-research/short-runup-20260920-a/baseline-source` and check the hash
+  `short-runup-20260920-a/baseline-source` and check the hash
   against the build manifest; do not normalise.
 - Read cvars once per search into locals, the way `RerouteFlags` and
   `TapOnward` are read at the top of `StraightJudge`. The reverted change

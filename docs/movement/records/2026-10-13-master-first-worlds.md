@@ -1,8 +1,8 @@
 # 2026-10-13: first laps worlds on master
 
-Build `.codex-research/master-build-20261013-a` (`tools/strafe_fixture_build.py`, master at fa4fc05b: the movement
+Build `master-build-20261013-a` (`tools/strafe_fixture_build.py`, master at fa4fc05b: the movement
 defaults merged on 2026-10-09 in 2763e8ce, plus the renderer, cloth and client work since, which the dedicated server
-does not load). Campaign `.codex-research/master-check-20261013-a/` (`run.sh`, `paired.txt`, `compare.txt`): 4v4
+does not load). Campaign `master-check-20261013-a/` (`run.sh`, `paired.txt`, `compare.txt`): 4v4
 laps with the `kreplay-20261009-a` settings, Dantooine v3 seeds 1-8 and Kejim 1-8, 600 game s, unpinned, four at once.
 Control: `kreplay-20261009-a/fix` (kreplay-build-20261009-c, the last review-fix arm before 2763e8ce). Worlds from
 different builds do not replay each other, so this compares distributions, paired by seed.
@@ -25,4 +25,4 @@ undecided); runner falls, weapon deaths, camper and defender deaths all within n
 Reading: the merged defaults (M11 forbidden volume, D10 late release, level-2 take-before-the-lip guard, lattice
 removal) and the renderer/cloth line change neither the bots' frame cost nor their outcomes measurably at this size.
 Owner (2026-10-13): short re-runs are not worth more; anything finer waits for overnight arms. The level-1 gate rows
-2 and 4 re-run is prepared, not run (`.codex-research/gate-rows-20261013-a/`, `NOT_RUN.txt`).
+2 and 4 re-run is prepared, not run (`gate-rows-20261013-a/`, `NOT_RUN.txt`).

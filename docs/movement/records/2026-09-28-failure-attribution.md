@@ -12,7 +12,7 @@ preparation); what varies during a match is bodies; movers are in between.
 
 Build `defender-build-20260927-f`, Kejim, localhost laps world
 (`tools/play_vs_runner.py --no-client`, a second `addrunner`), 4 min, with a
-single-runner control beside it (`.codex-research/play-vs-runner-20260928T061745Z`,
+single-runner control beside it (`play-vs-runner-20260928T061745Z`,
 `...T061857Z`).
 
 - Both runners are recognised and run independently; per-bot state is per
@@ -72,7 +72,7 @@ replan waits for the normal cadence.
 Builds `attrib-build-20260928-b` (attribution) and `-c` (plus body planning
 and the thrash fix). Kejim, production configuration.
 
-**Gate re-taken on build b** (`.codex-research/gate-20260928-a`, the
+**Gate re-taken on build b** (`gate-20260928-a`, the
 `gate-20260926-c` harness rebound): every pinned world identical to the last
 gate. Level-1 stand 14,550 / 12,100 / 13,875 / 12,300 ms, level-2 stand
 9,025 / 8,925 / 8,225 / 9,775 ms, both to the millisecond; rows 1-3 met;

@@ -8,8 +8,8 @@ This record says "early search" for it.
 Follow-up to the [perf counters](2026-10-04-perf-counters.md): simulated forecast steps are ~90% of bot time and
 the slow bot-frames are mostly whole straight searches. The search budget (`bot_moveSearchBudget`, default 4 since
 2026-09-22, bot2_move.c) runs a coming search early from the predicted boundary and is meant to be decision-identical
-by construction. Owner: try it first ("ok"). Research directories: `.codex-research/budget-20261004-a/` (sweep,
-`sweep.py`, `sweep.txt`), `.codex-research/rng-20261004-a/` (identity worlds, state trace, `bisect/`).
+by construction. Owner: try it first ("ok"). Research directories: `budget-20261004-a/` (sweep,
+`sweep.py`, `sweep.txt`), `rng-20261004-a/` (identity worlds, state trace, `bisect/`).
 
 ## The budget's own tallies
 

@@ -15,13 +15,13 @@ then rounds of 8 new seeds from 35 until decided or 96 Kejim / 64 Dantooine pair
 worlds replay across builds that differ only in off-by-default code. The milestone-B 4v4 (`laps_campaign.COMMON` +
 `--two-sided`), 600 game s at rate 25, frame meter on, four worlds at once.
 
-Build `.codex-research/review-next-build-20261109-a` (33aee709: `renderer/pbr-materials` with both 2026-11-09 Bot2
+Build `review-next-build-20261109-a` (33aee709: `renderer/pbr-materials` with both 2026-11-09 Bot2
 branches merged; `bot_movePoolScopes` default 1, `bot_moveChargeFlown` and `bot_moveArriveReroute` 0). Its
 defaults replay the replan-budget build -d's default worlds on Kejim and Dantooine seed 3 (game log 488 and 477
 lines, decision lines 148,744 and 151,020, all identical; `identity.txt`, with the branch's `laps_identity.py`,
 which reads past the guide preload's wall-clock `ms=`). C: had 218 GB and D: 334 GB free at the start.
 
-Evidence `.codex-research/guidelong-20261109-a/` (`runcamp.py`, `run.sh`, `runcamp.log`, `chain.log`,
+Evidence `guidelong-20261109-a/` (`runcamp.py`, `run.sh`, `runcamp.log`, `chain.log`,
 `compare-kej.txt`, `compare-dan.txt`, `identity.txt`, `worlds/`): 130 worlds (2 identity, 96 Kejim, 32 Dantooine;
 pairs), none failed.
 

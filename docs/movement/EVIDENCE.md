@@ -1,10 +1,10 @@
 # Rewrite evidence
 
-Latest completed experiment: [deferred save by default, planner directives, cache v3 and explorer route branching](records/2026-09-22-planner-directives-and-v3.md), 2026-09-22. Fresh build `planner-directives-build-20260922-a`, 1,117 source hashes and both binaries matched before the first world, before the smoke and after it; worlds under `.codex-research/planner-directives-20260922-a/`, smoke under `.codex-research/decision-explorer-v3-smoke-c75-20260922-a/`. **`bot_moveGraphSaveDefer` now defaults on** (0 restores the immediate write) and the snapshot is also flushed at each objective change after the census: all six reference cells decision-identical to the safety-save deferred arm, the four production caches byte-identical, the two seeded ones differing only by post-leg play. **Planner directives** `bot_movePlanAvoid`, `bot_movePlanRequire` (bit 26 of the state key, the ordinary search as fallback, `require_met=` on the plan line) and `bot_movePlanGen`, default off and inert on every cell. **The four seeded tapes replay on the seed graph at 15,950 / 16,725 / 15,975 / 15,925 ms with every entry hit**, and their leg `[ROUTE]` edges fold into v2 as **cache v3: 3,332 edges, `g1-9a85d509075ecbc1`**, with the four missing seeded edges 51453, 48185, 41945 and 59480 present as 3312 to 3315. On v3, harness and library off: **floor 36 of 36**, zero deaths, owner `move`; seeded regressions 17,500 and 20,700 ms; both respawn4 cases at class 50 **16,625 ms**; **class 125 16,375 ms** (four of four, 2,900 faster than v2) and **class 75 20,650** (four of four, 1,200 slower). v3's class-75 release plan takes 3312 and the seeded route's first eight edges unforced, then leaves it (13,281 ms planned); the in-trip replan takes 3315, 815, 816 and 750. **The explorer branches over routes** (`--route-branch`, `--reference-tape`): the depth-1 smoke at class 75 ran 16 worlds, requiring 815 and 750 took (20,650 ms), avoiding 680 gave a route confirmed at 19,625, two duplicates detected, best confirmed 17,925. The eight-class chain on v3 was prepared and not launched, by owner decision.
+Latest completed experiment: [deferred save by default, planner directives, cache v3 and explorer route branching](records/2026-09-22-planner-directives-and-v3.md), 2026-09-22. Fresh build `planner-directives-build-20260922-a`, 1,117 source hashes and both binaries matched before the first world, before the smoke and after it; worlds under `planner-directives-20260922-a/`, smoke under `decision-explorer-v3-smoke-c75-20260922-a/`. **`bot_moveGraphSaveDefer` now defaults on** (0 restores the immediate write) and the snapshot is also flushed at each objective change after the census: all six reference cells decision-identical to the safety-save deferred arm, the four production caches byte-identical, the two seeded ones differing only by post-leg play. **Planner directives** `bot_movePlanAvoid`, `bot_movePlanRequire` (bit 26 of the state key, the ordinary search as fallback, `require_met=` on the plan line) and `bot_movePlanGen`, default off and inert on every cell. **The four seeded tapes replay on the seed graph at 15,950 / 16,725 / 15,975 / 15,925 ms with every entry hit**, and their leg `[ROUTE]` edges fold into v2 as **cache v3: 3,332 edges, `g1-9a85d509075ecbc1`**, with the four missing seeded edges 51453, 48185, 41945 and 59480 present as 3312 to 3315. On v3, harness and library off: **floor 36 of 36**, zero deaths, owner `move`; seeded regressions 17,500 and 20,700 ms; both respawn4 cases at class 50 **16,625 ms**; **class 125 16,375 ms** (four of four, 2,900 faster than v2) and **class 75 20,650** (four of four, 1,200 slower). v3's class-75 release plan takes 3312 and the seeded route's first eight edges unforced, then leaves it (13,281 ms planned); the in-trip replan takes 3315, 815, 816 and 750. **The explorer branches over routes** (`--route-branch`, `--reference-tape`): the depth-1 smoke at class 75 ran 16 worlds, requiring 815 and 750 took (20,650 ms), avoiding 680 gave a route confirmed at 19,625, two duplicates detected, best confirmed 17,925. The eight-class chain on v3 was prepared and not launched, by owner decision.
 
-Preceding completed experiment: [deferred graph save, no legacy hand-off at a declined crossing, and route telemetry](records/2026-09-22-deferred-save-and-floor-safety.md), 2026-09-22. Fresh build `safety-save-build-20260922-a`, 1,117 source hashes and both binaries matched before the first world and after the last; 54 bench worlds one per call and 4 cost worlds, all retained under `.codex-research/safety-save-20260922-a/`. **`bot_moveGraphSaveDefer`** (default 0) snapshots the edge records and capped flag at each autosave and writes the last snapshot at `G_ShutdownGame`, `Graph_Autosave` and `Move_PrepareMap`. **All six reference cells are decision-identical between the arms and match their reference worlds** (seed 15,925 / 21,125 ms with the harness on and zero mismatches, v1 19,050 / 19,150, v2 19,275 / 19,450; 11, 13, 12, 13, 12 and 13 leg decisions), and **four of six saved caches are byte-identical**; the two seeded ones agree on every common record and differ only by one edge learned after the leg in the control world. Cost on v2, two alternated pairs: p99 **118,810 / 119,532 us** immediate against **63,538 / 74,001** deferred, worst **165,926 / 146,839** against **114,127 / 126,549**, dispatch total **0.52 / 0.65 s** against **0.06 / 0.07 s**; frames over 5,000 us still 103 to 132 of 800, every worst frame now a boundary search - row 5 not met. **A walk decline the movement owner can resolve (corridor, no path, miss) is now held under that owner** - the route's next crossing avoided and replanned, the walk's brake held - and never handed to legacy; no cvar, inert on every reference cell. **The eleven-death trip passes**: both respawn4 cases pinned at class 50 on the research seed complete at **19,400 ms**, zero deaths, owner `move`, no legacy line, zero parity mismatches; the hold fires where the old trip's one-frame hand-off was (+3,500 ms) and the trip never reaches the fatal lip. On v2 at class 50, first measured, both pass at **16,625 ms**. **Floor on v2, save deferred: 36 of 36**, zero deaths, owner `move`, no forbidden spend; seeded regressions 17,500 and 18,400 ms. **Every installed route prints a `[ROUTE]` line** of its edge indices outside any search (447 lines for 290 replans and 157 reroutes), parsed by `read_routes` in `tools/movement_graph_enrich.py` with none incomplete.
+Preceding completed experiment: [deferred graph save, no legacy hand-off at a declined crossing, and route telemetry](records/2026-09-22-deferred-save-and-floor-safety.md), 2026-09-22. Fresh build `safety-save-build-20260922-a`, 1,117 source hashes and both binaries matched before the first world and after the last; 54 bench worlds one per call and 4 cost worlds, all retained under `safety-save-20260922-a/`. **`bot_moveGraphSaveDefer`** (default 0) snapshots the edge records and capped flag at each autosave and writes the last snapshot at `G_ShutdownGame`, `Graph_Autosave` and `Move_PrepareMap`. **All six reference cells are decision-identical between the arms and match their reference worlds** (seed 15,925 / 21,125 ms with the harness on and zero mismatches, v1 19,050 / 19,150, v2 19,275 / 19,450; 11, 13, 12, 13, 12 and 13 leg decisions), and **four of six saved caches are byte-identical**; the two seeded ones agree on every common record and differ only by one edge learned after the leg in the control world. Cost on v2, two alternated pairs: p99 **118,810 / 119,532 us** immediate against **63,538 / 74,001** deferred, worst **165,926 / 146,839** against **114,127 / 126,549**, dispatch total **0.52 / 0.65 s** against **0.06 / 0.07 s**; frames over 5,000 us still 103 to 132 of 800, every worst frame now a boundary search - row 5 not met. **A walk decline the movement owner can resolve (corridor, no path, miss) is now held under that owner** - the route's next crossing avoided and replanned, the walk's brake held - and never handed to legacy; no cvar, inert on every reference cell. **The eleven-death trip passes**: both respawn4 cases pinned at class 50 on the research seed complete at **19,400 ms**, zero deaths, owner `move`, no legacy line, zero parity mismatches; the hold fires where the old trip's one-frame hand-off was (+3,500 ms) and the trip never reaches the fatal lip. On v2 at class 50, first measured, both pass at **16,625 ms**. **Floor on v2, save deferred: 36 of 36**, zero deaths, owner `move`, no forbidden spend; seeded regressions 17,500 and 18,400 ms. **Every installed route prints a `[ROUTE]` line** of its edge indices outside any search (447 lines for 290 replans and 157 reroutes), parsed by `read_routes` in `tools/movement_graph_enrich.py` with none incomplete.
 
-Before that: [production graph cache v2: the edges real runs committed, folded back in](records/2026-09-22-production-graph-v2.md), 2026-09-22. No C change; build `search-budget-build-20260922-c`, 1,117 source hashes matched before the first world and after the last. `tools/movement_graph_enrich.py` resolves every `reason=sequence` commit's `index`/`index2` against **the committing world's own saved cache** (`Graph_Save` writes edges in index order, disabled edges included; only the release's `Graph_ResetLearned` truncates, and pre-release indices it dropped are refused) and folds the records into cache v1 with `movement_graph_merge.py`'s identity. Over twelve campaign directories, 2,806 worlds, **12,079 named indices all resolved**, none refused; a sample of 280 commits puts every resolved takeoff within 64 units of the commit position. The seven seeded campaigns give **470 committed edges v1 lacked**; the cache-v1 explorers committed only v1 edges and their saves add **2,194 learned edges**. **Cache v2: 3,312 edges (3,254 strafe, 48 hop, 10 pad), identity `g1-9631cbeaef2e5ba8`**, `.codex-research/production-graph-20260922-b/production-graph.txt`. On v2, library and harness off: **floor 36 of 36**, one bench call per case, zero deaths, owner `move`, no forbidden spend; `red_ret_L1_respawn4` **16,125 ms** and `blue_out_L1_respawn4` **16,150** pass, as do both seeded regressions (19,650 and 20,700). **Determinism holds**: class 125 six of six at **19,275 ms**, class 75 four of four at **19,450**, one decision sequence each - **225 and 300 ms slower than v1's cells**, with the ranking taking enriched edges from the first decision. The eight-class explorer chain on v2 was launched detached (`.codex-research/decision-explorer-v2-chain-20260922-a.sh`) and has not reported.
+Before that: [production graph cache v2: the edges real runs committed, folded back in](records/2026-09-22-production-graph-v2.md), 2026-09-22. No C change; build `search-budget-build-20260922-c`, 1,117 source hashes matched before the first world and after the last. `tools/movement_graph_enrich.py` resolves every `reason=sequence` commit's `index`/`index2` against **the committing world's own saved cache** (`Graph_Save` writes edges in index order, disabled edges included; only the release's `Graph_ResetLearned` truncates, and pre-release indices it dropped are refused) and folds the records into cache v1 with `movement_graph_merge.py`'s identity. Over twelve campaign directories, 2,806 worlds, **12,079 named indices all resolved**, none refused; a sample of 280 commits puts every resolved takeoff within 64 units of the commit position. The seven seeded campaigns give **470 committed edges v1 lacked**; the cache-v1 explorers committed only v1 edges and their saves add **2,194 learned edges**. **Cache v2: 3,312 edges (3,254 strafe, 48 hop, 10 pad), identity `g1-9631cbeaef2e5ba8`**, `production-graph-20260922-b/production-graph.txt`. On v2, library and harness off: **floor 36 of 36**, one bench call per case, zero deaths, owner `move`, no forbidden spend; `red_ret_L1_respawn4` **16,125 ms** and `blue_out_L1_respawn4` **16,150** pass, as do both seeded regressions (19,650 and 20,700). **Determinism holds**: class 125 six of six at **19,275 ms**, class 75 four of four at **19,450**, one decision sequence each - **225 and 300 ms slower than v1's cells**, with the ranking taking enriched edges from the first decision. The eight-class explorer chain on v2 was launched detached (`decision-explorer-v2-chain-20260922-a.sh`) and has not reported.
 
 Before that: [the search budget: the same decisions, spread over the flight, and no cheaper](records/2026-09-22-search-budget.md), 2026-09-22. On fresh build `search-budget-build-20260922-c`, 1,117 source hashes matched before the first world and after the last. `bot_moveSearchBudget` (default off, a per-bot per-frame **candidate rollout** count, not microseconds, so the split point is a property of the search and not of the host) predicts the boundary the next straight search will run at - the landing of the committed sequence, or the retry a failed search scheduled - installs that predicted state on the bot for a bounded chunk of the ordinary search on each frame before it, and at the boundary takes the judged candidate set only when the path, the objective, the player state (the fields the parity harness compares), the executor pair (where the landing tap bit lives), every constructed candidate and a validating rollout of the winner from the actual state all agree; anything else falls back to today's whole search. **Decisions are identical on all four declared cells**: seeded class 125 **15,925 ms / 13 / 5** and class 75 **21,125 / 16 / 8** with the harness armed, production class 125 **19,050** and class 75 **19,150** with it off, each matching the same cell on the same build with the budget off decision for decision (13 of 13, 16 of 16, 14 of 14, 14 of 14). Over the 36-case floor and both seeded regressions, **492 searches and 328 served from a set judged in flight (66.7 percent)**, one refused for a replanned path and **zero** refused on state, executor, candidates or validation; floor **36 of 36**, zero deaths, movement owner only, no forbidden spend. **It does not meet row 5 and does not move the tail**: two paired cost worlds, arms alternated, p50 **117 / 112 us** to **3,028 / 1,414** (the work being spread), p95 **71,657 / 90,012** to **104,478 / 80,701**, p99 **226,991 / 182,785** to **244,111 / 242,457**, worst frame **2.41 / 0.56 s** to **3.42 / 1.72 s**, frames over the declared 5,000 us budget **126 / 123** to **364 / 337** of 800, boundary total **1.6 to 2.1 times** the control. Two things the row inherits: the budget-off control **on the production cache** is already about twice the 2026-09-22 smoke at p95 and p99 (the smoke ran on the 10-edge map-load graph, not the 676-edge cache), so row 5's starting point is worse than it has been carrying; and the candidate rollouts are **not** the tail - the budget moves them (`[SPIKE]` 339 to 349 and 350 to 371 a leg, `[REROUTE]` 37 to 35 and 34 to 33) while frames over the server frame stay, in both arms. The cvar stays **default off**.
 
@@ -217,7 +217,7 @@ maximum at any of the three frames. The spans are **not additive**.
 
 Before it: [the frame under exit speed 500, and the horizon priced, 2026-09-20](records/2026-09-20-select-override-exit-speed-500.md).
 **No native source change, no rebuild** - the frozen diagnostic build
-`.codex-research/select-override-build-20260920-a`, every treatment a cvar.
+`select-override-build-20260920-a`, every treatment a cvar.
 The forced-candidate diagnostic repeated with `bot_moveExitSpeed=500` fixed in
 every arm, start class 75, three repetitions an arm, **12 cells of 12, none
 incomplete, 34 native worlds**, one distinct completion per arm: control
@@ -553,7 +553,7 @@ from the earlier respawn pad-cost result.
 The per-step record of each landed phase, moved out of [PLAN.md](PLAN.md)
 so the plan stays the gates, a status per phase and the open list. The
 text is the record as written when each step landed; the research
-directories it names under `.codex-research` hold every world's files, and
+directories it names under the local research folder hold every world's files, and
 the builds they name are the sources at that commit.
 
 ## Phase 0: scaffold
@@ -562,7 +562,7 @@ Landed 2026-09-15. `bot2_move.c` holds the state, the reset, the walk
 executor and the parity harness; the executor's step is one function that
 the live frame and the forecast both call, so the phase 1 parity gate is
 already measured on the walk. Evidence in
-`.codex-research/move-phase0-20260915-rewrite-b` (rewrite, parity horizon
+`move-phase0-20260915-rewrite-b` (rewrite, parity horizon
 16), `move-phase0-20260915-rewrite-c` (the same on a fresh build,
 `move-build-phase0-20260915-b`, same sources and new binaries: the frozen
 floor) and `move-phase0-20260915-baseline-a` (snapshot behaviour):
@@ -618,7 +618,7 @@ whole committed sequence. Declared starts:
 `tools/fixtures/movement/kejim/spike_starts.json`, ten starts on the
 blue-respawn-5 straight at x 2100 to 2900, from rest, at run speed, at
 400 u/s, facing 90 to 200 degrees, moving 120 to 240 degrees. Evidence in
-`.codex-research/move-phase1-20260915-spike-c` (build
+`move-phase1-20260915-spike-c` (build
 `move-build-phase1-20260915-c`); `tools/movement_spike_report.py` reads the
 per-candidate `[SPIKE]` lines.
 
@@ -681,7 +681,7 @@ the before-state mismatched on the regeneration clock at the second frame;
 with the command issued from the updated state it mismatched on the one
 frame after Speed expired, when the live executor still asked for 425 u/s.
 
-Gate, on `.codex-research/move-phase1b-20260915-spike-f` (build
+Gate, on `move-phase1b-20260915-spike-f` (build
 `move-build-phase1b-20260915-f`), fourteen starts, the ten of phase 1 plus
 four level-2 starts at 50 Force with Speed windows of 6000, 1500, 1200 and
 800 ms, so one window outlasts the sequence, one expires in the second
@@ -714,7 +714,7 @@ height, so stacked floors are distinct; straight runs of linked cells along
 each axis are the nodes, with height range, width margin and hazard flags.
 The result is cached as text under `bot2-graph/` keyed by map checksum,
 grid, gravity, speed and step, and `tools/movement_graph_report.py` reads it.
-Evidence in `.codex-research/move-phase2-20260915-graph-a` (build
+Evidence in `move-phase2-20260915-graph-a` (build
 `move-build-phase2-20260915-a`):
 
 - Kejim from 38 seeds, none refused: 14,009 cells in 12,035 columns, 1,974
@@ -744,7 +744,7 @@ supplies: each landing must be on an admitted cell. The fastest admitted
 candidate is committed and executed by the same hop stage the spike uses,
 so plans are now one or two hops and the stages are counted from the plan.
 A search that admits nothing retries after 250 ms. Evidence in
-`.codex-research/move-phase2-20260915-floor-c` and `-edges-b`, `-edges-rep2`,
+`move-phase2-20260915-floor-c` and `-edges-b`, `-edges-rep2`,
 `-edges-rep3` (build `move-build-phase2-20260915-c`); `--edges` on the runner.
 
 - The x=1085 refusal on the blue-respawn-5 straight is seen 60 frames out
@@ -888,7 +888,7 @@ whose hops have landed is completed by the commit, so a chain of hops is a
 sequence of one-hop plans, each validated from its own landing. Straight
 hops are not learned as edges. Off with `bot_moveStraight 0`
 (`--no-straight` on the runner). Evidence in
-`.codex-research/move-phase2-20260915-straight-a` (build
+`move-phase2-20260915-straight-a` (build
 `move-build-phase2-20260915-n`, without the hold) and `-straight-b`,
 `-straight-control`, `-straight-rep2` (build `move-build-phase2-20260915-o`):
 
@@ -937,7 +937,7 @@ brake; the one-hop candidates remain for straights where two do not fit.
 Every landing of a candidate must be beside the path, and the admitted
 candidate furthest ahead of the walk at its done frame is committed, in
 place of the fewest frames, which would always prefer one hop. Evidence in
-`.codex-research/move-phase2-20260915-chain-a` and `-chain-rep2` (build
+`move-phase2-20260915-chain-a` and `-chain-rep2` (build
 `move-build-phase2-20260915-p`):
 
 - Chain-a: 36 of 36, zero parity mismatches, no legacy owner, 301 two-hop
@@ -975,7 +975,7 @@ step turns the landing into the next run-up, was never seen and every
 two-hop commit reported a second launch of zero, with the second landing's
 drop measured from the root. The launch is now the frame whose step
 recorded the tap request, and the hop is the run-up that step left.
-Evidence in `.codex-research/move-phase2-20260915-chain-judged-a` (build
+Evidence in `move-phase2-20260915-chain-judged-a` (build
 `move-build-phase2-20260915-q`):
 
 - 36 of 36, zero parity mismatches, no legacy owner; 340 straight commits,
@@ -997,7 +997,7 @@ writing the movement fields into the Pmove's command and the retained one
 before Pmove runs. The first hop of a plan committed at a landing is
 therefore tapped on the landing frame, accepted before friction, as the
 second hop of a chain already was. Evidence in
-`.codex-research/move-phase2-20260915-landing-a` and `-landing-rep2`
+`move-phase2-20260915-landing-a` and `-landing-rep2`
 (build `move-build-phase2-20260915-r`):
 
 - Both runs 36 of 36, zero parity mismatches, no legacy owner, no commit
@@ -1029,7 +1029,7 @@ place of the three headings around the chord), measured from where the
 bot stands, the second hop from the first's aim point; the aim follows
 the path around a bend, and the rollout still decides whether the flight
 is clear. The straight gate on when to search is unchanged. Evidence in
-`.codex-research/move-phase2-20260916-aim-a` and `-aim-rep2` (build
+`move-phase2-20260916-aim-a` and `-aim-rep2` (build
 `move-build-phase2-20260916-s`):
 
 - Both runs 36 of 36, zero parity mismatches, no legacy owner, no commit
@@ -1067,7 +1067,7 @@ and refusal flags, which had read the last rollout's since the judge was
 split in two. The forecast refusal that dominates the refused candidates
 is `BOT2_FORECAST_TRIGGER`, a flight crossing a trigger volume, which the
 forecast declines by contract. Evidence in
-`.codex-research/move-phase2-20260916-prune-a`, `-prune-rep2` (build
+`move-phase2-20260916-prune-a`, `-prune-rep2` (build
 `move-build-phase2-20260916-t`, before the telemetry fix) and `-prune-b`
 (build `move-build-phase2-20260916-u`, the committed sources):
 
@@ -1100,7 +1100,7 @@ hold, since the touch is the pickup or the capture the case is judged on;
 a walk refused at the same trigger is measured where it stopped, as a
 walk that declined is. The search radius around the objective went from
 256 to 128 units so the last hop is searched. Evidence in
-`.codex-research/move-phase2-20260916-arrive-a` and `-arrive-rep2` (build
+`move-phase2-20260916-arrive-a` and `-arrive-rep2` (build
 `move-build-phase2-20260916-v`):
 
 - Both runs 36 of 36, zero parity mismatches, no legacy owner, no commit
@@ -1201,7 +1201,7 @@ the fixture rerun twice.
   (`event=walk reason=brake why=<refusal>`) counts the momentum rule's
   firings.
 
-Evidence, the final pair `.codex-research/move-phase3-20260916-speed-f` and
+Evidence, the final pair `move-phase3-20260916-speed-f` and
 `-speed-f-rep2` (build `move-build-phase3-20260916-f`, the committed
 sources), read with `movement_campaign_compare.py` against arrive-a and the
 snapshot baseline:
@@ -1340,7 +1340,7 @@ play-log rows, fixed by one rule, and the arms rerun.
   walk's lookahead at its takeoff cell.
 
 Evidence, the final build `move-build-phase3-20260916-l` (the committed
-sources): `.codex-research/move-phase3-20260916-state-f` and
+sources): `move-phase3-20260916-state-f` and
 `-state-f-rep2` (level 1, seeded with `move-phase3-20260916-state-seed-L1-b.txt`,
 the 223 strafe edges of the twelve level-1 worlds of `-state-learn-b`),
 and `-state-learn-f` (the whole fixture, unseeded), read with
@@ -1408,7 +1408,7 @@ launch-stage confirmation occurs after the jump command, so the old exact
 3,013/2,800 ms ground/flight gap decomposition is not current evidence.
 
 Analyzer-v2 retained output is
-`.codex-research/move-replay-correction-20260917T061951996008Z`. With explicit
+`move-replay-correction-20260917T061951996008Z`. With explicit
 25 ms launch-confirmation correction, large red has 16,225 ms flight and
 2,925 ms ground over 19,150 ms; blue has 16,525 ms flight and 3,400 ms ground
 over 19,925 ms. Red's arithmetic difference from modeled walk/flight is
@@ -1438,12 +1438,12 @@ The seed retains winners only; folded-away exits are unavailable offline.
 
 Records: [rescue audit](records/2026-09-17-rescue-audit.md),
 [arm-B reference](records/2026-09-17-arm-b-reference.md). Builds
-`.codex-research/move-build-replay-20260917T065141062Z` (arm-B reference,
+`move-build-replay-20260917T065141062Z` (arm-B reference,
 `no_onward`, onward diagnostics) and
-`.codex-research/move-build-offer-20260917T070254469Z` (adds `launch_level`
+`move-build-offer-20260917T070254469Z` (adds `launch_level`
 and `bot_moveHeadingOffer`). Analyzer `tools/movement_replay.py` is version 3,
 32 tests passing; re-run over the retained corpus it reproduces version 2's
-verdicts exactly (`.codex-research/replay-v3-20260917T065058266Z`).
+verdicts exactly (`replay-v3-20260917T065058266Z`).
 
 Every retained B-only admission and censored pair was audited. Two of the
 three B-only admissions are second-hop heading rescues (hop-1 deltas of 6.83
@@ -1456,7 +1456,7 @@ Arm B now has its own walk reference. Censoring is zero on all three routes
 searches and 1,092 judged candidates: no replay commit, each candidate judged
 by its own arm's reference, no control candidate judged past the control's own
 horizon, nothing unjudged. Outputs at
-`.codex-research/replay-v3-armb-20260917T070026774Z`.
+`replay-v3-armb-20260917T070026774Z`.
 
 With every pair decided, 138 pairs on three routes give 28 both-admitted,
 7 A-only and 8 B-only. **Replacing the aimed heading with the stored heading
@@ -1474,7 +1474,7 @@ about 312 units. The onward test was not changed.
 
 Matched stand campaigns on the large seed, three repetitions per arm, same
 build, all passing with `move`-only ownership, zero deaths and zero parity
-mismatches (`.codex-research/move-offer-20260917T070254469Z-{control,offer}-r*`):
+mismatches (`move-offer-20260917T070254469Z-{control,offer}-r*`):
 
 | Case | Control | Offer |
 |---|---|---|
@@ -1494,9 +1494,9 @@ clean seed share a modal 19,775 ms with 1,175 and 1,850 ms of spread.
 ### The stored-heading offer, qualified and failing the gate, 2026-09-17
 
 Record: [the heading offer](records/2026-09-17-heading-offer.md). Build
-`.codex-research/move-build-offer-20260917T070254469Z`, one binary for both
+`move-build-offer-20260917T070254469Z`, one binary for both
 arms, `--edges --parity 256 --parallel 1` throughout, outputs under
-`.codex-research/move-offer-20260917T070254469Z-*`.
+`move-offer-20260917T070254469Z-*`.
 
 `bot_moveHeadingOffer` (default off) makes the stored-heading construction an
 ordinary proposal: same admission rules, same walk reference, counted in
@@ -1612,7 +1612,7 @@ same point to a tenth of a unit and finished at 23,400 ms. One occurrence per
 arm from different roots: the mechanism is demonstrated, a time benefit is
 not. See [the reroute record](records/2026-09-18-reroute-admission.md).
 
-The bound's own gate (`.codex-research/onward-bound-20260918-c`) left the
+The bound's own gate (`onward-bound-20260918-c`) left the
 stands identical (red and blue medians equal, same values) and produced a
 7,100 ms difference on the seeded families **with the bound never firing** -
 the two arms ran the same code. That calibrates the seeded-arm aggregates
@@ -1681,7 +1681,7 @@ are still only in the JSON.
 
 ### Exit-speed 500 confirmed at pinned starts, 2026-09-20
 
-Frozen build `.codex-research/successor-aim-build-20260920-a`, cvar only.
+Frozen build `successor-aim-build-20260920-a`, cvar only.
 Four declared start classes (`corner_level mod 200`), six matched pairs each,
 plus a three-pair anchor pinned to the exact level 3350: 53 timed worlds out
 of 141 native worlds, one cell (class 125 at 2000, pair 2) incomplete because
@@ -1710,7 +1710,7 @@ exact-level anchor agreeing with its class. `--corner-class` in
 
 ### The slow class is decided at one frame, 2026-09-20
 
-Frozen build `.codex-research/successor-aim-build-20260920-a`, cvar only, start
+Frozen build `successor-aim-build-20260920-a`, cvar only, start
 class 75 pinned. The arms are identical for two commits and first differ at
 relative level 4,775 ms, a `kind=straight` commit offering 18 candidates and
 admitting 12, whose rollout list is byte-identical across arms. Three admitted
@@ -1757,7 +1757,7 @@ rather than the first non-zero command. The rejected library-rescue arm and all
 of its code left in the same rebuild.
 
 The inertness check is the fixture's determinism. On
-`.codex-research/bot-recorder-build-20260921-a`, `red_out_L1_stand` pinned at
+`bot-recorder-build-20260921-a`, `red_out_L1_stand` pinned at
 class 125 completes in **15,925 ms with 13 straight commits and 5 state commits
 with the recorder off, and in 15,925 ms with 13 and 5 with it armed**; the
 rescue screen's class-125 control worlds are 15,925 ms with 13 and 5 at corner
@@ -1832,8 +1832,8 @@ available from those starts.
 The four checks the explorer's work order requires before any search, on the
 decision-tape build `decision-tape-build-20260922-f` with no rebuild and no
 source change. [Record](records/2026-09-22-decision-explorer-stage1.md); worlds
-under `.codex-research/decision-explorer-stage1-20260922-a/` and
-`.codex-research/decision-explorer-smoke-20260922-{a,b}/`.
+under `decision-explorer-stage1-20260922-a/` and
+`decision-explorer-smoke-20260922-{a,b}/`.
 
 **Index forcing is reproducible to the frame within a class.** At class 75,
 under the 11-entry class-125 leg tape, the commit after the prefix's first hit
@@ -1890,10 +1890,10 @@ The stage-2 campaign's class-75 result and its three checks, on the same
 `decision-tape-build-20260922-f` with all 1,117 source hashes matching the
 working tree before and after and no C source touched.
 [Record](records/2026-09-22-decision-explorer-c75.md); campaign at
-`.codex-research/decision-explorer-c75-20260922-a/` (175 worlds, 163 usable,
+`decision-explorer-c75-20260922-a/` (175 worlds, 163 usable,
 49 minutes, beam 3, stopped after two depths without improvement), reproduction
 worlds, leg budgets and tree tables at
-`.codex-research/decision-explorer-c75-verify-20260922-a/`.
+`decision-explorer-c75-verify-20260922-a/`.
 
 **The best tape reproduces exactly.** `c75-best.tape`, 11 entries, sha256
 `401cdce9...`, written from `control-a2-d1c1-d2c3-d3c4`: three fresh class-75
@@ -1951,11 +1951,11 @@ bot selecting the tape itself, and the fallback measured - are both open.
 ## The tape library: the bot selects its own tape, 2026-09-22
 
 Stage 3 of the decision-explorer work order, on a fresh build
-`.codex-research/tape-library-build-20260922-b`, manifest
+`tape-library-build-20260922-b`, manifest
 `20260922T081924845983Z.sources.json` sha256 `663852e1...`, all 1,117 source
 hashes matching the working tree before and after collection.
 [Record](records/2026-09-22-tape-library.md); eleven worlds, every one
-retained, at `.codex-research/tape-library-20260922-a/` (three detached phases,
+retained, at `tape-library-20260922-a/` (three detached phases,
 one world per bench call, sequential).
 
 **The two conditions stage 3 names are met.** A library of tapes and one
@@ -2022,11 +2022,11 @@ tests, all passing**.
 
 ## The four-class library: rows 2 and 3 with the bot selecting, 2026-09-22
 
-Same build `.codex-research/tape-library-build-20260922-b`, manifest
+Same build `tape-library-build-20260922-b`, manifest
 `20260922T081924845983Z.sources.json` sha256 `663852e1...`, all 1,117 source
 hashes matching the working tree before the first world and again after the
 last, no rebuild. [Record](records/2026-09-22-four-class-library.md); 25 worlds,
-every one retained, at `.codex-research/tape-library-four-20260922-a/` (one
+every one retained, at `tape-library-four-20260922-a/` (one
 detached campaign, one world per bench call, sequential, arms alternated within
 each class).
 
@@ -2103,8 +2103,8 @@ case on one map.
 ## The tie-break and the parity tally, 2026-09-22
 
 [Record](records/2026-09-22-tie-break-and-tally.md). Build
-`.codex-research/tie-break-build-20260922-a`, worlds under
-`.codex-research/tie-break-tally-20260922-a/`, 1,117 source hashes matched
+`tie-break-build-20260922-a`, worlds under
+`tie-break-tally-20260922-a/`, 1,117 source hashes matched
 before the first world and after the last. The four-class campaign's own
 library, copied and bound by hash, with **no tape re-extracted**: only the
 engine's tie rule changed.
@@ -2176,12 +2176,12 @@ exactly. Both control cells reproduce on the new build with the library off:
 ## The level-1 exit gate, rows 1 to 4 on one build, 2026-09-22
 
 [Record](records/2026-09-22-gate-l1.md). Same build
-`.codex-research/tie-break-build-20260922-a`, manifest
+`tie-break-build-20260922-a`, manifest
 `20260922T103836816430Z.sources.json`; **1,117 source hashes matched the
 working tree before the first world and again after the last**, no rebuild and
 no C source change. The tie-break campaign's own four-key library, copied and
 bound by hash, no tape re-extracted. Worlds under
-`.codex-research/gate-l1-20260922-a/`, every one retained, one bench call each,
+`gate-l1-20260922-a/`, every one retained, one bench call each,
 sequential, three detached scripts (`run.sh` phases A to C, `run2.sh` the
 unseeded row-4 arm, `probe.sh` the seed probe): 115 + 72 + 4 worlds, 34.8
 minutes of bench time.
@@ -2236,10 +2236,10 @@ scope.
 ## Tapes bound to their graph, and the search without the harness, 2026-09-22
 
 [Record](records/2026-09-22-graph-binding-and-decoupling.md). Fresh build
-`.codex-research/graph-binding-build-20260922-b`, manifest
+`graph-binding-build-20260922-b`, manifest
 `20260922T120839890335Z.sources.json`; **1,117 source hashes matched the
 working tree before the first world and again after the last**. Worlds under
-`.codex-research/graph-binding-20260922-b/`, every one retained, one bench call
+`graph-binding-20260922-b/`, every one retained, one bench call
 each, sequential, detached from `run.sh`: twenty-six bench worlds in 384.8
 seconds, seventeen completed, plus two 20-second cost worlds. Zero deaths and
 the movement owner on every frame of every completed bench world.
@@ -2306,10 +2306,10 @@ unseeded pair above is one sample from each arm rather than a reproduction.
 ## Deferred graph save, floor safety and route telemetry, 2026-09-22
 
 [Record](records/2026-09-22-deferred-save-and-floor-safety.md). Build
-`.codex-research/safety-save-build-20260922-a` (manifest
+`safety-save-build-20260922-a` (manifest
 `20260922T185245765249Z.sources.json`, sha256 `3cfb6779702e9ea3...`), 1,117
 source hashes and both binaries matched before the first world and after the
-last. Worlds under `.codex-research/safety-save-20260922-a/`: `R-*` the six
+last. Worlds under `safety-save-20260922-a/`: `R-*` the six
 reference cells at defaults, `D-*` the same with `bot_moveGraphSaveDefer=1`,
 `S-*` the class-50 respawn4 regressions on the seed and on v2, `F-*` the floor
 on v2 with the save deferred, `G-*` the seeded regressions, `C1-*`/`C2-*` the
@@ -2328,17 +2328,17 @@ cost pairs; `progress.jsonl`, `analysis.txt`, `analysis.json`,
 ## Planner directives, deferred save by default, cache v3, route branching, 2026-09-22
 
 [Record](records/2026-09-22-planner-directives-and-v3.md). Build
-`.codex-research/planner-directives-build-20260922-a` (manifest
+`planner-directives-build-20260922-a` (manifest
 `20260922T191855538886Z.sources.json`, sha256 `ad5018b2904fb07f...`), 1,117
 source hashes and both binaries matched before the first world, between the
 collection and the smoke, and after the smoke. Worlds under
-`.codex-research/planner-directives-20260922-a/`: `R-*` the six reference
+`planner-directives-20260922-a/`: `R-*` the six reference
 cells at defaults, `Z-v2-c125` with `bot_moveGraphSaveDefer=0`, `T-seed-*` the
 four tape replays, `F-*` the floor on v3, `G-*` the seeded regressions, `S-v3-*`
 the class-50 respawn4 cases, `P-v3-*` determinism; `progress.jsonl`,
 `analysis.txt`, `analysis.json`, `manifest-before/mid/after.json`. Cache v3 and
-its manifest under `.codex-research/production-graph-20260922-c/`. Smoke under
-`.codex-research/decision-explorer-v3-smoke-c75-20260922-a/`.
+its manifest under `production-graph-20260922-c/`. Smoke under
+`decision-explorer-v3-smoke-c75-20260922-a/`.
 
 | Check | Result |
 | --- | --- |
@@ -2354,7 +2354,7 @@ its manifest under `.codex-research/production-graph-20260922-c/`. Smoke under
 ## State planner per-cell strafe-edge lists, 2026-09-22
 
 [Record](records/2026-09-22-planstate-lists.md). Build
-`row5-build-20260922-o`; worlds in `.codex-research/planstate-20260922-a/`.
+`row5-build-20260922-o`; worlds in `planstate-20260922-a/`.
 - **Identity:** all six cells are decision-identical to build n. The one
   difference is the known `traces` pair on `red_ret`.
 - **Floor:** 36/36.
@@ -2365,7 +2365,7 @@ its manifest under `.codex-research/production-graph-20260922-c/`. Smoke under
 ## Search budget 4 by default, 2026-09-22
 
 Owner ruling. Build `row5-build-20260922-p`; worlds in
-`.codex-research/budget-default-20260922-a/`.
+`budget-default-20260922-a/`.
 - **Identity:** with the cvar unset, the six cells are decision-identical to
   budget 0 (build o), apart from the known `traces` pair on `red_ret`.
 - **Floor:** 36/36.
@@ -2375,7 +2375,7 @@ Owner ruling. Build `row5-build-20260922-p`; worlds in
 ## Rollout replay, 2026-09-22
 
 [Record](records/2026-09-22-rollout-replay.md). Builds
-`row5-build-20260922-q/r/s`; worlds in `.codex-research/replay-20260922-{a,b,c}/`.
+`row5-build-20260922-q/r/s`; worlds in `replay-20260922-{a,b,c}/`.
 - **Exactness:** `bot_forecastReplay` (default off) is exact: 0 mismatches in
   24,819 verified steps.
 - **Identity:** the six cells are decision-identical in verify and replay
@@ -2386,7 +2386,7 @@ Owner ruling. Build `row5-build-20260922-p`; worlds in
 ## Replay on by default, LAA engine, 2026-09-22
 
 Owner ruling. Build `row5-build-20260922-t`; worlds in
-`.codex-research/replay-default-20260922-a/`.
+`replay-default-20260922-a/`.
 - **Identity:** with the defaults, the six cells are decision-identical to
   build p.
 - **Floor:** 36/36.

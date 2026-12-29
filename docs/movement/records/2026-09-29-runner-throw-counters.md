@@ -59,7 +59,7 @@ defense 1, with no push, pull or absorb.
 
 Build `counter-build-20260929-c` (a copy of `-b`, which never received the
 `HIT` fields, and `-a`). Worlds and `compare.py` are in
-`.codex-research/counter-20260929-a/`.
+`counter-20260929-a/`.
 
 | Arm | Against | Result |
 | --- | --- | --- |

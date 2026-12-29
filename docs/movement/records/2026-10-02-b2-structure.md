@@ -1,6 +1,6 @@
 # Milestone B2, structure: two runners and a base each side (2026-10-02)
 
-Plan: [MILESTONE_B.md](../MILESTONE_B.md) step B2. Build `b2-build-20261002-a`, `.codex-research/b2-20261002-a/`.
+Plan: [MILESTONE_B.md](../MILESTONE_B.md) step B2. Build `b2-build-20261002-a`, `b2-20261002-a/`.
 
 ## Built
 
@@ -30,7 +30,7 @@ call (who goes for the enemy carrier in a 2v2).
 not worth building. Base support therefore moves to the 4v4. `defense_laps.py --two-sided` now mirrors `--roles` onto
 blue (`Chaser2_v2` at the blue chase and ambush posts).
 
-Offense + chase each side, Kejim, 16 worlds at 25x (two identical arms, `.codex-research/b2-20261002-a/oc/`, ~87 s
+Offense + chase each side, Kejim, 16 worlds at 25x (two identical arms, `b2-20261002-a/oc/`, ~87 s
 wall a world), every world distinct, no crashes:
 
 - **Captures:** blue 4.4, red 6.1 a ten-minute world; red minus blue +1.8 +- 1.2 (inside the spread; per world from -6
@@ -41,7 +41,7 @@ wall a world), every world distinct, no crashes:
 ## The 4v4 (B3 lineup, same day)
 
 `defense_laps.py --two-sided --camper --roles base,chase`: runner, camper, base D, chase D a team. Build
-`b2-build-20261002-a`, `.codex-research/b3-20261002-a/base4/`, 12 worlds at 25x (two identical arms, three at once,
+`b2-build-20261002-a`, `b3-20261002-a/base4/`, 12 worlds at 25x (two identical arms, three at once,
 ~3 min wall a world; alone eight bots run at about 4x real time). No crashes, all distinct.
 
 - Captures blue 4.6, red 4.35 a ten-minute world (runners 2.8 / 2.75, campers 1.8 / 1.5); red minus blue -0.25 +- 0.9.

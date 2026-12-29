@@ -5,7 +5,7 @@ general pipeline and its node convention are in [tools/levelport/README.md](../t
 This file holds the NieR-specific findings, the current state of each map, and what is still open.
 
 The converted maps are built from commercial game data. They stay local: they are never committed, installed or
-published. Builds go to `.codex-research/levelport/` (ignored by Git).
+published. Builds go to `levelport/` (ignored by Git).
 
 ## Status
 
@@ -16,13 +16,12 @@ published. Builds go to `.codex-research/levelport/` (ignored by Git).
 | Desert oasis | `wd1/g10619` | none | Not started |
 | City ruins by the camp | `wd1/g11320` | none | Not started |
 
-**Owner review of `nier_flooded-7` (played in game, 2026-10-15):**
+**Review of `nier_flooded-7` (played in game, 2026-10-15):**
 
-- The water is "a really good start". The waves look good, and so does the sun on the water. The black is "so
-  black", but "pretty accurate".
-- The level itself is "still chaotic/bit of a mess". Some of the main standing areas did not make it, and there
+- The water is a good start. The waves look good, and so does the sun on the water. The black is very dark, but about right.
+- The level itself is still a mess. Some of the main standing areas did not make it, and there
   are many ways to fall into the water, out of the map. See Open issues 7 and 8.
-- Level conversion is paused there ("done for now"). The build stays installed:
+- Level conversion is paused there. The build stays installed:
   - `GameData/base/zz_nier_flooded.pk3`;
   - the launcher `GameData/Play_NieR_Flooded.bat` (devmap on the local listen server).
 - No engine, renderer or game code was changed for any NieR map. All of it is in `tools/levelport` (Python).
@@ -41,7 +40,7 @@ that runs everything hides problems; that is how the Flooded City's 800 m size w
 
 ## Picking an area
 
-The survey of all 221 world tiles is in `.codex-research/levelport/nier/survey/`:
+The survey of all 221 world tiles is in `levelport/nier/survey/`:
 
 - `survey.py`: the scanner.
 - `tiles.json`: bounds, mesh groups, materials, shader counts and whether the tile has a prop layout.
@@ -72,16 +71,16 @@ submerged; `shigeri` means overgrowth; `kousoku` is the highway; `MtRobot` is th
 ## Recipe (stage by stage)
 
 ```
-python tools/levelport/nier2gltf.py g11520 --out .codex-research/levelport/nier/g11520-N.glb
-python tools/levelport/gltf2map.py .codex-research/levelport/nier/g11520-N.glb nier_flooded \
-    --out .codex-research/levelport/build/nier_flooded-N --sky yavin --sun "1 0.95 0.85 380 35 50" \
+python tools/levelport/nier2gltf.py g11520 --out levelport/nier/g11520-N.glb
+python tools/levelport/gltf2map.py levelport/nier/g11520-N.glb nier_flooded \
+    --out levelport/build/nier_flooded-N --sky yavin --sun "1 0.95 0.85 380 35 50" \
     --skylight 800 --worldspawn _ambient=35 --vertexlit --gamma 1.6 --no-compile
-python tools/levelport/stage.py .codex-research/levelport/build/nier_flooded-N nier_flooded -bsp -meta
-python tools/levelport/stage.py .codex-research/levelport/build/nier_flooded-N nier_flooded -vis -saveprt
-python tools/levelport/stage.py .codex-research/levelport/build/nier_flooded-N nier_flooded \
+python tools/levelport/stage.py levelport/build/nier_flooded-N nier_flooded -bsp -meta
+python tools/levelport/stage.py levelport/build/nier_flooded-N nier_flooded -vis -saveprt
+python tools/levelport/stage.py levelport/build/nier_flooded-N nier_flooded \
     -light -fast -filter -patchshadows -bounce 1 -samples 2 -gamma 1.6
-python tools/levelport/stage.py .codex-research/levelport/build/nier_flooded-N nier_flooded --pack "NieR:Automata Flooded City"
-python tools/levelport/look.py .codex-research/levelport/build/nier_flooded-N/zz_nier_flooded.pk3 nier_flooded \
+python tools/levelport/stage.py levelport/build/nier_flooded-N nier_flooded --pack "NieR:Automata Flooded City"
+python tools/levelport/look.py levelport/build/nier_flooded-N/zz_nier_flooded.pk3 nier_flooded \
     --views 8 --cvar g_spawnInvulnerability=0 --set "setviewpos x y z yaw" --set "wait 400" --set "screenshot name"
 ```
 
@@ -230,7 +229,7 @@ What to check at each stage:
 
 ## Evidence
 
-All paths are under `.codex-research/levelport/` unless absolute.
+All paths are under `levelport/` unless absolute.
 
 - Builds: `build/nier_camp-5` to `-8`, `build/nier_flooded-1` to `-7` (`-6`: first lit water, read as a lawn).
 - Screenshots:
@@ -241,7 +240,7 @@ All paths are under `.codex-research/levelport/` unless absolute.
 - Comparison sheets in `compare/`:
   - `before_after_build6.jpg`, `ab_6_7.jpg`, `lighting_variants.jpg`, `camp_now.jpg`;
   - the .blend renders, `blend_*`.
-- Earlier material survey: `.codex-research/converter-gap-20261014/nier/`, which holds `scan_all.json` (192
+- Earlier material survey: `converter-gap-20261014/nier/`, which holds `scan_all.json` (192
   tiles' material variables), `shader_vars.json` and `rnt_sheet.png`.
 - Research probes from this session are in the session scratchpad and are not needed. The findings above
   replace them.

@@ -12,13 +12,13 @@
 > including the slow stratum, and keep acceptance floors unpinned.
 
 Recorded 2026-09-20. **No source change, no rebuild.** 100 native worlds on the
-frozen reference build `.codex-research/successor-aim-build-20260920-a`,
+frozen reference build `successor-aim-build-20260920-a`,
 collected as five `bot_moveExitSpeed` arms alternated round-robin across 20
 sequential rounds; evidence and driver in
-`.codex-research/exit-speed-sweep-20260920-a/` (`sweep.py`, `analyse.py`,
+`exit-speed-sweep-20260920-a/` (`sweep.py`, `analyse.py`,
 `sweep.log`, `leg-budget-100.json`). Re-checked against the 16 retained
 confirmation worlds of [the exit-speed record](2026-09-20-exit-speed-sweep.md)
-in `.codex-research/exit-speed-20260920-b/`.
+in `exit-speed-20260920-b/`.
 
 ## The claim
 

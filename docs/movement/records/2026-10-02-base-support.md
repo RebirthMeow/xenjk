@@ -3,7 +3,7 @@
 Plan: [MILESTONE_B.md](../MILESTONE_B.md) step B3 (owner-approved: base support logic for the 4v4). Owner rules from the
 [community record](2026-09-27-community-discussions.md#how-positions-play-decision-rules-stated): the base keeps the
 carrier's Force up (sk, respawn near the carrier, TE once or twice, sk again), chooses one plan, plays dark.
-Build `basesup-build-20261002-c` (branch `b3-base-support`), worlds `.codex-research/basesup-20261002-a/`.
+Build `basesup-build-20261002-c` (branch `b3-base-support`), worlds `basesup-20261002-a/`.
 
 ## Built
 
@@ -41,7 +41,7 @@ Build `basesup-build-20261002-c` (branch `b3-base-support`), worlds `.codex-rese
 
 Common: `--two-sided --camper --roles base,chase --chaser-ambush --defender-rearm --defender-reset --defender-mines 2
 --set bot_defenderWeapons=8a,11,10a --set bot_chaserGoal=1 --set bot_defenderCarryLog=1 --set g_fixGolanDamage=1 --set
-bot_defender=2`; arms `off` (`bot_baseSupport=0`) and `on` (`=1`), `.codex-research/basesup-20261002-a/abc/`. All 20
+bot_defender=2`; arms `off` (`bot_baseSupport=0`) and `on` (`=1`), `basesup-20261002-a/abc/`. All 20
 worlds distinct, no crashes, 157-161 s wall a world. Per 600 game s, mean (se); captures from the CSV per team:
 
 | metric | off | on | on - off |
@@ -66,7 +66,7 @@ worlds distinct, no crashes, 157-161 s wall a world. Per 600 game s, mean (se); 
   better-supplied carrier mainly holds longer (both flags held 33% -> 42% of the time).
 - **Red-blue swing.** Off: blue led in 9 of 10 worlds (4.52 against 2.16); on: red led in 7 of 10 (4.63 against 2.47).
   The per-team support figures are symmetric, and the coordinator's no-support 4v4 worlds
-  (`.codex-research/b3-20261002-a/base4`) split either way, so this reads as world-to-world variance larger than ten
+  (`b3-20261002-a/base4`) split either way, so this reads as world-to-world variance larger than ten
   worlds resolve; laps_compare's single-sided `team_caps` row (blue touches) follows the swing and is not the measure.
 - Superseded: build b (`basesup-build-20261002-b`, `ab/`, 3+3 worlds, stopped) had base D under support targeting an
   unseen enemy carrier 6,000 u away while an enemy stood beside its own carrier; one of its worlds stalled for eight

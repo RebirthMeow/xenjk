@@ -6,7 +6,7 @@ failed installation, not the current candidate.
 
 Installed source checkpoint `509454ee`. Owner played blue against the red
 Runner_v2 at normal speed, approximately 23:10–23:14 local September 9.
-Saved evidence: `.codex-research/strafe-human-play-20260910-031010/`:
+Saved evidence: `strafe-human-play-20260910-031010/`:
 `final.csv`, `final-console.log`, `final-games.log`, `review.json`,
 `pickup-review.json`, and `vertical-bounce-episode.csv`. The game log also
 contains earlier matches; scope its events to the last match before counting.

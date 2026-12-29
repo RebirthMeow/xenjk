@@ -1,6 +1,6 @@
 # Independent offered references and measured onward travel, 2026-09-17
 
-[Final source/binary/tool and campaign bindings](../../../.codex-research/move-independent-20260917-a-final-manifest.json).
+Final source/binary/tool and campaign bindings.
 
 This follow-up corrects two implementation problems in the
 [heading-offer experiment](2026-09-17-heading-offer.md) and tests the correction
@@ -32,7 +32,7 @@ that makes progress from movement that merely covers distance.
 
 ## Frozen native binding
 
-Build: `.codex-research/move-build-independent-20260917-a`.
+Build: `move-build-independent-20260917-a`.
 Source/binary manifest: `20260917T220830200184Z.sources.json` in that directory.
 All native source files remained frozen during build and collection.
 Worlds use isolated localhost ports, unique homepaths, `--edges`,
@@ -41,7 +41,7 @@ Worlds use isolated localhost ports, unique homepaths, `--edges`,
 ## Collection status
 
 Focused diagnostic campaign
-`.codex-research/move-independent-20260917-a-diag` passed all three cases:
+`move-independent-20260917-a-diag` passed all three cases:
 red outbound stand, blue outbound stand and red outbound respawn5. All had
 zero parity mismatches and no judged-short candidates. Subsequent campaigns
 and the final analysis below determine qualification; diagnostic timings
@@ -63,7 +63,7 @@ restoring coupled horizon selection fails the same harness. Distinct mock
 reference values also verify that the judge reads the correct arm's buffer.
 This tests reference isolation, not native physics.
 
-[Retained harness result](../../../.codex-research/movement-reference-test-20260917T221039Z-cd4e68a0/result.json).
+Retained harness result.
 No files were deleted; generated sources, binaries and the negative-control
 failure are retained. Compiler work completed during outcome-only collection,
 before the matched timing campaigns.
@@ -118,7 +118,7 @@ not used as a timing treatment comparison. Matched timing collection starts
 only after both outcome worlds and the unit-test compiler have exited.
 
 Final analyzer outputs are retained under
-`.codex-research/move-independent-20260917-a-analysis-v4`. Earlier analysis
+`move-independent-20260917-a-analysis-v4`. Earlier analysis
 outputs in this session remain retained. The final output explicitly warns
 that the respawn's residual intervals include uninstrumented pad movement.
 
@@ -168,8 +168,8 @@ blue benefit and no sub-15-second result. Do not hide these trials behind
 the aggregate seeded mean.
 
 The collection commands and order are retained in
-`.codex-research/move-independent-20260917-a-commands.json`, with the
-orchestrator `.codex-research/move-independent-20260917-a-collect.py` and
+`move-independent-20260917-a-commands.json`, with the
+orchestrator `move-independent-20260917-a-collect.py` and
 individual campaign console logs. No old output directory was reused.
 
 ## Controlled pad-route probe
@@ -179,7 +179,7 @@ A derived seed changes only the ten unvalidated pad proposal costs to
 travel time, a production fix, a physics change, or an instruction to remove
 pads. The original seed is unchanged. All changed edge IDs/costs and both
 seed hashes are retained in
-[the probe manifest](../../../.codex-research/move-independent-20260917-a-pad-price-probe/manifest.json).
+the probe manifest.
 
 Both arms use the same corrected binary, red outbound respawn5 fixture,
 offer enabled, replay telemetry bit 1, resources, cadence and safety rules.
@@ -204,7 +204,7 @@ The next implementation must measure realizable pad entry/exit transitions
 and compare route costs; merely retaining the artificial penalty would
 hide the cost-model error.
 
-Probe outputs: `.codex-research/move-independent-20260917-a-pad-route`
+Probe outputs: `move-independent-20260917-a-pad-route`
 (first probe), `-pad-probe-r2`, `-pad-probe-r3`, and `-pad-control-r1` through
 `-pad-control-r3`. Further commands are retained in `-pad-commands.json`;
 first-probe settings and seed binding are in its case `result.json`.

@@ -64,7 +64,7 @@ before and after every native collection.
 
 ## Binding
 
-Build `.codex-research/graph-binding-build-20260922-b`, manifest
+Build `graph-binding-build-20260922-b`, manifest
 `20260922T120839890335Z.sources.json` sha256
 `8fb81d0e8c9b2f196c7c184be0e1c2fc74397aaaa541dc3ada1a998856233034`,
 `openjkded.x86.exe` sha256
@@ -73,7 +73,7 @@ Build `.codex-research/graph-binding-build-20260922-b`, manifest
 after the last** (`verify_sources.py`, `manifest-before.json`,
 `manifest-after.json`), so no C source moved while worlds ran.
 
-Worlds under `.codex-research/graph-binding-20260922-b/`, every one retained,
+Worlds under `graph-binding-20260922-b/`, every one retained,
 one bench call each, sequential, launched detached from a script (`run.sh` with
 `run.py`, `progress.jsonl`, `campaign.out.txt`, `campaign.done`; `cost.sh` and
 `cost2.sh` for the two cost worlds). **Twenty-six bench worlds in 384.8 seconds
@@ -85,7 +85,7 @@ Every bench world runs the decision-tape record's own
 `--edges`, case `red_out_L1_stand`. `--parity 256` or nothing is the arm.
 
 > **An earlier build of this same work, `graph-binding-build-20260922-a`, ran
-> the same campaign** under `.codex-research/graph-binding-20260922-a/` and is
+> the same campaign** under `graph-binding-20260922-a/` and is
 > retained. Its digest was wrong - the FNV-64 prime is 2^40 + 0x1b3 and the
 > half-word decomposition treated it as 2^32 + 0x1b3, with the offset basis's
 > halves swapped - so its identity strings are not this engine's. Every
@@ -94,7 +94,7 @@ Every bench world runs the decision-tape record's own
 
 The libraries of phase M are written by `build_library.py` from the tie-break
 campaign's own four tapes
-(`.codex-research/tie-break-tally-20260922-a/library/mp_ctf_kejim_-1301924053/`),
+(`tie-break-tally-20260922-a/library/mp_ctf_kejim_-1301924053/`),
 copied and re-emitted with the header field this work adds and nothing else
 changed; the graph identities they declare are read from this campaign's own
 `[GRAPH] map_load` lines, not typed in. `libraries.json` carries every hash.
@@ -305,7 +305,7 @@ else, so they share the fixture and not the command line.
 Usage:
 
     python tools/movement_cost_runner.py \
-        --build .codex-research/graph-binding-build-20260922-b \
+        --build graph-binding-build-20260922-b \
         --out .codex-research/<campaign>/<world> \
         --bots 4 --port 30680 [--budget-us 5000] [--parity 0] \
         [--library <dir>] [--graph <cache>] [--telemetry]

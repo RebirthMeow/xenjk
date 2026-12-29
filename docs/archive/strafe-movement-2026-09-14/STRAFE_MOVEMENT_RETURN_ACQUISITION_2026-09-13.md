@@ -40,7 +40,7 @@ its reply; it never retries that mutation after a missing acknowledgement.
 
 ## Native results
 
-Evidence root: `.codex-research/return-acquire-cfe0dcbe32de4e6c9065b28180f5da5a`.
+Evidence root: `return-acquire-cfe0dcbe32de4e6c9065b28180f5da5a`.
 All successful directories retain declarations, exact commands, settings,
 source/binary provenance, native logs and outcomes. Comparisons use time from
 the declared corner intervention, not delayed CSV collection start. These are
@@ -73,7 +73,7 @@ first edge; its better return produces the net gain. Preserve this limitation.
 ## Checks and evidence boundaries
 
 Fresh build:
-`.codex-research/strafe-build-tap-timing-cfe0dcbe32de4e6c9065b28180f5da5a`.
+`strafe-build-tap-timing-cfe0dcbe32de4e6c9065b28180f5da5a`.
 Earlier diagnostic and step-join builds share the suffix with prefixes
 `strafe-build-acquire-diag-` and `strafe-build-step-join-`.
 

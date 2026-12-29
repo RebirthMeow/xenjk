@@ -35,7 +35,7 @@ prove that every interval's physical cause is known.
 ## Recomputed evidence
 
 All outputs and SHA-256 input bindings are in
-[the correction manifest](../../../.codex-research/move-replay-correction-20260917T061951996008Z/manifest.json).
+the correction manifest.
 Each case subdirectory contains `replay.json`, `report.txt`, `segments.csv`,
 `transitions.csv`, `paired_arms.csv`, `runup_pairs.csv` and `chain_breaks.csv`.
 
@@ -66,7 +66,7 @@ faster executed route. The heading hypothesis remains open.
 
 ## Exact cases for the retry
 
-Use the input server logs under `.codex-research/` and their corresponding
+Use the input server logs under the local research folder and their corresponding
 v2 case reports. Search IDs are local to each case/run.
 
 | Input run | Case | Search | Engine level | Edge | Hops / runup | A / B |
@@ -116,8 +116,8 @@ the retained v1 or v2 outputs):
 
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'
-$correctionOut = '.codex-research/replay-v2-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
-python tools/movement_replay.py .codex-research/move-replay-20260917T040150120Z-red-probe/red_out_L1_stand .codex-research/move-replay-20260917T040150120Z-stands/red_out_L1_stand .codex-research/move-replay-20260917T040150120Z-stands/blue_out_L1_stand --launch-confirmation-delay-ms 25 --out $correctionOut
+$correctionOut = 'replay-v2-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+python tools/movement_replay.py move-replay-20260917T040150120Z-red-probe/red_out_L1_stand move-replay-20260917T040150120Z-stands/red_out_L1_stand move-replay-20260917T040150120Z-stands/blue_out_L1_stand --launch-confirmation-delay-ms 25 --out $correctionOut
 if ($LASTEXITCODE -ne 0) { throw 'Replay analysis failed; preserve output.' }
 python -m unittest discover -s tools -p test_movement_replay.py
 if ($LASTEXITCODE -ne 0) { throw 'Replay analyzer tests failed.' }

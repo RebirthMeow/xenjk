@@ -15,8 +15,8 @@
 
 Recorded 2026-09-20. Read-only analysis of retained evidence. No native run,
 no source change, no rebuild. Tool: [movement_leg_budget.py](../../../tools/movement_leg_budget.py);
-reports in `.codex-research/leg-budget-20260920-a/`; inputs are the eight
-confirmation worlds of each arm in `.codex-research/successor-aim-20260920-a/`,
+reports in `leg-budget-20260920-a/`; inputs are the eight
+confirmation worlds of each arm in `successor-aim-20260920-a/`,
 bound by hash in each report.
 
 ## The leg is a fixed distance, so the whole question is mean speed
@@ -150,7 +150,7 @@ Not settled:
 
 ```powershell
 python tools/movement_leg_budget.py `
-  .codex-research/successor-aim-20260920-a/confirm-1-r*/red_out_L1_stand `
+  successor-aim-20260920-a/confirm-1-r*/red_out_L1_stand `
   --out <new unique path>
 ```
 

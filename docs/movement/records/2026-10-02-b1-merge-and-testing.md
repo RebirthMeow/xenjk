@@ -26,7 +26,7 @@ worlds at once.
   game seconds under every arm and compared per moment. Worlds are not deterministic: two identical arms over 8
   carrying moments differed on 3-4 of them and once by 2.5 se, so situation tests need repeats and a strict reading.
 
-## First campaign on the merged build (`merge-build-20261002-a`, `.codex-research/merge-20261002-a/`)
+## First campaign on the merged build (`merge-build-20261002-a`, `merge-20261002-a/`)
 
 Defaults (keep-out on, the rest off) against camper protect on and displacement on, 24 worlds an arm at 25x, seven at
 once, 22 minutes; no crashes, all worlds distinct. Neither arm reached a capture verdict at 24 worlds:
@@ -58,7 +58,7 @@ once, 22 minutes; no crashes, all worlds distinct. Neither arm reached a capture
 
 `bot_defenderFlagKeepOutRoute` (default 1): a keeping-out defender's replans route around the enemy flag's pickup box,
 entered as nine bodies on a 48 u lattice (`Bot2_DefenderKeepOut`, `PlanBodies` in bot2_move.c). Build
-`keepout-build-20261002-a`, `.codex-research/keepout-20261002-a/`. A situation test (24 moments with chase D within
+`keepout-build-20261002-a`, `keepout-20261002-a/`. A situation test (24 moments with chase D within
 700 u of the runner's stand and the runner carrying, 30 s, both arms) showed the route bodies in use and nothing else
 changed, but only one pickup in 24 off-arm windows: too rare for short tests. Laps campaign, 24 worlds an arm at 25x,
 four at once (20 minutes): defenders' pickups of the runner team's flag **7 → 1** (0.29 → 0.04 a world, -0.24 +- 0.10);

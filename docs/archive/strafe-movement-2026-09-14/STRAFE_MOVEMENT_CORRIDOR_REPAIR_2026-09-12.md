@@ -39,12 +39,12 @@ swept-trajectory proof against arbitrary disturbance or all future maps.
 
 ## Frozen evidence and verification
 
-- Build: `.codex-research/strafe-build-corridor-4cc4c8199fba4c3ab41ce3814e445d64`.
-- Declaration and source snapshots: `.codex-research/corridor-fix-20260912/manifest.json`,
+- Build: `strafe-build-corridor-4cc4c8199fba4c3ab41ce3814e445d64`.
+- Declaration and source snapshots: `corridor-fix-20260912/manifest.json`,
   `ai_bot2_route.before.c`, `strafe_fast_return_check.before.py`, `owner.diff`, `tests.diff`.
-- Unchanged inputs: `.codex-research/pkgD-step3-20260911/assets`; twenty cases from
-  `.codex-research/depleted-return-20260910-a/cases.json`.
-- Baseline: tapfix3 `candidate-r{1,2,3}` under `.codex-research/pkgD-tapfix-20260912`.
+- Unchanged inputs: `pkgD-step3-20260911/assets`; twenty cases from
+  `depleted-return-20260910-a/cases.json`.
+- Baseline: tapfix3 `candidate-r{1,2,3}` under `pkgD-tapfix-20260912`.
 - Six-case preflight: R4/R5/R6b red/blue. All captured, no lower-floor departure,
   all completed branches rejoined, and 0–2 localnav frames per world.
 - Candidate collection: three full twenty-case repetitions, timescale 5, 55-second
@@ -104,7 +104,7 @@ branch transitions do not establish every T2 speed-window gate.
 
 Reproduce the totals with `compare.py`; inspect `comparison.json` for per-case
 terminals. Audits, windows, falls and tap losses are saved separately for each
-repetition under `.codex-research/corridor-fix-20260912`. The preflight is reported
+repetition under `corridor-fix-20260912`. The preflight is reported
 separately and is not pooled into the three twenty-case repetitions. No files
 were deleted, no game install was changed, and pre-edit source copies remain.
 

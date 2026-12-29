@@ -1,13 +1,13 @@
 # Ray-traced lighting for rd-vulkan: research and plan
 
-Written 2026-12-14 for Xen. This is research only: no code has changed. Estimates are **AI implementation time**:
+Written 2026-12-14. This is research only: no code has changed. Estimates are **AI implementation time**:
 how long a Claude thread would take, builds and a quick in-game check included. One "day" in the plan is one thread
 working session of about 5 to 7 hours.
 
 Contents:
 
 1. What xenjk already has (and two corrections to the pitch)
-2. Xen's links: WTS_RTX.pdf, reflection probes + SSR, surfel GI, CORTAO
+2. Suggested links: WTS_RTX.pdf, reflection probes + SSR, surfel GI, CORTAO
 3. Existing implementations worth studying
 4. Papers and SDKs
 5. Recommended architecture
@@ -19,7 +19,7 @@ Contents:
 
 ## 1. What xenjk already has
 
-Read from `codemp/rd-vulkan` (GitHub master and Xen's local tree have the same file set).
+Read from `codemp/rd-vulkan` (GitHub master and the local tree have the same file set).
 
 | Piece | Where | What it gives ray tracing |
 |---|---|---|
@@ -56,14 +56,14 @@ Read from `codemp/rd-vulkan` (GitHub master and Xen's local tree have the same f
    8.8 M triangles at LOD 0 over 4,097 unique meshes. The BLAS cost scales with unique meshes, not placements, so the
    right lever is which LOD each BLAS is built from (section 5.2).
 
-**The frame budget matters.** Xen's stated goal for Kabuki is 240 fps at 4K (about 4.2 ms), and Kabuki is at
+**The frame budget matters.** The goal for Kabuki is 240 fps at 4K (about 4.2 ms), and Kabuki is at
 ~8.7-9.3 ms now. On the RTX 3080 that the docs name as the test machine, no form of RT GI fits a 4 ms frame. So RT
 lighting should be a **looks mode** (`r_rt 1`, latched) alongside the competitive raster path, which stays exactly as
 it is when `r_rt 0`. Realistic target for the RT mode: 60 to 120 fps at 4K with DLSS Performance (1080p internal).
 
 ---
 
-## 2. Xen's links
+## 2. Suggested links
 
 ### 2.1 WTS_RTX.pdf ("Symplectic Ray Relaxation", A. M. Schutza, Jan 2026)
 
@@ -263,7 +263,7 @@ write-up of "screen-space ReSTIR GI + world cache" as a combined system, which i
 | **ReSTIR GI** (Ouyang et al., HPG 2021) | Same reuse for the first indirect bounce's sample | Makes 1 GI ray at half resolution look like many. Overdrive: ~0.2 ms temporal-only. | High |
 | **GRIS / ReSTIR PT** (Lin et al., 2022), **Area ReSTIR** (2024), **ReSTIR PT Enhanced** (Lin 2026) | Generalised path resampling; reuse for full paths, area-integrated reuse | Theory to read only; full path tracing is beyond this project. | Low |
 | **NRD: ReBLUR / ReLAX / SIGMA** (Zhdan, Ray Tracing Gems II ch. 49 and NRD docs) | Production denoisers: ReBLUR (recurrent blur, hit-distance driven), ReLAX (for ReSTIR signals), SIGMA (shadows) | SIGMA's shadow-specific approach (penumbra size from blocker distance) is the model for the RT sun shadow filter before RR exists. | Medium |
-| **DLSS Ray Reconstruction** (NVIDIA, 2023; transformer model 2025, 4.5 in 2026) | A neural denoiser + upscaler in one, replacing hand-tuned denoisers | The primary denoiser on Xen's RTX card. xenjk's NGX path and motion vectors make it the cheapest big win. | Very high |
+| **DLSS Ray Reconstruction** (NVIDIA, 2023; transformer model 2025, 4.5 in 2026) | A neural denoiser + upscaler in one, replacing hand-tuned denoisers | The primary denoiser on the test machine's RTX card. xenjk's NGX path and motion vectors make it the cheapest big win. | Very high |
 | **DDGI** (Majercik et al., JCGT 2019) and scaling follow-ups | Grids of probes with octahedral irradiance + depth moments, a few rays per probe a frame | A noise-free GI source for characters, transparents and the haze; could replace the light grid later. Leaks at thin walls; needs clipmaps for Beauclair's size. | Medium (phase 2) |
 | **GIBS** (Halen et al., SIGGRAPH Advances 2021; Apers, Advances 2024) | Surfel GI, shipped | Section 2.3. | Medium (phase 2) |
 | **Path-space filtering by jittered spatial hashing** (Binder et al., 2018) → **SHaRC** | A world-space hash grid of radiance, sized by screen footprint, filled by a few rays a frame, read at path ends | Multi-bounce for the price of a lookup, and a cheap terminator for long GI rays. Overdrive: ~0.5 ms. | High |
@@ -352,7 +352,7 @@ Total added: roughly 3 to 7 ms over the raster frame, which is why RT is a looks
 ## 6. Day-by-day plan (AI implementation time)
 
 Each day is one thread session of about 5-7 hours including builds and one quick in-game check on a fixed view
-(Xen's minimal-verification rule: a clean build plus one targeted look, `r_gpuTimes` for cost). Xen reviews the look
+(minimal verification: a clean build plus one targeted look, `r_gpuTimes` for cost). The look is reviewed
 at the end of each day.
 
 | Day | Work | Hours | Done when |
@@ -389,7 +389,7 @@ complete, shippable step by themselves.
    is the quality option.
 5. **VRAM on Beauclair** (2.98 GB pack, 10 GB card): BLAS memory to be measured on day 1 with compaction queries.
 6. **Classic maps' lightmaps**: do we replace them in RT mode (consistent look, lose the mapper's baked light) or
-   layer on top (default here)? Xen's call after seeing day 7.
+   layer on top (default here)? To be decided after day 7.
 7. **Licences**: Q2RTX, Overdrive and A-SVGF are GPL-2 (compatible, attribute). NRD, RTXDI, RTXGI and DLSS are NVIDIA
    SDK licences; read them, reimplement from papers rather than copying their shaders into the tree.
 

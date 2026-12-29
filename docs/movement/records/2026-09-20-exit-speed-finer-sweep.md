@@ -15,8 +15,8 @@
 
 Recorded 2026-09-20. **No source change, no rebuild** - `bot_moveExitSpeed` is
 a cvar and every world is on the frozen reference build
-`.codex-research/successor-aim-build-20260920-a`. 100 worlds,
-`.codex-research/exit-speed-sweep-20260920-a/`. This answers both open items
+`successor-aim-build-20260920-a`. 100 worlds,
+`exit-speed-sweep-20260920-a/`. This answers both open items
 left by [the three-point sweep](2026-09-20-exit-speed-sweep.md): the finer
 values, and the unexplained tail.
 

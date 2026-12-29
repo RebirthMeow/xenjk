@@ -14,8 +14,8 @@ this record is what the new build measures.
 > The build is the control from here on, and the recorder is inert on the trip.
 > The recording is retained beside its world.
 
-Build `.codex-research/bot-recorder-build-20260921-a`; worlds under
-`.codex-research/bot-recorder-verify-20260921-a/`.
+Build `bot-recorder-build-20260921-a`; worlds under
+`bot-recorder-verify-20260921-a/`.
 
 ## The finding: the recorder refused bots by construction
 
@@ -152,11 +152,11 @@ came back +25 ms. Neither number is wrong and the record quotes both.
 
 ## Step 2, the self-control: it does not reproduce
 
-Asset `.codex-research/bot-route-assets-20260921/1790005094-0-c0.route.json`
+Asset `bot-route-assets-20260921/1790005094-0-c0.route.json`
 (636 commands over 15,904 ms of physics, 19 takeoffs, 69 contract marks, start
 matching the fixture case exactly: origin 152/-1160/1924.125, yaw 90, velocity
 zero, force 0). Worlds under
-`.codex-research/bot-route-selfcontrol-20260921-a/`, played through
+`bot-route-selfcontrol-20260921-a/`, played through
 `tools/route_approve.py` on the same build, three worlds pinned to start class
 125 at corner levels 5325, 4925 and 4725. One world was given up on the pin and
 is retained.

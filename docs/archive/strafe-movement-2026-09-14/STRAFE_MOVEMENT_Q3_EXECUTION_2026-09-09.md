@@ -3,7 +3,7 @@
 Q3 of the post-R9 handoff: the declared 12+12 defended continuity campaign on
 the Q2 build, the diagnosis of the candidate's one distant stall, the Q1 repair
 it required, and the recollection on the repaired build. Every collection,
-including the incomplete and failed ones, is retained under `.codex-research/`.
+including the incomplete and failed ones, is retained under the local research folder.
 
 ## Declaration (before collection)
 
@@ -14,13 +14,13 @@ cvars empty in every world):
 
 | Arm | Root | Ports | Play arguments |
 |---|---|---|---|
-| candidate | `.codex-research/strafe-q3-continuity-candidate-20260909-a` | 42000..42011 | `--supported-corners 2 --flight-artifact <r3 payload> --flight-adapter --forecast-guard` |
-| baseline | `.codex-research/strafe-q3-continuity-baseline-20260909-a` | 42020..42031 | none |
+| candidate | `strafe-q3-continuity-candidate-20260909-a` | 42000..42011 | `--supported-corners 2 --flight-artifact <r3 payload> --flight-adapter --forecast-guard` |
+| baseline | `strafe-q3-continuity-baseline-20260909-a` | 42020..42031 | none |
 
 Cases, rates, seeds and enemies are the R7 set unchanged: red/blue × 1x/5x ×
 three repetitions, 600 game seconds, two enemies, pre-actor decision seeds
 2026090801..12 shared across arms. The detached chain
-(`.codex-research/strafe-q3-continuity-launch.sh`, stage log
+(`strafe-q3-continuity-launch.sh`, stage log
 `strafe-q3-continuity-20260909-a.chain.log`) ran candidate run/audit, then
 baseline run/audit, four worlds at a time.
 
@@ -115,7 +115,7 @@ Sources changed: `codemp/game/ai_bot2_localnav.c`, `codemp/game/ai_bot2_supporte
 
 ### v1 (superseded, retained)
 
-Build `.codex-research/strafe-build-q3-detour-a69c0dc461704f0b9923065e52c5ec57`.
+Build `strafe-build-q3-detour-a69c0dc461704f0b9923065e52c5ec57`.
 The ground corridor reported the refusing entity and a body refusal admitted
 a full-reach (48-unit) sidestep opening the waypoint distance by up to that
 reach; a standing preparation was released whenever a body was anywhere in
@@ -138,7 +138,7 @@ The v1 chain was stopped by hand before its Q2 and Q3 stages.
 
 ### v2 (the recollection candidate)
 
-Build `.codex-research/strafe-build-q3-detour2-7b3e1a9c4d5f4e6a8b9c0d1e2f3a4b5c`
+Build `strafe-build-q3-detour2-7b3e1a9c4d5f4e6a8b9c0d1e2f3a4b5c`
 (1104 inputs, manifest matches the checkout, no warnings in the changed files).
 
 - `GroundCorridor` records the refusing entity (`corridorHit`: the world for
@@ -157,7 +157,7 @@ Build `.codex-research/strafe-build-q3-detour2-7b3e1a9c4d5f4e6a8b9c0d1e2f3a4b5c`
   point hits a non-world entity within 40 units
   (`release reason=preparation_obstructed`, `[SUPPORTEDTRACE] prepare_obstructed`).
 
-Checks under `.codex-research/strafe-q3-checks-20260909/` (`*-v2`), each
+Checks under `strafe-q3-checks-20260909/` (`*-v2`), each
 binding input hashes: `strafe_recovery_episode_check.py` pass,
 `strafe_localnav_reentry_check.py` pass, `strafe_localnav_sidestep_check.py`
 pass (refusing entity reported; near and far waypoint behind a body: wall
@@ -196,7 +196,7 @@ travel idle 5.61 %, 9.75 %, 6.77 %); it is diagnostic evidence, not a gate.
 
 ## Recollection chain on the repaired build (v2)
 
-`.codex-research/strafe-q3-repair-v2-chain.sh` (stage log
+`strafe-q3-repair-v2-chain.sh` (stage log
 `strafe-q3-repair-v2-gate-20260910.chain.log`), launched after the bench with
 no other world running:
 
@@ -282,7 +282,7 @@ owner for 3 s) is the ready-path execution budget.
 
 ## Repair v3 (execution obstruction release)
 
-Build `.codex-research/strafe-build-q3-detour3-9c4d2b7e1f0a4b3c8d5e6f7a8b9c0d1e`
+Build `strafe-build-q3-detour3-9c4d2b7e1f0a4b3c8d5e6f7a8b9c0d1e`
 (1104 inputs, manifest matches the checkout, no warnings in the changed
 files). Only `codemp/game/ai_bot2_supported.c` changes on top of v2:
 
@@ -318,8 +318,7 @@ once memory is available, then the gate chain.
 
 After `-b`, the owner was told that every remaining stall is the same
 situation (a no-attack runner pressed at melee range by a defender who keeps
-standing in front of it) and that no ground policy escapes it; the owner
-chose to let the carrier fight: "saber forward with staff". This is a scope
+standing in front of it) and that no ground policy escapes it; the owner chose to let the carrier fight, saber forward with the staff. This is a scope
 change to the movement-only runner, declared as a cvar on the candidate arm.
 
 - `bot_carrierMelee` (`CarrierMelee` in `ai_bot2_objective.c`, applied after
@@ -346,7 +345,7 @@ change to the movement-only runner, declared as a cvar on the candidate arm.
   melee worlds and the opposition audit's runner `alive_attack_samples`
   becomes nonzero; neither is a validity input of the continuity audit.
 
-Build `.codex-research/strafe-build-q3-melee4-2e5f8a1b3c6d4e7f9a0b1c2d3e4f5a6b`
+Build `strafe-build-q3-melee4-2e5f8a1b3c6d4e7f9a0b1c2d3e4f5a6b`
 (v3 plus melee). Bench `strafe-q3-repair-v4-bench.sh` (shadow, traced red 5x
 with melee on, Q1 regressions) and gate chain `strafe-q3-repair-v4-chain.sh`
 (Q2 batches, then `strafe-q3-continuity-{candidate,baseline}-20260910-c`,

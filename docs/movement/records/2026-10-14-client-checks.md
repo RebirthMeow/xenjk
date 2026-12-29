@@ -1,9 +1,9 @@
 # 2026-10-14: client checks (prediction, drain icon, spectator timers, CTF stats)
 
 Queue: [overnight-tests.md](../../overnight-tests.md) "Client checks" (owner 2026-10-13: agents do them). Installed
-build (Install 13: `GameData\xenjk.x86.exe`, rd-vulkan; game and cgame modules in `GameData\base`, no game-side change
+build (`GameData\xenjk.x86.exe`, rd-vulkan; game and cgame modules in `GameData\base`, no game-side change
 since they were installed), hidden and muted, private homes, localhost only. Harness and every run:
-`.codex-research/client-checks-20261014-a/` (README there).
+`client-checks-20261014-a/` (README there).
 
 ## Results
 

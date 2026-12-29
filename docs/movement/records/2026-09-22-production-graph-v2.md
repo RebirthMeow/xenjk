@@ -69,12 +69,12 @@ explorer on the result.
 
 | Item | Value |
 | --- | --- |
-| Build | `.codex-research/search-budget-build-20260922-c`, manifest `20260922T132900987439Z.sources.json` sha256 `433802327bd373505f5d033f78994dc55ffcd4238212c00bf3c7635c38982c63` |
+| Build | `search-budget-build-20260922-c`, manifest `20260922T132900987439Z.sources.json` sha256 `433802327bd373505f5d033f78994dc55ffcd4238212c00bf3c7635c38982c63` |
 | Binaries | `openjkded.x86.exe` `5d850df20702774d5b406d1183494ecddf024aee4b6b18840c5078218ad465bd`, `jampgamex86.dll` `a69df557f65fdc5fdcda49e94c43262c9d4adc2409d97501c6f7555d08e96328` |
 | Sources | 1,117 hashes matched before the first world (`manifest-before.json`) and after the last (`manifest-after.json`) |
-| Base (v1) | `.codex-research/production-graph-20260922-a/production-graph.txt`, sha256 `c1c0765ff184f53d1f9c10fc7e9ffe107071948ac02af3ac55a33c5c7f59a92a`, `g1-0e5af7aba9b5e908`, 676 edges |
-| **Cache v2** | `.codex-research/production-graph-20260922-b/production-graph.txt`, sha256 `e37ca150a97427800b59ee332e8c93a0e9ace38b1e9494e8a1dc0674aa34a6d4`, 1,269,723 bytes, **`g1-9631cbeaef2e5ba8`**, 3,312 edges |
-| Enrichment manifest | `.codex-research/production-graph-20260922-b/manifest.json`, sha256 `86ba9d7bfd4089a2db59fa4186c98a491db49970a0e2d9ac6007cf21b3bd1ea2`: the tool's and the merge tool's sha256, the base's, the output's, and for each of 4,209 world inputs (2,806 committed, 1,403 learned) the sha256 of its `server.log`, `result.json` and saved cache |
+| Base (v1) | `production-graph-20260922-a/production-graph.txt`, sha256 `c1c0765ff184f53d1f9c10fc7e9ffe107071948ac02af3ac55a33c5c7f59a92a`, `g1-0e5af7aba9b5e908`, 676 edges |
+| **Cache v2** | `production-graph-20260922-b/production-graph.txt`, sha256 `e37ca150a97427800b59ee332e8c93a0e9ace38b1e9494e8a1dc0674aa34a6d4`, 1,269,723 bytes, **`g1-9631cbeaef2e5ba8`**, 3,312 edges |
+| Enrichment manifest | `production-graph-20260922-b/manifest.json`, sha256 `86ba9d7bfd4089a2db59fa4186c98a491db49970a0e2d9ac6007cf21b3bd1ea2`: the tool's and the merge tool's sha256, the base's, the output's, and for each of 4,209 world inputs (2,806 committed, 1,403 learned) the sha256 of its `server.log`, `result.json` and saved cache |
 | Tool | `tools/movement_graph_enrich.py` sha256 `bd675eaba3c42ef0c27094c6c8f60f94b4d704ee91807e0c53e6022129c10479`; `tools/movement_graph_merge.py` unchanged, `666a2171b088aebb454db469554ce34b2d9edb10b3348496a786a7285ecff48e` |
 | Settings | the decision-tape record's block, `--edges`, `--graph` v2, library off, parity 0, search budget default off |
 
@@ -245,12 +245,12 @@ The Python suite passed from the repo root before the launch - **857 tests, OK**
 
 | | |
 | --- | --- |
-| Script | `.codex-research/decision-explorer-v2-chain-20260922-a.sh`, sha256 `92ad4f6d48765853ea909eb1d9b8b4c9aa553a6de691cd010ea39a7d8541dd22`, launched by `Start-Process "C:\Program Files\Git\bin\bash.exe" -l <script>`, hidden |
+| Script | `decision-explorer-v2-chain-20260922-a.sh`, sha256 `92ad4f6d48765853ea909eb1d9b8b4c9aa553a6de691cd010ea39a7d8541dd22`, launched by `Start-Process "C:\Program Files\Git\bin\bash.exe" -l <script>`, hidden |
 | Classes | 75, 150, 100, 125, 0, 25, 50, 175, one at a time |
 | Search | `--beam 3 --patience 2 --max-depth 0 --port 37800`, build `search-budget-build-20260922-c`, `--graph` v2 |
-| Output | `.codex-research/decision-explorer-v2-c<class>-20260922-a/`, per-class `.codex-research/decision-explorer-v2-c<class>-20260922-a.campaign.out.txt` |
-| Chain log | `.codex-research/decision-explorer-v2-chain-20260922-a.log`, a start line and an exit code per class |
-| Done marker | `.codex-research/decision-explorer-v2-chain-20260922-a.done` |
+| Output | `decision-explorer-v2-c<class>-20260922-a/`, per-class `decision-explorer-v2-c<class>-20260922-a.campaign.out.txt` |
+| Chain log | `decision-explorer-v2-chain-20260922-a.log`, a start line and an exit code per class |
+| Done marker | `decision-explorer-v2-chain-20260922-a.done` |
 | Started | 2026-09-22 17:40:57 UTC; explorer python pid 40360, bench pid 35240, first world `decision-explorer-v2-c75-20260922-a/control` |
 
 Sources and `tools/` are frozen until the done marker exists.
@@ -278,13 +278,13 @@ Sources and `tools/` are frozen until the done marker exists.
 ## Reproduce
 
 ```powershell
-python .codex-research/production-graph-20260922-b/verify_sources.py `
-  .codex-research/production-graph-20260922-b/manifest-before.json
+python production-graph-20260922-b/verify_sources.py `
+  production-graph-20260922-b/manifest-before.json
 # detached, from script files and never an inline command:
 #   enrich.sh (the enrichment), then run.sh FG, then run.sh P
-python .codex-research/production-graph-20260922-b/analyse.py
-python .codex-research/production-graph-20260922-b/verify_sources.py `
-  .codex-research/production-graph-20260922-b/manifest-after.json
+python production-graph-20260922-b/analyse.py
+python production-graph-20260922-b/verify_sources.py `
+  production-graph-20260922-b/manifest-after.json
 ```
 
 ## Tools and files
@@ -294,6 +294,6 @@ Project tools: `tools/movement_graph_enrich.py` and
 `movement_bench.py` and `movement_decision_explore.py` used unchanged. No C
 source changed. The campaign's scripts (`enrich.sh`, `run.py`, `run.sh`,
 `analyse.py`, `verify_sources.py`) are retained beside its worlds under
-`.codex-research/production-graph-20260922-b/` with `progress.jsonl`,
+`production-graph-20260922-b/` with `progress.jsonl`,
 `campaign.out.txt`, `analysis.txt` and `analysis.json`, and are not project
 tools.

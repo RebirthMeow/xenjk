@@ -11,7 +11,7 @@ python tools/w3chars/gla_retarget.py --dst cameo.gla --out new.gla [--src townsf
   frames, within each range). The new frames go after the destination's last frame; the report gives the mapping.
   First each source radius is turned to point at its hand (aim_forearms: the townsfolk GLAs drive radius by W3's
   r_elbowRoll, which takes only part of the elbow bend).
-- Relax (the Install 64 fix for converts from raised-shoulder T-pose rigs, rewritten from the memory note; the old
+- Relax (the fix for converts from raised-shoulder T-pose rigs, rewritten from the memory note; the old
   gla_relax.py lane is gone): each clavicle turns CLAV_DEG down about its pivot, the humerus and everything below it
   move with the clavicle tip but keep their animated orientation (grips and swings unchanged); the cranium and the
   face bones turn NOD_DEG chin-up about the cranium pivot. --relax applies it to the appended frames; with --relax-all
@@ -78,7 +78,7 @@ def relax(G, names, par, clav_deg, nod_deg):
     lat = G[:, NI['lhumerus'], :3, 3] - G[:, NI['rhumerus'], :3, 3]
     lat -= (lat @ up)[:, None] * up
     lat /= np.maximum(np.linalg.norm(lat, axis=1, keepdims=True), 1e-9)
-    Q = rodrigues(lat, -np.radians(nod_deg))  # chin-up: -angle about l-r (matches Faye's Install 64 GLA vs a stock-rotation one)
+    Q = rodrigues(lat, -np.radians(nod_deg))  # chin-up: -angle about l-r (matches Faye's GLA vs a stock-rotation one)
     for i in descendants(par, cr):
         G[:, i, :3, :3] = Q @ G[:, i, :3, :3]
         G[:, i, :3, 3] = piv + np.einsum('fij,fj->fi', Q, G[:, i, :3, 3] - piv)

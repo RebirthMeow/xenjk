@@ -6,7 +6,7 @@ on the Force pool (the search reads Force somewhere)" from the
 
 ## The original observation, re-read
 
-`.codex-research/force-pool-20260923-a` (build `landjump-build-3bfdc7bc`):
+`force-pool-20260923-a` (build `landjump-build-3bfdc7bc`):
 dash2 level 1 took 31,825 ms at Force 0 and 33,900 ms at Force 100, each
 repeated twice. Its `[MOVE]` logs, aligned by the first line's level and with
 the `force=` field removed, diverge at the second plan line on the first walk
@@ -21,7 +21,7 @@ Build `droppush-build-20260924-b` (the current defaults), `--edges`,
 `bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1`, dash2 level 1
 from `chains/dash2.json` (Force 0) and `chains/dash2_f100.json` (Force 100),
 `--corner-class` 150 and 50, four worlds at once. Worlds in
-`.codex-research/force-pool-20260924-a/`.
+`force-pool-20260924-a/`.
 
 | Class | Force 0 | Force 100 | First `[MOVE]` level | Decision lines |
 | --- | --- | --- | --- | --- |

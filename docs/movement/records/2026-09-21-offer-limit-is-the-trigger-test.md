@@ -10,9 +10,9 @@ Review follow-up: [next-goal handoff](2026-09-21-trigger-shadow-handoff.md).
 Measure contact-test disagreements in shadow mode before changing admission.
 
 Protocol declared before collection, driver, analyser and evidence in
-`.codex-research/offer-items-20260921-a/`; the summary quoted here is
+`offer-items-20260921-a/`; the summary quoted here is
 `summary-items-1.json`. The census is read-only over
-`.codex-research/prefer-ablation-20260920-a`.
+`prefer-ablation-20260920-a`.
 
 ## What limits the offer
 
@@ -57,7 +57,7 @@ distinct completion per cell, zero deaths, movement owner only:
 
 Both controls reproduce the preference collections' `StatePrefer=1` cells to
 the millisecond, on a different build - this collection runs on
-`.codex-research/parity-fix-build-20260920-a`, which carries the parity
+`parity-fix-build-20260920-a`, which carries the parity
 repair - so the null is measured against a control that is known good.
 
 The offer barely widens either: refused rollouts are 49.6 % against 49.8 % at
@@ -115,17 +115,17 @@ Only measured useful disagreements justify proposing a contact-test change.
 ## Reproduce
 
 ```powershell
-python .codex-research/offer-items-20260921-a/analyse.py --out <new unique output.json>
+python offer-items-20260921-a/analyse.py --out <new unique output.json>
 ```
 
 One world of one arm, from the workspace root, on an unused port:
 
 ```powershell
 python tools/movement_bench.py `
-  --build .codex-research/parity-fix-build-20260920-a `
+  --build parity-fix-build-20260920-a `
   --out <new unique path> --filter '^red_out_L1_stand$' `
   --edges --parity 256 --parallel 1 --port 57600 `
-  --graph .codex-research/move-explore-20260916-b/seed.txt `
+  --graph move-explore-20260916-b/seed.txt `
   --momentum-trace --set bot_moveReplay=0 --set bot_moveHeadingSweep=0 `
   --set bot_moveStatePrefer=1 --set bot_moveReroute=1 `
   --set bot_moveExitSpeed=500 --set bot_moveSuccessorAim=1 `

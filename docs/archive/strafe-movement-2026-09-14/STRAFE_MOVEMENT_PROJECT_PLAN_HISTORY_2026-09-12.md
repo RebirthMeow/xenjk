@@ -186,10 +186,10 @@ gap, a deep drop or a climb; flat stand-start chains stay admissible from rest,
 and no rejoin crosses missing floor between the runner and the rejoin point. The R8 death itself remains
 unclassified; the retained traces show a mid-air body contact with client 4 as
 the candidate mechanism. See the [Q1 record](STRAFE_MOVEMENT_Q1_EXECUTION_2026-09-09.md).
-Regressions: resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`.codex-research/strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced.
+Regressions: resources 30/30 and temporary-body 26/26 pass on the final revision `…e8f1…` (`strafe-q1-regression-20260909-e`), after four rejoin-gate variants that each failed the body suite were retained and replaced.
 
 The previous plan is preserved verbatim in the
-[September 7 archive](../.codex-archive/20260907T013549236Z/docs/STRAFE_MOVEMENT_PROJECT_PLAN.md).
+September 7 archive.
 Its chronological decisions remain available; this revision preserves the
 acceptance thresholds and replaces the accumulated immediate work orders.
 

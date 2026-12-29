@@ -8,9 +8,9 @@ until the gates pass.
 | --- | --- |
 | Build | `dropslow-build-20260924-b` (c126d485: own flag, circle run-up, slow drops 150 by default, the review repairs) |
 | Graph | research seed `g1-98eb1e97c24a4e21` |
-| Library | `.codex-research/slowdrop-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (level 1 `t1e83`, level 2 `t1e83s1`) |
+| Library | `slowdrop-chain-20260924-a/library/mp_ctf_kejim_-1301924053` (level 1 `t1e83`, level 2 `t1e83s1`) |
 | Settings | `bot_moveExitSpeed=500 bot_moveStatePrefer=1 bot_moveReroute=1`, everything else default |
-| Worlds | explore and library check: `.codex-research/slowdrop-chain-20260924-a/` (`slowdrop-chain-20260924-a.sh`); gates: `.codex-research/gate-20260924-f/` (the `gate-20260924-e` harness rebound to this build and library; `analyse.out.txt`, `analysis.json`) |
+| Worlds | explore and library check: `slowdrop-chain-20260924-a/` (`slowdrop-chain-20260924-a.sh`); gates: `gate-20260924-f/` (the `gate-20260924-e` harness rebound to this build and library; `analyse.out.txt`, `analysis.json`) |
 | Sources | hashes and both binaries matched before the first gate world and after the last (`verify-before.json`, `verify-after.json`) |
 
 ## The library

@@ -37,7 +37,7 @@ containment, not a claimed minimal analytic budget. The failed run is retained.
 
 ## Frozen build and delivery targets
 
-Final build: `.codex-research/strafe-build-reviewready-20260910-b`.
+Final build: `strafe-build-reviewready-20260910-b`.
 The initial revision is retained as `strafe-build-reviewready-20260910-a`.
 The source change is in `ai_bot2_route.c`; other corner repair production code
 is retained. Source/binary hashes are bound by the fresh build manifest.
@@ -66,13 +66,13 @@ Metrics are left-sample time-weighted within completed carrier episodes; the
 roughly 4 Hz observations cannot establish every jump input or between-sample
 minimum speed. Source reports:
 
-- `.codex-research/corners-20260910-b/return-tradeoff-comparison.json`
-- `.codex-research/reviewready-20260910-b/natural-return-audit.json`
-- `.codex-research/reviewready-20260910-b/delivery-metrics.json`
+- `corners-20260910-b/return-tradeoff-comparison.json`
+- `reviewready-20260910-b/natural-return-audit.json`
+- `reviewready-20260910-b/delivery-metrics.json`
 
 ## Native and focused evidence
 
-Final-b evidence is `.codex-research/reviewready-20260910-b/`: all 14 solo
+Final-b evidence is `reviewready-20260910-b/`: all 14 solo
 worlds complete 120 game seconds, with 56 captures, zero deaths, clean
 shutdowns, no audited five-second confinement and longest sampled idle at
 most 1.0 s. This includes the original ten cases and both teams at 12/20
@@ -92,7 +92,7 @@ return median is 24.325 s (13.250–24.925 s), considerably slower than solo.
 Further work should be driven by the owner's play review of corner exits and
 pressure recovery; do not advertise the solo 12-second median as defended pace.
 
-The initial `.codex-research/reviewready-20260910-a/` repeats the complete ten-world
+The initial `reviewready-20260910-a/` repeats the complete ten-world
 corner-repair set: natural red/blue; upper/ramp/stall in both directions with
 26 Force and declared Speed expiry; upper corners with zero Force/no Speed.
 All ten complete 120 game seconds, with 38 total captures, no deaths and
@@ -102,13 +102,13 @@ five-second confinement or distant stall. Per-world declarations, binary and
 source bindings, logs, CSVs and demos are retained; no failed cases are excluded.
 
 Additional 12/20-Force upper-corner cases and normal-speed defended MP are
-recorded under `.codex-research/reviewready-extra-20260910-a/`. Blue-12 falls;
+recorded under `reviewready-extra-20260910-a/`. Blue-12 falls;
 the other three additional solo cases survive. Initial-a defended red/blue
 have two/one captures and one/three runner weapon deaths. These are retained
 development results, not the final build's evidence.
 
 Focused checks pass at
-`.codex-research/fastreturn-check-reviewready-20260910-b/result.json`: non-tap
+`fastreturn-check-reviewready-20260910-b/result.json`: non-tap
 launches accept native-reserve/13/20/42 Force at exactly 2500 ms active Speed;
 9 Force, 2499 ms and inactive Speed refuse while preserving input/PS. Zero-Force
 checked taps, rising-sample rejection, ground-floor refusal and prior ownership
@@ -127,7 +127,7 @@ No native cost/timing qualification or broad map-transfer claim is added.
 Final build `strafe-build-reviewready-20260910-b` is installed with fast return,
 checked corners, forecast guard and pressed-runner staff melee enabled. All
 nine installed hashes verified; fresh build sources match collection. Previous
-files are preserved in `.codex-archive/20260910T0607586345246Z/manifest.json`.
+files are preserved in `20260910T0607586345246Z/manifest.json`.
 To restore, close the game, archive the current replacements and move the saved
 entries back to their original paths using that manifest. No files were deleted.
 
