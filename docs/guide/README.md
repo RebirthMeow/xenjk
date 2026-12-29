@@ -136,6 +136,5 @@ The following pieces are outside these chapters. Each has its own document:
 
 ## Where the history is
 
-- The [2026-11-19 integration audit](../integration-audit-2026-11-19.md): how every branch came together into `master`.
 - [docs/review/2026-11-19/](../review/2026-11-19/): the lane reviews (engine, game, cgame/ui, scene, shading,
   characters, resources, level-port tools) with each finding's status and the Liftability notes.
