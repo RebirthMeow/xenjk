@@ -22,12 +22,12 @@ There is no team brain. Each bot runs its own fixed list of priorities, goes thr
 does the first thing that applies. The base defender weighs most of its jobs against each other instead **[new]**. Nothing is learned from fights, and nobody gives orders. What looks like teamwork
 is roles that fit together, plus a few small links listed under "What teammates share".
 
-| Role | Red | Blue | In one line |
-|---|---|---|---|
-| Runner | Reze | Judy | Get the flag, get home, stay alive until it can be captured |
-| Camper | Power | Aiba | Wait at the enemy stand, fight there, pick up the flag if the runner loses it |
-| Base defender | Wesker | Yuffie | Hold the stand: energize, mines, block the way in |
-| Chaser | Lune | Cloud | Get good guns, then cut off whoever has the flag |
+| Role | In one line |
+|---|---|
+| Runner | Get the flag, get home, stay alive until it can be captured |
+| Camper | Wait at the enemy stand, fight there, pick up the flag if the runner loses it |
+| Base defender | Hold the stand: energize, mines, block the way in |
+| Chaser | Get good guns, then cut off whoever has the flag |
 
 Runner and camper are one job shared by two players **[new]**. Both run for the flag at the start. Whoever takes it is
 the runner and the other becomes the camper. They only swap when the camper is the one who picks up the flag.
@@ -376,7 +376,7 @@ from match to match, so read it as a rough picture.
 Every decision above is written to a log during recorded matches, including the job and the reason for not shooting:
 
 ```
-python tools/bot_lookup.py <match folder> --bot lune --from 0:20 --to 0:30
+python tools/bot_lookup.py <match folder> --bot 3 --from 0:20 --to 0:30
 ```
 
 ## Testing full matches quickly
