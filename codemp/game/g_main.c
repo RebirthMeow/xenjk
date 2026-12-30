@@ -3700,6 +3700,27 @@ static qboolean	G_NAV_CheckNodeFailedForEnt( int entID, int nodeNum ) {
 	return NAV_CheckNodeFailedForEnt( &g_entities[entID], nodeNum );
 }
 
+// The bots' and movement's diagnostic lines ("[DEFENDER] FIRE ...", about 14 a second in a match) go to a dedicated
+// server's console. On a listen server they would run over the host's screen and give the bots' plans away: the leading
+// '*' keeps a line in the console and the log but off the screen (CL_ConsolePrint). A format that itself starts with "[" and a
+// capital is one of them (a player's name like "[ABC]Bob" comes in through a %s); some reach here whole as "%s" or with
+// their tag as the first argument, so the two tags printed that way are looked for in the text.
+static void (*enginePrint)( const char *msg, ... );
+static void QDECL G_PrintQuiet( const char *msg, ... )
+{
+	char	text[4096];
+	va_list	argptr;
+
+	va_start( argptr, msg );
+	Q_vsnprintf( text, sizeof( text ), msg, argptr );
+	va_end( argptr );
+	if ( ((msg[0] == '[' && msg[1] >= 'A' && msg[1] <= 'Z') || !Q_strncmp( text, "[DEFENDER] ", 11 ) || !Q_strncmp( text, "[RUNNER] ", 9 )) &&
+		!trap->Cvar_VariableIntegerValue( "dedicated" ) )
+		enginePrint( "*%s", text );
+	else
+		enginePrint( "%s", text );
+}
+
 /*
 ============
 GetModuleAPI
@@ -3732,7 +3753,14 @@ Q_EXPORT gameExport_t* QDECL GetModuleAPI( int apiVersion, gameImport_t *import 
 	static gameExport_t ge = {0};
 
 	assert( import );
-	trap = import;
+	{
+		static gameImport_t own;	// the engine's table with our Print
+
+		own = *import;
+		enginePrint = own.Print;
+		own.Print = G_PrintQuiet;
+		trap = &own;
+	}
 	Com_Printf	= trap->Print;
 	Com_Error	= trap->Error;
 
