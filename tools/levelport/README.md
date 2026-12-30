@@ -76,7 +76,7 @@ Asset extras `levelport`: `units_per_metre`, `source`, `source_game`, `worldspaw
 - `bsp2gltf.py <map.bsp> <out.glb> --base <extracted baseq3>`: Quake 3 / Quake Live BSP. Render surfaces, every
   gameplay brush as a collision node with its side shaders, patches, entities, preview textures.
 - `nier2gltf.py <tile> ... --out <glb>`: NieR:Automata world tiles (`wd1/gXXXYY`) straight from the CPKs, using
-  the PlatinumGames readers in `../2b-smallsword` (`--nier-tools`). LOD0 meshes and albedo, the tile's placed props
+  the PlatinumGames readers in `nier_readers` (`--nier-tools` names another copy). LOD0 meshes and albedo, the tile's placed props
   (`Layout.lay`; `--no-props` skips them) with their own collision, COL2 collision as `shape: mesh`, spawns sampled
   on the ground. Materials follow the game's material variables: `g_Tile` baked into UVs, PBS10 terrain as
   `lp_layers` with `g_MaterialTile` per layer, `g_1BitMask` cutouts, `g_Decal` and CNS00 multiply decals, CNS00

@@ -3,8 +3,8 @@ spawn points.
 
     python tools/levelport/nier2gltf.py g11420 [g11419 ...] --out camp.glb [--variant before] [--texsize 1024]
 
-Reads the game's archives directly (CPK -> DAT/DTT) with the PlatinumGames readers from the 2b-smallsword project
-(--nier-tools, default $NIER_TOOLS: research/decoders for cpk/wmb, tools/texture.py for WTA/WTP). The game's data
+Reads the game's archives directly (CPK -> DAT/DTT) with the PlatinumGames readers in nier_readers
+(--nier-tools or $NIER_TOOLS name another copy: research/decoders for cpk/eff/wmb, tools/texture.py for WTA/WTP). The game's data
 folder (the one holding data003.cpk) is --game, default $NIER_DATA.
 
 A world tile gXXXYY lives in wd1: the .dat holds the collision (.col, COL2), the prop layout (Layout.lay) and the
@@ -711,13 +711,13 @@ def main(argv=None):
                     help='keep render triangles within this many metres of the tile collision (negative: keep all)')
     ap.add_argument('--clip-types', default='', help='comma list of COL types to make playerclip (3 always is)')
     ap.add_argument('--skip-types', default='', help='comma list of COL types to drop')
-    ap.add_argument('--nier-tools', default=os.environ.get('NIER_TOOLS'),
-                    help='the 2b-smallsword checkout (default $NIER_TOOLS)')
+    ap.add_argument('--nier-tools', default=os.environ.get('NIER_TOOLS') or HERE / 'nier_readers',
+                    help='another copy of the readers (default $NIER_TOOLS, then nier_readers beside this file)')
     ap.add_argument('--game', default=os.environ.get('NIER_DATA'),
                     help="the game's data folder, holding data003.cpk (default $NIER_DATA)")
     a = ap.parse_args(argv)
-    if not a.nier_tools or not a.game:
-        ap.error('give --nier-tools and --game (or set NIER_TOOLS and NIER_DATA)')
+    if not a.game:
+        ap.error('give --game (or set NIER_DATA)')
     global GAME
     GAME = Path(a.game)
     cpk, eff, texture, wmb = load_tools(a.nier_tools)
