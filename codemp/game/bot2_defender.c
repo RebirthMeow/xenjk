@@ -1565,8 +1565,26 @@ static void OffenseTo(int i,int role,int slot) {
     trap->Print("[OFFENSE] ROLE level=%d client=%d team=%d role=%s carrying=%d\n",level.time,i,g_entities[i].client->sess.sessionTeam,
         role==1?"runner":"camper",g_entities[i].client->ps.powerups[PW_REDFLAG] || g_entities[i].client->ps.powerups[PW_BLUEFLAG]);
 }
+// playas adds a bot in the middle of a match, after the matchstart that arms the defenders: such a one is armed where it
+// spawns, in the first frame it is alive.
+static int joinArm[DEFENDER_MAX];
+static void JoinArmFrame(void) {
+    int s,i;
+    for(s=0;s<DEFENDER_MAX;s++) {
+        if(!joinArm[s])continue;
+        if(CvarFloat("bot_startHold",0) || level.time>joinArm[s]+10000 || level.time<joinArm[s]) {joinArm[s]=0;continue;}   // matchstart will, or it never came
+        for(i=0;i<level.maxclients;i++) {
+            gentity_t *e=&g_entities[i];
+            if(DefenderSlot(i)!=s || e->client->pers.connected!=CON_CONNECTED || e->health<=0 || e->client->sess.sessionTeam==TEAM_SPECTATOR)continue;
+            defenderCur=&defenders[s];
+            releaseInPlace=1;ReleaseOne(e,i,s,0,level.time);releaseInPlace=0;
+            joinArm[s]=0;break;
+        }
+    }
+}
 void Bot2_OffenseFrame(void) {
     int team,i;
+    JoinArmFrame();
     if(!CvarFloat("bot_offenseTwoRunners",0) || CvarFloat("bot_startHold",0))return;
     for(team=TEAM_RED;team<=TEAM_BLUE;team++) {
         int who[2],n=0,slot=-1,flagPw=team==TEAM_RED?PW_BLUEFLAG:PW_REDFLAG,run=-1;
@@ -1576,6 +1594,11 @@ void Bot2_OffenseFrame(void) {
             if(kind>=2)slot=kind-2;
             if(n<2)who[n]=i;
             n++;
+        }
+        // Its mate left (playas, a kick): the one still here goes back to the role of its name.
+        if(n==1) {
+            int kind=OffenseByName(who[0]),role=Bot2_OffenseRole(who[0]);
+            if(role && role!=(kind>=2?2:1) && OffenseSettled(who[0]))OffenseTo(who[0],kind>=2?2:1,kind>=2?kind-2:-1);
         }
         if(n!=2 || slot<0)continue;   // a pair, one of them the camper by name
         for(i=0;i<2;i++) {
@@ -6039,6 +6062,80 @@ void Svcmd_AddDefender_f(void) {
     trap->SendConsoleCommand(EXEC_APPEND,va("addbot %s 3 %s 0 %s\n",name,team,name));
     DefenderPrint("[DEFENDER] Adding %s %s %s. Holds bot_%sPost from the corner start.\n",team,
         chase==2?"camper":chase?"chaser":"defender",name,slotPrefix[slot]);
+}
+
+// playas runner|base|chase|camper: the host of a listen server picks a role on the team they are on. The bot that holds
+// it leaves, and a bot for a role nobody has takes the free place, up to four players on the team. Without a role: who
+// has which. Unlike addrunner it changes no settings (no server demos) and opens no log.
+static const char *playRoles[4]={"runner","base","chase","camper"};
+// The two names of a role: the first of the pair is the one with this team's posts in the packaged Kejim settings
+// (a camper stands at the other team's base, so Camper_v2 is blue's).
+static const char *PlayName(int role,int team,int second) {
+    int blue=(team==TEAM_BLUE)!=(second!=0);
+    if(role==0)return blue?"Runner_v2":"Runner2_v2";
+    if(role==3)return slotNames[blue?2:5];
+    return slotNames[role-1+(blue?3:0)];
+}
+static int PlayClient(const char *name,int team) {   // the bot of that name, on that team (0 any), or -1
+    int i;char other[MAX_NETNAME];
+    for(i=0;i<level.maxclients;i++) {
+        gentity_t *e=&g_entities[i];
+        if(!e->inuse || !e->client || e->client->pers.connected==CON_DISCONNECTED || !(e->r.svFlags&SVF_BOT) ||
+           (team && e->client->sess.sessionTeam!=team))continue;
+        Q_strncpyz(other,e->client->pers.netname,sizeof(other));Q_CleanStr(other);
+        if(!Q_stricmp(other,name))return i;
+    }
+    return -1;
+}
+void Svcmd_PlayAs_f(void) {
+    int i,r,want=-1,host=-1,team,players=0,freeSlot=0,holder[4];char arg[16],text[256];
+    trap->Argv(1,arg,sizeof(arg));
+    for(r=0;r<4;r++)if(!Q_stricmp(arg,playRoles[r]))want=r;
+    if(trap->Argc()>2 || (arg[0] && want<0)) {trap->Print("Usage: playas runner|base|chase|camper\n");return;}
+    if(level.gametype!=GT_CTF || trap->Cvar_VariableIntegerValue("bot_movementOnly")!=2) {
+        trap->Print("playas: needs a CTF game with the Bot2 bots (addrunner first).\n");return;
+    }
+    for(i=0;i<level.maxclients;i++) {
+        gentity_t *e=&g_entities[i];
+        if(!e->inuse || !e->client || e->client->pers.connected==CON_DISCONNECTED) {freeSlot++;continue;}
+        if(host<0 && !(e->r.svFlags&SVF_BOT) && e->client->pers.localClient)host=i;
+    }
+    if(trap->Cvar_VariableIntegerValue("dedicated") || host<0) {trap->Print("playas: only for the host of a listen server.\n");return;}
+    team=g_entities[host].client->sess.sessionTeam;
+    if(team!=TEAM_RED && team!=TEAM_BLUE) {trap->Print("playas: join red or blue first.\n");return;}
+    for(i=0;i<level.maxclients;i++) {
+        gentity_t *e=&g_entities[i];
+        if(e->inuse && e->client && e->client->pers.connected!=CON_DISCONNECTED && e->client->sess.sessionTeam==team)players++;
+    }
+    for(r=0;r<4;r++) {
+        holder[r]=PlayClient(PlayName(r,team,0),team);
+        if(holder[r]<0)holder[r]=PlayClient(PlayName(r,team,1),team);
+    }
+    if(want<0) {
+        Com_sprintf(text,sizeof(text),"%s:",team==TEAM_RED?"Red":"Blue");
+        for(r=0;r<4;r++)Q_strcat(text,sizeof(text),va(" %s %s%s",playRoles[r],holder[r]<0?"no bot":g_entities[holder[r]].client->pers.netname,r<3?"^7,":"^7."));
+        trap->Print("%s\nUsage: playas runner|base|chase|camper\n",text);
+        return;
+    }
+    Com_sprintf(text,sizeof(text),"You play %s for %s.",playRoles[want],team==TEAM_RED?"red":"blue");
+    if(holder[want]>=0) {
+        Q_strcat(text,sizeof(text),va(" %s^7 left.",g_entities[holder[want]].client->pers.netname));
+        trap->SendConsoleCommand(EXEC_APPEND,va("clientkick %d\n",holder[want]));
+        players--;freeSlot++;
+    }
+    for(r=0;r<4 && players<4 && freeSlot>0;r++) {
+        const char *name=PlayName(r,team,0);int s;
+        if(r==want || holder[r]>=0)continue;
+        if(PlayClient(name,0)>=0)name=PlayName(r,team,1);
+        if(PlayClient(name,0)>=0)continue;   // both of the role are on the other team
+        if(!G_GetBotInfoByName(name)) {trap->Print("playas: %s is missing from the bot files.\n",name);continue;}
+        trap->SendConsoleCommand(EXEC_APPEND,va("addbot %s 3 %s 0 %s\n",name,team==TEAM_RED?"red":"blue",name));
+        for(s=0;s<DEFENDER_MAX;s++)if(!Q_stricmp(name,slotNames[s]))joinArm[s]=level.time;
+        Q_strcat(text,sizeof(text),va(" %s (%s) joined.",name,playRoles[r]));
+        players++;freeSlot--;
+    }
+    trap->Print("%s\n",text);
+    trap->SendServerCommand(host,va("cp \"%s\"",text));
 }
 
 // defenderpost: place (or move) the defender at bot_defenderPost now, as the

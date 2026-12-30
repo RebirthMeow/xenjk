@@ -250,6 +250,7 @@ Server commands (rcon or server console). Their table is `svcmds[]` in
 |---|---|
 | `addrunner [red\|blue]` | Adds `Runner_v2` (then `Runner2_v2`) in a CTF game, sets `bot_movementOnly 2` and the play settings, and opens a play log. Requires `bot_enable 1`. |
 | `adddefender red\|blue [chase\|camper]` | Adds a base defender, or a chaser or camper; two of each at most. Use `addrunner` first. |
+| `playas [runner\|base\|chase\|camper]` | Listen server only: the host takes that role on their team. The bot that holds it is kicked and a bot for a role nobody has joins, up to four on the team. Without a role, prints who has which. |
 | `defenderpost` | Places the defenders at their posts (`bot_defenderPost` and the like). |
 | `botkeep` | Notes the saved settings `addrunner` or a match config changes, to put them back when the game shuts down. |
 | `matchstart` | Respawns all bots at once with full Force and starts the clock at 0:00; ends `bot_startHold`. |

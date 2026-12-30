@@ -71,6 +71,11 @@ stall fired 12 times and the steep bail never.
   session records the hash of the game DLL it ran.
 - **The packaged Kejim match:** `Bot2-Kejim.cmd` in the release zip hosts the match in your own game (a listen server) with
   [its config](../../tools/packaging/xenjk-moonrise/xenjk/bot2-server/kejim.cfg). `bot_moveListen 1` lets the bots strafe jump there.
+  To pick your role, open the console and type `playas runner`, `playas base`, `playas chase` or `playas camper`: the bot
+  that has it leaves, and a bot for a role nobody has takes the free place. `playas` alone lists your team's roles.
+  By hand: `kick <name>`, `addrunner red|blue` and `adddefender red|blue [chase|camper]`. `addrunner` also turns server
+  demos and the bots' diagnostic lines on (`sv_autoDemo 0`, `bot_telemetry 0` turn them off), and a defender, chaser or
+  camper added by hand after `matchstart` waits for `defenderpost`, which puts all of them at their posts.
 - **FFA against hunters:** [`tools/fixtures/ffa/play_ffa.ps1`](../../tools/fixtures/ffa/play_ffa.ps1) (started by
   `Play_Bots_Beauclair.bat`) runs a hidden 64-bit server with its own game DLL and connects the client. It only ever
   stops its own leftover server (same executable, its home, exactly its port) and refuses a port anything else holds.

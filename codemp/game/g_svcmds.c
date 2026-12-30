@@ -527,6 +527,7 @@ svcmd_t svcmds[] = {
 	{ "listip",						Svcmd_ListIP_f,						qfalse },
 	{ "matchstart",					Svcmd_MatchStart_f,					qfalse },
 	{ "move_graph",					Svcmd_MoveGraph_f,					qfalse },
+	{ "playas",						Svcmd_PlayAs_f,						qfalse },
 	{ "probe_rocket",				Svcmd_ProbeRocket_f,				qfalse },
 	{ "removeip",					Svcmd_RemoveIP_f,					qfalse },
 	{ "say",						Svcmd_Say_f,						qtrue },
