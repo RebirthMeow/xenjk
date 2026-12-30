@@ -1,9 +1,9 @@
 # dmpack: lossless demo compression
 
-`dmpack` packs Jedi Academy multiplayer demos (`.dm_26`) into `.dmz` archives about 12% of their original size, or
-about a quarter of what `xz -9e` manages. Unpacking gives back the original **byte for byte**, so the result plays in
-any client. It is a standalone command-line tool in `tools/demo/`: it needs no engine, game files or other part of
-xenjk.
+`dmpack` packs Jedi Academy multiplayer demos (`.dm_26`) into `.dmz` archives. A real collection of match demos comes
+to about 18% of its original size, a quarter of what `xz -9e` manages (about 71%). The smaller test set below comes to
+12%. Unpacking gives back the original **byte for byte**, so the result plays in any client. It is a standalone
+command-line tool in `tools/demo/`: it needs no engine, game files or other part of xenjk.
 
 This chapter is written for people who will never run dmpack. Most of it is a tour of a `.dm_26` file, part by part:
 what the engine writes, how much of a demo each part is, how dmpack codes it, and what each idea gained or failed to
@@ -29,6 +29,38 @@ Every pack is checked by decoding before anything is written. A `.dmz` stores th
 unpacking writes nothing unless both match.
 
 ## Results
+
+### A real collection
+
+13,436 different demos, by size mostly full CTF matches, packed with the current version (model 5): 101.08 GB to
+18.04 GB, or **17.8%**. This is the figure to expect for ordinary match demos.
+
+| Demo size | Demos | Original | Packed to |
+|---|---|---|---|
+| over 20 MB | 383 | 12.76 GB | 11.4% |
+| 10-20 MB | 5,042 | 67.85 GB | 18.5% |
+| 3-10 MB | 2,644 | 18.81 GB | 19.8% |
+| 1-3 MB | 405 | 0.86 GB | 16.8% |
+| under 1 MB (short clips) | 4,962 | 0.80 GB | 23.1% |
+
+Against ordinary compressors, on 40 demos of 3-40 MB picked at random from that collection (490,463,368 bytes):
+
+| Compressor | Bytes | Of the original |
+|---|---|---|
+| `gzip -9` (what a zip file uses) | 384,624,647 | 78.4% |
+| `bzip2 -9` | 380,882,172 | 77.7% |
+| `zstd --ultra -22` | 352,218,575 | 71.8% |
+| `7z -mx=9` | 349,046,699 | 71.2% |
+| `xz -9e` | 348,794,276 | 71.1% |
+| **dmpack** | **88,825,073** | **18.1%** |
+
+On each of the 40, dmpack's file was 20-32% of the size of `xz`'s. General compressors do badly here because the
+engine has already Huffman-coded every message.
+
+### The test set
+
+The versions of dmpack were compared on a smaller set, which packs better than a match collection. One unusual 36.8 MB
+demo that repeats whole frames is 30% of it and packs to 7.5%; without that demo the set comes to about 14%.
 
 Measured on 61 evaluation demos (122,457,458 bytes: CTF and siege matches recorded as player and as spectator, short
 frag clips, and a few unusual demos):

@@ -76,8 +76,9 @@ With those out of the way: here is what is in the box.
   `.bsp` coded by prediction and zstd, decoded byte for byte at load: Beauclair's map pack went from 603 MB to
   173 MB. BSPZ packs only load in xenjk ([BSPZ guide](docs/guide/bspz.md),
   [threaded images](docs/renderer-threaded-image-load.md)).
-- **Demo compression.** `dmpack` packs `.dm_26` demos to about 12% of their size (a quarter of `xz -9e`) and
-  unpacks them byte for byte, checked by SHA-256. A standalone Rust tool for archiving demo collections.
+- **Demo compression.** `dmpack` packs a collection of match demos (`.dm_26`) to about 18% of its size, a quarter
+  of what `xz -9e`, 7-Zip or zstd leave (about 71%), and unpacks them byte for byte, checked by SHA-256. A standalone
+  Rust tool for archiving demo collections.
   [Guide](docs/guide/dmpack.md).
 - **Client features.** Visual sound indicators ([docs](docs/SOUND_INDICATORS.md)), Ogg Theora cinematics
   ([docs](docs/THEORA.md)), and visibility cvars (`r_picmip_world_only`, `cg_enemyModel`, `cg_enemyColors`). The HUD

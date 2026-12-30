@@ -35,7 +35,7 @@ The records in `docs/` keep the full history, the measurements and the dead ends
 | [bot2-porting.md](bot2-porting.md) | adding the bots to another server mod, after the port to base_enhanced: files, name layer, hooks, what the forecast must match, checks | a CTF mod's game module source |
 | [bot2-servers.md](bot2-servers.md) | running Bot2 on a server: the CTF bot-server options, FFA hunters on city-sized maps (`addffa`), the graph on large maps, and the localhost launchers | Bot2 ([source map](../../codemp/game/ai_bot2_README.md)) |
 | [bspz.md](bspz.md) | BSPZ: a map's `.bsp` coded by prediction and zstd, decoded byte for byte at load (Beauclair 603 MB to 173 MB); readable only by xenjk | an OpenJK tree and `lib/zstd` |
-| [dmpack.md](dmpack.md) | lossless compression for `.dm_26` demos (about 12% of their size, byte-for-byte unpack): a part-by-part tour of a demo file and how each part is predicted (player physics, angle grid, copies, encrypted spec info), what did not pay, the tool and the `.dmz` format | nothing: a standalone Rust tool |
+| [dmpack.md](dmpack.md) | lossless compression for `.dm_26` demos (about 18% of their size on a real match collection, byte-for-byte unpack): a part-by-part tour of a demo file and how each part is predicted (player physics, angle grid, copies, encrypted spec info), what did not pay, the tool and the `.dmz` format | nothing: a standalone Rust tool |
 
 ```
              renderer.md
