@@ -135,10 +135,16 @@ All testing runs on localhost; nothing here connects to a live server. Bots run 
 
 ## Download and play
 
-The [latest release](https://github.com/RebirthMeow/xenjk/releases/latest) has `XenJK-Moonrise.zip` (about 250 MB):
-xenjk built from the release's commit, without DLSS, the Moonrise map ([how it is built](docs/guide/rt-waterfall.md)),
-a Bot2 capture-the-flag launcher and a few extras.
-It goes beside your own Jedi Academy and changes none of its files.
+The [latest release](https://github.com/RebirthMeow/xenjk/releases/latest) has two zips, both xenjk
+built from the release's commit, without DLSS, with a Bot2 capture-the-flag launcher and a few extras:
+
+- `XenJK.zip` (about 24 MB): all you need to play, bots included.
+- `XenJK-Moonrise.zip` (about 180 MB): the same with the Moonrise map ([how it is built](docs/guide/rt-waterfall.md)) and
+  an extra player model.
+
+Either goes beside your own Jedi Academy and changes none of its files. **Here for the bots?**
+[Bots 101](docs/guide/bots-101.md) goes from the download to picking your role. `Bot2-Kejim.cmd` hosts the match in your
+own game (a listen server).
 
 [![Moonrise: the red bridge, the falls and the moon](docs/media/moonrise.jpg)](https://github.com/RebirthMeow/xenjk/releases/latest/download/Moonrise-Raster-720p.mp4)
 

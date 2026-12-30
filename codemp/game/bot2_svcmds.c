@@ -140,7 +140,7 @@ static qboolean PlayDecisionSeed(int *seed) {
 }
 
 void Svcmd_AddRunner_f(void) {
-    char team[16],path[MAX_QPATH];int i,freeSlot=0,serial,decisionSeed,keepTick,keepGravity;qtime_t now;const char *runnerName="Runner_v2";
+    char team[16],path[MAX_QPATH];int i,freeSlot=0,serial,decisionSeed,keepTick,keepGravity,again;qtime_t now;const char *runnerName="Runner_v2";
     const char *header="level_time,client,team,objective,target,x,y,z,vx,vy,vz,health,force,powers_active,ground,carrying,captures,forward,right,up,buttons,generic,route_active,route,index,ps_time,speed_level,jump_level,release,yaw,command_yaw,pm_flags,movement_only,role,frame_msec,think_msec,sv_fps,timescale,goal_x,goal_y,goal_z,home_flag_status,enemy_flag_status,movement_owner\n";
     const char *settings[][2]={
         {"sv_fps","40"},{"timescale","1"},{"bot_pmoveFixed","1"},{"pmove_msec","8"},{"pmove_float","1"},
@@ -178,6 +178,8 @@ void Svcmd_AddRunner_f(void) {
     }
     if(!G_GetBotInfoByName(runnerName)) {trap->Print("addrunner: %s missing from scripts/kejim_runner.bot; install it and recreate the game.\n",runnerName);return;}
     if(!PlayDecisionSeed(&decisionSeed))return;
+    // A listen server's host may have turned these off since the first runner: another one leaves them as they are.
+    again=playLog && !trap->Cvar_VariableIntegerValue("dedicated");
     if(!playLog) {
         trap->RealTime(&now);
         for(serial=0;serial<100;serial++) {
@@ -200,6 +202,7 @@ void Svcmd_AddRunner_f(void) {
     keepTick=trap->Cvar_VariableIntegerValue("bot_runnerKeepTick");
     keepGravity=trap->Cvar_VariableIntegerValue("bot_runnerKeepGravity");
     for(i=0;i<ARRAY_LEN(settings);i++) {
+        if(again && (!Q_stricmpn(settings[i][0],"sv_autoDemo",11) || !Q_stricmp(settings[i][0],"bot_telemetry")))continue;
         if(keepTick && !Q_stricmp(settings[i][0],"sv_fps"))continue;
         if(keepGravity && !Q_stricmp(settings[i][0],"g_gravity"))continue;
         trap->Cvar_Set(settings[i][0],settings[i][1]);
@@ -211,7 +214,7 @@ void Svcmd_AddRunner_f(void) {
         trap->Print("[BOT2 PLAY] SEED seed=%d level=%d scope=pre_runner\n",decisionSeed,level.time);
     }
     trap->SendConsoleCommand(EXEC_APPEND,va("addbot %s 3 %s 0 %s\n",runnerName,team,runnerName));
-    trap->Print("[BOT2 PLAY] Adding %s flag runner. Movement only; normal damage and respawns. Server demos enabled, automatic pruning disabled.\n",team);
+    trap->Print("[BOT2 PLAY] Adding %s flag runner. Movement only; normal damage and respawns.%s\n",team,again?"":" Server demos enabled, automatic pruning disabled.");
 }
 
 // addffa [count] (Free For All only): adds count (default 1) Bot2 FFA hunters,

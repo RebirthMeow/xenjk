@@ -1565,7 +1565,7 @@ static void OffenseTo(int i,int role,int slot) {
     trap->Print("[OFFENSE] ROLE level=%d client=%d team=%d role=%s carrying=%d\n",level.time,i,g_entities[i].client->sess.sessionTeam,
         role==1?"runner":"camper",g_entities[i].client->ps.powerups[PW_REDFLAG] || g_entities[i].client->ps.powerups[PW_BLUEFLAG]);
 }
-// playas adds a bot in the middle of a match, after the matchstart that arms the defenders: such a one is armed where it
+// playas (and adddefender on a listen server) adds a bot in the middle of a match, after the matchstart that arms the defenders: such a one is armed where it
 // spawns, in the first frame it is alive.
 static int joinArm[DEFENDER_MAX];
 static void JoinArmFrame(void) {
@@ -6056,10 +6056,16 @@ void Svcmd_AddDefender_f(void) {
         }
         if(first && second) {trap->Print("adddefender: %s and %s are both in the game.\n",slotNames[chase],slotNames[chase+3]);return;}
         slot=first?chase+3:chase;
+        // A listen server's bots come and go by hand (playas, kick): the name with this team's posts first (PlayName).
+        if(!trap->Cvar_VariableIntegerValue("dedicated")) {
+            slot=(chase==2)==!Q_stricmp(team,"red")?chase+3:chase;
+            if(slot>=3?second:first)slot=slot>=3?slot-3:slot+3;
+        }
     }
     name=slotNames[slot];
     if(!G_GetBotInfoByName(name)) {trap->Print("adddefender: %s missing from scripts/kejim_defender.bot.\n",name);return;}
     trap->SendConsoleCommand(EXEC_APPEND,va("addbot %s 3 %s 0 %s\n",name,team,name));
+    if(!trap->Cvar_VariableIntegerValue("dedicated"))joinArm[slot]=level.time;   // added in the middle of a match: plays at once
     DefenderPrint("[DEFENDER] Adding %s %s %s. Holds bot_%sPost from the corner start.\n",team,
         chase==2?"camper":chase?"chaser":"defender",name,slotPrefix[slot]);
 }
