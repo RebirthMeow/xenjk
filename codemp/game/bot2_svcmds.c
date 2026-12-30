@@ -29,7 +29,7 @@ void Bot2_PlayLogStop(void) {
 // quit, not a map_restart: G_ShutdownGame), so the next configuration write saves what was there before. The play
 // log is per game too (Bot2_PlayLogStop), so a later map runs addrunner again. bot_telemetry is no longer archived.
 static const char *playArchived[]={"sv_autoDemo","sv_autoDemoBots","sv_autoDemoMaxMaps","pmove_float","pmove_msec",
-                                    "g_forceRegenTime","g_forcePowerDisable","g_jediVmerc",
+                                    "g_forceRegenTime","g_forcePowerDisable","g_jediVmerc","g_maxForceRank","g_forceBasedTeams",
                                     // the ones the packaged Kejim match sets after botkeep
                                     "g_teamAutoJoin","g_friendlyFire","g_teamForceBalance","capturelimit","timelimit","fraglimit",
                                     "pmove_fixed","g_fixGolanDamage","g_moveStyle"};
