@@ -29,7 +29,10 @@ void Bot2_PlayLogStop(void) {
 // quit, not a map_restart: G_ShutdownGame), so the next configuration write saves what was there before. The play
 // log is per game too (Bot2_PlayLogStop), so a later map runs addrunner again. bot_telemetry is no longer archived.
 static const char *playArchived[]={"sv_autoDemo","sv_autoDemoBots","sv_autoDemoMaxMaps","pmove_float","pmove_msec",
-                                    "g_forceRegenTime","g_forcePowerDisable","g_jediVmerc"};
+                                    "g_forceRegenTime","g_forcePowerDisable","g_jediVmerc",
+                                    // the ones the packaged Kejim match sets after botkeep
+                                    "g_teamAutoJoin","g_friendlyFire","g_teamForceBalance","capturelimit","timelimit","fraglimit",
+                                    "pmove_fixed","g_fixGolanDamage","g_moveStyle"};
 static char playArchivedWas[ARRAY_LEN(playArchived)][MAX_CVAR_VALUE_STRING];
 static int playArchivedKept;
 static void PlayArchivedKeep(void) {
@@ -38,6 +41,9 @@ static void PlayArchivedKeep(void) {
     for(i=0;i<ARRAY_LEN(playArchived);i++)trap->Cvar_VariableStringBuffer(playArchived[i],playArchivedWas[i],sizeof(playArchivedWas[i]));
     playArchivedKept=1;
 }
+// botkeep: note the saved settings now, for a config that sets some of them itself before addrunner (which notes them
+// otherwise). They are put back when the game shuts down.
+void Svcmd_BotKeep_f(void) {PlayArchivedKeep();}
 void Bot2_PlayRestoreArchived(int restart) {
     int i;
     if(restart || !playArchivedKept)return;

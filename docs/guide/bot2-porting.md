@@ -27,7 +27,7 @@ The third is the real work; the first two are mostly names. If the third is skip
 
 ## Before you start
 
-- **A dedicated server.** The strafe searches only run there.
+- **A dedicated server**, or `bot_moveListen 1` on a listen server. The strafe searches only run there.
 - **The mod's game module as C source**, with OpenJK-style or original `trap_` engine calls.
 - **CTF.** The runner and defenders need flag stands. The Free For All hunters need more hooks (below).
 - xenjk's code is GPLv2, like OpenJK's. A mod that ships it must be able to publish under the same licence.

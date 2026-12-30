@@ -349,10 +349,12 @@ Both client and server can use this, and it will
 do the appropriate things.
 =============
 */
+void Com_WriteConfiguration( void );
 void Com_Quit_f( void ) {
 	// don't try to shutdown if we are in a recursive error
 	if ( !com_errorEntered ) {
 		SV_Shutdown ("Server quit\n");
+		Com_WriteConfiguration ();	// a local game puts saved settings back as it shuts down
 		CL_Shutdown ();
 		Com_Shutdown ();
 		FS_Shutdown(qtrue);

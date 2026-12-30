@@ -266,7 +266,8 @@ Falls still happen. The guards make them rarer, but a push at the wrong moment c
 - **Shots.** With `bot_threatHideMoving 1`, missiles in flight are left out. A rocket under a bot in the air is handled by recovery, not by planning.
 - **Held Force jumps** aren't planned as part of a chain. The hops are plain jumps.
 - **Drowning** isn't modelled.
-- **It needs a dedicated server.** The hop searches don't run in a listen server (`MoveSearchGates`); there the bots walk their routes.
+- **A listen server needs `bot_moveListen 1`.** Without it the hop searches run only on a dedicated server (`MoveSearchGates`), and
+  elsewhere the bots walk their routes. The searches then share the host's frame time.
 
 ## Take this piece
 

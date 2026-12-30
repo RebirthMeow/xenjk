@@ -13,6 +13,7 @@ void Svcmd_BotPlayRate_f( void );
 void Svcmd_BotLevelTime_f( void );
 void Svcmd_BotAtRan_f( void );
 void Svcmd_BotAt_f( void );
+void Svcmd_BotKeep_f( void );
 void Svcmd_BotKill_f( void );
 void Bot2_AtFrame( void );
 void Bot2_PlayLogSample(int clientNum,const usercmd_t *cmd);

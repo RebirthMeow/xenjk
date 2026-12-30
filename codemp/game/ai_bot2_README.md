@@ -37,7 +37,7 @@ through `Move_Plan` and `Move_Command`, after the jump-pad state; a frame
 `Move_Command` declines (alive but not `PM_NORMAL`, a Force grip's `PM_FLOAT`
 the common case) stands still. The
 rewrite's hop searches run only for movement-only clients (and searching
-guests) on a dedicated server (`MoveSearchGates` in `bot2_move.c`; no
+guests) on a dedicated server, or a listen server with `bot_moveListen 1` (`MoveSearchGates` in `bot2_move.c`; no
 `sv_cheats` since 2026-10-07); elsewhere it walks its planned route. The
 movement settings the gates measured are the code defaults since 2026-10-07
 (`bot_moveEdges`, `bot_moveExitSpeed` 500, `bot_moveReroute` 1,
@@ -251,6 +251,7 @@ Server commands (rcon or server console). Their table is `svcmds[]` in
 | `addrunner [red\|blue]` | Adds `Runner_v2` (then `Runner2_v2`) in a CTF game, sets `bot_movementOnly 2` and the play settings, and opens a play log. Requires `bot_enable 1`. |
 | `adddefender red\|blue [chase\|camper]` | Adds a base defender, or a chaser or camper; two of each at most. Use `addrunner` first. |
 | `defenderpost` | Places the defenders at their posts (`bot_defenderPost` and the like). |
+| `botkeep` | Notes the saved settings `addrunner` or a match config changes, to put them back when the game shuts down. |
 | `matchstart` | Respawns all bots at once with full Force and starts the clock at 0:00; ends `bot_startHold`. |
 | `addffa [count]` | Adds up to eight Free For All hunters. |
 | `botat <level_ms> <command>` | Runs a console command when the game clock gets there; 32 pending at most. |

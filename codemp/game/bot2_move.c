@@ -4291,7 +4291,7 @@ static bot2_forecastCommandStatus_t ParityCommand(const playerState_t *ps,bot2_m
 }
 
 // The gates the work at the Pmove boundary runs under, and the only ones the
-// discovery searches ever needed: a dedicated server and a movement-only client
+// discovery searches ever needed: a dedicated server (or bot_moveListen) and a movement-only client
 // or a searching guest (the rewrite itself is unconditional;
 // sv_cheats was dropped: bots hop on real servers, and every
 // measured world ran under devmap, so cheats were always on there). Formerly these lived inside
@@ -4303,7 +4303,8 @@ static bot2_forecastCommandStatus_t ParityCommand(const playerState_t *ps,bot2_m
 // is now one optional diagnostic that runs under these gates; the searches
 // are the other, and they no longer wait for it. Every safety gate is kept.
 static int MoveSearchGates(int client) {
-    return dedicated.integer &&
+    // bot_moveListen 1: a listen server's bots search too (its thinks and Pmoves run in the same game frames).
+    return (dedicated.integer || trap->Cvar_VariableIntegerValue("bot_moveListen")) &&
            (Bot2_IsMovementOnly(client) || (MoveGuest(client) && (Bot2_FFAIs(client) || Bot2_DefenderHops(client))));
 }
 

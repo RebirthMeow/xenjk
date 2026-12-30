@@ -514,6 +514,7 @@ svcmd_t svcmds[] = {
 	{ "bot_trigger_shadow",			Svcmd_BotTriggerShadow_f,			qfalse },
 	{ "botat",						Svcmd_BotAt_f,						qfalse },
 	{ "botatran",					Svcmd_BotAtRan_f,					qfalse },
+	{ "botkeep",					Svcmd_BotKeep_f,					qfalse },
 	{ "botkill",					Svcmd_BotKill_f,					qfalse },
 	{ "botleveltime",				Svcmd_BotLevelTime_f,				qfalse },
 	{ "botlist",					Svcmd_BotList_f,					qfalse },

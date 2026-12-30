@@ -69,6 +69,8 @@ stall fired 12 times and the steep bail never.
   dedicated server on 127.0.0.1 with a private home, opens your installed client on your team and adds `Runner_v2`
   on the other; `--defenders` adds the base and chase defenders. `--stop <session>` keeps the logs and demos. The
   session records the hash of the game DLL it ran.
+- **The packaged Kejim match:** `Bot2-Kejim.cmd` in the release zip hosts the match in your own game (a listen server) with
+  [its config](../../tools/packaging/xenjk-moonrise/xenjk/bot2-server/kejim.cfg). `bot_moveListen 1` lets the bots strafe jump there.
 - **FFA against hunters:** [`tools/fixtures/ffa/play_ffa.ps1`](../../tools/fixtures/ffa/play_ffa.ps1) (started by
   `Play_Bots_Beauclair.bat`) runs a hidden 64-bit server with its own game DLL and connects the client. It only ever
   stops its own leftover server (same executable, its home, exactly its port) and refuses a port anything else holds.
